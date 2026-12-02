@@ -128,7 +128,7 @@ export async function updateListingReportStatus(reportId: string, status: string
       },
     });
 
-    revalidatePath('/admin/listing-reports');
+    revalidatePath('/admin/moderation/reports');
     return { data: { success: true }, error: null };
   } catch (e: unknown) {
     console.error('[updateListingReportStatus]', e);

@@ -33,3 +33,17 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S3.2 | `system_configuration.banned_words_am` (default) | bitcoin | ቢትኮይን | Same list |
 | S3.2 | `system_configuration.flagged_words_am` (default) | commission | ኮሚሽን | A WARNING list (the lister is asked to take the word out; a moderator decides). Matches inside words, so "በኮሚሽን" is caught |
 | S3.2 | `system_configuration.flagged_words_am` (default) | broker | ደላላ | Same list. Check it does not warn on a lister who writes "ያለ ደላላ" (no broker): that is allowed copy, and the check warns on it anyway, as the English "no commission" does |
+| S3.3 | `listing.approved` title | Your listing is live | ዝርዝርዎ ታትሟል | Push and in-app title; "ታትሟል" is "published". Check it does not read as "printed" |
+| S3.3 | `listing.approved` body | Your listing {listing_title} was approved and is now live. Open it to check how it appears in search. | ዝርዝርዎ {listing_title} ጸድቆ አሁን ለእይታ ቀርቧል። በፍለጋ ውስጥ እንዴት እንደሚታይ ለማየት ይክፈቱት። | The listing title is the lister's own text, inserted as is (no quotation marks: Amharic and English titles both read badly inside them) |
+| S3.3 | `listing.rejected` title | Your listing needs changes | ዝርዝርዎ ማስተካከያ ይፈልጋል | Must read as "fix and resubmit", not "you are banned" |
+| S3.3 | `listing.rejected` body | Your listing {listing_title} was not approved because {reason}. Moderator note: {note}. Edit the listing and submit it again. | ዝርዝርዎ {listing_title} {reason} አልጸደቀም። የገምጋሚ ማስታወሻ፦ {note}። ዝርዝሩን አስተካክለው እንደገና ያቅርቡ። | The reason is a clause that must fit before "አልጸደቀም" (below). "ገምጋሚ" for moderator is a stand-in: decide the term with `v2_staff_role_changed` |
+| S3.3 | rejection reason: incomplete_info | some required information is missing | አስፈላጊ መረጃ ስለጎደለ | Clause ("because ..."), ends in "ስለ..." |
+| S3.3 | rejection reason: poor_photos | the photos do not meet our quality standards | ፎቶዎቹ የጥራት መስፈርታችንን ስለማያሟሉ | |
+| S3.3 | rejection reason: duplicate | it duplicates another listing | ከሌላ ዝርዝር ጋር ተመሳሳይ ስለሆነ | |
+| S3.3 | rejection reason: misleading_price | the price does not match the property | ዋጋው ከንብረቱ ጋር ስለማይጣጣም | Must not read as an accusation of lying |
+| S3.3 | rejection reason: prohibited_content | it contains content that is not allowed | ያልተፈቀደ ይዘት ስላለው | |
+| S3.3 | rejection reason: wrong_category | it is in the wrong category | በተሳሳተ ምድብ ውስጥ ስለሆነ | |
+| S3.3 | rejection reason: suspected_fraud | we could not confirm that it is genuine | እውነተኛ መሆኑን ማረጋገጥ ስላልቻልን | Deliberately soft: the lister reads this. Check it is not an accusation |
+| S3.3 | rejection reason: other | of the moderator note below | ከዚህ በታች ባለው የገምጋሚው ማስታወሻ ምክንያት | Used only with a note, which is required for `other`; the note follows in the same message |
+| S3.3 | `listing.removed` title | Your listing was removed | ዝርዝርዎ ተወግዷል | Same word as `owner.statusRemoved`: a take-down, final |
+| S3.3 | `listing.removed` body | Your listing {listing_title} was removed by a moderator. Reason: {reason}. Review the reason before you post again. | ዝርዝርዎ {listing_title} በገምጋሚ ተወግዷል። ምክንያት፦ {reason}። እንደገና ከማውጣትዎ በፊት ምክንያቱን ይመልከቱ። | {reason} is the moderator's free text in whatever language they wrote it |

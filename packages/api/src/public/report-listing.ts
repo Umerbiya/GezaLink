@@ -5,7 +5,7 @@
  *
  * The button used to record intent in component state and claim success. This is the real
  * endpoint: it calls the same `report_listing` RPC marketplace-app uses, so a web report lands in
- * the same `listing_reports` queue (`/admin/listing-reports`) with the same reason keys.
+ * the same `listing_reports` queue (`/admin/moderation/reports`) with the same reason keys.
  *
  * - Guests may report (the RPC stores `reporter_id = NULL`); they are rate-limited by IP, a
  *   signed-in reporter by user id: 5 per hour either way.

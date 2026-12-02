@@ -66,3 +66,25 @@ export {
 export type { CheckReport, CheckResult, CheckSummary, Eligibility, IneligibleReason } from './checks';
 export { analyzeThumbnail, hammingDistance, isBlankImage, perceptualHash, PHASH_MATCH_DISTANCE, PHASH_SIZE } from './media-analysis';
 export type { MediaAnalysis } from './media-analysis';
+
+// S3.3: the moderation console's reads and the spot-check verdict (the decisions are the doors above).
+export {
+  getModerationCounts,
+  getModerationDetail,
+  listModerationQueue,
+  MODERATION_PAGE_SIZE,
+  MODERATION_TABS,
+  reviewSpotCheck,
+} from './moderation';
+export type {
+  ListerSummary,
+  ModerationCounts,
+  ModerationDecision,
+  ModerationDetail,
+  ModerationMedia,
+  ModerationQueue,
+  ModerationQueueRow,
+  ModerationReport,
+  ModerationTab,
+  PhotoMatch,
+} from './moderation';

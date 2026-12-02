@@ -56,6 +56,7 @@ export function resolveNotificationHref(deepLink: string | null): string | null 
 const KEPT_ADMIN_PREFIXES = [
   '/admin/listings',
   '/admin/listing-reports',
+  '/admin/moderation',
   '/admin/users',
   '/admin/geography',
   '/admin/settings',

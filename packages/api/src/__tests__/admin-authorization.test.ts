@@ -87,9 +87,6 @@ const ROLE_ONLY: { site: string; action: Action; allowed: string[] }[] = [
   { site: 'geography.ts: cities and sub-cities', action: 'location.manage', allowed: ['admin'] },
   { site: 'system-config.ts', action: 'settings.manage', allowed: ['admin'] },
   { site: 'listing-reports.ts: updateListingReportStatus', action: 'report.resolve', allowed: ['admin', 'moderator'] },
-  { site: 'listings.ts: approveListing', action: 'listing.approve', allowed: ['admin', 'moderator'] },
-  { site: 'listings.ts: rejectListing', action: 'listing.reject', allowed: ['admin', 'moderator'] },
-  { site: 'listings.ts: removeListing', action: 'listing.remove', allowed: ['admin', 'moderator'] },
   { site: 'verifications.ts: approve / reject identity', action: 'verification.review', allowed: ['admin', 'moderator'] },
   { site: 'users.ts: create, re-role, edit and delete accounts', action: 'staff.manage', allowed: ['admin'] },
 ];

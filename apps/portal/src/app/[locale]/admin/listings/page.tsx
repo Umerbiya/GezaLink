@@ -1,4 +1,4 @@
-import { listListings, getListingStats, getMyProfile } from '@Gezalink/api';
+import { listListings, getListingStats } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 import { ListingsTable } from '@/components/listings/ListingsTable';
 
@@ -18,7 +18,7 @@ interface PageProps {
 export default async function ListingsPage({ searchParams }: PageProps) {
   const resolved = await searchParams;
 
-  const [{ data: listings, error, total }, { data: stats }, subCities, { data: actor }] = await Promise.all([
+  const [{ data: listings, error, total }, { data: stats }, subCities] = await Promise.all([
     listListings({
       search: resolved.search,
       status: resolved.status,
@@ -32,10 +32,9 @@ export default async function ListingsPage({ searchParams }: PageProps) {
       orderBy: [{ city: { name: 'asc' } }, { name: 'asc' }],
       select: { id: true, name: true, city: { select: { name: true } } },
     }),
-    getMyProfile(),
   ]);
 
-  if (error || !listings || !actor) {
+  if (error || !listings) {
     return <div className="p-6 text-destructive">Failed to load listings: {error?.message ?? 'Unknown error'}</div>;
   }
 
@@ -46,7 +45,6 @@ export default async function ListingsPage({ searchParams }: PageProps) {
         total={total}
         stats={stats ?? { total: 0, active: 0, pendingReview: 0, expiringSoon: 0 }}
         subCities={subCities}
-        actorRole={actor.role}
       />
     </div>
   );

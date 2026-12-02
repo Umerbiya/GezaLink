@@ -1,34 +1,11 @@
-import { getListingDetail, getListingVideo, getMyProfile } from '@Gezalink/api';
-import { ListingDetail } from '@/components/listings/ListingDetail';
-import { isStaffRole } from '@Gezalink/core-sdk/roles';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 
-interface PageProps {
-  params: { listingId: string };
-}
-
-export async function generateMetadata({ params }: PageProps) {
-  const { listingId } = await params;
-  return { title: `Listing Details | Gezalink Portal` };
-}
-
-export default async function ListingDetailPage({ params }: PageProps) {
-  const { listingId } = await params;
-
-  const { data: actor } = await getMyProfile();
-  if (!actor) redirect('/auth/login');
-  if (!isStaffRole(actor.role)) {
-    redirect('/admin');
-  }
-
-  const { data: listing, error } = await getListingDetail(listingId);
-  if (error || !listing) notFound();
-
-  const { data: video } = await getListingVideo(listingId);
-
-  return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <ListingDetail listing={listing as any} video={video as any} actorId={actor.id} actorRole={actor.role} />
-    </div>
-  );
+// The listing's one detail page for staff is the moderation view (S3.3); it shows everything the old page did, plus the checks.
+export default async function LegacyListingDetailPage({
+  params,
+}: {
+  params: Promise<{ locale: string; listingId: string }>;
+}) {
+  const { locale, listingId } = await params;
+  redirect(`/${locale}/admin/moderation/listings/${encodeURIComponent(listingId)}`);
 }

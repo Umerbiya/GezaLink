@@ -70,8 +70,8 @@ describe('outbox drain', () => {
     expect(calls.done).toEqual([8n]);
   });
 
-  it('registers only the photo-analysis handler until S5.x, and treats only erpnext.* as deferred', () => {
-    expect(Object.keys(JOB_HANDLERS)).toEqual(['listing_media.analyze']);
+  it('registers only the photo-analysis and notification handlers until S5.x, and treats only erpnext.* as deferred', () => {
+    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['listing_media.analyze', 'notification.send']);
     expect(isDeferredKind('erpnext.invoice')).toBe(true);
     expect(isDeferredKind('push.offer')).toBe(false);
   });

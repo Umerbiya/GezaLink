@@ -77,11 +77,11 @@ describe('blockedWriteError', () => {
   });
 });
 
-describe('a suspended staff member cannot moderate listings', () => {
+describe('a suspended staff member cannot triage reports', () => {
   // Importing the module pulls in most of the package; under a parallel turbo run
   // that can exceed the default 10s hook budget.
   beforeAll(async () => {
-    await import('../listings');
+    await import('../listing-reports');
   }, 30_000);
   beforeEach(() => {
     profileState.actor = staffActor('suspended');
@@ -93,17 +93,14 @@ describe('a suspended staff member cannot moderate listings', () => {
 
   const ID = '00000000-0000-0000-0000-0000000000b1';
 
-  it('approveListing is refused before any database access', async () => {
-    const { approveListing } = await import('../listings');
-    const res = await approveListing(ID);
+  it('updateListingReportStatus is refused before any database access', async () => {
+    const { updateListingReportStatus } = await import('../listing-reports');
+    const res = await updateListingReportStatus(ID, 'dismissed');
     expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
   });
 
-  it('removeListing is refused before any database access', async () => {
-    const { removeListing } = await import('../listings');
-    const res = await removeListing(ID, 'spam');
-    expect(res.error?.code).toBe('ASSIGNMENT_BLOCKED');
-  });
+  // S3.3: the listing decisions (approve, reject, remove) moved to `modules/listings`, whose suspended-staff refusal is the matrix's
+  // `account_suspended` on a write key: `moderation.db.test.ts` ("a suspended moderator").
 });
 
 // ── Source scan ──────────────────────────────────────────────────────────────

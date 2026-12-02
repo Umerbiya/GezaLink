@@ -130,3 +130,65 @@ Skipped layers, because nothing is in them yet: `marketplace-app` (no new error 
 - **Production.** The migration is the fifth in the S2.6 window, enqueues one job per existing photo (the runbook says so), and has not been rehearsed on production's data. The first hours after the deploy have unanalysed photos on migrated listings. `infra/postgres/extracted/` has not been re-extracted; S2.6's re-extraction does that.
 - **Hash quality.** The pHash is the classic DCT one; it survives re-encoding, resizing and a corner watermark in the tests, but a heavy crop or a mirrored photo is a different hash. A real corpus of duplicate listings is the only honest measure; the threshold is one constant (`PHASH_MATCH_DISTANCE`) and the SQL default of `_photo_duplicate_counts`.
 - CI could not run (billing lock, see S0.1); verification above is local.
+
+## S3.3 Moderation queue (admin)
+
+**Built on the S2.5 baseline plus S3.1 and S3.2, not on production** (S2.6 is still `Phase-Blocked`). Migration `20261201200000_v2_moderation_console` applies on a database built the way CI builds one (`roles.sql` + `migrate deploy`, four migrations) and on the S3.2 scratch database.
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | `listings.review_queued_at` (stamped by `trg_listings_review_queued` on every move into `pending_review`, backfilled from `updated_at`); staff-only SECURITY DEFINER reads, each opening with `_require_staff({admin, moderator})`: `moderation_queue(tab, limit, offset)`, `moderation_tab_counts()`, `moderation_lister_summary`, `moderation_photo_matches` (the duplicate-photo comparison, same rule as `_photo_duplicate_counts`), `moderation_listing_place`, `moderation_decisions`, `moderation_listing_reports`; the write `_review_spot_check`; and `_enqueue_listing_notification` (queues a `notification.send` job; the key must match the listing's status, the recipient is the listing's lister). |
+| Service | `modules/listings/moderation.ts`: `listModerationQueue` (tabs pending, spot_check, rejected, removed), `getModerationCounts`, `getModerationDetail` (listing, photos, newest check run, photo matches, lister history, decisions, reports, pending edit, open spot check, price history), `reviewSpotCheck` (`confirmed`, or `removed` through the removal door). `approveListing`, `rejectListing` and `removeListing` in `transitions.ts` now queue the lister's notice in the same transaction (the three SEAM (S3.3) comments are done). |
+| Notifications | `modules/notifications/templates.ts`: `listing.approved`, `listing.rejected` (reason code, note, link to fix), `listing.removed`, in en and am, variables validated per key, copy rules of spec `engagement.md` §5 pinned by test on every rendered string. Job `notification.send` (`apps/api/src/jobs/send-notification.ts`, registered in `JOB_HANDLERS`): renders in `profiles.notification_prefs.locale` (en when unset), writes the in-app row and its `notification_logs` row in one transaction, then the Expo push. |
+| Server Actions | `modules/listings/actions.ts` (`'use server'`): queue, counts, detail, approve, reject, remove, re-check, spot-check verdict, via the new `session-actor.ts` (`runAsSessionActor`: one `withUser` as the signed-in staff member, actor from `current_actor()`). Exported as `@Gezalink/api/modules/listings/actions`. |
+| Portal admin | `/admin/moderation/listings` (four tabs with counts, check pills, derived trust badges, age in queue tinted past 24 h and 72 h, report count, pagination); `/admin/moderation/listings/[listingId]` (check cards in words, photo gallery with flags, side-by-side duplicate comparison, lister history, activity, reports, pending edit, spot-check card; actions Approve, Reject with the eight reason codes and a note, Remove, Suspend user with the live-listing impact, Re-run checks); `/admin/moderation/reports` (R9, re-skinned: status tabs with counts, linked to the detail view, Mark reviewed / Action taken / Dismiss / Reopen with an optional note). Sidebar: Moderation, Reports, All listings. |
+| Docs | module README, `docs/architecture/marketplace.md` §7, `CLAUDE.md`, the S2.6 runbook (the migration is the sixth in the window), `amharic_review.md` (13 rows). |
+
+Skipped layers: **contracts and `apps/api` routes** (the plan lists none for moderation; the console is the portal's, as S3.1 deviation 5 said; `pnpm generate:api` is unchanged), **marketplace-app** (staff only; the notices arrive through the existing Notifications screen and `get_my_notifications`, no new screen or error code).
+
+### What the tests prove
+
+| File | Tests | What |
+|---|---|---|
+| `moderation.db.test.ts` | 30 | As the real roles: the queue (oldest first, lister, trust kinds with an expired one excluded, check counts, age stamped by the trigger however the listing gets there, rejected and removed tabs with who and why, spot-check tab, tab counts, paging, an unknown tab); who may open it (a lister and finance refused by the matrix **and** by every SQL function, a suspended moderator refused reads and every decision, a guest has no identity, an admin admitted); the detail (the duplicate comparison names only live listings of other owners, the lister's history, decisions, reports, price history, rejection and removal reasons split, pending edit and open spot check, `not_found`); the notices (one job per decision with the right payload, none for a refused decision, a lister or a wrong key cannot queue one, `job_outbox` closed to `authenticated`); spot checks (confirmed, removed with notice, removal without a reason leaves the sample open, closed once, unknown, wrong role). |
+| `templates.test.ts` | 46 | Every key and every reason code in both languages against the copy rules (no `!`, no emoji, no all-caps word, listing named, link given, sentence case, length), Amharic in Ethiopic script with nothing of English left, deep links, validation of variables, unknown key. |
+| `send-notification.test.ts` (`apps/api`) | 7 | Locale choice and fallback, one transaction for the two rows, push to the `listings` category, a gone recipient is a finished job, a bad payload throws so the drain retries, no push when the write fails. |
+| Portal | 25 + 11 | `lib/moderation.test.ts` (tabs, badge names, queue age, every check's wording) and `components/moderation/render.test.ts`: the three views rendered to static HTML for every tab and state (decided listings offer no Approve, a removed one no Remove, sampled listing, suspended lister, no photos, empty tabs). `vitest.config.ts` gets `esbuild.jsx: 'automatic'` for it. |
+| Existing | | `write-guard.test.ts` and `admin-authorization.test.ts` lose the three deleted root actions (their allow and deny cells are `doors.db.test.ts` and `permissions.test.ts`); the sidebar and notification-link tests know the new routes. |
+
+### Verification run (2026-12-02)
+
+| Check | Result |
+|---|---|
+| `pnpm type-check` | 9 / 9 tasks pass |
+| `pnpm lint` | 0 errors (warnings are the existing ones; none in the new files) |
+| `packages/api` vitest on a database built by `roles.sql` + `migrate deploy` | 1472 passed, 9 skipped (the R2 suite), 0 failed |
+| `packages/api` `src/modules` alone on that database | 515 / 515 |
+| `packages/core-sdk` vitest | 88 passed |
+| `apps/api` vitest on the same database | 333 passed after `jobs-drain.test.ts` (it pinned the handler registry to the one S3.2 kind) was updated for `notification.send` |
+| `apps/portal` vitest | 240 passed |
+| `pnpm generate:api` | no change to `packages/api-client` or `apps/api` generated files |
+| `infra/scripts/verify-legacy-sweep.sh` | no new hits |
+| `migrate deploy` on a fresh database | four migrations applied |
+
+### Deviations from the plan
+
+1. **No visual check of the pages was achieved.** The Playwright browser crashed on launch and the portal's dev compile of `/api/auth/session-context` did not finish on the loaded machine, so the pages were verified by the static-render tests above, type-check and lint, not by eye. Someone should open the three routes once against the replica (a moderator session plus `gezalink_s33`-style fixtures) before the Stage 3 gate.
+2. **The legacy root `approveListing`, `rejectListing` and `removeListing` were deleted**, not left beside the new doors. They moved a status through the service-role door with none of `_move_listing`'s side effects (reviewed hash, slot expiry) and told the lister in English only. `/admin/listings` stays as a read-only browse table whose rows open the moderation view; `/admin/listings/[id]` and `/admin/listing-reports` redirect to the new routes, and `ListingDetail.tsx` and `ListingReportsTable.tsx` are gone.
+3. **Reads use `assertCouldAct(actor, 'listing.approve')`**: the matrix has no read key for the console and the spec fixes it at 52 keys. A suspended moderator is therefore refused the queue as well as the decisions. A `moderation.read` key is a one-cell addition if you prefer them to keep reading.
+4. **Reports keep the v1 server actions** (R9: kept as is). `getListingReports` and `updateListingReportStatus` still use the root Prisma path and the `report.resolve` key; only the routes and the UI changed.
+5. **The lister's language is `notification_prefs.locale`, and nothing writes it yet.** Until S5.5's preference center (or S3.5's settings) stores it, every notice goes out in English. The Amharic is in the templates and tested, and the mobile Notifications screen shows whatever title and body the row holds.
+6. **Not notified: a moderator's decision on an edit to a live listing** (`approveRevision` / `rejectRevision`) and an auto-publish. The plan names three templates and the lister sees an auto-publish in the submit response. Both are one `notifyLister` call plus a template each.
+7. **The admin console strings are English only**, as every existing admin page is; only the notices to listers are bilingual.
+8. **Added `listings.review_queued_at`** (not in the plan): "age in queue" needs the moment a listing entered review, and neither `updated_at` nor the check run records it.
+9. **Photo comparison uses the check's own filter** (live listings of other owners). A previously removed listing's photos reused by someone else is not shown.
+
+### Open
+
+- The pages have not been looked at (deviation 1).
+- Email and SMS copies of the notices, and the category preference that switches them off, are S5.5.
+- `trustBadges()` in `apps/portal/lib/moderation.ts` is a local three-line mapping until S3.4's `badges.ts` and the shared `TrustBadge` component.
+- Production: the migration is the sixth in the S2.6 window (runbook updated); it has not been rehearsed on production's data. `infra/postgres/extracted/` has not been re-extracted.
+- CI could not run (billing lock, see S0.1); verification above is local.

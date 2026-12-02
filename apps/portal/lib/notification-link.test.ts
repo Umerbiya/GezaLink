@@ -10,6 +10,9 @@ describe('resolveStaffNotificationHref', () => {
     expect(resolveStaffNotificationHref(`/admin/listings/${ID}`)).toBe(`/admin/listings/${ID}`);
     expect(resolveStaffNotificationHref('/admin/listing-reports?status=open#row-1')).toBe('/admin/listing-reports?status=open#row-1');
     expect(resolveStaffNotificationHref('/admin/users/tenants/')).toBe('/admin/users/tenants');
+    // S3.3: the moderation console
+    expect(resolveStaffNotificationHref(`/admin/moderation/listings/${ID}`)).toBe(`/admin/moderation/listings/${ID}`);
+    expect(resolveStaffNotificationHref('/admin/moderation/reports?status=reviewed')).toBe('/admin/moderation/reports?status=reviewed');
   });
 
   it('drops links into routes S1.3 deleted', () => {

@@ -12,7 +12,8 @@ const KEPT_HREFS = new Set([
   '/admin/users/administrative',
   '/admin/users/tenants',
   '/admin/listings',
-  '/admin/listing-reports',
+  '/admin/moderation/listings',
+  '/admin/moderation/reports',
   '/admin/audit',
   '/admin/notifications',
   '/admin/system-config',
@@ -83,7 +84,10 @@ describe('sidebar navigation', () => {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
       const moderates = role === 'admin' || role === 'moderator';
       expect(hrefs.includes('/admin/listings'), role).toBe(moderates);
-      expect(hrefs.includes('/admin/listing-reports'), role).toBe(moderates);
+      expect(hrefs.includes('/admin/moderation/listings'), role).toBe(moderates);
+      expect(hrefs.includes('/admin/moderation/reports'), role).toBe(moderates);
+      // the v1 reports route only redirects; no one is shown it
+      expect(hrefs.includes('/admin/listing-reports'), role).toBe(false);
     }
   });
 

@@ -1,25 +1,21 @@
 'use server';
 import { z } from 'zod';
-import { err, appError, maybeErrorMessage } from './errors';
+import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
-import { revalidatePath } from 'next/cache';
 import { Prisma } from '@Gezalink/database';
-import { notifyInApp } from './notify-core';
-import { blockedWriteError } from './write-guard';
-import { transitionListing } from './listing-transition';
-import { authorizeListing } from './domain/authorize';
 import { isStaffRole } from '@Gezalink/core-sdk/roles';
 
 /**
  * The admin side of listings, v2 (S2.3).
  *
  * Staff cannot list (roles-and-permissions §1), so the v1 admin create / edit / publish / boost / close / reclassify actions are gone
- * with the broker and tier model they served. What the console keeps is reading every listing and the three moderation decisions of
- * the matrix: `listing.approve`, `listing.reject` and `listing.remove`. The lister's own lifecycle (submit, pause, renew, archive) is
- * the module in `modules/listings` (S3.1); until it lands, the owner RPCs and `public/owner-listings.ts` serve it. Every status change
- * goes through `transitionListing` (the SQL door; the guard trigger is in enforce mode).
+ * with the broker and tier model they served. What the console keeps here is reading every listing. The three moderation decisions
+ * (`listing.approve`, `listing.reject`, `listing.remove`) are the doors in `modules/listings/transitions.ts` and their Server Actions
+ * in `modules/listings/actions.ts` (S3.3): the old copies that lived in this file moved a status without notifying the lister and
+ * without the side effects of the S3.1 door, so they were deleted rather than left as a second way in. The lister's own lifecycle
+ * (submit, pause, renew, archive) is the same module.
  */
 
 // ---------------------------------------------------------------------------
@@ -204,191 +200,6 @@ export async function getListingDetail(listingId: string) {
       error: null,
     };
   } catch (e: unknown) {
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Moderation (matrix: listing.approve, listing.reject, listing.remove; admin and moderator)
-// ---------------------------------------------------------------------------
-
-/** pending_review → active. Sets published_at, ranked_at and expires_at (30 days until S3.1 reads the slot's duration). */
-export async function approveListing(listingId: string) {
-  const blocked = await blockedWriteError();
-  if (blocked) return blocked;
-
-  try {
-    const auth = await authorizeListing('listing.approve', listingId);
-    if (auth.error) return { data: null, error: auth.error };
-    const actor = auth.data;
-
-    const notify = await prisma.$transaction(async (tx) => {
-      const existing = await tx.listing.findUnique({
-        where: { id: listingId },
-        select: { status: true, title: true, owner_id: true },
-      });
-      if (!existing || existing.status !== 'pending_review') {
-        throw new Error('NOT_PENDING');
-      }
-
-      await transitionListing(tx, listingId, 'active', 'pending_review');
-      const now = new Date();
-      await tx.listing.update({
-        where: { id: listingId },
-        data: {
-          activated_at: now,
-          published_at: now,
-          ranked_at: now,
-          last_renewed_at: now,
-          expires_at: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-          rejection_reason: null,
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'listing_approved',
-          entity_type: 'listing',
-          entity_id: listingId,
-          actor_id: actor.id,
-          old_value: { status: existing.status } as Prisma.InputJsonValue,
-          new_value: { status: 'active' } as Prisma.InputJsonValue,
-        },
-      });
-      return { ownerId: existing.owner_id, title: existing.title };
-    });
-
-    // Fired after commit so it only reflects a successful approval; best-effort.
-    await notifyInApp({
-      recipientId: notify.ownerId,
-      template: 'listing_approved',
-      title: 'Listing Approved',
-      body: `Your listing "${notify.title}" is now live and visible to prospects.`,
-      deepLink: `/listing/${listingId}`,
-      entityType: 'listing',
-      entityId: listingId,
-      payload: { listing_title: notify.title },
-    });
-
-    revalidatePath('/admin/listings');
-    return { data: { id: listingId }, error: null };
-  } catch (e: unknown) {
-    if (maybeErrorMessage(e) === 'NOT_PENDING') {
-      return err('CONFLICT', 'This listing is no longer pending review.');
-    }
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-/** pending_review → rejected, with a reason the lister sees. The lister edits and resubmits. */
-export async function rejectListing(listingId: string, reason: string) {
-  const blocked = await blockedWriteError();
-  if (blocked) return blocked;
-
-  try {
-    const auth = await authorizeListing('listing.reject', listingId);
-    if (auth.error) return { data: null, error: auth.error };
-    const actor = auth.data;
-
-    const notify = await prisma.$transaction(async (tx) => {
-      const existing = await tx.listing.findUnique({
-        where: { id: listingId },
-        select: { status: true, title: true, owner_id: true },
-      });
-      if (!existing || existing.status !== 'pending_review') throw new Error('NOT_PENDING');
-
-      await transitionListing(tx, listingId, 'rejected', 'pending_review');
-      await tx.listing.update({ where: { id: listingId }, data: { rejection_reason: reason } });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'listing_rejected',
-          entity_type: 'listing',
-          entity_id: listingId,
-          actor_id: actor.id,
-          old_value: { status: existing.status } as Prisma.InputJsonValue,
-          new_value: { status: 'rejected' } as Prisma.InputJsonValue,
-          note: reason,
-        },
-      });
-      return { ownerId: existing.owner_id, title: existing.title };
-    });
-
-    await notifyInApp({
-      recipientId: notify.ownerId,
-      template: 'listing_rejected',
-      title: 'Listing Needs Changes',
-      body: `Your listing "${notify.title}" was not approved. Reason: ${reason}. Update it and resubmit.`,
-      deepLink: '/owner',
-      entityType: 'listing',
-      entityId: listingId,
-      payload: { listing_title: notify.title, reason },
-    });
-
-    revalidatePath('/admin/listings');
-    return { data: { id: listingId }, error: null };
-  } catch (e: unknown) {
-    if (maybeErrorMessage(e) === 'NOT_PENDING') {
-      return err('CONFLICT', 'This listing is no longer pending review.');
-    }
-    console.error('[Error]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-/** Any non-terminal state → removed (a take-down: the slot is not refunded, the lister is told). */
-export async function removeListing(listingId: string, reason: string) {
-  const blocked = await blockedWriteError();
-  if (blocked) return blocked;
-
-  try {
-    const auth = await authorizeListing('listing.remove', listingId);
-    if (auth.error) return { data: null, error: auth.error };
-    const actor = auth.data;
-
-    const notify = await prisma.$transaction(async (tx) => {
-      const existing = await tx.listing.findUnique({
-        where: { id: listingId },
-        select: { status: true, title: true, owner_id: true },
-      });
-      if (!existing) throw new Error('NOT_FOUND');
-
-      await transitionListing(tx, listingId, 'removed');
-      await tx.listing.update({ where: { id: listingId }, data: { rejection_reason: reason } });
-
-      await tx.auditLog.create({
-        data: {
-          action: 'listing_removed',
-          entity_type: 'listing',
-          entity_id: listingId,
-          actor_id: actor.id,
-          old_value: { status: existing.status } as Prisma.InputJsonValue,
-          new_value: { status: 'removed' } as Prisma.InputJsonValue,
-          note: reason,
-        },
-      });
-      return { ownerId: existing.owner_id, title: existing.title };
-    });
-
-    await notifyInApp({
-      recipientId: notify.ownerId,
-      template: 'listing_removed',
-      title: 'Listing Removed',
-      body: `Your listing "${notify.title}" was taken down by a moderator. Reason: ${reason}.`,
-      deepLink: '/owner',
-      entityType: 'listing',
-      entityId: listingId,
-      payload: { listing_title: notify.title, reason },
-    });
-
-    revalidatePath('/admin/listings');
-    return { data: { id: listingId }, error: null };
-  } catch (e: unknown) {
-    const msg = maybeErrorMessage(e) ?? '';
-    if (msg === 'NOT_FOUND') return err('NOT_FOUND', 'Listing not found.');
-    if (msg.includes('illegal_transition')) return err('CONFLICT', 'This listing can no longer be removed.');
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }

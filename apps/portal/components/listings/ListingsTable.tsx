@@ -3,53 +3,35 @@
 import React, { useState, useTransition, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import {
-  approveListing, rejectListing, removeListing, errorMessage,
-  type ListingListItem, type ListingStats,
-} from '@Gezalink/api';
+import type { ListingListItem, ListingStats } from '@Gezalink/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
-} from '@/components/ui/dialog';
 import { DataTable } from '@/components/ui/data-table';
 import { StatTile } from '@/components/ui/stat-tile';
 import { ColumnDef } from '@tanstack/react-table';
 import {
-  Building2, MapPin, MoreHorizontal, CheckCircle, XCircle, RefreshCw, Eye, Clock, Trash2,
-  Search, X, SearchX, Loader2,
+  Building2, MapPin, CheckCircle, RefreshCw, Eye, Clock,
+  Search, X, SearchX,
 } from 'lucide-react';
 import { ListingTabs } from './ListingTabs';
 import { ListingStatusBadge } from './listing-meta';
 import { formatETB, daysUntil } from '@/lib/utils';
-
-/** `listing.approve`, `listing.reject` and `listing.remove` are Admin and Moderator; finance reads. */
-const MODERATION_ROLES = ['admin', 'moderator'];
 
 interface ListingsTableProps {
   initialListings: ListingListItem[];
   total: number;
   stats: ListingStats;
   subCities: { id: string; name: string; city: { name: string } }[];
-  actorRole: string;
 }
 
-type ReasonAction = { kind: 'reject' | 'remove'; listing: ListingListItem };
-
-export function ListingsTable({ initialListings, total, stats, subCities, actorRole }: ListingsTableProps) {
+export function ListingsTable({ initialListings, total, stats, subCities }: ListingsTableProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isNavPending, startNav] = useTransition();
-  const canModerate = MODERATION_ROLES.includes(actorRole);
 
   const page = Number(searchParams.get('page') ?? '1') || 1;
   const pageSize = Number(searchParams.get('pageSize') ?? '20') || 20;
@@ -82,42 +64,6 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput]);
 
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [, startAction] = useTransition();
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [reasonAction, setReasonAction] = useState<ReasonAction | null>(null);
-  const [reason, setReason] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const runApprove = (id: string) => {
-    setActionError(null);
-    setBusyId(id);
-    startAction(async () => {
-      const res = await approveListing(id);
-      setBusyId(null);
-      if (res?.error) setActionError(errorMessage(res.error));
-      else router.refresh();
-    });
-  };
-
-  const submitReason = () => {
-    if (!reasonAction || !reason.trim()) return;
-    setActionError(null);
-    setSubmitting(true);
-    startAction(async () => {
-      const fn = reasonAction.kind === 'reject' ? rejectListing : removeListing;
-      const res = await fn(reasonAction.listing.id, reason.trim());
-      setSubmitting(false);
-      if (res.error) {
-        setActionError(errorMessage(res.error));
-      } else {
-        setReasonAction(null);
-        setReason('');
-        router.refresh();
-      }
-    });
-  };
-
   const hasActiveFilters = Boolean(searchQuery || status || subCityId || expiring);
   const clearFilters = () => {
     setSearchInput('');
@@ -132,7 +78,7 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
         cell: ({ row }) => {
           const l = row.original;
           return (
-            <Link href={`/admin/listings/${l.id}`} className="flex items-center gap-3 group">
+            <Link href={`/admin/moderation/listings/${l.id}`} className="flex items-center gap-3 group">
               <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
                 <Building2 className="h-4 w-4" />
               </div>
@@ -213,81 +159,23 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
       },
       {
         id: 'actions',
-        header: () => <div className="text-right">Actions</div>,
-        cell: ({ row }) => {
-          const l = row.original;
-          const rowBusy = busyId === l.id;
-          const removable = !['rented', 'sold', 'removed', 'archived'].includes(l.status);
-          return (
-            <div className="flex items-center justify-end gap-1">
-              {l.status === 'pending_review' && canModerate && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Approve listing"
-                  disabled={rowBusy}
-                  onClick={() => runApprove(l.id)}
-                  className="text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10"
-                >
-                  {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
-                </Button>
-              )}
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={rowBusy} />}>
-                  <MoreHorizontal className="h-4 w-4" />
-                  <span className="sr-only">Open menu</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-44">
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-
-                    <DropdownMenuItem onClick={() => router.push(`/admin/listings/${l.id}`)}>
-                      <Eye className="mr-2 h-4 w-4" /> View Detail
-                    </DropdownMenuItem>
-
-                    {l.status === 'pending_review' && canModerate && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => runApprove(l.id)}
-                          className="text-emerald-600 focus:bg-emerald-500/10 focus:text-emerald-600 dark:text-emerald-400 dark:focus:text-emerald-400 [&_svg]:text-emerald-600 dark:[&_svg]:text-emerald-400"
-                        >
-                          <CheckCircle className="mr-2 h-4 w-4" /> Approve
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => { setActionError(null); setReasonAction({ kind: 'reject', listing: l }); setReason(''); }}
-                          className="text-destructive focus:bg-destructive/10 focus:text-destructive [&_svg]:text-destructive"
-                        >
-                          <XCircle className="mr-2 h-4 w-4" /> Reject
-                        </DropdownMenuItem>
-                      </>
-                    )}
-
-                    {removable && canModerate && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => { setActionError(null); setReasonAction({ kind: 'remove', listing: l }); setReason(''); }}
-                          variant="destructive"
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" /> Remove
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          );
-        },
+        header: () => <div className="text-right">Review</div>,
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end">
+            <Link
+              href={`/admin/moderation/listings/${row.original.id}`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs text-foreground hover:bg-muted"
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden />
+              {row.original.status === 'pending_review' ? 'Review' : 'Open'}
+            </Link>
+          </div>
+        ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busyId, canModerate, router]
+    []
   );
-
-  const isReject = reasonAction?.kind === 'reject';
 
   return (
     <div className="space-y-6">
@@ -336,12 +224,6 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           onClick={() => updateParams({ status: 'active', expiring: 'true' })}
         />
       </div>
-
-      {actionError && !reasonAction && (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          {actionError}
-        </div>
-      )}
 
       {/* Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -433,49 +315,6 @@ export function ListingsTable({ initialListings, total, stats, subCities, actorR
           )
         }
       />
-
-      {/* Reject / remove: both need a reason the lister will see */}
-      <Dialog open={!!reasonAction} onOpenChange={(v) => { if (!v && !submitting) { setReasonAction(null); setReason(''); setActionError(null); } }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              {isReject ? <XCircle className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
-              {isReject ? 'Reject listing' : 'Remove listing'}
-            </DialogTitle>
-            <DialogDescription>
-              Provide a reason for {isReject ? 'rejecting' : 'removing'}{' '}
-              <span className="font-medium text-foreground">{reasonAction?.listing.title}</span>.{' '}
-              {isReject
-                ? 'The lister will be notified and can fix and resubmit.'
-                : 'A take-down is final and the posting fee is not refunded. The lister will be notified.'}
-            </DialogDescription>
-          </DialogHeader>
-
-          <Textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Missing photos, misleading price, prohibited content…"
-            rows={3}
-            className="resize-none"
-          />
-
-          {actionError && <p className="text-sm text-destructive">{actionError}</p>}
-
-          <DialogFooter className="gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => { setReasonAction(null); setReason(''); setActionError(null); }}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={submitReason} disabled={submitting || !reason.trim()}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isReject ? 'Reject listing' : 'Remove listing'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

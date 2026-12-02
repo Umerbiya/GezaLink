@@ -1,27 +1,15 @@
-import { getListingReports } from '@Gezalink/api';
-import { ListingReportsTable } from '@/components/listing-reports/ListingReportsTable';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Listing Reports | Gezalink Portal' };
-
-export default async function ListingReportsPage({
+// v1 `listing-reports` is `moderation/reports` since S3.3 (spec roles-and-permissions §4); old bookmarks and stored
+// notification links keep working.
+export default async function LegacyListingReportsPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>;
   searchParams: Promise<{ status?: string }>;
 }) {
-  const resolved = await searchParams;
-  const { data: reports, error } = await getListingReports({ status: resolved.status });
-
-  if (error || !reports) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-muted-foreground">Failed to load listing reports.</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 py-2">
-      <ListingReportsTable reports={reports} />
-    </div>
-  );
+  const { locale } = await params;
+  const { status } = await searchParams;
+  redirect(`/${locale}/admin/moderation/reports${status ? `?status=${encodeURIComponent(status)}` : ''}`);
 }

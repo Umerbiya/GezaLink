@@ -14,6 +14,8 @@ import { resolve } from 'node:path';
  * should need a DOM, a server, or a database.
  */
 export default defineConfig({
+  // Components under test are rendered to a string (`react-dom/server`), so .tsx needs the automatic JSX runtime.
+  esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
     include: ['lib/**/*.test.ts', 'src/**/*.test.ts', 'components/**/*.test.ts'],

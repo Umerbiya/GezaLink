@@ -332,6 +332,10 @@ model Listing {
   // Written only by `_move_listing` and `_stamp_listing_review`.
   reviewed_hash String?
 
+  // When the listing last entered `pending_review` (S3.3): the moderation queue's "age". Stamped by trg_listings_review_queued,
+  // so every way into review sets it; never written by application code.
+  review_queued_at DateTime? @db.Timestamptz(6)
+
   // Free-text area name, and the display name of the agent handling this listing (R11).
   neighborhood       String?
   agent_display_name String?

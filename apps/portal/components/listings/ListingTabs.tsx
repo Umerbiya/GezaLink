@@ -17,9 +17,9 @@ function ListingTabsInner() {
 
   const tabs = [
     { name: 'All Listings', href: '/admin/listings', icon: Building2, isActive: isAll },
-    { name: 'Pending Review', href: '/admin/listings?status=pending_review', icon: Clock, isActive: onListingsPage && currentStatus === 'pending_review' },
+    { name: 'Moderation queue', href: '/admin/moderation/listings', icon: Clock, isActive: false },
     { name: 'Active', href: '/admin/listings?status=active', icon: CheckCircle2, isActive: onListingsPage && currentStatus === 'active' },
-    { name: 'Rejected', href: '/admin/listings?status=rejected', icon: XCircle, isActive: onListingsPage && currentStatus === 'rejected' },
+    { name: 'Rejected', href: '/admin/moderation/listings?tab=rejected', icon: XCircle, isActive: false },
   ];
 
   return (

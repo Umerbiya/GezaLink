@@ -28,7 +28,7 @@
  * | any non-terminal | removed | moderator | `removeListing` | listing.remove |
  * | any non-terminal | archived | lister | `archiveListing` | listing.archive |
  *
- * Side effects owned by later phases are marked `SEAM` below (offers S5.2, notifications S3.3 / S5.5, orders S4.x): the door
+ * Side effects owned by later phases are marked `SEAM` below (offers S5.2, orders S4.x; the moderator notices are S3.3, done): the door
  * is where they will be called, so they do not have to be found again.
  */
 
@@ -36,6 +36,7 @@ import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import * as billing from '../billing';
+import type { NotificationKey } from '../notifications';
 import { reviewInPending, type CheckSummary, type ReviewOutcome } from './checks';
 import {
   contentUnchangedSinceReview,
@@ -133,6 +134,15 @@ async function withdrawPendingRevision(tx: Tx, listingId: string, why: string): 
   await tx.$queryRaw`
     SELECT public._move_revision(${pending.id}::uuid, 'withdrawn'::"ListingRevisionStatus", 'pending'::"ListingRevisionStatus",
                                  ${why}::text, NULL::text)`;
+}
+
+/**
+ * Tells the lister about a moderator's decision (`notifications` templates `listing.approved` / `rejected` / `removed`). It queues
+ * a `notification.send` job through `_enqueue_listing_notification`, in the transaction of the decision, so the lister is told
+ * if and only if the decision committed; `apps/api` renders it in the lister's language and delivers it.
+ */
+async function notifyLister(tx: Tx, id: string, key: NotificationKey, vars: Record<string, unknown>): Promise<void> {
+  await tx.$queryRaw`SELECT public._enqueue_listing_notification(${id}::uuid, ${key}::text, ${JSON.stringify(vars)}::jsonb)`;
 }
 
 async function requireVerifiedPhone(tx: Tx, profileId: string): Promise<void> {
@@ -280,21 +290,23 @@ export async function archiveListing(tx: Tx, actor: Actor, input: { id: string }
  * Auto-publish (S3.2) is not this door: it is `_auto_publish_listing`, called from `checks/review.ts`, so a moderator's
  * approval and the system's stay distinguishable in the audit log (`listing_approved` / `listing_auto_published`).
  *
- * SEAM (S3.3): the lister is notified (`listing.approved`).
+ * The lister is notified (`listing.approved`, S3.3).
  */
 export async function approveListing(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
   const rec = await load(tx, input.id);
   assertCan(actor, 'listing.approve', { listingOwnerId: rec.owner_id });
   requireFrom(rec, ['pending_review']);
   const slot = await billing.attachedListingSlot(tx, rec.id);
-  return move(tx, rec, 'active', { expiresAt: expiryFrom(new Date(), slot.durationDays) });
+  const result = await move(tx, rec, 'active', { expiresAt: expiryFrom(new Date(), slot.durationDays) });
+  await notifyLister(tx, rec.id, 'listing.approved', {});
+  return result;
 }
 
 /**
  * pending_review -> rejected, with a reason code (spec §2) and an optional note (required for `other`). The slot goes back to
  * the lister as a credit (decision Q3), and a resubmission uses it.
  *
- * SEAM (S3.3): the lister is notified (`listing.rejected`, with the reason and a link to fix it).
+ * The lister is notified (`listing.rejected`, S3.3) with the reason, the note and a link to fix the listing.
  */
 export async function rejectListing(
   tx: Tx,
@@ -308,6 +320,7 @@ export async function rejectListing(
   if (input.reason_code === 'other' && !input.note?.trim()) throw new DomainError('reason_required');
   const result = await move(tx, rec, 'rejected', { reason: formatRejection(input.reason_code, input.note) });
   await billing.returnListingSlot(tx, slotListing(rec));
+  await notifyLister(tx, rec.id, 'listing.rejected', { reason_code: input.reason_code, note: input.note?.trim() || null });
   return result;
 }
 
@@ -315,7 +328,7 @@ export async function rejectListing(
  * Any non-terminal -> removed (a take-down). The slot is not refunded, and a pending edit is withdrawn. The reason is
  * required: it is shown to the lister and written to the audit log (`listing_removed`).
  *
- * SEAM (S3.3): the lister is notified (`listing.removed`).
+ * The lister is notified (`listing.removed`, S3.3) with the reason.
  */
 export async function removeListing(
   tx: Tx,
@@ -328,7 +341,9 @@ export async function removeListing(
   const reason = input.reason?.trim();
   if (!reason) throw new DomainError('reason_required');
   await withdrawPendingRevision(tx, rec.id, 'listing_removed');
-  return move(tx, rec, 'removed', { reason });
+  const result = await move(tx, rec, 'removed', { reason });
+  await notifyLister(tx, rec.id, 'listing.removed', { reason });
+  return result;
 }
 
 // ---------------------------------------------------------------------------------------------
