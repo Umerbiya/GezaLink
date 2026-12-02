@@ -250,6 +250,32 @@ export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthS
   return {};
 }
 
+// ── Verify the phone of a signed-in user (S3.6) ───────────────────────────────
+
+/**
+ * Send the one-time code that confirms a phone number for the account that is signed in now. This is not sign-up and not
+ * recovery: the user already has a session (a Google sign-in has no phone at all, and a sign-up number may have changed), and the
+ * code only ever proves the number. It is the same `phoneNumber.sendOtp` the sign-up uses.
+ */
+export async function sendMyPhoneOtp(phone: string): Promise<AuthServiceResult> {
+  const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: toE164Ethiopia(phone) });
+  return error ? { error: toMessage(error) } : {};
+}
+
+/**
+ * Confirm that code. `updatePhoneNumber` makes Better Auth attach the number to the signed-in account (and mark it verified)
+ * instead of signing someone in by it. The server's `callbackOnVerification` then records the approved `phone` verification, which
+ * is what the submit gate (`phone_not_verified`) and the Phone verified badge read (`packages/auth/src/phone-verification.ts`).
+ */
+export async function verifyMyPhoneOtp(phone: string, code: string): Promise<AuthServiceResult> {
+  const { error } = await authClient.phoneNumber.verify({
+    phoneNumber: toE164Ethiopia(phone),
+    code: code.trim(),
+    updatePhoneNumber: true,
+  });
+  return error ? { error: toMessage(error) } : {};
+}
+
 // ── Google OAuth ───────────────────────────────────────────────────────────────
 
 /**

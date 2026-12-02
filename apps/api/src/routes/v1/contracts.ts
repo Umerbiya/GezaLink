@@ -98,6 +98,7 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'listings.renew': ({ tx, actor, input }) => listings.renewListing(tx, need(actor), input),
   'listings.requestVideo': ({ tx, actor, input }) => listings.requestVideoSlot(tx, need(actor), { listing_id: input.id, content_type: input.content_type, size_bytes: input.size_bytes }),
   'listings.resume': ({ tx, actor, input }) => listings.resumeListing(tx, need(actor), input),
+  'listings.saveDraft': ({ tx, actor, input }) => listings.saveDraft(tx, need(actor), input),
   'listings.setMediaOrder': ({ tx, actor, input }) => listings.setMediaOrder(tx, need(actor), { listing_id: input.id, ids: input.ids }),
   'listings.setPrimaryMedia': ({ tx, actor, input }) => listings.setPrimaryMedia(tx, need(actor), { listing_id: input.id, media_id: input.media_id }),
   'listings.submit': ({ tx, actor, input }) => listings.submitListing(tx, need(actor), input),

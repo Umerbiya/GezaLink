@@ -426,3 +426,225 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S3.5 | `listerPage.titleIndividual` | {name} on Gezalink | {name} በGezalink | Page title / meta description |
 | S3.5 | `listerPage.descriptionIndividual` | Live listings from {name} on Gezalink. | የ{name} በቀጥታ ላይ ያሉ ዝርዝሮች በGezalink። | Page title / meta description |
 | S3.5 | `listerPage.notice` | Contact details are shared per listing, not on this page. | የመገናኛ መረጃ በዝርዝር ነው የሚጋራው፣ በዚህ ገጽ ላይ አይደለም። |  |
+| S3.6 | `wizard.review.msg.duplicate_photos_warn_one` | 1 photo looks like one on another listing. Use your own photos. | 1 ፎቶ በሌላ ዝርዝር ላይ ካለ ጋር ይመሳሰላል። የራስዎን ፎቶዎች ይጠቀሙ። |  |
+| S3.6 | `wizard.review.msg.duplicate_photos_warn_many` | {count} photos look like ones on another listing. Use your own photos. | {count} ፎቶዎች በሌላ ዝርዝር ላይ ካሉ ጋር ይመሳሰላሉ። የራስዎን ፎቶዎች ይጠቀሙ። |  |
+| S3.6 | `account.myListings` | My listings | የእኔ ዝርዝሮች |  |
+| S3.6 | `account.myListingsHint` | Publish, edit and renew your listings | ዝርዝሮችዎን ያትሙ፣ ያስተካክሉ እና ያድሱ |  |
+| S3.6 | `account.verification` | Verification | ማረጋገጫ |  |
+| S3.6 | `account.verificationHint` | Phone, ID and business licence | ስልክ፣ መታወቂያ እና የንግድ ፈቃድ |  |
+| S3.6 | `lister.title` | My listings | የእኔ ዝርዝሮች |  |
+| S3.6 | `lister.action.submit` | Submit for review | ለግምገማ አስገባ |  |
+| S3.6 | `lister.newListingA11y` | Create a new listing | አዲስ ዝርዝር ፍጠር |  |
+| S3.6 | `lister.loadFailed` | We could not load your listings. | ዝርዝሮችዎን መጫን አልተቻለም። |  |
+| S3.6 | `lister.endsOn` | {count} days left | {count} ቀናት ቀርተዋል |  |
+| S3.6 | `lister.endsToday` | Ends today | ዛሬ ያበቃል |  |
+| S3.6 | `lister.ended` | Ended | አብቅቷል |  |
+| S3.6 | `lister.photos` | {count} photos | {count} ፎቶዎች |  |
+| S3.6 | `lister.openA11y` | Open {title} | {title}ን ክፈት |  |
+| S3.6 | `lister.moreActions` | More actions | ተጨማሪ ድርጊቶች |  |
+| S3.6 | `lister.cancel` | Cancel | ተወው |  |
+| S3.6 | `lister.confirmArchive` | Delete this listing? It cannot come back. | ይህን ዝርዝር ይሰርዙ? መመለስ አይቻልም። | Delete = archive; it cannot come back |
+| S3.6 | `lister.confirmPause` | Hide this listing from search? The time left on it keeps running. | ይህን ዝርዝር ከፍለጋ ይደብቁ? የቀረው ጊዜ መቁጠሩን ይቀጥላል። |  |
+| S3.6 | `lister.confirmRenew` | Renew this listing? It goes back to review if anything changed. | ይህን ዝርዝር ያድሱ? የተለወጠ ነገር ካለ ወደ ግምገማ ይመለሳል። |  |
+| S3.6 | `lister.confirmSubmit` | Submit this listing for review? | ይህን ዝርዝር ለግምገማ ያስገቡ? |  |
+| S3.6 | `lister.closeTitle` | How did it end? | እንዴት ተጠናቀቀ? |  |
+| S3.6 | `lister.closeRented` | It was rented | ተከራይቷል |  |
+| S3.6 | `lister.closeSold` | It was sold | ተሽጧል |  |
+| S3.6 | `lister.actionDone` | Done. | ተጠናቅቋል። |  |
+| S3.6 | `lister.wentLive` | Your listing is live. | ዝርዝርዎ በቀጥታ ላይ ነው። |  |
+| S3.6 | `lister.submittedForReview` | Submitted. A moderator will review it, and we will tell you the result. | ገብቷል። አወያይ ይገመግመዋል፤ ውጤቱንም እንነግርዎታለን። |  |
+| S3.6 | `lister.status.draft` | Draft | ረቂቅ |  |
+| S3.6 | `lister.status.pending_payment` | Waiting for payment | ክፍያ ይጠበቃል |  |
+| S3.6 | `lister.status.pending_review` | In review | በግምገማ ላይ |  |
+| S3.6 | `lister.status.active` | Live | በቀጥታ ላይ |  |
+| S3.6 | `lister.status.paused` | Paused | ለጊዜው ቆሟል | Same text as `owner.statusPaused` |
+| S3.6 | `lister.status.under_offer` | Under offer | ቅድመ ስምምነት ላይ | Same wording as `card.underOffer` (see S2.4): not "ቅናሽ", which reads as a discount |
+| S3.6 | `lister.status.rented` | Rented | ተከራይቷል |  |
+| S3.6 | `lister.status.sold` | Sold | ተሽጧል |  |
+| S3.6 | `lister.status.expired` | Expired | አብቅቷል |  |
+| S3.6 | `lister.status.rejected` | Changes requested | ለውጦች ተጠይቀዋል |  |
+| S3.6 | `lister.status.removed` | Removed | ተወግዷል | A moderator take-down: must read as final |
+| S3.6 | `lister.status.archived` | Archived | በማህደር ተቀምጧል |  |
+| S3.6 | `lister.detail.title` | Your listing | ዝርዝርዎ |  |
+| S3.6 | `lister.detail.checks` | Latest automatic checks | የቅርብ ጊዜ አውቶማቲክ ፍተሻዎች |  |
+| S3.6 | `lister.detail.noChecks` | Nothing has been checked yet. The checks run when you submit. | ገና ምንም አልተፈተሸም። ፍተሻዎቹ ሲያስገቡ ይሠራሉ። |  |
+| S3.6 | `lister.detail.price` | Price | ዋጋ |  |
+| S3.6 | `lister.detail.perMonth` | {price} per month | በወር {price} |  |
+| S3.6 | `lister.detail.photoCount` | Photos | ፎቶዎች |  |
+| S3.6 | `lister.detail.location` | Location | አካባቢ |  |
+| S3.6 | `lister.detail.endsAt` | Ends | ያበቃል |  |
+| S3.6 | `lister.detail.availableFrom` | Available from | የሚገኝበት ቀን |  |
+| S3.6 | `lister.detail.revisionTitle` | Your edit is waiting for review | የእርስዎ ማስተካከያ ግምገማ እየጠበቀ ነው |  |
+| S3.6 | `lister.detail.revisionBody` | The current version stays live until a moderator approves the change. | አወያይ ለውጡን እስኪያጸድቅ ድረስ አሁን ያለው ስሪት በቀጥታ ላይ ይቆያል። |  |
+| S3.6 | `lister.detail.viewPublic` | View the public page | የሕዝብ ገጹን ይመልከቱ |  |
+| S3.6 | `lister.detail.notFound` | We could not find this listing. | ይህን ዝርዝር ማግኘት አልቻልንም። |  |
+| S3.6 | `lister.gate.phoneTitle` | Verify your phone to publish | ለማተም ስልክዎን ያረጋግጡ |  |
+| S3.6 | `lister.gate.phoneBody` | You can write drafts now. A listing can be submitted once your phone number is confirmed with a one-time code. | አሁን ረቂቆችን መጻፍ ይችላሉ። ዝርዝር ሊገባ የሚችለው ስልክ ቁጥርዎ በአንድ ጊዜ ኮድ ከተረጋገጠ በኋላ ነው። |  |
+| S3.6 | `lister.gate.verifyPhone` | Verify my phone | ስልኬን አረጋግጥ |  |
+| S3.6 | `lister.gate.verifyTitle` | Get verified | ይረጋገጡ |  |
+| S3.6 | `lister.gate.verifyBodyOwner` | Verified owners skip the manual review when every automatic check passes. Submit your ID. | የተረጋገጡ ባለቤቶች ሁሉም አውቶማቲክ ፍተሻዎች ሲያልፉ በእጅ ግምገማውን ይዘላሉ። መታወቂያዎን ያስገቡ። |  |
+| S3.6 | `lister.gate.verifyBodyAgency` | Verified agencies skip the manual review when every automatic check passes. Submit your business licence. | የተረጋገጡ ኤጀንሲዎች ሁሉም አውቶማቲክ ፍተሻዎች ሲያልፉ በእጅ ግምገማውን ይዘላሉ። የንግድ ፈቃድዎን ያስገቡ። |  |
+| S3.6 | `lister.gate.verifyNow` | Verify now | አሁን አረጋግጥ |  |
+| S3.6 | `wizard.title` | Create a listing | ዝርዝር ፍጠር |  |
+| S3.6 | `wizard.editTitle` | Edit listing | ዝርዝር አስተካክል |  |
+| S3.6 | `wizard.stepOf` | Step {step} of {count} | ደረጃ {step} ከ{count} |  |
+| S3.6 | `wizard.draftSaved` | Your draft is saved. You can finish it later from My listings. | ረቂቅዎ ተቀምጧል። በኋላ ከ"የእኔ ዝርዝሮች" መጨረስ ይችላሉ። |  |
+| S3.6 | `wizard.leaveTitle` | Leave without finishing? | ሳይጨርሱ ይውጡ? |  |
+| S3.6 | `wizard.leaveBody` | Your draft is saved. You can finish it later. | ረቂቅዎ ተቀምጧል። በኋላ መጨረስ ይችላሉ። | Drafts are saved on every step |
+| S3.6 | `wizard.leave` | Leave | ውጣ |  |
+| S3.6 | `wizard.stay` | Keep editing | ማስተካከል ቀጥል |  |
+| S3.6 | `wizard.notEditable` | This listing cannot be edited now. | ይህ ዝርዝር አሁን ሊስተካከል አይችልም። |  |
+| S3.6 | `wizard.choose` | Choose | ይምረጡ |  |
+| S3.6 | `wizard.subCityPlaceholder` | Choose a sub-city | ክፍለ ከተማ ይምረጡ |  |
+| S3.6 | `wizard.searchSubCity` | Search sub-city or city | ክፍለ ከተማ ወይም ከተማ ይፈልጉ |  |
+| S3.6 | `wizard.map.open` | Pick on the map | በካርታ ላይ ምረጥ |  |
+| S3.6 | `wizard.map.change` | Change the pin | ምልክቱን ቀይር |  |
+| S3.6 | `wizard.map.set` | Pin placed | ምልክት ተቀምጧል |  |
+| S3.6 | `wizard.map.unset` | No pin yet | ገና ምልክት የለም |  |
+| S3.6 | `wizard.map.approxNote` | Buyers only see an approximate area, never the exact pin. | ገዢዎች ግምታዊ አካባቢ ብቻ ያያሉ፤ ትክክለኛ ምልክቱን በፍጹም አያዩም። |  |
+| S3.6 | `wizard.field.availabilityHint` | YYYY-MM-DD, or leave empty if it is available now | ዓዓዓዓ-ወወ-ቀቀ፣ አሁን የሚገኝ ከሆነ ባዶ ይተዉት |  |
+| S3.6 | `wizard.field.floorsHint` | How many floors the building has | ሕንፃው ስንት ፎቆች እንዳሉት |  |
+| S3.6 | `wizard.error.date` | Enter a date like 2027-01-15. | እንደ 2027-01-15 ያለ ቀን ያስገቡ። |  |
+| S3.6 | `wizard.photos.title` | Photos | ፎቶዎች |  |
+| S3.6 | `wizard.photos.library` | Library | ጋለሪ |  |
+| S3.6 | `wizard.photos.camera` | Camera | ካሜራ |  |
+| S3.6 | `wizard.photos.needDraft` | Finish the earlier steps first, so photos have a listing to belong to. | ፎቶዎች የሚገቡበት ዝርዝር እንዲኖር መጀመሪያ የቀደሙትን ደረጃዎች ይጨርሱ። |  |
+| S3.6 | `wizard.photos.coverHint` | The first photo is the cover. Use the arrows to change the order. | የመጀመሪያው ፎቶ ሽፋን ነው። ቅደም ተከተሉን ለመቀየር ቀስቶቹን ይጠቀሙ። |  |
+| S3.6 | `wizard.photos.removeConfirm` | Delete this photo? | ይህን ፎቶ ይሰርዙ? |  |
+| S3.6 | `wizard.photos.removeA11y` | Delete photo {n} | ፎቶ {n}ን ሰርዝ |  |
+| S3.6 | `wizard.photos.earlierA11y` | Move photo {n} earlier | ፎቶ {n}ን ወደፊት አንቀሳቅስ |  |
+| S3.6 | `wizard.photos.laterA11y` | Move photo {n} later | ፎቶ {n}ን ወደኋላ አንቀሳቅስ |  |
+| S3.6 | `wizard.photos.makeCoverA11y` | Make photo {n} the cover | ፎቶ {n}ን ሽፋን አድርግ |  |
+| S3.6 | `wizard.photos.uploading` | Uploading… | በመስቀል ላይ… |  |
+| S3.6 | `wizard.photos.limit` | You can add up to {max} photos. | እስከ {max} ፎቶዎችን መጨመር ይችላሉ። |  |
+| S3.6 | `wizard.photos.permission` | Allow access in your phone settings to add photos. | ፎቶዎችን ለመጨመር በስልክዎ ቅንብሮች ውስጥ መዳረሻን ይፍቀዱ። |  |
+| S3.6 | `wizard.video.title` | Video (optional) | ቪዲዮ (አማራጭ) |  |
+| S3.6 | `wizard.video.limits` | 1 max · MP4 or WebM · up to 50 MB | ቢበዛ 1 · MP4 ወይም WebM · እስከ 50 ሜባ |  |
+| S3.6 | `wizard.video.saveFirst` | Save the listing first | መጀመሪያ ዝርዝሩን ያስቀምጡ |  |
+| S3.6 | `wizard.video.add` | Add video | ቪዲዮ ጨምር |  |
+| S3.6 | `wizard.video.play` | Play video | ቪዲዮ አጫውት |  |
+| S3.6 | `wizard.video.remove` | Remove video | ቪዲዮ አስወግድ |  |
+| S3.6 | `wizard.video.noPreview` | The video preview is not ready yet. | የቪዲዮው ቅድመ እይታ ገና አልተዘጋጀም። |  |
+| S3.6 | `wizard.video.errTitle` | The video could not be added | ቪዲዮው መጨመር አልተቻለም |  |
+| S3.6 | `wizard.review.phoneBody` | A listing can only be submitted from a verified phone number. Your draft is saved. | ዝርዝር ሊገባ የሚችለው ከተረጋገጠ ስልክ ቁጥር ብቻ ነው። ረቂቅዎ ተቀምጧል። |  |
+| S3.6 | `wizard.review.verifyPhone` | Verify my phone | ስልኬን አረጋግጥ |  |
+| S3.6 | `wizard.review.toMyListings` | Back to my listings | ወደ ዝርዝሮቼ ተመለስ |  |
+| S3.6 | `wizard.review.incomplete` | Some steps still need something. Fix them to submit. | አንዳንድ ደረጃዎች አሁንም የሚያስፈልጋቸው ነገር አለ። ለማስገባት ያስተካክሏቸው። |  |
+| S3.6 | `wizard.review.rejectionNote` | Reviewer note | የገምጋሚ ማስታወሻ |  |
+| S3.6 | `phone.title` | Verify your phone | ስልክዎን ያረጋግጡ |  |
+| S3.6 | `phone.body` | We send a one-time code by SMS. You need a verified number to publish a listing. | በኤስኤምኤስ የአንድ ጊዜ ኮድ እንልካለን። ዝርዝር ለማተም የተረጋገጠ ቁጥር ያስፈልግዎታል። | SMS one-time code |
+| S3.6 | `phone.sendCode` | Send the code | ኮዱን ላክ |  |
+| S3.6 | `phone.sending` | Sending… | በመላክ ላይ… |  |
+| S3.6 | `phone.invalid` | Enter an Ethiopian mobile number, for example 0911 123 456. | የኢትዮጵያ ሞባይል ቁጥር ያስገቡ፣ ለምሳሌ 0911 123 456። |  |
+| S3.6 | `phone.done` | Your phone is verified. | ስልክዎ ተረጋግጧል። |  |
+| S3.6 | `phone.backToListing` | Continue | ቀጥል |  |
+| S3.6 | `auth.otp.titlePhone` | Confirm your number | ቁጥርዎን ያረጋግጡ |  |
+| S3.6 | `auth.otp.confirmPhone` | Verify my phone | ስልኬን አረጋግጥ |  |
+| S3.6 | `verify.title` | Verification | ማረጋገጫ |  |
+| S3.6 | `verify.intro` | Badges tell seekers who they are dealing with. They are earned by a moderator's approval and can be taken away; nothing here can be bought. | ባጆች ፈላጊዎች ከማን ጋር እንደሚገናኙ ይነግራሉ። የሚገኙት በአወያይ ፈቃድ ሲሆን ሊነሱም ይችላሉ፤ እዚህ ምንም አይገዛም። | Must not suggest a badge can be bought |
+| S3.6 | `verify.phone` | Phone | ስልክ |  |
+| S3.6 | `verify.phoneVerified` | Phone verified | ስልክ ተረጋግጧል |  |
+| S3.6 | `verify.phoneNot` | Not verified yet | ገና አልተረጋገጠም |  |
+| S3.6 | `verify.phoneAction` | Verify my phone | ስልኬን አረጋግጥ |  |
+| S3.6 | `verify.kind.identity` | ID check | የመታወቂያ ማረጋገጫ |  |
+| S3.6 | `verify.kind.business_license` | Business licence | የንግድ ፈቃድ |  |
+| S3.6 | `verify.badge.identity` | Earns the Verified Owner badge | የተረጋገጠ ባለቤት ባጅ ያስገኛል | Badge name: "Verified Owner"; keep the term used by `TrustBadge` |
+| S3.6 | `verify.badge.business_license` | Earns the Verified Agency badge | የተረጋገጠ ኤጀንሲ ባጅ ያስገኛል | Badge name: "Verified Agency"; keep the term used by `TrustBadge` |
+| S3.6 | `verify.status.none` | Not submitted | አልገባም |  |
+| S3.6 | `verify.status.submitted` | Waiting for review | ግምገማ በመጠበቅ ላይ |  |
+| S3.6 | `verify.status.approved` | Verified | ተረጋግጧል |  |
+| S3.6 | `verify.status.rejected` | Not accepted | አልተቀበለም |  |
+| S3.6 | `verify.status.revoked` | Removed | ተነስቷል | A moderator removed the badge, or the document ended |
+| S3.6 | `verify.expires` | Valid until {date} | እስከ {date} ያገለግላል |  |
+| S3.6 | `verify.submit` | Submit | አስገባ |  |
+| S3.6 | `verify.resubmit` | Submit again | እንደገና አስገባ |  |
+| S3.6 | `verify.renew` | Submit a new one | አዲስ አስገባ |  |
+| S3.6 | `verify.reason` | Reason: {reason} | ምክንያት፦ {reason} |  |
+| S3.6 | `verify.wrongAccountIdentity` | An ID check is for an individual account. Your account is an agency, so verify with the business licence. | የመታወቂያ ማረጋገጫ ለግለሰብ መለያ ነው። መለያዎ ኤጀንሲ ስለሆነ በንግድ ፈቃድ ያረጋግጡ። |  |
+| S3.6 | `verify.wrongAccountLicence` | A business licence is for an agency account. Create your agency page on the Gezalink website first. | የንግድ ፈቃድ ለኤጀንሲ መለያ ነው። መጀመሪያ በGezalink ድር ጣቢያ የኤጀንሲ ገጽዎን ይፍጠሩ። | Points an individual to the website to create an agency page |
+| S3.6 | `verify.reason.unreadable` | The photos were not readable | ፎቶዎቹ ሊነበቡ አልቻሉም |  |
+| S3.6 | `verify.reason.document_mismatch` | The document does not match the details | ሰነዱ ከተሞላው ዝርዝር ጋር አይዛመድም |  |
+| S3.6 | `verify.reason.name_mismatch` | The name does not match your account | ስሙ ከመለያዎ ጋር አይዛመድም | Shown to the lister after a rejection |
+| S3.6 | `verify.reason.expired_document` | The document has expired | ሰነዱ ጊዜው አልፎበታል |  |
+| S3.6 | `verify.reason.document_not_accepted` | That kind of document is not accepted | ይህ ዓይነት ሰነድ አይቀበልም |  |
+| S3.6 | `verify.reason.suspected_fraud` | We could not confirm this document | ይህን ሰነድ ማረጋገጥ አልቻልንም | Said to the lister: must not accuse; "we could not confirm" is the intent |
+| S3.6 | `verify.reason.other` | See the reviewer note | የገምጋሚውን ማስታወሻ ይመልከቱ |  |
+| S3.6 | `verify.reason.document_invalid` | The document is no longer valid | ሰነዱ ከእንግዲህ ተቀባይነት የለውም |  |
+| S3.6 | `verify.reason.licence_lapsed` | The licence has lapsed | ፈቃዱ ጊዜው አልፎበታል |  |
+| S3.6 | `verify.reason.details_changed` | Your details changed | ዝርዝሮችዎ ተለውጠዋል |  |
+| S3.6 | `verify.reason.requested_by_user` | You asked for it to be removed | እንዲነሳ ጠይቀዋል |  |
+| S3.6 | `verify.reason.expired` | The document ended | የሰነዱ ጊዜ አብቅቷል |  |
+| S3.6 | `verify.reason.number_changed` | Your phone number changed | ስልክ ቁጥርዎ ተለውጧል |  |
+| S3.6 | `verify.submitTitle.identity` | Verify your ID | መታወቂያዎን ያረጋግጡ |  |
+| S3.6 | `verify.submitTitle.business_license` | Verify your business licence | የንግድ ፈቃድዎን ያረጋግጡ |  |
+| S3.6 | `verify.submitIntro.identity` | Take clear photos of your ID. A moderator checks them against the name on your account, usually within a day. | የመታወቂያዎን ግልጽ ፎቶዎች ያንሱ። አወያይ ከመለያዎ ስም ጋር ያመሳስላቸዋል፣ ብዙውን ጊዜ በአንድ ቀን ውስጥ። |  |
+| S3.6 | `verify.submitIntro.business_license` | Take clear photos of your trade licence. A moderator checks it against your agency name, usually within a day. | የንግድ ፈቃድዎን ግልጽ ፎቶዎች ያንሱ። አወያይ ከኤጀንሲዎ ስም ጋር ያመሳስለዋል፣ ብዙውን ጊዜ በአንድ ቀን ውስጥ። |  |
+| S3.6 | `verify.field.documentType` | Document type | የሰነድ ዓይነት |  |
+| S3.6 | `verify.field.documentNo` | Document number | የሰነድ ቁጥር |  |
+| S3.6 | `verify.field.name` | Name on the document | በሰነዱ ላይ ያለ ስም |  |
+| S3.6 | `verify.field.tin` | TIN (optional) | የግብር ከፋይ ቁጥር (አማራጭ) |  |
+| S3.6 | `verify.field.expiresIdentity` | Document expiry date (optional) | የሰነዱ ማብቂያ ቀን (አማራጭ) |  |
+| S3.6 | `verify.field.expiresLicence` | Licence renewal date | የፈቃዱ የሚታደስበት ቀን |  |
+| S3.6 | `verify.field.dateHint` | YYYY-MM-DD, as written on the document | ዓዓዓዓ-ወወ-ቀቀ፣ በሰነዱ ላይ እንደተጻፈው |  |
+| S3.6 | `verify.doc.national_id` | National ID | ብሔራዊ መታወቂያ |  |
+| S3.6 | `verify.doc.fayda` | Fayda ID | ፋይዳ መታወቂያ |  |
+| S3.6 | `verify.doc.passport` | Passport | ፓስፖርት |  |
+| S3.6 | `verify.doc.driving_licence` | Driving licence | መንጃ ፈቃድ |  |
+| S3.6 | `verify.doc.trade_license` | Trade licence | የንግድ ፈቃድ |  |
+| S3.6 | `verify.photos.title` | Photos of the document | የሰነዱ ፎቶዎች |  |
+| S3.6 | `verify.photos.hintIdentity` | Front of the ID, then the back. A third photo is optional. Lay it flat in good light. | የመታወቂያው ፊት፣ ከዚያ ጀርባ። ሦስተኛ ፎቶ አማራጭ ነው። በጥሩ ብርሃን ጠፍጣፋ ላይ ያስቀምጡት። |  |
+| S3.6 | `verify.photos.hintLicence` | One or two pages of the licence. Lay it flat in good light. | የፈቃዱ አንድ ወይም ሁለት ገጾች። በጥሩ ብርሃን ጠፍጣፋ ላይ ያስቀምጡት። |  |
+| S3.6 | `verify.photos.camera` | Take a photo | ፎቶ አንሳ |  |
+| S3.6 | `verify.photos.library` | Choose from gallery | ከጋለሪ ምረጥ |  |
+| S3.6 | `verify.photos.remove` | Remove photo {n} | ፎቶ {n}ን አስወግድ |  |
+| S3.6 | `verify.photos.count` | {count} of {max} photos | {count} ከ{max} ፎቶዎች |  |
+| S3.6 | `verify.photos.cameraDenied` | Allow the camera in your phone settings to photograph the document, or choose a photo from the gallery. | ሰነዱን ፎቶ ለማንሳት በስልክዎ ቅንብሮች ውስጥ ካሜራን ይፍቀዱ፣ ወይም ከጋለሪ ፎቶ ይምረጡ። |  |
+| S3.6 | `verify.photos.libraryDenied` | Allow photo access in your phone settings to choose a photo. | ፎቶ ለመምረጥ በስልክዎ ቅንብሮች ውስጥ የፎቶ መዳረሻን ይፍቀዱ። |  |
+| S3.6 | `verify.privacy` | Only our moderators see your document. It is kept private and deleted 90 days after a rejection or a removal. | ሰነድዎን የሚያዩት አወያዮቻችን ብቻ ናቸው። በግል ይጠበቃል፤ ከተቀባይነት ማጣት ወይም ከመነሳት 90 ቀናት በኋላ ይሰረዛል። | A promise about private storage and the 90-day deletion after a rejection or removal: check it is exact |
+| S3.6 | `verify.error.photos` | Add the photos of the document. | የሰነዱን ፎቶዎች ይጨምሩ። |  |
+| S3.6 | `verify.error.required` | This is required. | ይህ ያስፈልጋል። |  |
+| S3.6 | `verify.error.documentNoShort` | The number needs at least 3 characters. | ቁጥሩ ቢያንስ 3 ቁምፊዎች ያስፈልገዋል። |  |
+| S3.6 | `verify.error.documentNoLong` | The number is too long. | ቁጥሩ በጣም ረጅም ነው። |  |
+| S3.6 | `verify.error.nameShort` | The name needs at least 2 characters. | ስሙ ቢያንስ 2 ቁምፊዎች ያስፈልገዋል። |  |
+| S3.6 | `verify.error.nameLong` | The name is too long. | ስሙ በጣም ረጅም ነው። |  |
+| S3.6 | `verify.error.tin` | Use letters, numbers and dashes only. | ፊደላትን፣ ቁጥሮችን እና ሰረዞችን ብቻ ይጠቀሙ። |  |
+| S3.6 | `verify.error.date` | Enter a real date like 2027-01-15. | እንደ 2027-01-15 ያለ ትክክለኛ ቀን ያስገቡ። |  |
+| S3.6 | `verify.error.datePast` | The date must be today or later. | ቀኑ ዛሬ ወይም ከዚያ በኋላ መሆን አለበት። |  |
+| S3.6 | `verify.error.photosFew` | Add the right number of photos. | ትክክለኛውን የፎቶ ብዛት ይጨምሩ። |  |
+| S3.6 | `verify.submitted` | Submitted. A moderator will review it, and we will tell you the result. | ገብቷል። አወያይ ይገመግመዋል፤ ውጤቱንም እንነግርዎታለን። |  |
+| S3.6 | `verify.submitting` | Uploading and submitting… | በመስቀል እና በማስገባት ላይ… |  |
+| S3.6 | `verify.needPhone` | Verify your phone first. A document can be submitted only from a verified number. | መጀመሪያ ስልክዎን ያረጋግጡ። ሰነድ ሊገባ የሚችለው ከተረጋገጠ ቁጥር ብቻ ነው። |  |
+| S3.6 | `verify.loadFailed` | We could not load your verification status. | የማረጋገጫ ሁኔታዎን መጫን አልተቻለም። |  |
+| S3.6 | `listingError.generic` | Something went wrong. Please try again. | የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ። |  |
+| S3.6 | `listingError.network_error` | We could not reach Gezalink. Check your connection and try again. | Gezalink ላይ መድረስ አልተቻለም። ግንኙነትዎን ያረጋግጡ እና እንደገና ይሞክሩ። |  |
+| S3.6 | `listingError.unauthenticated` | Please sign in again to continue. | ለመቀጠል እባክዎ እንደገና ይግቡ። |  |
+| S3.6 | `listingError.forbidden` | You can only manage listings you've created. | የፈጠሯቸውን ዝርዝሮች ብቻ ማስተዳደር ይችላሉ። |  |
+| S3.6 | `listingError.not_found` | This listing no longer exists. | ይህ ዝርዝር ከእንግዲህ የለም። |  |
+| S3.6 | `listingError.invalid_status` | This listing is not in a state where that can be done. | ይህ ዝርዝር ያንን ለማድረግ በሚያስችል ሁኔታ ላይ አይደለም። |  |
+| S3.6 | `listingError.invalid_title` | Give your listing a title of at least 10 characters. | ለዝርዝርዎ ቢያንስ 10 ቁምፊዎች ያለው ርዕስ ይስጡ። |  |
+| S3.6 | `listingError.invalid_price` | Enter a valid price. | ትክክለኛ ዋጋ ያስገቡ። |  |
+| S3.6 | `listingError.invalid_sub_city` | Choose a valid location. | ትክክለኛ አካባቢ ይምረጡ። |  |
+| S3.6 | `listingError.invalid_coordinates` | The map location is invalid. Please pick a point on the map. | የካርታው ቦታ ልክ አይደለም። እባክዎ በካርታው ላይ አንድ ነጥብ ይምረጡ። |  |
+| S3.6 | `listingError.invalid_date` | Enter a valid date, no more than two years ahead. | ትክክለኛ ቀን ያስገቡ፣ ከሁለት ዓመት ያልበለጠ። |  |
+| S3.6 | `listingError.account_suspended` | Your account is suspended, so you cannot change listings. Contact support. | መለያዎ ታግዷል፤ ስለዚህ ዝርዝሮችን መቀየር አይችሉም። ድጋፍን ያነጋግሩ። |  |
+| S3.6 | `listingError.phone_not_verified` | Verify your phone number before you submit a listing. | ዝርዝር ከማስገባትዎ በፊት ስልክ ቁጥርዎን ያረጋግጡ። |  |
+| S3.6 | `listingError.incomplete_listing` | Complete the required details before you submit: a title, a price, a description of at least 80 characters and 3 photos. | ከማስገባትዎ በፊት አስፈላጊዎቹን ዝርዝሮች ይሙሉ፦ ርዕስ፣ ዋጋ፣ ቢያንስ 80 ቁምፊዎች ያለው መግለጫ እና 3 ፎቶዎች። |  |
+| S3.6 | `listingError.invalid_outcome` | Close a rental as rented and a sale as sold. | ኪራይን እንደ ተከራየ፣ ሽያጭን እንደ ተሸጠ ይዝጉ። |  |
+| S3.6 | `listingError.media_not_found` | That photo no longer exists. | ያ ፎቶ ከእንግዲህ የለም። |  |
+| S3.6 | `listingError.invalid_media_key` | That photo could not be attached. Please upload it again. | ያ ፎቶ ሊያያዝ አልቻለም። እባክዎ እንደገና ይስቀሉት። |  |
+| S3.6 | `listingError.too_many_photos` | A listing can have up to 20 photos. | አንድ ዝርዝር እስከ 20 ፎቶዎች ሊኖሩት ይችላል። |  |
+| S3.6 | `listingError.video_already_exists` | This listing already has a video. Delete it before adding a new one. | ይህ ዝርዝር ቀድሞውኑ ቪዲዮ አለው። አዲስ ከመጨመርዎ በፊት ይሰርዙት። |  |
+| S3.6 | `listingError.unsupported_format` | That file type is not supported. Use a photo (JPG, PNG or WebP), a PDF, or an MP4 or WebM video where a video is asked for. | ያ የፋይል ዓይነት አይደገፍም። ፎቶ (JPG፣ PNG ወይም WebP)፣ PDF፣ ወይም ቪዲዮ በሚጠየቅበት ቦታ MP4 ወይም WebM ይጠቀሙ። |  |
+| S3.6 | `listingError.file_too_large` | That file is too large. Document photos and PDFs can be up to 8 MB and a listing video up to 50 MB. | ያ ፋይል በጣም ትልቅ ነው። የሰነድ ፎቶዎች እና PDF እስከ 8 ሜባ፣ የዝርዝር ቪዲዮ እስከ 50 ሜባ ሊሆኑ ይችላሉ። |  |
+| S3.6 | `listingError.verification_pending` | Your document is already waiting for review. We will tell you as soon as it is decided. | ሰነድዎ አስቀድሞ ግምገማ እየጠበቀ ነው። እንደተወሰነ እንነግርዎታለን። |  |
+| S3.6 | `listingError.already_verified` | This document is already verified. You can submit a new one when it is about to end. | ይህ ሰነድ አስቀድሞ ተረጋግጧል። ሊያበቃ ሲል አዲስ ማስገባት ይችላሉ። |  |
+| S3.6 | `listingError.wrong_account_type` | An ID check is for an individual account and a business licence is for an agency account. | የመታወቂያ ማረጋገጫ ለግለሰብ መለያ፣ የንግድ ፈቃድ ደግሞ ለኤጀንሲ መለያ ነው። |  |
+| S3.6 | `listingError.invalid_document_type` | Choose one of the accepted document types. | ከተቀባይነት ካላቸው የሰነድ ዓይነቶች አንዱን ይምረጡ። |  |
+| S3.6 | `listingError.invalid_document_no` | Enter the document number as printed on it. | የሰነዱን ቁጥር በሰነዱ ላይ እንደታተመው ያስገቡ። |  |
+| S3.6 | `listingError.invalid_name` | Enter the name exactly as it is printed on the document. | ስሙን በሰነዱ ላይ እንደታተመው በትክክል ያስገቡ። |  |
+| S3.6 | `listingError.invalid_tin` | The TIN can contain only letters, numbers and dashes. | የግብር ከፋይ ቁጥሩ ፊደላትን፣ ቁጥሮችን እና ሰረዞችን ብቻ ሊይዝ ይችላል። |  |
+| S3.6 | `listingError.invalid_expiry` | Enter a date in the future, as written on the document. | በሰነዱ ላይ እንደተጻፈው ወደፊት ያለ ቀን ያስገቡ። |  |
+| S3.6 | `listingError.expiry_required` | Enter the renewal date of the licence. | የፈቃዱን የሚታደስበት ቀን ያስገቡ። |  |
+| S3.6 | `listingError.invalid_evidence_count` | Upload one to three photos of the document, each only once. | የሰነዱን ከአንድ እስከ ሦስት ፎቶዎች ይስቀሉ፣ እያንዳንዱን አንድ ጊዜ ብቻ። |  |
+| S3.6 | `listingError.invalid_evidence_key` | One of the photos could not be attached. Please upload it again. | ከፎቶዎቹ አንዱ ሊያያዝ አልቻለም። እባክዎ እንደገና ይስቀሉት። |  |
+| S3.6 | `listingError.evidence_not_uploaded` | One of the photos did not finish uploading. Please try again. | ከፎቶዎቹ አንዱ መስቀል አልጨረሰም። እባክዎ እንደገና ይሞክሩ። |  |

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
-  AMENITIES, dropBefore, emptyValues, firstIncompleteStep, fromDetail, moveId, photoHint, toPayload, validateStep, WIZARD_STEPS,
+  AMENITIES, dropBefore, emptyValues, firstIncompleteStep, fromDetail, isAutosaveStatus, isEditableInWizard, moveId, photoHint, stepForField,
+  toPayload, validateStep, WIZARD_STEPS,
   type WizardValues,
 } from './listing-wizard';
 
@@ -113,3 +116,56 @@ describe('photos', () => {
     expect(dropBefore(['a', 'b', 'c'], 'a', 'a')).toEqual(['a', 'b', 'c']);
   });
 });
+
+// The mobile app runs `packages/api-client/src/shared/listing-wizard.ts`, a copy of this module (it cannot import the portal).
+// Both suites run the same fixture, so the two cannot drift apart.
+describe('parity with the app copy (packages/core-sdk/src/__fixtures__/listing-wizard.json)', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(__dirname, '../../../packages/core-sdk/src/__fixtures__/listing-wizard.json'), 'utf8'),
+  ) as WizardFixture;
+
+  it.each(fixture.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    for (const step of WIZARD_STEPS) {
+      expect(validateStep(step, c.values, { photoCount: 3 })).toEqual(c.errors[step]);
+      expect(toPayload(c.values, step)).toEqual(c.payloads[step]);
+    }
+    expect(validateStep('photos', c.values, { photoCount: 0 })).toEqual(c.errorsNoPhotos);
+    expect(toPayload(c.values)).toEqual(c.payloads.all);
+    expect(firstIncompleteStep(c.values, 0)).toBe(c.firstIncomplete.photos0);
+    expect(firstIncompleteStep(c.values, 3)).toBe(c.firstIncomplete.photos3);
+  });
+
+  it('reads a listing back into the form', () => {
+    expect(fromDetail(fixture.fromDetail.detail as never)).toEqual(fixture.fromDetail.values);
+    expect(fromDetail(fixture.fromDetailNoMeta.detail as never)).toEqual(fixture.fromDetailNoMeta.values);
+  });
+
+  it('hints, reorders and knows which statuses autosave', () => {
+    for (const h of fixture.photoHint) expect(photoHint(h.width, h.height)).toBe(h.hint);
+    for (const m of fixture.moveId) expect(moveId(m.ids, m.id, m.delta)).toEqual(m.out);
+    for (const d of fixture.dropBefore) expect(dropBefore(d.ids, d.id, d.target)).toEqual(d.out);
+    for (const f of fixture.stepForField) expect(stepForField(f.field)).toBe(f.step);
+    for (const s of fixture.statuses) {
+      expect(isAutosaveStatus(s.status)).toBe(s.autosave);
+      expect(isEditableInWizard(s.status)).toBe(s.editable);
+    }
+  });
+});
+
+interface WizardFixture {
+  cases: Array<{
+    name: string;
+    values: WizardValues;
+    errors: Record<string, unknown>;
+    errorsNoPhotos: unknown;
+    payloads: Record<string, unknown>;
+    firstIncomplete: { photos0: string | null; photos3: string | null };
+  }>;
+  fromDetail: { detail: unknown; values: unknown };
+  fromDetailNoMeta: { detail: unknown; values: unknown };
+  photoHint: Array<{ width: number; height: number; hint: string | null }>;
+  moveId: Array<{ ids: string[]; id: string; delta: -1 | 1; out: string[] }>;
+  dropBefore: Array<{ ids: string[]; id: string; target: string; out: string[] }>;
+  stepForField: Array<{ field: string; step: string }>;
+  statuses: Array<{ status: string; autosave: boolean; editable: boolean }>;
+}

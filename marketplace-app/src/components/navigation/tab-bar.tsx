@@ -164,7 +164,7 @@ function DetachedFAB() {
   }, [scale]);
 
   const handlePress = useCallback(() => {
-    router.push('/owner/new');
+    router.push('/my-listings/new');
   }, [router]);
 
   const animatedStyle = useAnimatedStyle(() => ({

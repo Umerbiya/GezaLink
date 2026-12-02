@@ -2,6 +2,8 @@
  * S3.4: the pure rules of verification: which account may submit which kind, the accepted documents (Q5), evidence keys, the
  * name comparison a moderator reads, and the date helpers. No database.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -15,6 +17,7 @@ import {
   extensionFor,
   isEvidenceKeyOf,
   isSubmittableKind,
+  MAX_EVIDENCE_BYTES,
   normalizeName,
   parseDay,
   REJECTION_REASONS,
@@ -166,5 +169,25 @@ describe('dates', () => {
     expect(daysUntil(parseDay('2026-12-09')!, now)).toBe(7);
     expect(daysUntil(parseDay('2027-01-01')!, now)).toBe(30);
     expect(daysUntil(parseDay('2026-12-01')!, now)).toBe(-1);
+  });
+});
+
+// marketplace-app restates these in `src/lib/verification.ts` (it cannot import the server) and its jest suite reads the same
+// fixture, so the submit screens can never offer a document or a photo count the service refuses.
+describe('verification rules: parity with the app (core-sdk __fixtures__/verification-rules.json)', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(__dirname, '../../../../../core-sdk/src/__fixtures__/verification-rules.json'), 'utf8'),
+  ) as {
+    documentTypes: Record<string, string[]>;
+    evidenceLimits: Record<string, { min: number; max: number }>;
+    accountTypesForKind: Record<string, string[]>;
+    maxEvidenceBytes: number;
+  };
+
+  it('holds the same document types, photo counts, account types and size limit', () => {
+    expect(fixture.documentTypes).toEqual(DOCUMENT_TYPES);
+    expect(fixture.evidenceLimits).toEqual(EVIDENCE_LIMITS);
+    expect(fixture.accountTypesForKind).toEqual(ACCOUNT_TYPES_FOR_KIND);
+    expect(fixture.maxEvidenceBytes).toBe(MAX_EVIDENCE_BYTES);
   });
 });

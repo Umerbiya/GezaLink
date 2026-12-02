@@ -3,8 +3,9 @@
 # Marketplace App — Project Brain
 
 Mobile (Expo Router + React Native + NativeWind) client for the **Gezalink** Ethiopian
-property rental/sales platform. This app consumes the same backend as the existing web
-monorepo (`portal` + `public-web`). Keep these business rules in mind across **every** phase.
+property rental/sales platform: a self-serve listing marketplace (v2). It talks to `apps/api` over REST through
+`@Gezalink/api-client`; it never imports `@Gezalink/api` or Prisma. The canonical description of the domain is
+`docs/architecture/marketplace.md`; read it before changing anything below.
 
 ## Stack (Phase 1 — scaffolded)
 
@@ -17,68 +18,55 @@ monorepo (`portal` + `public-web`). Keep these business rules in mind across **e
   - `tailwind.config.js` scans `src/app`, `src/components`, `src/hooks`.
 - Reanimated 4 + `react-native-worklets`, `react-native-safe-area-context`, `react-native-screens`.
 
-## Geographical Hierarchy (RBAC)
+## Roles (v2)
 
-Authority flows top-down through geography:
+Four roles, as in the web: the staff roles `admin`, `moderator` and `finance` (they use the portal, not this app), and `user`.
+Everyone in this app is a `user`. **Seeker** and **lister** are relationships to a listing, not roles, and one account is both.
+`account_type` (individual or agency) is lister presentation, not authority, and a badge is never a permission input. A
+`suspended` account can read and cannot write (`account_suspended`). The old broker, advisor and tenant roles, the geographic
+hierarchy and `isBroker` are gone from the product. `auth-provider` still calls the legacy `get_broker_status` RPC at sign-in for a
+role nothing in the lister area reads; the lister screens never branch on it (a clean-up for the auth provider, not S3.6).
 
-```
-Super Admin  →  City Admin  →  SubCity Admin  →  Local Broker / Direct Owner
-```
+## The lister's area (S3.6)
 
-- **Super Admin** — platform-wide control across all cities.
-- **City Admin** — scoped to one city; manages that city's subcities and users.
-- **SubCity Admin** — scoped to one subcity; manages brokers/owners within it.
-- **Local Broker** — creates and manages listings on behalf of owners (partner-app).
-- **Intake Agent / Advisor** — GezaLink staff who handle a customer's inquiries and own
-  their requirements (portal only; see `docs/archive/workflow-v1.md`).
-- **Tenant** — end user browsing listings, sending inquiries and offers (the primary
-  audience of this mobile app). A tenant who lists their own property carries the
-  `Profile.is_owner` flag; there is no separate owner role.
+Account tab → **My listings** (`src/app/my-listings/*`) and **Verification** (`src/app/verification/*`, flag `v2_verification`).
+Everything goes through contract-first endpoints (`packages/core-sdk/src/contracts/{listings,identity}.ts`) via
+`src/services/api/my-listings-repo.ts` and `verification-repo.ts`; the `owner_*` RPCs and `owner/*` screens are retired (`owner/*`
+only redirects).
 
-## Role → Profile Mapping
+- **The 7-step wizard** (`src/components/lister/listing-wizard.tsx`) shares its rules with the web wizard: the pure logic is in
+  `packages/api-client/src/shared/listing-wizard.ts`, re-exported by `src/lib/listing-wizard.ts`, and both apps run
+  `packages/core-sdk/src/__fixtures__/listing-wizard.json`. The app has no zod; the server validates every call. A draft is created when
+  the lister leaves the location step and saved on every step after; a live listing is saved with a button (a material change waits for
+  a moderator).
+- **Status actions** (`src/lib/listing-status.ts`, `src/hooks/use-listing-actions.ts`): each one is a SQL-guarded door on the server.
+  The app only offers what the status allows and shows the server's refusal (`invalid_status`) in the app's language.
+- **Phone gate**: a listing is submitted only from a verified phone (`phone_not_verified`). `/verify-phone` takes the number, then
+  `VerifyOtpView` (`src/components/auth/verify-otp-view.tsx`, the screen behind `(auth)/verify-otp`, in `phone` mode) checks the code.
+  `(auth)` is closed to a signed-in user, which is why the view is shared rather than navigated to.
+- **Verification** (`src/lib/verification.ts`, pinned to the service by `verification-rules.json`): document photos are taken with the
+  camera (or chosen from the gallery) and go to the PRIVATE bucket through a presigned PUT; a badge is derived from the moderator's
+  approval and nothing in the app grants one.
+- **Error copy**: every code the lister screens can meet has English in `ERROR_MESSAGES` (`src/lib/listing-errors.ts`, read by
+  `apps/api`'s error-contract test) and a translated `listingError.<code>` string (`listing-errors.test.ts` holds them equal).
+- **Strings** are in `src/i18n/lister-messages.ts` (en + am); new Amharic is a draft listed in `docs/nov_30/amharic_review.md`.
 
-Every authenticated user (Supabase Auth) has a base **`Profile`** row keyed by role. Elevated
-roles carry a 1:1 extension table with geography scoping:
+## Contact details
 
-| Role           | Base       | Extension table         | Scope        |
-|----------------|------------|-------------------------|--------------|
-| super_admin    | `Profile`  | —                       | global       |
-| city_admin     | `Profile`  | `CityAdminProfile`      | one city     |
-| subcity_admin  | `Profile`  | `SubCityAdminProfile`   | one subcity  |
-| local_broker   | `Profile`  | `LocalBrokerProfile`    | subcity area |
-| intake_agent   | `Profile`  | `IntakeCityAssignment`  | assigned cities |
-| advisor        | `Profile`  | `AdvisorProfile`        | one subcity  |
-| tenant         | `Profile`  | —                       | self         |
+The platform takes no part in the deal and no commission. How a seeker reaches a lister (chat, offers, viewings, phone reveal) is
+Stage 5 (`docs/nov_30/spec/engagement.md`) and is not built yet; do not render a lister's raw phone number or external links where
+the spec says it is revealed on request.
 
-Never query the DB directly from the app — all data access goes through the backend
-Server Actions layer (`@Gezalink/api`), returning `{ data, error }`.
+## Listing lifecycle
 
-## Anti-Leakage Inquiry Protocol
+Twelve statuses and the doors between them are in `docs/architecture/marketplace.md` §3.2; the backend owns every transition
+(`listing-lifecycle` cron only **expires** a listing whose `expires_at` has passed, and sends the T-7d and T-1d reminders). The app
+shows the status and offers the doors; it never decides a transition. There is no 30/60-day demotion any more.
 
-To prevent brokers/owners and tenants from bypassing the platform, contact details are gated:
+## Phase discipline
 
-- **Below the contact threshold**, a listing may expose limited/direct contact affordances.
-- **Above the threshold** (high-demand / boosted / after N views), **hide all direct
-  contact links** (phone, external URLs, messaging handles). The user **must send an inquiry
-  or an offer** to express interest.
-- Inquiries are captured server-side (`create_inquiry`), attached to a customer and a
-  requirement, and routed to an advisor; the platform mediates the connection. Do **not** render raw phone numbers or external links in the UI
-  once the anti-leakage gate is active.
-
-## Listing Lifecycle — 30 / 60 Day Rule
-
-Listings age and are automatically managed by backend cron jobs:
-
-- **Day 30 — Renewal checkpoint.** The listing owner is prompted to renew/refresh. A renewed
-  listing resets its freshness and stays in primary placement.
-- **Day 60 — Demotion.** A listing not renewed is **demoted** (deprioritized in search /
-  eventually delisted) rather than kept in prime placement.
-- The mobile app should surface renewal prompts to owners/brokers and reflect demoted status
-  in listing state — but the lifecycle transitions themselves are owned by the backend
-  (`listing-lifecycle`, `boost-expiry`, `lease-renewal` cron jobs).
-
-## Phase Discipline
-
-- **Phase 1 (done):** scaffolding, routing infra, NativeWind design-system config, smoke test.
-- **Do not** build feature screens or business logic until a phase explicitly calls for it.
+- **Work to the phase.** The plan is `docs/nov_30/implementation_plan/`; the app's phases are S3.6 (lister), S5.x (chat, offers,
+  viewings), S6.x (polish). Do not build a screen a later phase owns.
 - Before writing Expo/RN code, consult the versioned docs referenced in `AGENTS.md`.
+- Checks: `npx tsc --noEmit && npx eslint . && npm test`. `.expo/types/router.d.ts` is generated by `expo start`; start it once after
+  adding a route so `router.push` type-checks.

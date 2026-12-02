@@ -44,8 +44,9 @@ const CLIENT_MAPS = [
   // Phase 8 moved these three from `src/services/supabase/` to `src/services/api/`
   // (the transport swap off Supabase) — same const name, new home.
   ['marketplace-app/src/services/api/offers-repo.ts', 'ERROR_MESSAGES'],
-  ['marketplace-app/src/services/api/owner-listings-repo.ts', 'ERROR_MESSAGES'],
-  ['marketplace-app/src/services/api/boost-repo.ts', 'ERROR_MESSAGES'],
+  // S3.6: the lister screens' map (listing doors, media, verification) moved out of `owner-listings-repo`, which was deleted with the
+  // owner screens; the boost map went with `boost-repo` (boosts return in Stage 4 on the v2 module).
+  ['marketplace-app/src/lib/listing-errors.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 
@@ -141,20 +142,18 @@ function raisedCodes(): Set<string> {
 // S3.4: `profile_not_found` left this list. The verification service raises it (`new DomainError('profile_not_found')`) when the
 // caller's account facts cannot be read, so it is producible again.
 const DEAD_CLIENT_KEYS: string[] = [
-  'boost_pending', 'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered',
-  'deal_duration_too_long', 'deal_expiry_in_past', 'deal_needs_expiry', 'invalid_amount', 'invalid_bank',
-  'invalid_deal_price', 'invalid_move_in_date', 'invalid_occupants', 'invalid_package', 'invalid_reference',
-  'listing_has_live_deal', 'listing_not_active', 'listing_not_available', 'not_a_customer', 'not_accepted',
+  'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered', 'invalid_amount',
+  'invalid_move_in_date', 'invalid_occupants', 'listing_not_available', 'not_a_customer', 'not_accepted',
   'not_high_value', 'not_your_turn', 'offer_closed', 'offer_draft_not_found', 'offer_exists', 'offer_not_found',
-  'offer_too_low', 'own_listing', 'rate_limited', 'requirement_not_active',
-  'requirement_not_found', 'showing_not_cancellable',
+  'offer_too_low', 'own_listing', 'rate_limited', 'requirement_not_active', 'requirement_not_found',
+  'showing_not_cancellable',
 ];
 
 describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 68 codes', () => {
+  it('the client maps between them hold 54 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -163,8 +162,10 @@ describe('error contract / every client key is producible', () => {
     // too_many_photos), added to `owner-listings-repo`. 53 → 68 in S3.4: the fifteen codes the verification service raises for a
     // lister (verification_pending, already_verified, wrong_account_type, invalid_document_type, invalid_document_no, invalid_name,
     // invalid_tin, invalid_expiry, expiry_required, invalid_evidence_count, invalid_evidence_key, evidence_not_uploaded,
-    // verification_not_found, unsupported_format, file_too_large), added to `owner-listings-repo`.
-    expect(clientKeys.size).toBe(68);
+    // verification_not_found, unsupported_format, file_too_large), added to `owner-listings-repo`. 68 → 54 in S3.6: `owner-listings-repo` and
+    // `boost-repo` were deleted with the owner screens (the deal, boost and v1 owner codes went with them, ten of them dead keys
+    // pinned below); the lister screens' codes now live in `src/lib/listing-errors.ts` and gained `invalid_date`, `video_already_exists`.
+    expect(clientKeys.size).toBe(54);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

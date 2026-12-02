@@ -14,7 +14,7 @@ import {
 import { AppState, Platform } from 'react-native';
 
 import { useErrorRetry } from '@/hooks/use-error-retry';
-import { isKnownRoute } from '@/lib/deep-link';
+import { resolveDeepLink } from '@/lib/deep-link';
 import { classifyError, type AppErrorKind } from '@/lib/errors';
 import { captureError } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
@@ -241,9 +241,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     // Tap on a push (foreground or background) → deep-link to the target route.
     const navigateFromData = (data: unknown) => {
       const link = (data as { deepLink?: unknown } | null)?.deepLink;
-      if (typeof link === 'string' && isKnownRoute(link)) {
+      const target = typeof link === 'string' ? resolveDeepLink(link) : null;
+      if (target) {
         try {
-          router.push(link as Href);
+          router.push(target as Href);
         } catch {
           // route may not exist in this build — ignore
         }

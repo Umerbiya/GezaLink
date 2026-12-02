@@ -11,7 +11,7 @@ import { resolveMediaUrl } from '@/lib/media-url';
  * partner-app's broker service. Video goes direct-to-R2 (never through our
  * server) via a one-time presigned PUT; Postgres holds only the metadata row.
  * Authorization + the one-video-per-listing rule live in the
- * `owner_request_video_upload` RPC; the SigV4 presign + post-upload size check
+ * `listings.requestVideo` contract (`modules/listings/media.ts`); the SigV4 presign + post-upload size check
  * live in `apps/api/src/routes/v1/media.ts`'s `/media/video/*` routes (the REST
  * replacement for the shared `presign-video-upload` Edge Function).
  */
@@ -51,9 +51,9 @@ export interface VideoUploadHandle {
 }
 
 /** Best-effort cleanup so a failed attempt doesn't permanently occupy the one-video slot. */
-async function releaseFailedSlot(mediaId: string): Promise<void> {
+async function releaseFailedSlot(listingId: string, mediaId: string): Promise<void> {
   try {
-    await apiClient.call('owner_delete_listing_video', { p_media_id: mediaId });
+    await apiClient.contract('listings.deleteMedia', { id: listingId, media_id: mediaId });
   } catch {
     // Ignored — worst case the owner sees "video already exists" and can delete
     // it manually from the listing form.
@@ -87,21 +87,17 @@ export async function uploadListingVideo(
   }
   const contentType = containerToContentType(validation.container);
 
-  const { data: reqData, error: reqError } = await apiClient.call<{
-    media_id: string;
-    object_key: string;
-  }>('owner_request_video_upload', {
-    p_listing_id: listingId,
-    p_content_type: contentType,
-    p_size_bytes: sizeBytes,
+  const { data: reqData, error: reqError } = await apiClient.contract('listings.requestVideo', {
+    id: listingId,
+    content_type: contentType,
+    size_bytes: sizeBytes ?? 0,
   });
   if (reqError || !reqData) {
     const kind: VideoUploadErrorKind =
       reqError?.message === 'video_already_exists' ? 'video_already_exists' : 'server';
     return { error: { kind, message: requestErrorMessage(kind) } };
   }
-  const { media_id: mediaId, object_key: objectKey } = reqData;
-  void objectKey; // minted server-side; kept for parity with the RPC's return shape.
+  const { media_id: mediaId } = reqData;
 
   let uploadUrl: string;
   {
@@ -111,11 +107,11 @@ export async function uploadListingVideo(
       { media_id: mediaId },
     );
     if (error) {
-      await releaseFailedSlot(mediaId);
+      await releaseFailedSlot(listingId, mediaId);
       return { error: invokeError(error.message) };
     }
     if (!data?.upload_url) {
-      await releaseFailedSlot(mediaId);
+      await releaseFailedSlot(listingId, mediaId);
       return { error: { kind: 'server', message: "Couldn't start the upload. Try again." } };
     }
     uploadUrl = data.upload_url;
@@ -135,7 +131,7 @@ export async function uploadListingVideo(
       throw new Error(`Upload responded with status ${result?.status}`);
     }
   } catch {
-    await releaseFailedSlot(mediaId);
+    await releaseFailedSlot(listingId, mediaId);
     return { error: { kind: 'network', message: 'Upload failed. Check your connection and try again.' } };
   }
 
@@ -144,7 +140,7 @@ export async function uploadListingVideo(
       media_id: mediaId,
     });
     if (error) {
-      await releaseFailedSlot(mediaId);
+      await releaseFailedSlot(listingId, mediaId);
       // A non-2xx confirm carries its code in `error.message` (e.g. the 422
       // size-cap rejection's `file_too_large`) — the api-client normalizes both
       // transport failures and server error bodies into this same field.
@@ -154,7 +150,7 @@ export async function uploadListingVideo(
       return { error: invokeError(error.message) };
     }
     if (data?.status !== 'ready') {
-      await releaseFailedSlot(mediaId);
+      await releaseFailedSlot(listingId, mediaId);
       return { error: { kind: 'server', message: "Couldn't confirm the upload. Try again." } };
     }
   }
@@ -207,15 +203,14 @@ export function posterUrlFor(videoUrl: string | null | undefined): string | null
 
 /** The caller's single (non-failed) video for a listing, or null. */
 export async function getListingVideo(listingId: string): Promise<ListingVideo | null> {
-  const { data, error } = await apiClient.call<ListingVideo | null>('owner_get_listing_video', {
-    p_listing_id: listingId,
-  });
+  const { data, error } = await apiClient.contract('listings.listMedia', { id: listingId });
   if (error || !data) return null;
-  return { id: data.id, storage_url: data.storage_url, status: data.status };
+  const video = data.find((m) => m.media_type === 'video' && m.status !== 'failed');
+  return video ? { id: video.id, storage_url: video.storage_url, status: video.status } : null;
 }
 
-export async function deleteListingVideo(mediaId: string): Promise<void> {
-  const { error } = await apiClient.call('owner_delete_listing_video', { p_media_id: mediaId });
+export async function deleteListingVideo(listingId: string, mediaId: string): Promise<void> {
+  const { error } = await apiClient.contract('listings.deleteMedia', { id: listingId, media_id: mediaId });
   if (error) throw new Error(error.message);
 }
 

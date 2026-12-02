@@ -1,0 +1,34 @@
+{
+  "note": "What a lister may submit for verification. Read by packages/api (modules/identity/rules.ts) and by marketplace-app (src/lib/verification.ts), so the two cannot drift apart.",
+  "documentTypes": {
+    "identity": [
+      "national_id",
+      "fayda",
+      "passport",
+      "driving_licence"
+    ],
+    "business_license": [
+      "trade_license"
+    ]
+  },
+  "evidenceLimits": {
+    "identity": {
+      "min": 1,
+      "max": 3
+    },
+    "business_license": {
+      "min": 1,
+      "max": 2
+    }
+  },
+  "accountTypesForKind": {
+    "identity": [
+      "individual",
+      "none"
+    ],
+    "business_license": [
+      "agency"
+    ]
+  },
+  "maxEvidenceBytes": 8388608
+}

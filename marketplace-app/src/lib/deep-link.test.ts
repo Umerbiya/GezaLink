@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { isKnownRoute } from '@/lib/deep-link';
+import { isKnownRoute, resolveDeepLink } from '@/lib/deep-link';
 
 describe('isKnownRoute', () => {
   it('opens the screens the workflow notifications point at', () => {
@@ -17,6 +17,22 @@ describe('isKnownRoute', () => {
     // requirement_assigned / showing_outcome_recorded go to the advisor with portal links.
     expect(isKnownRoute('/admin/requirements/abc')).toBe(false);
     expect(isKnownRoute('/admin/offers/abc')).toBe(false);
+  });
+
+  it('opens the lister area, and the old owner links that redirect into it', () => {
+    for (const path of ['/my-listings', '/my-listings/new', '/my-listings/7b2c', '/my-listings/7b2c/edit', '/verification', '/verification/identity', '/owner', '/owner/7b2c']) {
+      expect([path, isKnownRoute(path)]).toEqual([path, true]);
+    }
+    expect(isKnownRoute('/owner/boost')).toBe(false); // boosts return in Stage 4, on the v2 module
+    expect(isKnownRoute('/my-listings/')).toBe(false);
+  });
+
+  it('maps the server verification link to the verification screen, and drops what it does not know', () => {
+    expect(resolveDeepLink('/account/verification')).toBe('/verification');
+    expect(resolveDeepLink('/account/verification?from=push')).toBe('/verification?from=push');
+    expect(resolveDeepLink('/owner/7b2c')).toBe('/owner/7b2c');
+    expect(resolveDeepLink('/listing/7b2c')).toBe('/listing/7b2c');
+    expect(resolveDeepLink('/dashboard/listings/7b2c/edit')).toBeNull();
   });
 
   it('ignores a query string and rejects a bare dynamic prefix', () => {

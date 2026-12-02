@@ -48,7 +48,7 @@ export class AppError extends Error {
 }
 
 /** Sentinel RPC/RAISE-message strings already in use across the repo layer
- * (`owner-listings-repo.ts`, `boost-repo.ts`, `contact.ts`, …) that map cleanly
+ * (`listing-errors.ts`, `offers-repo.ts`, `contact.ts`, …) that map cleanly
  * onto our taxonomy. Kept narrow — validation messages (`invalid_price`, …) are
  * intentionally left alone since those are inline form feedback, not a full
  * error-kind screen. */

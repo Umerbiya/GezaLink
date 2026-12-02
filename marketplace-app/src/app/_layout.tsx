@@ -106,10 +106,17 @@ function RootStack() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="reset-password" options={{ gestureEnabled: false }} />
         <Stack.Screen name="profile" />
+        {/* S3.6: the lister's area (My listings, the wizard, verification, the phone gate). `owner/*` only redirects here. */}
+        <Stack.Screen name="my-listings/index" />
+        <Stack.Screen name="my-listings/new" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="my-listings/[id]/index" />
+        <Stack.Screen name="my-listings/[id]/edit" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="verification/index" />
+        <Stack.Screen name="verification/[kind]" />
+        <Stack.Screen name="verify-phone" />
         <Stack.Screen name="owner/index" />
         <Stack.Screen name="owner/[id]" />
         <Stack.Screen name="owner/new" />
-        <Stack.Screen name="owner/boost" />
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="offers/index" />
         <Stack.Screen name="offers/[id]" />

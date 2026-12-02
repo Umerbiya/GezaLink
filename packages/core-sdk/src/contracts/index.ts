@@ -43,6 +43,7 @@ export const contracts = {
   'listings.renew': listings.renew,
   'listings.requestVideo': listings.requestVideo,
   'listings.resume': listings.resume,
+  'listings.saveDraft': listings.saveDraft,
   'listings.setMediaOrder': listings.setMediaOrder,
   'listings.setPrimaryMedia': listings.setPrimaryMedia,
   'listings.submit': listings.submit,

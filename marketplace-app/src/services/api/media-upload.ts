@@ -2,7 +2,10 @@ import { File, UploadType } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import type { ContractOutputs } from '@Gezalink/api-client';
+
 import { apiClient } from '@/lib/api';
+import { LIMITS } from '@/lib/listing-wizard';
 import { resolveMediaUrl } from '@/lib/media-url';
 
 /**
@@ -11,17 +14,21 @@ import { resolveMediaUrl } from '@/lib/media-url';
  * (`POST /v1/media/photo/presign` / `POST /v1/media/avatar/presign` —
  * `apps/api/src/routes/v1/media.ts`, replacing the `presign-video-upload` Edge
  * Function's `presign_photo`/`presign_avatar` actions). Listing photos are
- * attached via the `owner_add_listing_media` RPC (ownership-checked
+ * attached via the `listings.addMedia` contract (ownership-checked
  * server-side); avatars are attached via `update_my_avatar`.
  */
 
-const MAX_PHOTOS = 10;
+/** A listing holds up to 20 photos (`LIMITS.maxPhotos`, the same as the service and the web wizard). */
+const MAX_PHOTOS: number = LIMITS.maxPhotos;
 
 /** A locally-selected photo, not yet uploaded. */
 export interface LocalPhoto {
   uri: string;
   base64: string;
   mimeType: string;
+  /** Pixels, when known: the wizard hints that a small or tall photo will sell less well. */
+  width?: number;
+  height?: number;
 }
 
 async function toLocalPhotos(assets: ImagePicker.ImagePickerAsset[]): Promise<LocalPhoto[]> {
@@ -40,6 +47,8 @@ async function toLocalPhotos(assets: ImagePicker.ImagePickerAsset[]): Promise<Lo
           uri: manipResult.uri,
           base64: manipResult.base64,
           mimeType: 'image/webp',
+          width: manipResult.width,
+          height: manipResult.height,
         });
         continue;
       }
@@ -53,6 +62,8 @@ async function toLocalPhotos(assets: ImagePicker.ImagePickerAsset[]): Promise<Lo
         uri: a.uri,
         base64: a.base64,
         mimeType: a.mimeType ?? 'image/jpeg',
+        width: a.width,
+        height: a.height,
       });
     }
   }
@@ -84,17 +95,19 @@ export async function takePhoto(): Promise<LocalPhoto | null> {
   return photos[0] ?? null;
 }
 
+export type UploadedListingPhoto = ContractOutputs['listings.addMedia'];
+
 /**
- * Upload one photo for a listing and attach it. Returns the bare object key
- * (host-portable — resolved to a URL at read time via resolveMediaUrl).
- * `isPrimary` marks the listing cover; `sortOrder` orders the gallery.
+ * Upload one photo for a listing and attach it. Returns the new `listing_media` row (its `storage_url` is the bare object key,
+ * host-portable and resolved to a URL at read time via resolveMediaUrl). `isPrimary` marks the listing cover; `sortOrder` orders
+ * the gallery.
  */
 export async function uploadListingPhoto(
   listingId: string,
   photo: LocalPhoto,
   isPrimary: boolean,
   sortOrder: number,
-): Promise<string> {
+): Promise<UploadedListingPhoto> {
   // 1. Authorize (owns the listing) + presign a direct-to-R2 PUT. The server
   //    mints the object key; the client never chooses it.
   const { data, error } = await apiClient.request<{ upload_url: string; object_key: string }>(
@@ -103,7 +116,7 @@ export async function uploadListingPhoto(
     { listing_id: listingId, content_type: photo.mimeType },
   );
   if (error || !data?.upload_url || !data?.object_key) {
-    throw new Error('Could not start the photo upload. Please try again.');
+    throw error ?? { message: 'internal_error' };
   }
   const { upload_url: uploadUrl, object_key: objectKey } = data;
 
@@ -116,21 +129,18 @@ export async function uploadListingPhoto(
   });
   const result = await task.uploadAsync();
   if (!result || result.status < 200 || result.status >= 300) {
-    throw new Error(`Storage upload failed: ${result?.status}`);
+    throw { message: 'network_error' };
   }
 
-  // 3. Attach the bare key via the existing ownership-checked RPC (unchanged).
-  const { error: attachError } = await apiClient.call('owner_add_listing_media', {
-    p_listing_id: listingId,
-    p_storage_url: objectKey,
-    p_is_primary: isPrimary,
-    p_sort_order: sortOrder,
+  // 3. Attach the bare key through the ownership-checked contract.
+  const attached = await apiClient.contract('listings.addMedia', {
+    id: listingId,
+    storage_url: objectKey,
+    is_primary: isPrimary,
+    sort_order: sortOrder,
   });
-  if (attachError) {
-    throw new Error(`Attach photo failed: ${attachError.message}`);
-  }
-
-  return objectKey;
+  if (attached.error) throw attached.error;
+  return attached.data;
 }
 
 /** The signed-in user's stored avatar object key (bare, not yet resolved to a URL), or `null`. */

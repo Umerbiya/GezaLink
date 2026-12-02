@@ -47,7 +47,6 @@
 1 marketplace-app/src/app/listing/[id].tsx
 22 marketplace-app/src/app/offers/[id].tsx
 3 marketplace-app/src/app/offers/index.tsx
-1 marketplace-app/src/app/(tabs)/account.tsx
 10 marketplace-app/src/components/advisor-card.tsx
 1 marketplace-app/src/components/contact-sheet.tsx
 1 marketplace-app/src/components/navigation/tab-bar.tsx
@@ -55,14 +54,12 @@
 1 marketplace-app/src/components/trust-strip.tsx
 1 marketplace-app/src/components/video-slot.tsx
 3 marketplace-app/src/config/app-config.ts
-2 marketplace-app/src/hooks/use-broker-owner-guard.ts
 68 marketplace-app/src/i18n/messages.ts
 1 marketplace-app/src/lib/auth-client.ts
 1 marketplace-app/src/lib/deep-link.test.ts
 1 marketplace-app/src/lib/deep-link.ts
 1 marketplace-app/src/lib/offer-status.ts
 1 marketplace-app/src/lib/phone.ts
-1 marketplace-app/src/lib/renewal.ts
 2 marketplace-app/src/lib/telemetry.ts
 5 marketplace-app/src/providers/auth-provider.tsx
 1 marketplace-app/src/providers/saved-searches-provider.tsx

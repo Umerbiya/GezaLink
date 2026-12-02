@@ -8,6 +8,7 @@ import {
   formatPhoneInternational,
   formatPhoneLocal,
   isValidEthiopianMobile,
+  listingWizard as w,
   normalizeEthiopianPhone,
   parseMoneyCents,
   resolveListingMediaUrlWith,
@@ -75,5 +76,54 @@ describe('money and video', () => {
     expect(validateVideoFile(mp4, 1000)).toEqual({ ok: true, container: 'mp4' });
     expect(validateVideoFile(mp4, 60 * 1024 * 1024)).toEqual({ ok: false, error: 'file_too_large' });
     expect(validateVideoFile(new Uint8Array(12), 1000)).toEqual({ ok: false, error: 'unsupported_format' });
+  });
+});
+
+describe('listing wizard: parity with the portal copy (apps/portal/lib/listing-wizard.ts)', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/listing-wizard.json'), 'utf8'),
+  ) as {
+    cases: Array<{
+      name: string;
+      values: Parameters<typeof w.validateStep>[1];
+      errors: Record<string, unknown>;
+      errorsNoPhotos: unknown;
+      payloads: Record<string, unknown>;
+      firstIncomplete: { photos0: string | null; photos3: string | null };
+    }>;
+    fromDetail: { detail: unknown; values: unknown };
+    fromDetailNoMeta: { detail: unknown; values: unknown };
+    photoHint: Array<{ width: number; height: number; hint: string | null }>;
+    moveId: Array<{ ids: string[]; id: string; delta: -1 | 1; out: string[] }>;
+    dropBefore: Array<{ ids: string[]; id: string; target: string; out: string[] }>;
+    stepForField: Array<{ field: string; step: string }>;
+    statuses: Array<{ status: string; autosave: boolean; editable: boolean }>;
+  };
+
+  it.each(fixture.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    for (const step of w.WIZARD_STEPS) {
+      expect(w.validateStep(step, c.values, { photoCount: 3 })).toEqual(c.errors[step]);
+      expect(w.toPayload(c.values, step)).toEqual(c.payloads[step]);
+    }
+    expect(w.validateStep('photos', c.values, { photoCount: 0 })).toEqual(c.errorsNoPhotos);
+    expect(w.toPayload(c.values)).toEqual(c.payloads.all);
+    expect(w.firstIncompleteStep(c.values, 0)).toBe(c.firstIncomplete.photos0);
+    expect(w.firstIncompleteStep(c.values, 3)).toBe(c.firstIncomplete.photos3);
+  });
+
+  it('reads a listing back into the form', () => {
+    expect(w.fromDetail(fixture.fromDetail.detail as never)).toEqual(fixture.fromDetail.values);
+    expect(w.fromDetail(fixture.fromDetailNoMeta.detail as never)).toEqual(fixture.fromDetailNoMeta.values);
+  });
+
+  it('hints, reorders and knows which statuses autosave', () => {
+    for (const h of fixture.photoHint) expect(w.photoHint(h.width, h.height)).toBe(h.hint);
+    for (const m of fixture.moveId) expect(w.moveId(m.ids, m.id, m.delta)).toEqual(m.out);
+    for (const d of fixture.dropBefore) expect(w.dropBefore(d.ids, d.id, d.target)).toEqual(d.out);
+    for (const f of fixture.stepForField) expect(w.stepForField(f.field)).toBe(f.step);
+    for (const s of fixture.statuses) {
+      expect(w.isAutosaveStatus(s.status)).toBe(s.autosave);
+      expect(w.isEditableInWizard(s.status)).toBe(s.editable);
+    }
   });
 });

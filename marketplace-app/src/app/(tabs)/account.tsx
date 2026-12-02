@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+  BadgeCheck,
   Bell,
   Bookmark,
   ChevronRight,
@@ -25,6 +26,7 @@ import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
+import { useFlag } from '@/providers/remote-config-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/api/media-upload';
@@ -85,10 +87,12 @@ function MenuRow({ item, first, last }: { item: MenuItem; first: boolean; last: 
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { user, signOut, isBroker } = useAuth();
+  const { user, signOut } = useAuth();
   const { searches } = useSavedSearches();
   const { unreadCount } = useNotifications();
   const { t, locale, setLocale } = useTranslation();
+  // Submitting an ID or a licence waits for the moderators' queue (`v2_verification`); the phone gate does not.
+  const verificationOn = useFlag('v2_verification');
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
   const tabBarHeight = useTabBarHeight();
@@ -113,18 +117,22 @@ export default function AccountScreen() {
   };
 
   const items: MenuItem[] = [
-    // "List your property" (owner self-listing) is hidden for broker sessions —
-    // brokers manage listings in partner-app, not here.
-    ...(isBroker
-      ? []
-      : [
+    {
+      icon: Home,
+      label: t('account.myListings'),
+      hint: t('account.myListingsHint'),
+      onPress: () => router.push('/my-listings'),
+    },
+    ...(verificationOn
+      ? [
           {
-            icon: Home,
-            label: 'List your property',
-            hint: 'Publish and manage your own listings',
-            onPress: () => router.push('/owner'),
+            icon: BadgeCheck,
+            label: t('account.verification'),
+            hint: t('account.verificationHint'),
+            onPress: () => router.push('/verification'),
           } as MenuItem,
-        ]),
+        ]
+      : []),
     {
       icon: CircleDollarSign,
       label: 'My offers',

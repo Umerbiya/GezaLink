@@ -332,3 +332,71 @@ Skipped layers: **`apps/api` routes and `pnpm generate:api`** (the web screens a
 - **Three React compiler warnings** (`set-state-in-effect`) in `agency-form.tsx` (the slug follows the name; the live slug check) and `review-step.tsx` (the checks run on entering the step). They are intended effects.
 - **Production**: the S3.5 migration is the sixth after the baseline and ships with the other Stage 3 migrations; not rehearsed on production's data. `infra/postgres/extracted/` has not been re-extracted.
 - CI could not run (billing lock, see S0.1); verification above is local.
+
+## S3.6 Lister experience: mobile
+
+**Built on the S2.5 baseline plus S3.1 to S3.5, not on production.** No migration: everything S3.6 needs is already in the S3.5 schema (`listings.available_from` and the draft save). Proved against a database built the way CI builds one (`gezalink_s35_fresh`, six migrations).
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| Contracts | `listings.saveDraft` (`POST /listings/draft`: the wizard's autosave, creates on the first call and then fills in a draft or rejected listing), `available_from` (`YYYY-MM-DD`, nullable) on `create` / `update` / `saveDraft` and in the listing output, `invalid_date` in the write errors. The handler is a one-liner into the S3.5 `saveDraft` service. `pnpm generate:api` rewrote the client, the contracts file and `openapi.json` (27 contracts, 88 operations). |
+| Shared logic | `packages/api-client/src/shared/listing-wizard.ts` (the 7 steps, `validateStep`, `toPayload`, photo hints, reorder), exported as `listingWizard`. The portal keeps its own held-identical copy; `core-sdk/src/__fixtures__/listing-wizard.json` (25 cases, generated from the portal module) is run by both suites. `verification-rules.json` does the same for the document types, photo counts and account types of S3.4. |
+| App: My listings | Account tab → **My listings** (`src/app/my-listings/index.tsx`): status filter chips with counts, a card per listing (cover, price, status, "ends in N days", edit-in-review badge), the actions its status allows (edit, submit, pause, resume, renew, mark rented or sold, back to live, delete), pull to refresh, prompts for the phone and for an ID or licence. `my-listings/[id]` is the listing's own screen (status, the moderator's reason and note, a waiting edit, the latest recorded checks, the same actions). The actions are one hook (`use-listing-actions.ts`) so the two screens cannot drift. |
+| App: wizard | `my-listings/new` and `my-listings/[id]/edit`: the 7 steps (purpose and type, sub-city with search, neighbourhood and an optional map pin, details, amenities, photos and the one optional video, price and availability, review). The draft is created when the lister leaves the location step and saved on every step after; a live listing is saved with a button (a material change waits for a moderator). Photos upload straight to R2 and attach through `listings.addMedia` (library or camera; cover, reorder with arrows, delete; small and tall photos are flagged, never refused). The review step runs `previewChecks` and shows the six results as the moderator will read them, each missing field linking back to its step. |
+| App: phone gate | A submit from an unverified phone is refused (`phone_not_verified`); the review step, the list and the actions all send the lister to `/verify-phone` (number, then the code). The code screen is `VerifyOtpView`, extracted from `(auth)/verify-otp` (which is now a thin wrapper) and run in a third mode, `phone`, that calls `phoneNumber.verify({ updatePhoneNumber: true })` for the signed-in account. |
+| App: verification | `verification/index.tsx` (the phone, an ID for an individual, a licence for an agency; status, expiry, the moderator's reason) and `verification/[kind].tsx` (document type, number, name, optional TIN, expiry, **camera capture** or gallery, up to 3 photos for an ID and 2 for a licence). Photos are resized to 2200 px, uploaded to the private bucket through `identity.requestEvidenceUpload`, then `submitVerification` sends the keys. Both screens and the Account row sit behind flag `v2_verification`. |
+| Cleanup | Deleted with the owner screens: `owner/boost`, `use-owner-listing-actions`, `use-broker-owner-guard`, `owner-listings-repo`, `boost-repo`, `renewal-banner`, `lib/renewal`, `listing-media-manager`, `photo-picker`, and 65 dead `owner.*` / `renewal.*` message keys. `owner/index`, `owner/new` and `owner/[id]` stay as redirects, because the server still writes `/owner/<id>` in listing-rejected and listing-removed notices (the web maps the same link to its editor). `resolveDeepLink` maps the server's verification link `/account/verification` to `/verification`. `video-upload` and `media-upload` moved from the `owner_*` RPCs to `listings.requestVideo` / `listMedia` / `deleteMedia` / `addMedia`. |
+| i18n | `src/i18n/lister-messages.ts` (385 keys, en + am). The wizard wording is the portal's, so the two apps say the same; 222 keys are new and their Amharic drafts are listed in `amharic_review.md`. |
+| Docs | `marketplace-app/CLAUDE.md` rewritten (it still described the v1 roles, the anti-leakage rule and the 30/60-day demotion), `marketplace.md` §3.3b, `CLAUDE.md`. |
+
+Skipped layers: **DB migration** (none needed), **portal web and admin** (S3.5 and S3.3 own them), **`packages/api` module** (the service already had `saveDraft` and `available_from`).
+
+### What the tests prove
+
+| File | Tests | What |
+|---|---|---|
+| `apps/api/src/__tests__/listings-contracts.test.ts` | 26 (3 need a database) | The new route is declared (21 listing endpoints), a guest gets 401, malformed drafts are 422, and over HTTP as the real roles: a first save needs the three fields, a draft is filled in step by step, `available_from` is read back and cleared, a date past two years is `invalid_date`, a stranger cannot save into it (404), PATCH and GET carry the date. |
+| `packages/api-client/src/shared/shared.test.ts` + `apps/portal/lib/listing-wizard.test.ts` | 27 on each side (25 fixture cases, plus reading a listing back and the photo, reorder and status helpers) | The wizard rules are identical on both sides: every step's validation, every step's payload, reading a listing back into the form, photo hints, reorder, which statuses autosave. |
+| `marketplace-app` jest | 221 (from 181) | `verification.test.ts` (the rules pinned to the service's through the fixture), `listing-status.test.ts` (every status's actions, the filter chips, rejection parsing), `check-messages.test.ts` (a sentence in both languages for every outcome of the six checks), `listing-errors.test.ts` (every code of the 23 contracts the screens call has copy; English in the map equals the catalog; Amharic present), `my-listings-repo.test.ts`, `deep-link.test.ts`. |
+| `apps/api` error contract | 14 | Reads the app's copy map from its new home and pins 54 codes (68 before: the deal, boost and v1 owner codes went with the deleted maps; ten dead keys left the pinned list). |
+| `identity/rules.test.ts` | 36 | The service's document types, photo counts, account types and size limit equal the fixture the app reads. |
+
+### Verification run (2026-12-02)
+
+| Check | Result |
+|---|---|
+| `marketplace-app`: `npx tsc --noEmit` | clean |
+| `marketplace-app`: `npx eslint .` | 0 errors, 0 warnings in `src` (one warning in the generated `.expo/types/router.d.ts`) |
+| `marketplace-app`: `npm test` | 21 suites, 221 tests pass |
+| `marketplace-app`: `expo export --platform android` | bundles (Hermes bytecode, 9.7 MB): every new import resolves |
+| `pnpm type-check` | 9 / 9 tasks pass |
+| `pnpm lint` | 0 errors (warnings are the existing ones) |
+| `pnpm test` | api-client 100, core-sdk 88, api 1374 (483 need a database), portal 365, auth 27, scheduler 5; `apps/api` passes once the regenerated files are committed (its freshness test diffs them against git) |
+| `apps/api` `listings-contracts.test.ts` against `gezalink_s35_fresh` | 26 passed, including the draft round trip |
+| `infra/scripts/verify-legacy-sweep.sh` | no new hits (three pinned hits removed with the deleted files) |
+
+### Deviations from the plan
+
+1. **"Shared zod contract validation" is shared rules plus the server's zod, not zod in the app.** `packages/api-client` has no dependencies by rule and the app cannot import `core-sdk`, so the wizard's limits are restated once in the api-client and held to the portal's by a fixture both suites run. The contract's zod schema validates every call on the server.
+2. **`(auth)/verify-otp` is reused as a component, not navigated to.** The `(auth)` group is mounted only while signed out (`Stack.Protected`), so a signed-in lister cannot go to it. The screen's body is now `VerifyOtpView`, used by the `(auth)` route and by `/verify-phone`.
+3. **A new contract, `listings.saveDraft`.** The plan lists none. The wizard needs the draft save (a first save with three fields, then partial updates), which `create` (title, price, type, purpose, sub-city required) cannot do; the S3.5 status said the REST routes would come with the app.
+4. **`available_from` joined the contracts**, as the S3.5 status said it would. `invalid_date` is a new code in both copy maps.
+5. **The owner screens were deleted, not hidden behind a flag**, together with the boost screen, the renewal banner and the v1 deal and boost copy. Their endpoints are the `owner_*` RPCs and the boost RPCs that stay registered for installed builds; those builds are untouched. Boosts return in S4.5 on the v2 module.
+6. **Verification is behind `v2_verification`**, the wizard is not behind `v2_listing_wizard`: with that flag off the web wizard sends listers to the app, so the app has to create listings regardless.
+7. **No "Become an agency" in the app.** The plan's S3.6 does not list it. A lister who is an agency creates the page on the web, then submits the licence here; an individual who opens the licence screen is told where. A lister whose account is `individual` cannot submit a licence (`wrong_account_type`), and the screens say so before they try.
+8. **The step-1 and step-2 values are held in the form until the location step is left** (the web's rule, for the same reason: the row needs a sub-city).
+9. **The camera and photo permission texts in `app.json` now also mention ID and licence photos.** A native config change: it reaches users with the next store build, not an OTA update.
+10. **Photo reorder is arrows, not drag.** The app has no drag-and-drop library; the web has both.
+
+### Open
+
+- **Nothing was run on a device or an emulator.** The screens are covered by the type-check, the lint, the pure-logic tests and a Metro bundle, not by eye. The camera capture (permission prompt, the resize to 2200 px, the upload to the private bucket), the map picker in the wizard, the photo upload and reorder, the OTP flow in `phone` mode and dark mode are all unlooked-at. This is the one thing to do before the Stage 3 gate; the playwright MCP server did not connect, and it would not drive a native app anyway.
+- **`phoneNumber.verify({ updatePhoneNumber: true })` for a signed-in account was not exercised against the running auth server.** It is the documented Better Auth call and the server's `callbackOnVerification` records the approved `phone` row (S3.4), but a real SMS round trip (or the dev provider) has to confirm it, including the number that already belongs to another account.
+- **The Amharic is a draft** (222 new rows in `amharic_review.md`; the 163 wizard and filter strings are the portal's, already listed there).
+- **The new routes need `expo start` once** to regenerate `.expo/types/router.d.ts` before `tsc` knows them (it is git-ignored). CI's `mobile-ci.yml` runs `tsc` without it, which types every route as a string.
+- **The store build is needed** for the new camera and photo permission texts; the screens themselves ship over the air.
+- `auth-provider` still calls the legacy `get_broker_status` at sign-in. Nothing in the lister area reads the role; removing the call is an auth-provider clean-up, not S3.6.
+- **Stage 3 exit gate** is not run (it needs staging: the full verify, create, submit, auto-check, approve, search, pause, close round trip, the Verified Owner auto-publish, and the three flags on).
+- CI could not run (billing lock, see S0.1); verification above is local.

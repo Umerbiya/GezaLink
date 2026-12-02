@@ -73,8 +73,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Gezalink needs access to your photos so you can add pictures to your property listing.",
-          "cameraPermission": "Gezalink needs access to your camera so you can take photos of your property."
+          "photosPermission": "Gezalink needs access to your photos so you can add pictures to your property listing, or choose a photo of an ID or licence to verify your account.",
+          "cameraPermission": "Gezalink needs access to your camera so you can take photos of your property, or of an ID or licence to verify your account."
         }
       ],
       [

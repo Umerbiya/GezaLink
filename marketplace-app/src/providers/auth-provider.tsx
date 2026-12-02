@@ -69,6 +69,10 @@ interface AuthContextValue {
   sendPhoneOtp: (phone: string, createUser?: boolean) => Promise<AuthResult>;
   /** Verify an SMS OTP and establish the session. */
   verifyPhoneOtp: (phone: string, token: string) => Promise<AuthResult>;
+  /** Send the code that verifies the phone number of the account that is signed in (the lister's submit gate, S3.6). */
+  sendMyPhoneOtp: (phone: string) => Promise<AuthResult>;
+  /** Confirm that code; on success the number is verified for posting. */
+  verifyMyPhoneOtp: (phone: string, code: string) => Promise<AuthResult>;
   /** "Continue with Google" — built-in social sign-in via `@better-auth/expo`. */
   signInWithGoogle: () => Promise<AuthResult>;
   /** Flag/unflag the recovery routing state (see `recoveryPending`). */
@@ -151,6 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: authService.signInWithPhonePassword,
       sendPhoneOtp: authService.sendPhoneOtp,
       verifyPhoneOtp: authService.verifyPhoneOtp,
+      sendMyPhoneOtp: authService.sendMyPhoneOtp,
+      verifyMyPhoneOtp: authService.verifyMyPhoneOtp,
       signInWithGoogle: authService.signInWithGoogle,
       setRecoveryPending,
       updatePassword: authService.updatePassword,

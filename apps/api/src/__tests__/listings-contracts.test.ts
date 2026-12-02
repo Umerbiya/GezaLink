@@ -48,7 +48,7 @@ const urlOf = (path: string) => `/v1${path.replace(/:[a-z_]+/g, ZERO)}`;
 
 describe('listings contracts (no database)', () => {
   it('declares the endpoints the plan names', () => {
-    expect(LISTINGS).toHaveLength(20); // 18 from S3.1, plus the two check endpoints of S3.2
+    expect(LISTINGS).toHaveLength(21); // 18 from S3.1, the two check endpoints of S3.2, the wizard's draft save of S3.6
     const route = (n: (typeof LISTINGS)[number]) => `${contracts[n].method} ${contracts[n].path}`;
     expect(LISTINGS.map(route).sort()).toEqual([
       'DELETE /listings/:id/media/:media_id',
@@ -69,6 +69,7 @@ describe('listings contracts (no database)', () => {
       'POST /listings/:id/resume',
       'POST /listings/:id/submit',
       'POST /listings/:id/video',
+      'POST /listings/draft',
       'PUT /listings/:id/media/:media_id/primary',
       'PUT /listings/:id/media/order',
     ].sort());
@@ -92,6 +93,9 @@ describe('listings contracts (no database)', () => {
       [`/v1/listings/${ZERO}/close`, { outcome: 'leased' }],
       [`/v1/listings/${ZERO}/media`, { storage_url: '' }],
       [`/v1/listings/${ZERO}/video`, { content_type: 'video/mp4' }],
+      ['/v1/listings/draft', { purpose: 'rent', available_from: '15/01/2027' }],
+      ['/v1/listings/draft', { purpose: 'lease' }],
+      ['/v1/listings/draft', { status: 'active' }],
     ] as const) {
       const res = await post(url, payload);
       expect(res.statusCode, `${url} ${JSON.stringify(payload)}`).toBe(422);
@@ -203,6 +207,32 @@ describe.skipIf(!hasDatabase)('listings contracts: a lister over HTTP (database)
     expect((await call(stranger, 'GET', '/me/listings')).body.data.items).toEqual([]);
     expect((await call(stranger, 'GET', `/me/listings/${id}`)).status).toBe(404);
     expect((await call(lister, 'GET', `/me/listings/${id}`)).body.data.id).toBe(id);
+  });
+
+  it('the app wizard: a draft is saved as it is filled in, with the date it is available from (S3.6)', async () => {
+    // the first save needs the three fields the row cannot exist without
+    expect((await call(lister, 'POST', '/listings/draft', { title: 'Only a title so far' })).body.error).toBe('invalid_input');
+    expect((await call(lister, 'POST', '/listings/draft', { purpose: 'rent', property_type: 'apartment', sub_city_id: crypto.randomUUID() })).body.error).toBe('invalid_sub_city');
+
+    const first = await call(lister, 'POST', '/listings/draft', { purpose: 'rent', property_type: 'apartment', sub_city_id: subCity });
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({ status: 'draft', title: '', price: '0.00', available_from: null, owner_id: lister });
+    const id: string = first.body.data.id;
+
+    const filled = await call(lister, 'POST', '/listings/draft', {
+      id, title: 'Bright two bedroom apartment in Bole', price: 45000, bedrooms: 2, bathrooms: 1, has_parking: true, available_from: '2027-01-15',
+    });
+    expect(filled.body.data).toMatchObject({
+      id, title: 'Bright two bedroom apartment in Bole', price: '45000.00', available_from: '2027-01-15',
+      metadata: { bedrooms: 2, bathrooms: 1, has_parking: true },
+    });
+    expect((await call(lister, 'POST', '/listings/draft', { id, available_from: '2099-01-01' })).body.error).toBe('invalid_date');
+    expect((await call(lister, 'POST', '/listings/draft', { id, available_from: null })).body.data.available_from).toBeNull();
+
+    // a stranger cannot save into it; the read-back carries the date
+    expect((await call(stranger, 'POST', '/listings/draft', { id, title: 'Hijacked listing title here' })).status).toBe(404);
+    expect((await call(lister, 'PATCH', `/listings/${id}`, { available_from: '2027-02-01' })).body.data.available_from).toBe('2027-02-01');
+    expect((await call(lister, 'GET', `/me/listings/${id}`)).body.data.available_from).toBe('2027-02-01');
   });
 
   it('a suspended lister reads but cannot write, and a staff account cannot create', async () => {

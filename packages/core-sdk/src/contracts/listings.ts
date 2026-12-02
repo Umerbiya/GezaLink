@@ -37,6 +37,8 @@ const content = {
   is_negotiable: z.boolean().optional(),
   construction_status: constructionStatus.optional(),
   agent_display_name: z.string().max(120).nullable().optional(),
+  /** `YYYY-MM-DD`, up to two years ahead (the service answers `invalid_date` past that). `null` clears it. */
+  available_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 };
 
 const metadata = {
@@ -106,6 +108,8 @@ export const listingDetail = z.object({
   is_negotiable: z.boolean(),
   construction_status: constructionStatus,
   agent_display_name: z.string().nullable(),
+  /** `YYYY-MM-DD`, or null when the lister did not say. */
+  available_from: z.string().nullable(),
   rejection_reason: z.string().nullable(),
   published_at: z.string().nullable(),
   ranked_at: z.string().nullable(),
@@ -179,7 +183,9 @@ export const mediaItem = z.object({
 });
 
 // Codes the create and edit endpoints raise. They are the codes the SQL RPCs already raised, so both apps' copy maps know them.
-const WRITE_ERRORS = ['forbidden', 'account_suspended', 'invalid_title', 'invalid_price', 'invalid_sub_city', 'invalid_coordinates'] as const;
+const WRITE_ERRORS = [
+  'forbidden', 'account_suspended', 'invalid_title', 'invalid_price', 'invalid_sub_city', 'invalid_coordinates', 'invalid_date',
+] as const;
 
 // ---------------------------------------------------------------------------------------------
 // Create, edit, read
@@ -220,6 +226,30 @@ export const update = defineEndpoint({
   output: listingDetail,
   errors: [...WRITE_ERRORS, 'not_found', 'invalid_status'],
   summary: 'Edit a listing. On a live listing a material change waits for a moderator and the old version stays visible.',
+});
+
+/**
+ * The wizard's autosave (S3.5 on the web, S3.6 in the app): creates a draft, or fills in a draft or rejected listing, as the
+ * lister goes. Every field is optional because a draft in progress is half empty; the first save (no `id`) needs the three
+ * fields the row cannot exist without. `submit` is what insists on the rest.
+ */
+export const saveDraft = defineEndpoint({
+  method: 'POST',
+  path: '/listings/draft',
+  auth: 'required',
+  input: z.object({
+    id: id.optional(),
+    title: z.string().max(200).optional(),
+    price: z.number().optional(),
+    property_type: propertyType.optional(),
+    purpose: purpose.optional(),
+    sub_city_id: id.optional(),
+    ...content,
+    ...metadata,
+  }),
+  output: listingDetail,
+  errors: [...WRITE_ERRORS, 'not_found', 'invalid_status'],
+  summary: 'Save a draft as the lister fills the wizard in: creates it on the first call, then updates it (draft or rejected only).',
 });
 
 export const listMine = defineEndpoint({

@@ -21,7 +21,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatRelativeTime } from '@/lib/date';
-import { isKnownRoute } from '@/lib/deep-link';
+import { resolveDeepLink } from '@/lib/deep-link';
 import { useNotifications } from '@/providers/notifications-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import type { AppNotification } from '@/services/api/notifications-repo';
@@ -66,7 +66,8 @@ export default function NotificationsScreen() {
 
   const open = (id: string, deepLink: string | null) => {
     markRead(id);
-    if (deepLink && isKnownRoute(deepLink)) router.push(deepLink as Href);
+    const target = deepLink ? resolveDeepLink(deepLink) : null;
+    if (target) router.push(target as Href);
   };
 
   // Swiping a row starts a 5s undo window (rendered inline in place of the row)
