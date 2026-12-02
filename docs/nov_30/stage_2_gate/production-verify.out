@@ -1,0 +1,40 @@
+
+== the migration's DROP plan equals docs/nov_30/sql_drop_list.md section 11
+   ok    49 plan statements, identical
+
+== the tables the migration archives equal the S2.1 verdicts
+   ok    50 archived tables, same set as the verdicts
+
+== archive_v1 exists and the manifest equals the source counts
+   ok    55 tables: manifest = snapshot source count = live archive count, for every one
+   ok    the manifest has exactly 55 rows
+
+== what moved out of public and what stayed
+   ok    no archived table is left in public
+   ok    the snapshotted kept tables are still in public
+
+== archive_v1 contents and access
+   ok    archive_v1 holds nothing the manifest does not list
+   ok    no archive column is an enum (the archive outlives the types)
+   ok    anon, authenticated and PUBLIC hold no table privilege in archive_v1
+   ok    anon has no USAGE on the schema
+   ok    authenticated has no USAGE on the schema
+   ok    archive_reader can SELECT every archive table
+   ok    archive_reader is read-only
+   ok    RLS is on for every archive table
+
+== the compatibility RPCs
+   ok    22 stubs in the verdicts
+   ok    all 22 raise gone_upgrade_required (get_public_offer_counts returns no rows)
+   ok    get_broker_status still answers, with a null application_status
+
+== what the DROP plan removed
+   ok    every function in the plan is gone
+   ok    every enum type in the plan is gone
+   ok    the three triggers on kept tables are gone (a UPDATE on profiles no longer touches staff_assignments)
+
+== seekers still see the same listings
+   skip  S2.3 changes the discoverable set on purpose; verify-core checks it
+   ok    deal_price and deal_expires_at are NULL on every row, and still selectable
+
+PASS: 55 tables archived, manifest = source counts

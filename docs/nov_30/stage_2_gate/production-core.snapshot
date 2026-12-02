@@ -1,0 +1,36 @@
+# v2 S2.3 snapshot: before-counts per mapping row (2026-12-02T06:24:43Z)
+# map|key|rows
+map|P1|1
+map|P2|1
+map|P3|1
+map|P4|5
+map|P4a|5
+map|P5|2
+map|P6|1
+map|P7|12
+map|S0|22
+map|S1|0
+map|S2|0
+map|S3|1
+map|V1|0
+map|V2|6
+map|V3|2
+map|A1|2
+map|L1|12
+map|L2|0
+map|L3|1
+map|L4|0
+map|L5|0
+map|L6|1
+map|L7|40
+map|L8|0
+map|L9|0
+map|L10|0
+map|D16|12
+map|H1|2
+map|B1|0
+map|B2|3
+total|profiles|23
+total|listings|54
+disc2|0|empty
+staff_owned|0

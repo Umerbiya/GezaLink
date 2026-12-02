@@ -92,3 +92,33 @@ I left `overnight.out` out of the commit. A second commit, `45d1caf`, only regen
 > node --import tsx scripts/v2-status.ts
 
 STATUS.md unchanged.
+[v2/overnight-20261130 987548d] chore(v2): update status tracker after S1.1
+ 1 file changed, 28 insertions(+)
+[2026-11-30 23:19:20] DONE phase S1.1.
+[2026-11-30 23:19:20] ========================================
+[2026-11-30 23:19:20] START phase S1.2 (implementation_plan/stage-1-decommission.md)
+[2026-11-30 23:19:20] ========================================
+S1.2 is not finished. I committed everything that can be done without human action and marked it `Phase-Blocked: S1.2`. The deletion step needs you to confirm the final build shipped, so it isn't done.
+
+Type-check, lint and `pnpm test` pass across the workspace, as do partner-app's own tsc, eslint and tests. `pnpm generate:api` produced no diff.
+
+**What's in**
+- **partner-app 1.2.0:** it is now one "GezaLink Partner has moved" screen in English and Amharic, with a store button. The old routes are gone, the root layout makes no API calls, and the unused location, camera and microphone permissions and plugins are dropped.
+- **apps/api:** the 41 partner-only RPCs return `410 gone_upgrade_required` before the session check and the database. The list is in `apps/api/src/rpc/retired.ts`, and a new test covers every route. The portal still reaches the same SQL in-process until S1.3 and S1.4.
+- **Notice:** I drafted the `v1_partner_sunset_notice` email and SMS in English and Amharic, plus a release runbook, in `docs/nov_30/partner_sunset.md`. Nothing was sent. The Amharic strings are in `amharic_review.md`.
+
+**Deviations**
+- **`get_broker_status` is not retired.** It matches the inventory's `get_broker_*` pattern, but marketplace-app's sign-in still calls it.
+- **No client copy for `gone_upgrade_required`.** The only caller of those routes is partner-app, and the error-contract test only allows codes SQL raises.
+- **`/v1/documents/presign` is untouched.** It's a route, not an RPC, so I left it for S1.5.
+
+**What you need to do**
+1. Fill in `MAIN_APP_IOS_APP_ID` in `partner-app/src/lib/sunset.ts`. Until then, iOS shows a website button instead of an App Store link.
+2. Build and submit 1.2.0 to the stores (commands are in the runbook).
+3. Send the notice to the two brokers.
+4. Set `MOBILE_MIN_VERSION_PARTNER=1.2.0` once the build is live.
+5. Unpublish the store listings 30 days after that.
+6. Tell me the build shipped. I'll then delete `partner-app/`, `partner-ci.yml` and the `packages/api-client` references, and update the CLAUDE.md repo overview.
+
+I did not start S1.3. The sibling MCP servers `cloudflare` and `dtfms` still need authorization, and `gcloud` failed to connect. None of this work needed them.
+[2026-11-30 23:32:05] STOP: phase_S1.2 finished without committing its completion trailer. Check logs/overnight_20261130_222025/phase_S1.2.log.
