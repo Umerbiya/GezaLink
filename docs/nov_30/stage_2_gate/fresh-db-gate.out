@@ -1,0 +1,27 @@
+v2 stage 2 gate  (stage-2-data-model.md)
+A. Standard verification
+  PASS  pnpm type-check
+  PASS  pnpm lint
+  PASS  pnpm test
+  PASS  pnpm generate:api changes nothing
+  PASS  marketplace-app tsc
+  PASS  marketplace-app eslint
+  PASS  marketplace-app jest
+B. Database-backed suites
+  PASS  prisma migrate deploy on the scratch database (7 migrations found)
+  PASS  prisma migrate status is clean
+  PASS  @Gezalink/api-server suite
+  PASS  @Gezalink/api-server: no test skipped for want of a database
+  PASS  @Gezalink/api database suites
+  PASS  @Gezalink/api database suites: no test skipped for want of a database
+  PASS  @Gezalink/api database tests ran: 512
+  PASS  apps/api boots and answers /health on :4398
+  PASS  GET /v1/config is 200
+  PASS  GET /v1/locations/cities is 200
+  PASS  POST /internal/cron/* without the secret is 401
+C. Stage 2 checks
+  PASS  archive migration: DROP plan equals docs/nov_30/sql_drop_list.md section 11, archived set equals the verdicts; core migration embeds v2-migrate-data.sql verbatim
+1 passed, 0 warning(s), 0 skipped, 0 failed
+  PASS  stage-2.sh exited 0
+19 passed, 0 warning(s), 0 skipped, 0 failed
+exit=0

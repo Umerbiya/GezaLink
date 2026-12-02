@@ -291,3 +291,30 @@ Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and
 - Not done by this phase: Stage 3 migrations (S3.1 onward) are not on production; they ship as ordinary releases and apply after this baseline by name order. `job_outbox` exists in production and not in the baseline (S3.2 creates it `IF NOT EXISTS`).
 - **Deviation: `infra/postgres/extracted/` was not re-extracted from production.** `extract-live-sql.sh` (without `--replica`) is written for Supabase and aborts on the self-hosted database (`relation "cron.job" does not exist`). Instead I diffed `pg_dump --schema-only -n public` of the migrated production against the extracted v2 schema: after the feature-flags fix the only difference is `public.job_outbox` (in production, not in the baseline; S3.2 creates it `IF NOT EXISTS`). The extracted files therefore still describe the replica, which equals production apart from that table. The script needs a self-hosted mode before the next real re-extract.
 - **Exit gate:** `archive_v1._manifest` counts equal the pre-migration counts (verify: PASS). Every profile and listing mapped (verify-core: PASS, 23 / 54). A fresh DB builds in CI (S2.5) and the legacy sweep is ratcheted (pending hits pinned), not clean. Seekers' discoverable set is unchanged (empty before and after). `stage_2_status.md`, `marketplace.md` and `CLAUDE.md` updated.
+
+## Stage 2 exit gate (run 2026-12-02)
+
+Evidence is in `docs/nov_30/stage_2_gate/`. Verdict: **PASS, with the caveats below.**
+
+| Gate line | Result | Evidence |
+|---|---|---|
+| `archive_v1._manifest` counts equal the pre-migration counts | **PASS** (production, 2026-12-02) | `production-verify.out`: 21 checks, 0 failures. 55 tables, manifest = snapshot source count = live archive count for every one. The 22 compatibility RPCs raise `gone_upgrade_required`. `archive_v1` closed to `anon` / `authenticated` / PUBLIC. |
+| Every profile and listing is mapped; `verify-v2-migration.sh` passes on production | **PASS** (production, 2026-12-02) | `production-verify-core.out`: 49 checks, 0 failures. 23 of 23 profiles and 54 of 54 listings mapped by exactly one rule each; every target equals its rule's. Snapshots: `production-source-counts.snapshot`, `production-core.snapshot`. |
+| A fresh DB builds in CI | **PASS** (local equivalent of `portal-ci` / `api-ci`, run on HEAD) | `fresh-db-gate.out`: `V2_GATE_DB=require infra/scripts/verify-v2-stage.sh 2`, 19 passed, 0 failed. A throwaway postgres:17 built by `roles.sql` + `prisma migrate deploy` (7 migrations, `migrate status` clean). 512 `@Gezalink/api` db tests ran, none skipped. `apps/api` boots and answers `/health`, `/v1/config`, `/v1/locations/cities`. type-check, lint, `pnpm test`, `generate:api` and the marketplace-app checks pass. |
+| The legacy sweep is clean | **PASS as a ratchet** | `legacy-sweep.out`: no new hits. 570 pending hits in 107 files stay pinned in `legacy-sweep-pending.txt`; they are owned by later phases, so the sweep is not literally empty. |
+| Seekers see the same listings (the discoverable sets diff to empty) | **PASS, but empty on production** | Before `0\|empty` (`discoverable` in the source-counts snapshot), expected `0\|empty` (`disc2`), after `0\|empty` (`mobile_listings` in verify-core). `diff` of before and after is empty. **Vacuous**: all 12 `active` listings in production are soft-deleted, so nobody could see any listing before or after. The seeded replica rehearsal is the non-empty check: S2.2 left the 34-listing set byte-identical (`s2_3_rehearsal.out`, `s2_4_rehearsal.out`). S2.3 then added the 3 `under_offer` / `reserved` listings that became `active` (37 = 34 + 3), by design. |
+| `stage_2_status.md`, `marketplace.md`, CLAUDE.md updated | **PASS** | S2.6 docs commit and this section. |
+
+### Two reds the gate found at HEAD, both fixed in `6ccef7f`
+
+Both came from later phases. S2.x itself was clean.
+
+- **Legacy sweep failed** (S4.1): `BillingPage`'s prop `lead` matched the retired term "lead". Renamed to `subtitle` in the component, its test and the three admin pages. The sweep's patterns were not touched.
+- **`apps/api` `registry.test.ts` failed** (S3.6): S3.6 deleted the `owner/*` and boost screens, so 20 routes had no app caller (`become_owner`, `get_boost_options`, `get_my_boost_requests`, `get_my_listings`, `request_boost` and the `owner_*` media and listing RPCs). The Stage 3 plan keeps the `owner_*` RPCs as aliases (the boost ones are 410 stubs) until the compatibility window ends, and S7.3 deletes them. They now sit in `AHEAD_OF_APPS` with a comment saying so. The stage gate's `pnpm test` was red until this.
+
+### Caveats
+
+- **The production verify was not re-run today.** The recorded run is 2026-12-02, taken right after the cut-over. A re-run from this machine failed: SSH (port 22) to `161.97.86.152` and HTTPS to `gezalink.et` / `api.gezalink.et` all timed out, while general internet access worked. Those two attempts produced a connection error, not a verification failure, and are not evidence either way. The recorded outputs predate the `20261130110000_feature_flags` apply (it adds objects; it touches nothing `verify` / `verify-core` read). Re-run on production when it is reachable: `V2_VERIFY_DATABASE_URL=... infra/scripts/verify-v2-migration.sh verify <source-counts.snapshot>` and `verify-core <core.snapshot>` (both read-only).
+- **"CI fresh-DB run" is the local equivalent.** `gh` is not authenticated here, so the GitHub Actions runs were not read. The local gate builds the database the way `portal-ci.yml` and `api-ci.yml` do. Confirm the Actions runs on the pushed branch.
+- **The discoverable-set check is vacuous on production** (see the table).
+- Stage 3 and Stage 4 migrations are not on production. The gate verified Stage 2 only, against the production state described in the S2.6 section.
