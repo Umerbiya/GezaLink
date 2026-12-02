@@ -10,7 +10,7 @@
 | 0 | [foundations](implementation_plan/stage-0-foundations.md) | `██████████` 100% | 6/6 | ✅ 2026-11-30 |
 | 1 | [decommission operations, the brokerage workflow and partner-app](implementation_plan/stage-1-decommission.md) | `██████████` 100% | 6/6 | ✅ 2026-12-01 |
 | 2 | [data model reset and migration](implementation_plan/stage-2-data-model.md) | `██████████` 100% | 6/6 | ✅ 2026-12-02 |
-| 3 | [listings core (lifecycle, moderation, verification, badges, dashboard)](implementation_plan/stage-3-listings-core.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
+| 3 | [listings core (lifecycle, moderation, verification, badges, dashboard)](implementation_plan/stage-3-listings-core.md) | `██████████` 100% | 6/6 | ✅ 2026-12-02 |
 | 4 | [monetization (catalog, orders, payments, entitlements, boosts, subscriptions)](implementation_plan/stage-4-monetization.md) | `█░░░░░░░░░` 14% | 1/7 | ⬜ |
 | 5 | [engagement (chat, offers, viewings, contact reveal, notifications)](implementation_plan/stage-5-engagement.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 6 | [admin console completion and product polish](implementation_plan/stage-6-admin-and-experience.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -62,7 +62,7 @@
 | S3.4 | Verification and badges | ✅ Done | 2026-12-02 | `5fc65f1` `0c82bb6` |
 | S3.5 | Lister experience: web | ✅ Done | 2026-12-02 | `16da0c4` `a6cf1ca` |
 | S3.6 | Lister experience: mobile | ✅ Done | 2026-12-02 | `c064bfd` `90fa5d0` |
-| Gate | Stage 3 exit gate | ⬜ Not passed |  | |
+| Gate | Stage 3 exit gate | ✅ Passed | 2026-12-02 | |
 
 ## Stage 4: monetization (catalog, orders, payments, entitlements, boosts, subscriptions)
 
