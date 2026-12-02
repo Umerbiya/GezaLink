@@ -344,7 +344,8 @@
     "retry": "እንደገና ይሞክሩ",
     "editProfile": "መገለጫ አስተካክል",
     "phoneLabel": "ስልክ",
-    "emailLabel": "ኢሜል"
+    "emailLabel": "ኢሜል",
+    "navMyListings": "የእኔ ዝርዝሮች"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -873,5 +874,427 @@
         "tooltip": "በ{year} ወደ Gezalink ተቀላቅሏል"
       }
     }
+  },
+  "dashboard": {
+    "title": "የእኔ ዝርዝሮች",
+    "subtitle": "ዝርዝሮችዎን ይፍጠሩ፣ ያስተካክሉ እና ያድሱ። በቀጥታ ላይ ባለ ዝርዝር ላይ ለገዢዎች አስፈላጊ የሆኑ ለውጦች ግምገማ ሲጠብቁ አሁን ያለው ስሪት እንደታየ ይቆያል።",
+    "createListing": "ዝርዝር ፍጠር",
+    "becomeAgency": "ኤጀንሲ ይሁኑ",
+    "editAgency": "የኤጀንሲ ገጽ አስተካክል",
+    "viewAgency": "የኤጀንሲ ገጽ ይመልከቱ",
+    "overviewLabel": "ዝርዝሮች በሁኔታ",
+    "stats": {
+      "live": "በቀጥታ ላይ",
+      "inReview": "በግምገማ ላይ",
+      "drafts": "ረቂቆች",
+      "needsAction": "የእርስዎን እርምጃ የሚሹ"
+    },
+    "expiringTitle": "በቅርቡ የሚያልቁ",
+    "expiringNone": "በሚቀጥሉት 7 ቀናት ውስጥ የሚያልቅ የለም።",
+    "daysLeft": "{days, plural, =0 {ዛሬ ያልቃል} one {# ቀን ቀርቷል} other {# ቀናት ቀርተዋል}}",
+    "attentionTitle": "ትኩረትዎን የሚሻ",
+    "attentionNone": "ሁሉም ነገር በሥርዓት ነው።",
+    "attention": {
+      "changes_requested": "ለውጦች ተጠይቀዋል፦ {reason}",
+      "expired": "ጊዜው አልፏል። ወደ ፍለጋ ለመመለስ ያድሱት።",
+      "stale_draft": "ያልጨረሱት ረቂቅ።",
+      "revision_waiting": "ያስተካከሉት ግምገማ እየጠበቀ ነው። አሁን ያለው ስሪት በቀጥታ ላይ ይቆያል።"
+    },
+    "reasons": {
+      "incomplete_info": "መረጃ ጎድሏል",
+      "poor_photos": "ፎቶዎች መሻሻል አለባቸው",
+      "duplicate": "ተባዝቶ ይመስላል",
+      "misleading_price": "ዋጋው አሳሳች ይመስላል",
+      "prohibited_content": "የማንፈቅደው ይዘት አለው",
+      "wrong_category": "የተሳሳተ ዓይነት ወይም ዓላማ",
+      "suspected_fraud": "ይህን ዝርዝር ማረጋገጥ አልቻልንም",
+      "other": "የገምጋሚውን ማስታወሻ ይመልከቱ"
+    },
+    "account": {
+      "phoneTitle": "ለማተም ስልክዎን ያረጋግጡ",
+      "phoneBody": "አሁን ረቂቆችን መጻፍ ይችላሉ። ስልክ ቁጥርዎ በአንድ ጊዜ ኮድ ከተረጋገጠ በኋላ ዝርዝር ማስገባት ይችላሉ። በGezalink መተግበሪያ ያረጋግጡት።",
+      "verifyTitle": "ይረጋገጡ",
+      "verifyBodyOwner": "የተረጋገጡ ባለቤቶች ሁሉም አውቶማቲክ ፍተሻዎች ሲያልፉ የእጅ ግምገማን ይዘላሉ። መታወቂያዎን በGezalink መተግበሪያ ያስገቡ።",
+      "verifyBodyAgency": "የተረጋገጡ ኤጀንሲዎች ሁሉም አውቶማቲክ ፍተሻዎች ሲያልፉ የእጅ ግምገማን ይዘላሉ። የንግድ ፈቃድዎን በGezalink መተግበሪያ ያስገቡ።",
+      "verified": "የእርስዎ ባጆች"
+    },
+    "filters": {
+      "all": "ሁሉም",
+      "active": "በቀጥታ ላይ",
+      "draft": "ረቂቆች",
+      "pending_review": "በግምገማ ላይ",
+      "paused": "ቆሟል",
+      "expired": "ጊዜው ያለፈ",
+      "rejected": "ለውጦች ተጠይቀዋል",
+      "closed": "የተከራየ ወይም የተሸጠ"
+    },
+    "filtersLabel": "በሁኔታ አጣራ",
+    "searchLabel": "ዝርዝሮችዎን ይፈልጉ",
+    "searchPlaceholder": "በርዕስ ይፈልጉ",
+    "table": {
+      "listing": "ዝርዝር",
+      "status": "ሁኔታ",
+      "price": "ዋጋ",
+      "ends": "ያበቃል",
+      "actions": "እርምጃዎች",
+      "selectAll": "በዚህ ገጽ ያሉትን ሁሉ ምረጥ",
+      "selectRow": "{title}ን ምረጥ",
+      "caption": "ዝርዝሮችዎ"
+    },
+    "untitled": "ርዕስ የሌለው ረቂቅ",
+    "photoCount": "{count, plural, one {# ፎቶ} other {# ፎቶዎች}}",
+    "revisionBadge": "ማስተካከያ በግምገማ ላይ",
+    "empty": "እስካሁን ዝርዝር የለም",
+    "emptyBody": "የመጀመሪያ ዝርዝርዎን ይፍጠሩ። አምስት ደቂቃ ያህል ይወስዳል፤ ረቂቅ አስቀምጠው መመለስ ይችላሉ።",
+    "noMatches": "ምንም ዝርዝር አልተገኘም",
+    "noMatchesBody": "ሌላ ሁኔታ ወይም ሌላ ፍለጋ ይሞክሩ።",
+    "pagePrev": "ቀዳሚ",
+    "pageNext": "ቀጣይ",
+    "pageOf": "ገጽ {page} ከ{count}",
+    "row": {
+      "edit": "አስተካክል",
+      "view": "ይመልከቱ",
+      "pause": "አቁም",
+      "resume": "ቀጥል",
+      "renew": "አድስ",
+      "markRented": "እንደተከራየ ምልክት አድርግ",
+      "markSold": "እንደተሸጠ ምልክት አድርግ",
+      "reopen": "ወደ ቀጥታ መልስ",
+      "archive": "ሰርዝ",
+      "more": "ለ{title} ተጨማሪ እርምጃዎች",
+      "cancelSubmission": "ወደ ረቂቅ መልስ"
+    },
+    "bulk": {
+      "selected": "{count, plural, one {# ዝርዝር ተመርጧል} other {# ዝርዝሮች ተመርጠዋል}}",
+      "pause": "አቁም",
+      "resume": "ቀጥል",
+      "renew": "አድስ",
+      "archive": "ሰርዝ",
+      "clear": "ምርጫን አጽዳ",
+      "done": "ከ{total} ውስጥ {ok} ተዘምኗል።",
+      "skipped": "{count, plural, one {# ዝርዝር ይህ የሚተገበርበት ሁኔታ ላይ አልነበረም።} other {# ዝርዝሮች ይህ የሚተገበርበት ሁኔታ ላይ አልነበሩም።}}",
+      "confirmArchive": "የተመረጡትን ዝርዝሮች ይሰርዙ? ይህ ሊመለስ አይችልም።",
+      "confirm": "አዎ፣ ሰርዝ",
+      "cancel": "ተው"
+    },
+    "closeTitle": "እንዴት ተጠናቀቀ?",
+    "toastDone": "ተጠናቀቀ።",
+    "errors": {
+      "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
+      "invalid_status": "ይህ ዝርዝር ያንን ለማድረግ በሚያስችል ሁኔታ ላይ አይደለም።",
+      "forbidden": "ይህን ማድረግ አይችሉም።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ለውጦች ቆመዋል።",
+      "not_found": "ያንን ዝርዝር ማግኘት አልቻልንም።",
+      "phone_not_verified": "መጀመሪያ ስልክ ቁጥርዎን ያረጋግጡ።",
+      "incomplete_listing": "ዝርዝሩ ከመግባቱ በፊት የሚያስፈልገው ነገር ጎድሎታል።",
+      "UNAUTHENTICATED": "ለመቀጠል እንደገና ይግቡ።"
+    }
+  },
+  "wizard": {
+    "title": "ዝርዝር ፍጠር",
+    "editTitle": "ዝርዝር አስተካክል",
+    "stepOf": "ደረጃ {step} ከ{count}",
+    "progressLabel": "የዝርዝር ደረጃዎች",
+    "steps": {
+      "purpose": "ዓላማ እና ዓይነት",
+      "location": "አካባቢ",
+      "details": "ዝርዝር መረጃ",
+      "amenities": "መገልገያዎች",
+      "photos": "ፎቶዎች",
+      "price": "ዋጋ እና ተገኝነት",
+      "review": "ግምገማ"
+    },
+    "stepHints": {
+      "purpose": "ምን እንደሚዘረዝሩ ይንገሩን።",
+      "location": "የት ነው? ለገዢዎች ትክክለኛውን ቦታ ሳይሆን ግምታዊ አካባቢ እናሳያለን።",
+      "details": "ግልጽ ርዕስ እና መግለጫ ብዙ ምላሽ ያስገኛሉ።",
+      "amenities": "ንብረቱ ያለውን ምልክት ያድርጉ።",
+      "photos": "ቢያንስ 3 ፎቶዎችን ይጨምሩ። የመጀመሪያው የሽፋን ፎቶ ነው።",
+      "price": "ዋጋውን እና ሲገኝ የሚሆንበትን ይወስኑ።",
+      "review": "አውቶማቲክ ውጤቶቹን ያረጋግጡ፣ ከዚያ ያስገቡ።"
+    },
+    "fields": {
+      "purpose": "ፈልጋለሁ",
+      "purposeRent": "ማከራየት",
+      "purposeSale": "መሸጥ",
+      "propertyType": "የንብረት ዓይነት",
+      "types": {
+        "apartment": "አፓርትመንት",
+        "house": "ቤት",
+        "condo": "ኮንዶሚኒየም",
+        "commercial": "የንግድ",
+        "land": "መሬት"
+      },
+      "subCity": "ክፍለ ከተማ",
+      "subCityPlaceholder": "ክፍለ ከተማ ይምረጡ",
+      "neighborhood": "ሰፈር ወይም ምልክት",
+      "neighborhoodHint": "ለምሳሌ፣ ኤድና ሞል አጠገብ",
+      "title": "ርዕስ",
+      "titleHint": "ቢያንስ {min} ቁምፊዎች፣ ለምሳሌ “በቦሌ ባለ ሁለት መኝታ አፓርትመንት”።",
+      "description": "መግለጫ",
+      "descriptionHint": "ቢያንስ {min} ቁምፊዎች። የስልክ ቁጥር ወይም አገናኝ እዚህ አያስገቡ፤ ገዢዎች በGezalink በኩል ያገኙዎታል።",
+      "bedrooms": "መኝታ ቤቶች",
+      "bathrooms": "መታጠቢያ ቤቶች",
+      "area": "ስፋት (ካ.ሜ)",
+      "floors": "የሕንፃው ፎቆች",
+      "furnished": "ዕቃ የተሟላለት",
+      "construction": "የግንባታ ሁኔታ",
+      "constructionOptions": {
+        "ready_to_move": "ለመግባት ዝግጁ",
+        "under_construction": "በግንባታ ላይ",
+        "off_plan": "በንድፍ ደረጃ"
+      },
+      "price": "ዋጋ (ብር)",
+      "priceRent": "የወር ኪራይ (ብር)",
+      "priceSale": "የመነሻ ዋጋ (ብር)",
+      "negotiable": "ዋጋው ይደራደራል",
+      "availability": "የሚገኝበት ቀን"
+    },
+    "amenities": {
+      "has_parking": "ፓርኪንግ",
+      "has_generator": "ጀነሬተር",
+      "has_water_tank": "የውሃ ታንከር",
+      "has_elevator": "አሳንሰር",
+      "has_security_guard": "ጥበቃ",
+      "has_balcony_terrace": "በረንዳ ወይም ቴራስ"
+    },
+    "errors": {
+      "required": "ይህ ያስፈልጋል።",
+      "titleShort": "ርዕሱ ቢያንስ {min} ቁምፊዎች ያስፈልገዋል።",
+      "titleLong": "ርዕሱ በጣም ረጅም ነው።",
+      "descriptionShort": "መግለጫው ቢያንስ {min} ቁምፊዎች ያስፈልገዋል።",
+      "descriptionLong": "መግለጫው በጣም ረጅም ነው።",
+      "number": "ትክክለኛ ሙሉ ቁጥር ያስገቡ።",
+      "pricePositive": "ከዜሮ በላይ ዋጋ ያስገቡ።",
+      "coordinates": "ምልክቱን እንደገና ያስቀምጡ።",
+      "photosFew": "ቢያንስ {min} ፎቶዎችን ይጨምሩ።"
+    },
+    "map": {
+      "label": "በካርታ ላይ ምልክት",
+      "hint": "ምልክት ለማስቀመጥ ካርታውን ይጫኑ ወይም ይጎትቱት። ገዢዎች ግምታዊ አካባቢ ብቻ ያያሉ፤ ትክክለኛ ምልክቱን በፍጹም አያዩም።",
+      "clear": "ምልክቱን አስወግድ",
+      "approx": "ለገዢዎች እንደ ግምታዊ አካባቢ ይታያል",
+      "optional": "አማራጭ"
+    },
+    "nav": {
+      "back": "ተመለስ",
+      "continue": "ቀጥል",
+      "saving": "በማስቀመጥ ላይ…",
+      "saved": "ረቂቅ ተቀምጧል",
+      "saveFailed": "ማስቀመጥ አልተቻለም። ለውጦችዎ አሁንም በዚህ ገጽ ላይ አሉ።",
+      "saveChanges": "ለውጦችን አስቀምጥ",
+      "changesSaved": "ለውጦች ተቀምጠዋል።",
+      "toDashboard": "ወደ ዝርዝሮቼ ተመለስ",
+      "retry": "እንደገና ሞክር"
+    },
+    "photos": {
+      "add": "ፎቶዎችን ጨምር",
+      "drop": "ለመስቀል ፎቶዎችን ይምረጡ",
+      "formats": "JPG፣ PNG ወይም WebP፣ እያንዳንዱ እስከ 8 ሜባ፣ ቢያንስ 800 × 600 ፒክሰል።",
+      "count": "{count} ከ{max} ፎቶዎች",
+      "cover": "ሽፋን",
+      "makeCover": "ሽፋን አድርግ",
+      "remove": "ፎቶ {n}ን አስወግድ",
+      "earlier": "ፎቶ {n}ን ወደፊት አንቀሳቅስ",
+      "later": "ፎቶ {n}ን ወደኋላ አንቀሳቅስ",
+      "dragHint": "ቅደም ተከተሉን ለመቀየር ፎቶዎችን ይጎትቱ ወይም ቀስቶቹን ይጠቀሙ።",
+      "photoAlt": "ፎቶ {n}",
+      "uploading": "{name}ን በመስቀል ላይ…",
+      "needDraft": "ፎቶዎች የሚገቡበት ዝርዝር እንዲኖር መጀመሪያ የቀደሙትን ደረጃዎች ይጨርሱ።",
+      "hintSmall": "ፎቶ {n} ትንሽ ነው። ትላልቅ ፎቶዎች የተሻለ ይሸጣሉ።",
+      "hintPortrait": "ፎቶ {n} ረጅም ነው። አግድም ፎቶዎች ለዝርዝር ገጹ ይስማማሉ።",
+      "tooBig": "{name} ከ8 ሜባ ይበልጣል።",
+      "badType": "{name} JPG፣ PNG ወይም WebP ምስል አይደለም።",
+      "failed": "{name} መስቀል አልተቻለም።",
+      "tooMany": "እስከ {max} ፎቶዎችን መጨመር ይችላሉ።",
+      "videoNote": "ቪዲዮ ለመጨመር የGezalink መተግበሪያን ይጠቀሙ።"
+    },
+    "review": {
+      "summary": "ዝርዝርዎ",
+      "edit": "አስተካክል",
+      "checksTitle": "አውቶማቲክ ፍተሻዎች",
+      "checksHint": "እነዚህ ሲያስገቡ እንደገና ይሠራሉ። አወያይ ተመሳሳይ ውጤቶችን ያያል።",
+      "running": "ፍተሻዎችን በማሄድ ላይ…",
+      "rerun": "ፍተሻዎቹን እንደገና አሂድ",
+      "checksFailed": "ፍተሻዎቹን ማሄድ አልተቻለም። አሁንም ማስገባት ይችላሉ።",
+      "status": {
+        "pass": "አልፏል",
+        "warn": "ይመልከቱት",
+        "fail": "መስተካከል አለበት"
+      },
+      "checks": {
+        "required_fields": "አስፈላጊ መረጃዎች",
+        "text_policy": "ጽሑፍ",
+        "duplicate_photos": "ፎቶዎቹ የእርስዎ ናቸው",
+        "duplicate_listing": "ቀድሞ አልተዘረዘረም",
+        "price_sanity": "ዋጋው ከአካባቢው ጋር ይስማማል",
+        "image_quality": "የፎቶ ጥራት"
+      },
+      "messages": {
+        "required_fields": {
+          "pass": "የሚያስፈልገው ሁሉ ተሞልቷል።",
+          "fail": "አሁንም የሚያስፈልግ፦ {fields}።"
+        },
+        "text_policy": {
+          "pass": "የስልክ ቁጥር፣ አገናኝ ወይም የተከለከለ ቃል አልተገኘም።",
+          "warn": "ጽሑፉ የስልክ ቁጥር፣ አገናኝ ወይም ልናስወግደው የምንችለው ቃል አለው። ያውጡት፤ ገዢዎች አሁንም በGezalink በኩል ያገኙዎታል።",
+          "fail": "ጽሑፉ የማይፈቀድ ቃል አለው። ከማስገባትዎ በፊት እንደገና ይጻፉት።"
+        },
+        "duplicate_photos": {
+          "pass": "ምንም ፎቶ ከሌላ ዝርዝር ጋር አይመሳሰልም።",
+          "warn": "{count, plural, one {# ፎቶ በሌላ ዝርዝር ላይ ካለ ጋር ይመሳሰላል።} other {# ፎቶዎች በሌላ ዝርዝር ላይ ካሉ ጋር ይመሳሰላሉ።}} የራስዎን ፎቶዎች ይጠቀሙ።",
+          "fail": "ብዙ ፎቶዎች ከሌሎች ዝርዝሮች ጋር ይመሳሰላሉ። በራስዎ ፎቶዎች ይተኩ።"
+        },
+        "duplicate_listing": {
+          "pass": "ተመሳሳይ ዝርዝር የለዎትም።",
+          "warn": "በጣም ተመሳሳይ ዝርዝር አስቀድሞ አለዎት። ሁለት ጊዜ እንዳልዘረዘሩት ያረጋግጡ።"
+        },
+        "price_sanity": {
+          "pass": "ዋጋው በተለመደው ክልል ውስጥ ነው።",
+          "warn_low": "ዋጋው ከተመሳሳይ ዝርዝሮች በጣም ያነሰ ነው። የጎደለ ዜሮ እንደሆነ ያረጋግጡ።",
+          "warn_high": "ዋጋው ከተመሳሳይ ዝርዝሮች በጣም ከፍ ያለ ነው። ተጨማሪ ዜሮ እንደሆነ ያረጋግጡ።"
+        },
+        "image_quality": {
+          "pass": "ፎቶዎቹ በቂ ትልቅ እና ባዶ አይደሉም።",
+          "warn": "አንዳንድ ፎቶዎች ትንሽ ናቸው ወይም አሁንም እየተፈተሹ ነው።"
+        }
+      },
+      "missing": {
+        "title": "ርዕስ",
+        "price": "ዋጋ",
+        "description": "መግለጫ",
+        "photos": "ቢያንስ 3 ፎቶዎች",
+        "sub_city": "ክፍለ ከተማ",
+        "type": "ዓይነት",
+        "purpose": "ዓላማ"
+      },
+      "fix": "አስተካክል",
+      "submit": "ለግምገማ አስገባ",
+      "submitting": "በማስገባት ላይ…",
+      "resubmit": "እንደገና አስገባ",
+      "submitHint": "አብዛኞቹ ዝርዝሮች በአንድ ቀን ውስጥ ይገመገማሉ። የተረጋገጡ ባለቤቶች እና ኤጀንሲዎች ሁሉም ፍተሻዎች ሲያልፉ ወዲያውኑ በቀጥታ ይወጣሉ።",
+      "phoneTitle": "መጀመሪያ ስልክዎን ያረጋግጡ",
+      "phoneBody": "ዝርዝር ሊገባ የሚችለው ከተረጋገጠ ስልክ ቁጥር ብቻ ነው። ረቂቅዎ ተቀምጧል። በGezalink መተግበሪያ ያረጋግጡት።",
+      "wentLive": "ዝርዝርዎ በቀጥታ ላይ ነው።",
+      "inReview": "ገብቷል። አወያይ ይገመግመዋል፤ ውጤቱንም እንነግርዎታለን።",
+      "viewListing": "ዝርዝሩን ይመልከቱ",
+      "rejectedNoteTitle": "ለውጦች ተጠይቀዋል",
+      "liveNote": "ይህ ዝርዝር በቀጥታ ላይ ነው። የቃላት፣ የመገልገያ እና ትንሽ የዋጋ ለውጦች ወዲያውኑ ይተገበራሉ። ትልቅ የዋጋ ለውጥ ወይም የተለየ ዓላማ፣ ዓይነት ወይም አካባቢ አሁን ያለው ስሪት እንደታየ እየቆየ ግምገማ ይጠብቃል።",
+      "revisionSent": "ተቀምጧል። የማስተካከያዎ የተወሰነ ክፍል ግምገማ ይጠብቃል፤ አሁን ያለው ስሪት በቀጥታ ላይ ይቆያል።"
+    },
+    "flagOff": {
+      "title": "በድር ላይ መዘርዘር በቅርቡ ይመጣል",
+      "body": "ለአሁኑ ዝርዝሮችን በGezalink መተግበሪያ ይፍጠሩ እና ያስተካክሉ።"
+    },
+    "notEditable": {
+      "title": "ይህ ዝርዝር ከዚህ በኋላ ሊስተካከል አይችልም",
+      "body": "የተከራዩ፣ የተሸጡ፣ የተወገዱ ወይም የተሰረዙ ዝርዝሮች ተዘግተዋል።"
+    },
+    "notFound": {
+      "title": "ያንን ዝርዝር ማግኘት አልቻልንም",
+      "body": "ተሰርዞ ሊሆን ይችላል፣ ወይም የሌላ መለያ ሊሆን ይችላል።"
+    }
+  },
+  "agencyForm": {
+    "title": "ኤጀንሲ ይሁኑ",
+    "editTitle": "የእርስዎ የኤጀንሲ ገጽ",
+    "intro": "የኤጀንሲ ገጽ ንግድዎን፣ ባጆችዎን እና በቀጥታ ላይ ያሉ ዝርዝሮችዎን በሕዝብ አድራሻ ለገዢዎች ያሳያል። እንደበፊቱ መዘርዘር መቀጠል ይችላሉ።",
+    "businessName": "የንግድ ስም",
+    "slug": "የገጽ አድራሻ",
+    "slugHint": "ፊደላት፣ ቁጥሮች እና ሰረዞች። በኋላ ሊቀየር አይችልም።",
+    "slugFree": "ይህ አድራሻ ነጻ ነው።",
+    "slugTaken": "ይህ አድራሻ ተወስዷል። ሌላ ይሞክሩ።",
+    "slugChecking": "በመፈተሽ ላይ…",
+    "slugInvalid": "ከ3 እስከ 60 ትናንሽ ፊደላት፣ ቁጥሮች እና ነጠላ ሰረዞች ይጠቀሙ።",
+    "aboutEn": "ስለ እኛ (እንግሊዝኛ)",
+    "aboutAm": "ስለ እኛ (አማርኛ)",
+    "aboutHint": "እስከ 2000 ቁምፊዎች። ደንበኞችዎ የሚያነቧቸውን ቋንቋዎች ይሙሉ።",
+    "officeAddress": "የቢሮ አድራሻ",
+    "subCity": "የቢሮ ክፍለ ከተማ",
+    "subCityNone": "አልተወሰነም",
+    "officePhone": "የቢሮ ስልክ",
+    "officePhoneHint": "በሕዝብ ገጽዎ ላይ ይታያል።",
+    "website": "ድር ጣቢያ",
+    "websiteHint": "በhttps:// የሚጀምር",
+    "languages": "የሚነገሩ ቋንቋዎች",
+    "languageNames": {
+      "en": "እንግሊዝኛ",
+      "am": "አማርኛ",
+      "om": "ኦሮምኛ",
+      "ti": "ትግርኛ",
+      "so": "ሶማሊኛ",
+      "aa": "አፋርኛ"
+    },
+    "logo": "አርማ",
+    "cover": "የሽፋን ምስል",
+    "chooseImage": "ምስል ይምረጡ",
+    "replaceImage": "ተካ",
+    "removeImage": "አስወግድ",
+    "imageHint": "JPG፣ PNG ወይም WebP፣ እስከ 5 ሜባ።",
+    "uploading": "በመስቀል ላይ…",
+    "logoAlt": "የኤጀንሲ አርማ",
+    "coverAlt": "የኤጀንሲ የሽፋን ምስል",
+    "create": "የኤጀንሲ ገጽ ፍጠር",
+    "creating": "በመፍጠር ላይ…",
+    "save": "ለውጦችን አስቀምጥ",
+    "saving": "በማስቀመጥ ላይ…",
+    "saved": "ተቀምጧል።",
+    "licenceTitle": "ቀጥሎ፦ የንግድ ፈቃድዎን ያረጋግጡ",
+    "licenceBody": "አወያይ የንግድ ፈቃድዎን ይፈትሻል እና ለኤጀንሲዎ የተረጋገጠ ኤጀንሲ ባጅ ይሰጣል። የተረጋገጡ ኤጀንሲዎች ሁሉም ፍተሻዎች ሲያልፉ ግምገማ ሳይጠብቁ በቀጥታ ይወጣሉ። ፈቃዱን በGezalink መተግበሪያ ያስገቡ።",
+    "created": "የኤጀንሲ ገጽዎ ዝግጁ ነው።",
+    "viewPage": "ገጽዎን ይመልከቱ",
+    "toDashboard": "ወደ ዝርዝሮቼ ሂድ",
+    "errors": {
+      "invalid_business_name": "የንግድ ስምዎን ያስገቡ (እስከ 120 ቁምፊዎች)።",
+      "invalid_slug": "ያ አድራሻ ትክክል አይደለም።",
+      "slug_taken": "ያ አድራሻ ተወስዷል። ሌላ ይሞክሩ።",
+      "already_agency": "አስቀድሞ የኤጀንሲ ገጽ አለዎት።",
+      "not_agency": "እስካሁን የኤጀንሲ ገጽ የለዎትም።",
+      "invalid_phone": "ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ።",
+      "invalid_website": "በhttp:// ወይም በhttps:// የሚጀምር የድር አድራሻ ያስገቡ።",
+      "invalid_about": "ጽሑፉ በጣም ረጅም ነው (ቢበዛ 2000 ቁምፊዎች)።",
+      "invalid_languages": "ከተዘረዘሩት ቋንቋዎች ይምረጡ።",
+      "invalid_sub_city": "ከዝርዝሩ ክፍለ ከተማ ይምረጡ።",
+      "invalid_media_key": "ያ ምስል ጥቅም ላይ ሊውል አልቻለም። እንደገና ይስቀሉት።",
+      "file_too_large": "ምስሉ ከ5 ሜባ ይበልጣል።",
+      "unsupported_format": "JPG፣ PNG ወይም WebP ምስል ይጠቀሙ።",
+      "forbidden": "መለያዎ የኤጀንሲ ገጽ ሊኖረው አይችልም።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ለውጦች ቆመዋል።",
+      "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"
+    }
+  },
+  "listerPage": {
+    "agencyEyebrow": "ኤጀንሲ",
+    "individualEyebrow": "ዝርዝር አቅራቢ",
+    "memberSince": "ከ{year} ጀምሮ አባል",
+    "about": "ስለ እኛ",
+    "details": "ዝርዝር መረጃ",
+    "office": "ቢሮ",
+    "phone": "የቢሮ ስልክ",
+    "website": "ድር ጣቢያ",
+    "languages": "ቋንቋዎች",
+    "licence": "የንግድ ፈቃድ",
+    "languageNames": {
+      "en": "እንግሊዝኛ",
+      "am": "አማርኛ",
+      "om": "ኦሮምኛ",
+      "ti": "ትግርኛ",
+      "so": "ሶማሊኛ",
+      "aa": "አፋርኛ"
+    },
+    "listingsTitle": "በቀጥታ ላይ ያሉ ዝርዝሮች",
+    "listingsCount": "{count, plural, =0 {በቀጥታ ላይ ዝርዝር የለም} one {# በቀጥታ ላይ ያለ ዝርዝር} other {# በቀጥታ ላይ ያሉ ዝርዝሮች}}",
+    "noListings": "አሁን የተዘረዘረ ነገር የለም",
+    "noListingsBody": "በቅርቡ ተመልሰው ይመልከቱ፣ ወይም ሁሉንም ዝርዝሮች ያስሱ።",
+    "browseAll": "ሁሉንም ዝርዝሮች አስስ",
+    "pagination": "የዝርዝር ገጾች",
+    "prev": "ቀዳሚ ገጽ",
+    "next": "ቀጣይ ገጽ",
+    "pageOf": "ገጽ {page} ከ{count}",
+    "logoAlt": "የ{name} አርማ",
+    "descriptionAgency": "{name} በGezalink፦ በቀጥታ ላይ ያሉ ዝርዝሮች፣ ባጆች እና የመገናኛ መረጃ።",
+    "titleIndividual": "{name} በGezalink",
+    "descriptionIndividual": "የ{name} በቀጥታ ላይ ያሉ ዝርዝሮች በGezalink።",
+    "notice": "የመገናኛ መረጃ በዝርዝር ነው የሚጋራው፣ በዚህ ገጽ ላይ አይደለም።"
   }
 }

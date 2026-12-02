@@ -56,6 +56,8 @@ export interface ListingContent {
   is_negotiable?: boolean;
   construction_status?: string;
   agent_display_name?: string | null;
+  /** `YYYY-MM-DD`: when the property can be moved into. */
+  available_from?: string | null;
 }
 
 const num = (v: number | string | null | undefined): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -115,6 +117,7 @@ export function assessMaterialChange(
 
 export const MIN_DESCRIPTION_CHARS = 80;
 export const MIN_TITLE_CHARS = 10;
+export const MAX_TITLE_CHARS = 200;
 export const MIN_PHOTOS = 3;
 export const MAX_PHOTOS = 20;
 
@@ -165,4 +168,27 @@ export function parseRejection(stored: string | null | undefined): { code: strin
 /** `expires_at` for a slot attached to a listing that goes live at `from`. */
 export function expiryFrom(from: Date, durationDays: number): Date {
   return new Date(from.getTime() + durationDays * 24 * 60 * 60 * 1000);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bulk actions on the lister dashboard (S3.5)
+// ---------------------------------------------------------------------------------------------
+
+export const BULK_ACTIONS = ['pause', 'resume', 'renew', 'archive'] as const;
+export type BulkAction = (typeof BULK_ACTIONS)[number];
+export const BULK_LIMIT = 50;
+
+/** The statuses a bulk action can apply to; the dashboard offers an action only when a selected row is in one of them. */
+export const BULK_FROM: Record<BulkAction, readonly ListingStatus[]> = {
+  pause: ['active'],
+  resume: ['paused'],
+  renew: ['expired'],
+  archive: ['draft', 'pending_review', 'active', 'paused', 'under_offer', 'expired', 'rejected'],
+};
+
+export interface BulkResult {
+  id: string;
+  ok: boolean;
+  /** The bare error code (`invalid_status`, `forbidden`, ...) when it did not apply. */
+  code: string | null;
 }

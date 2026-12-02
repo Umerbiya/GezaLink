@@ -344,7 +344,8 @@
     "retry": "Try again",
     "editProfile": "Edit profile",
     "phoneLabel": "Phone",
-    "emailLabel": "Email"
+    "emailLabel": "Email",
+    "navMyListings": "My listings"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -873,5 +874,427 @@
         "tooltip": "Joined Gezalink in {year}"
       }
     }
+  },
+  "dashboard": {
+    "title": "My listings",
+    "subtitle": "Create, edit and renew your listings. Changes to a live listing that matter to buyers wait for review while the current version stays visible.",
+    "createListing": "Create a listing",
+    "becomeAgency": "Become an agency",
+    "editAgency": "Edit agency page",
+    "viewAgency": "View agency page",
+    "overviewLabel": "Listings by status",
+    "stats": {
+      "live": "Live",
+      "inReview": "In review",
+      "drafts": "Drafts",
+      "needsAction": "Need your action"
+    },
+    "expiringTitle": "Ending soon",
+    "expiringNone": "Nothing ends in the next 7 days.",
+    "daysLeft": "{days, plural, =0 {Ends today} one {# day left} other {# days left}}",
+    "attentionTitle": "Needs your attention",
+    "attentionNone": "Everything is in order.",
+    "attention": {
+      "changes_requested": "Changes requested: {reason}",
+      "expired": "Expired. Renew it to put it back in search.",
+      "stale_draft": "A draft you have not finished.",
+      "revision_waiting": "Your edit is waiting for review. The current version stays live."
+    },
+    "reasons": {
+      "incomplete_info": "Information is missing",
+      "poor_photos": "Photos need improving",
+      "duplicate": "Looks like a duplicate",
+      "misleading_price": "The price looks misleading",
+      "prohibited_content": "Contains content we do not allow",
+      "wrong_category": "Wrong type or purpose",
+      "suspected_fraud": "We could not confirm this listing",
+      "other": "See the reviewer note"
+    },
+    "account": {
+      "phoneTitle": "Verify your phone to publish",
+      "phoneBody": "You can write drafts now. A listing can be submitted once your phone number is confirmed with a one-time code. Verify it in the Gezalink app.",
+      "verifyTitle": "Get verified",
+      "verifyBodyOwner": "Verified owners skip the manual review when every automatic check passes. Submit your ID in the Gezalink app.",
+      "verifyBodyAgency": "Verified agencies skip the manual review when every automatic check passes. Submit your business licence in the Gezalink app.",
+      "verified": "Your badges"
+    },
+    "filters": {
+      "all": "All",
+      "active": "Live",
+      "draft": "Drafts",
+      "pending_review": "In review",
+      "paused": "Paused",
+      "expired": "Expired",
+      "rejected": "Changes requested",
+      "closed": "Rented or sold"
+    },
+    "filtersLabel": "Filter by status",
+    "searchLabel": "Search your listings",
+    "searchPlaceholder": "Search by title",
+    "table": {
+      "listing": "Listing",
+      "status": "Status",
+      "price": "Price",
+      "ends": "Ends",
+      "actions": "Actions",
+      "selectAll": "Select all on this page",
+      "selectRow": "Select {title}",
+      "caption": "Your listings"
+    },
+    "untitled": "Untitled draft",
+    "photoCount": "{count, plural, one {# photo} other {# photos}}",
+    "revisionBadge": "Edit in review",
+    "empty": "No listings yet",
+    "emptyBody": "Create your first listing. It takes about five minutes, and you can save a draft and come back.",
+    "noMatches": "No listings match",
+    "noMatchesBody": "Try another status or a different search.",
+    "pagePrev": "Previous",
+    "pageNext": "Next",
+    "pageOf": "Page {page} of {count}",
+    "row": {
+      "edit": "Edit",
+      "view": "View",
+      "pause": "Pause",
+      "resume": "Resume",
+      "renew": "Renew",
+      "markRented": "Mark as rented",
+      "markSold": "Mark as sold",
+      "reopen": "Back to live",
+      "archive": "Delete",
+      "more": "More actions for {title}",
+      "cancelSubmission": "Back to draft"
+    },
+    "bulk": {
+      "selected": "{count, plural, one {# listing selected} other {# listings selected}}",
+      "pause": "Pause",
+      "resume": "Resume",
+      "renew": "Renew",
+      "archive": "Delete",
+      "clear": "Clear selection",
+      "done": "{ok} of {total} updated.",
+      "skipped": "{count, plural, one {# listing was not in a state this applies to.} other {# listings were not in a state this applies to.}}",
+      "confirmArchive": "Delete the selected listings? This cannot be undone.",
+      "confirm": "Yes, delete",
+      "cancel": "Cancel"
+    },
+    "closeTitle": "How did it end?",
+    "toastDone": "Done.",
+    "errors": {
+      "generic": "Something went wrong. Please try again.",
+      "invalid_status": "This listing is not in a state where that can be done.",
+      "forbidden": "You cannot do that.",
+      "account_suspended": "Your account is suspended, so changes are paused.",
+      "not_found": "We could not find that listing.",
+      "phone_not_verified": "Verify your phone number first.",
+      "incomplete_listing": "The listing is missing something it needs before it can be submitted.",
+      "UNAUTHENTICATED": "Sign in again to continue."
+    }
+  },
+  "wizard": {
+    "title": "Create a listing",
+    "editTitle": "Edit listing",
+    "stepOf": "Step {step} of {count}",
+    "progressLabel": "Listing steps",
+    "steps": {
+      "purpose": "Purpose and type",
+      "location": "Location",
+      "details": "Details",
+      "amenities": "Amenities",
+      "photos": "Photos",
+      "price": "Price and availability",
+      "review": "Review"
+    },
+    "stepHints": {
+      "purpose": "Tell us what you are listing.",
+      "location": "Where is it? We show buyers an approximate area, not your exact pin.",
+      "details": "A clear title and description get more replies.",
+      "amenities": "Tick what the property has.",
+      "photos": "Add at least 3 photos. The first one is the cover.",
+      "price": "Set the price and when it is available.",
+      "review": "Check the automatic results, then submit."
+    },
+    "fields": {
+      "purpose": "I want to",
+      "purposeRent": "Rent it out",
+      "purposeSale": "Sell it",
+      "propertyType": "Property type",
+      "types": {
+        "apartment": "Apartment",
+        "house": "House",
+        "condo": "Condominium",
+        "commercial": "Commercial",
+        "land": "Land"
+      },
+      "subCity": "Sub-city",
+      "subCityPlaceholder": "Choose a sub-city",
+      "neighborhood": "Neighbourhood or landmark",
+      "neighborhoodHint": "For example, near Edna Mall",
+      "title": "Title",
+      "titleHint": "At least {min} characters, for example “Two bedroom apartment in Bole”.",
+      "description": "Description",
+      "descriptionHint": "At least {min} characters. Do not put phone numbers or links here; buyers contact you through Gezalink.",
+      "bedrooms": "Bedrooms",
+      "bathrooms": "Bathrooms",
+      "area": "Area (m²)",
+      "floors": "Floors in the building",
+      "furnished": "Furnished",
+      "construction": "Construction status",
+      "constructionOptions": {
+        "ready_to_move": "Ready to move in",
+        "under_construction": "Under construction",
+        "off_plan": "Off plan"
+      },
+      "price": "Price (ETB)",
+      "priceRent": "Rent per month (ETB)",
+      "priceSale": "Asking price (ETB)",
+      "negotiable": "The price is negotiable",
+      "availability": "Available from"
+    },
+    "amenities": {
+      "has_parking": "Parking",
+      "has_generator": "Generator",
+      "has_water_tank": "Water tank",
+      "has_elevator": "Elevator",
+      "has_security_guard": "Security guard",
+      "has_balcony_terrace": "Balcony or terrace"
+    },
+    "errors": {
+      "required": "This is required.",
+      "titleShort": "The title needs at least {min} characters.",
+      "titleLong": "The title is too long.",
+      "descriptionShort": "The description needs at least {min} characters.",
+      "descriptionLong": "The description is too long.",
+      "number": "Enter a valid whole number.",
+      "pricePositive": "Enter a price above zero.",
+      "coordinates": "Place the pin again.",
+      "photosFew": "Add at least {min} photos."
+    },
+    "map": {
+      "label": "Pin on the map",
+      "hint": "Click the map to place the pin, or drag it. Buyers only see an approximate area, never the exact pin.",
+      "clear": "Remove the pin",
+      "approx": "Shown to buyers as an approximate area",
+      "optional": "Optional"
+    },
+    "nav": {
+      "back": "Back",
+      "continue": "Continue",
+      "saving": "Saving…",
+      "saved": "Draft saved",
+      "saveFailed": "Could not save. Your changes are still on this page.",
+      "saveChanges": "Save changes",
+      "changesSaved": "Changes saved.",
+      "toDashboard": "Back to my listings",
+      "retry": "Try again"
+    },
+    "photos": {
+      "add": "Add photos",
+      "drop": "Choose photos to upload",
+      "formats": "JPG, PNG or WebP, up to 8 MB each, at least 800 × 600 pixels.",
+      "count": "{count} of {max} photos",
+      "cover": "Cover",
+      "makeCover": "Make cover",
+      "remove": "Remove photo {n}",
+      "earlier": "Move photo {n} earlier",
+      "later": "Move photo {n} later",
+      "dragHint": "Drag photos to change the order, or use the arrows.",
+      "photoAlt": "Photo {n}",
+      "uploading": "Uploading {name}…",
+      "needDraft": "Finish the earlier steps first, so photos have a listing to belong to.",
+      "hintSmall": "Photo {n} is small. Larger photos sell better.",
+      "hintPortrait": "Photo {n} is tall. Landscape photos fit the listing page best.",
+      "tooBig": "{name} is larger than 8 MB.",
+      "badType": "{name} is not a JPG, PNG or WebP image.",
+      "failed": "{name} could not be uploaded.",
+      "tooMany": "You can add up to {max} photos.",
+      "videoNote": "To add a video, use the Gezalink app."
+    },
+    "review": {
+      "summary": "Your listing",
+      "edit": "Edit",
+      "checksTitle": "Automatic checks",
+      "checksHint": "These run again when you submit. A moderator sees the same results.",
+      "running": "Running the checks…",
+      "rerun": "Run the checks again",
+      "checksFailed": "We could not run the checks. You can still submit.",
+      "status": {
+        "pass": "Passed",
+        "warn": "Check this",
+        "fail": "Needs fixing"
+      },
+      "checks": {
+        "required_fields": "Required details",
+        "text_policy": "Text",
+        "duplicate_photos": "Photos are your own",
+        "duplicate_listing": "Not already listed",
+        "price_sanity": "Price in line with the area",
+        "image_quality": "Photo quality"
+      },
+      "messages": {
+        "required_fields": {
+          "pass": "Everything required is filled in.",
+          "fail": "Still needed: {fields}."
+        },
+        "text_policy": {
+          "pass": "No phone numbers, links or banned wording found.",
+          "warn": "The text has a phone number, a link or wording we may remove. Take it out and buyers can still reach you through Gezalink.",
+          "fail": "The text has wording that is not allowed. Rewrite it before submitting."
+        },
+        "duplicate_photos": {
+          "pass": "No photo matches another listing.",
+          "warn": "{count, plural, one {# photo looks like one on another listing.} other {# photos look like ones on another listing.}} Use your own photos.",
+          "fail": "Several photos match other listings. Replace them with your own."
+        },
+        "duplicate_listing": {
+          "pass": "You have no similar listing.",
+          "warn": "You already have a very similar listing. Check you are not listing it twice."
+        },
+        "price_sanity": {
+          "pass": "The price is within the usual range.",
+          "warn_low": "The price is far below similar listings. Check for a missing zero.",
+          "warn_high": "The price is far above similar listings. Check for an extra zero."
+        },
+        "image_quality": {
+          "pass": "Photos are large enough and not blank.",
+          "warn": "Some photos are small or still being checked."
+        }
+      },
+      "missing": {
+        "title": "a title",
+        "price": "a price",
+        "description": "a description",
+        "photos": "at least 3 photos",
+        "sub_city": "a sub-city",
+        "type": "a type",
+        "purpose": "a purpose"
+      },
+      "fix": "Fix",
+      "submit": "Submit for review",
+      "submitting": "Submitting…",
+      "resubmit": "Submit again",
+      "submitHint": "Most listings are reviewed within a day. Verified owners and agencies go live straight away when every check passes.",
+      "phoneTitle": "Verify your phone first",
+      "phoneBody": "A listing can only be submitted from a verified phone number. Your draft is saved. Verify it in the Gezalink app.",
+      "wentLive": "Your listing is live.",
+      "inReview": "Submitted. A moderator will review it, and we will tell you the result.",
+      "viewListing": "View listing",
+      "rejectedNoteTitle": "Changes were requested",
+      "liveNote": "This listing is live. Changes to wording, amenities and small price changes apply at once. A bigger price change, or a different purpose, type or location, waits for review while the current version stays visible.",
+      "revisionSent": "Saved. Part of your edit waits for review; the current version stays live."
+    },
+    "flagOff": {
+      "title": "Listing on the web is coming soon",
+      "body": "For now, create and edit listings in the Gezalink app."
+    },
+    "notEditable": {
+      "title": "This listing can no longer be edited",
+      "body": "Listings that are rented, sold, removed or deleted are closed."
+    },
+    "notFound": {
+      "title": "We could not find that listing",
+      "body": "It may have been deleted, or it belongs to another account."
+    }
+  },
+  "agencyForm": {
+    "title": "Become an agency",
+    "editTitle": "Your agency page",
+    "intro": "An agency page shows your business, your badges and your live listings to buyers at a public address. You can keep listing as before.",
+    "businessName": "Business name",
+    "slug": "Page address",
+    "slugHint": "Letters, numbers and hyphens. It cannot be changed later.",
+    "slugFree": "This address is free.",
+    "slugTaken": "This address is taken. Try another.",
+    "slugChecking": "Checking…",
+    "slugInvalid": "Use 3 to 60 lowercase letters, numbers and single hyphens.",
+    "aboutEn": "About (English)",
+    "aboutAm": "About (Amharic)",
+    "aboutHint": "Up to 2000 characters. Fill in the languages your clients read.",
+    "officeAddress": "Office address",
+    "subCity": "Office sub-city",
+    "subCityNone": "Not set",
+    "officePhone": "Office phone",
+    "officePhoneHint": "Shown on your public page.",
+    "website": "Website",
+    "websiteHint": "Starting with https://",
+    "languages": "Languages spoken",
+    "languageNames": {
+      "en": "English",
+      "am": "Amharic",
+      "om": "Oromo",
+      "ti": "Tigrinya",
+      "so": "Somali",
+      "aa": "Afar"
+    },
+    "logo": "Logo",
+    "cover": "Cover image",
+    "chooseImage": "Choose an image",
+    "replaceImage": "Replace",
+    "removeImage": "Remove",
+    "imageHint": "JPG, PNG or WebP, up to 5 MB.",
+    "uploading": "Uploading…",
+    "logoAlt": "Agency logo",
+    "coverAlt": "Agency cover image",
+    "create": "Create agency page",
+    "creating": "Creating…",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "licenceTitle": "Next: verify your business licence",
+    "licenceBody": "A moderator checks your trade licence and gives your agency the Verified Agency badge. Verified agencies go live without waiting for a review when every check passes. Submit the licence in the Gezalink app.",
+    "created": "Your agency page is ready.",
+    "viewPage": "View your page",
+    "toDashboard": "Go to my listings",
+    "errors": {
+      "invalid_business_name": "Enter your business name (up to 120 characters).",
+      "invalid_slug": "That address is not valid.",
+      "slug_taken": "That address is taken. Try another.",
+      "already_agency": "You already have an agency page.",
+      "not_agency": "You do not have an agency page yet.",
+      "invalid_phone": "Enter a valid Ethiopian phone number.",
+      "invalid_website": "Enter a web address that starts with http:// or https://.",
+      "invalid_about": "The text is too long (2000 characters at most).",
+      "invalid_languages": "Choose from the languages listed.",
+      "invalid_sub_city": "Choose a sub-city from the list.",
+      "invalid_media_key": "That image could not be used. Upload it again.",
+      "file_too_large": "The image is larger than 5 MB.",
+      "unsupported_format": "Use a JPG, PNG or WebP image.",
+      "forbidden": "Your account cannot have an agency page.",
+      "account_suspended": "Your account is suspended, so changes are paused.",
+      "generic": "Something went wrong. Please try again."
+    }
+  },
+  "listerPage": {
+    "agencyEyebrow": "Agency",
+    "individualEyebrow": "Lister",
+    "memberSince": "Member since {year}",
+    "about": "About",
+    "details": "Details",
+    "office": "Office",
+    "phone": "Office phone",
+    "website": "Website",
+    "languages": "Languages",
+    "licence": "Trade licence",
+    "languageNames": {
+      "en": "English",
+      "am": "Amharic",
+      "om": "Oromo",
+      "ti": "Tigrinya",
+      "so": "Somali",
+      "aa": "Afar"
+    },
+    "listingsTitle": "Live listings",
+    "listingsCount": "{count, plural, =0 {No live listings} one {# live listing} other {# live listings}}",
+    "noListings": "Nothing is listed right now",
+    "noListingsBody": "Check back soon, or browse all listings.",
+    "browseAll": "Browse all listings",
+    "pagination": "Listings pages",
+    "prev": "Previous page",
+    "next": "Next page",
+    "pageOf": "Page {page} of {count}",
+    "logoAlt": "{name} logo",
+    "descriptionAgency": "{name} on Gezalink: live listings, badges and contact details.",
+    "titleIndividual": "{name} on Gezalink",
+    "descriptionIndividual": "Live listings from {name} on Gezalink.",
+    "notice": "Contact details are shared per listing, not on this page."
   }
 }

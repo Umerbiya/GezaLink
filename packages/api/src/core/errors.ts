@@ -112,6 +112,13 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   invalid_outcome: 'VALIDATION_ERROR',
   invalid_reason: 'VALIDATION_ERROR',
   invalid_media_key: 'VALIDATION_ERROR',
+  invalid_business_name: 'VALIDATION_ERROR',
+  invalid_date: 'VALIDATION_ERROR',
+  invalid_slug: 'VALIDATION_ERROR',
+  invalid_about: 'VALIDATION_ERROR',
+  invalid_sub_city: 'VALIDATION_ERROR',
+  invalid_website: 'VALIDATION_ERROR',
+  invalid_languages: 'VALIDATION_ERROR',
   too_many_photos: 'VALIDATION_ERROR',
   // v2 S3.4: a verification's documents, dates and names are input, not state.
   invalid_document_type: 'VALIDATION_ERROR',

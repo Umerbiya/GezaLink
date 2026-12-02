@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 52 keys of spec §3, each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(52);
+  it('has the 53 keys (the 52 of spec §3 and `agency.manage`, S3.5), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(53);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -133,6 +133,7 @@ const CASES: Record<Action, Case> = {
   'report.resolve': { allow: staffOn(M), deny: { who: 'a user', actor: U } },
 
   'verification.submit': { allow: { who: 'a user, for their own profile', actor: U, resource: { ownerId: ME } }, deny: { who: 'a user, for somebody else’s profile', actor: U, resource: { ownerId: OTHER } } },
+  'agency.manage': { allow: { who: 'a user, for their own agency page', actor: U, resource: { ownerId: ME } }, deny: { who: 'a user, for somebody else’s agency page', actor: U, resource: { ownerId: OTHER } } },
   'verification.review': { allow: staffOn(A, { ownerId: OTHER }), deny: staffOn(F, { ownerId: OTHER }) },
   'verification.revoke': { allow: staffOn(M, { ownerId: OTHER }), deny: staffOn(F, { ownerId: OTHER }) },
 
@@ -272,7 +273,7 @@ describe('sweeps', () => {
   it('staff cannot list, chat, offer, request a viewing, reveal a phone number or buy', () => {
     const userOnly: Action[] = [
       'listing.create', 'listing.update', 'listing.submit', 'listing.pause', 'listing.resume', 'listing.archive',
-      'listing.mark_rented_sold', 'listing.reopen', 'listing.renew', 'listing.report', 'verification.submit',
+      'listing.mark_rented_sold', 'listing.reopen', 'listing.renew', 'listing.report', 'verification.submit', 'agency.manage',
       'conversation.start', 'message.send', 'user.block', 'offer.submit', 'offer.withdraw', 'offer.counter',
       'offer.accept', 'offer.decline', 'viewing.request', 'viewing.cancel', 'viewing.confirm', 'viewing.decline',
       'viewing.reschedule', 'contact.reveal_phone', 'order.create', 'order.cancel', 'payment.submit_receipt',

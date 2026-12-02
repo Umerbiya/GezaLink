@@ -23,7 +23,7 @@ export async function ListPropertyBand() {
           </div>
           <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
             <Link
-              href="/owner"
+              href="/dashboard"
               className={buttonVariants({ variant: 'secondary', size: 'touch', shape: 'pill', className: 'text-foreground' })}
             >
               {t('ownerBandCta')} <ArrowRight aria-hidden />

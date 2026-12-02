@@ -64,7 +64,7 @@ export async function SiteHeader() {
 
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           <Link
-            href="/owner"
+            href="/dashboard"
             className={cn(
               buttonVariants({ variant: 'secondary' }),
               'hidden size-10 rounded-full p-0 text-sm font-semibold md:inline-flex lg:size-auto lg:h-10 lg:gap-1.5 lg:px-4',

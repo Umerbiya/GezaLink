@@ -66,7 +66,7 @@ const serverModules = existsSync(PUBLIC_DIR)
 
 describe('packages/api/src/public', () => {
   it('finds the Server Action modules (the scan cannot pass vacuously)', () => {
-    expect(serverModules.length).toBeGreaterThanOrEqual(11);
+    expect(serverModules.length).toBeGreaterThanOrEqual(10); // 11 until S3.5 deleted owner-listings.ts
   });
 
   for (const { file, src } of serverModules) {
@@ -97,21 +97,6 @@ describe('packages/api/src/public', () => {
       }
     }
     expect(stale).toEqual([]);
-  });
-
-  it('the owner listing mutations are on matrix rows, not opted out', () => {
-    const MUST_AUTHORIZE: Record<string, string[]> = {
-      'owner-listings.ts': ['createOwnerListingDraft', 'updateOwnerListing', 'submitOwnerListingForReview', 'softDeleteOwnerListing', 'getOwnerListing'],
-    };
-    for (const [file, names] of Object.entries(MUST_AUTHORIZE)) {
-      const fns = exportedFunctions(readFileSync(join(PUBLIC_DIR, file), 'utf8'));
-      for (const name of names) {
-        const fn = fns.find((f) => f.name === name);
-        expect(fn, `${file}#${name} is missing`).toBeDefined();
-        expect(AUTHORIZES.test(fn!.source), `${file}#${name} must call the matrix`).toBe(true);
-        expect(OPT_OUT.test(fn!.source), `${file}#${name} must not opt out`).toBe(false);
-      }
-    }
   });
 });
 

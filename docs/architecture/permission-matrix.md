@@ -32,6 +32,7 @@ Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations f
 | listing.report | ✓ | – (own listing) | – | – | – |
 | report.resolve | – | – | ✓ | – | ✓ |
 | verification.submit | ✓ (own) | ✓ (own) | – | – | – |
+| agency.manage | ✓ (own) | ✓ (own) | – | – | – |
 | verification.review / verification.revoke | – | – | ✓ | – | ✓ |
 | conversation.start | ✓ | own (own thread) | – | – | – |
 | message.send | own (own thread) | own (own thread) | – | – | – |

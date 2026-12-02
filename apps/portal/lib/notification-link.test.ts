@@ -54,6 +54,12 @@ describe('resolveNotificationHref', () => {
     expect(resolveNotificationHref('/account/profile')).toBe('/account/profile');
   });
 
+  it('sends the lister notices to the web dashboard (S3.5)', () => {
+    expect(resolveNotificationHref('/owner')).toBe('/dashboard');
+    expect(resolveNotificationHref('/owner/abc-123')).toBe('/dashboard/listings/abc-123/edit');
+    expect(resolveNotificationHref('/dashboard/listings/abc-123/edit')).toBe('/dashboard/listings/abc-123/edit');
+  });
+
   it('no longer resolves the removed discounts and requests surfaces', () => {
     expect(resolveNotificationHref('/discounts')).toBeNull();
     expect(resolveNotificationHref('/account/requests')).toBeNull();

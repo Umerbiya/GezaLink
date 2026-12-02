@@ -50,6 +50,8 @@ export interface ListingDetail {
   is_negotiable: boolean;
   construction_status: ConstructionStatus;
   agent_display_name: string | null;
+  /** `YYYY-MM-DD`. Not in the REST contract yet (S3.6 adds it with the mobile wizard). */
+  available_from: string | null;
   rejection_reason: string | null;
   published_at: string | null;
   ranked_at: string | null;
@@ -126,6 +128,7 @@ export function toDetail(rec: ListingRecord, revision: RevisionRecord | null): L
     is_negotiable: rec.is_negotiable,
     construction_status: rec.construction_status,
     agent_display_name: rec.agent_display_name,
+    available_from: rec.available_from ? rec.available_from.toISOString().slice(0, 10) : null,
     rejection_reason: rec.rejection_reason,
     published_at: iso(rec.published_at),
     ranked_at: iso(rec.ranked_at),

@@ -92,7 +92,6 @@
 40 packages/api/src/notify-core.ts
 3 packages/api/src/observability.ts
 2 packages/api/src/public/listing-detail.ts
-1 packages/api/src/public/owner-authz.ts
 3 packages/api/src/public/rate-limit.ts
 1 packages/api/src/public/session-errors.ts
 2 packages/api/src/push.ts

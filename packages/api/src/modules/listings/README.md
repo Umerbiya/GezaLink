@@ -61,3 +61,10 @@ The service runs as `authenticated`, so the migration `20261201160000_v2_listing
 - **A decision and its notice are one transaction.** `approveListing`, `rejectListing` and `removeListing` call `_enqueue_listing_notification` after the move, which queues a `notification.send` job (`apps/api/src/jobs/send-notification.ts`) for the listing's lister, in the lister's language (`notification_prefs.locale`, English when unset). The SQL function re-checks that the key matches the listing's status and takes the recipient from the listing, so it cannot send an arbitrary message to anyone. Templates (en and am) are `modules/notifications/templates.ts`; S5.5 moves them to a table.
 - **Closing a spot check** is `reviewSpotCheck`: `confirmed`, or `removed` (the removal door runs first, with a reason, then `_review_spot_check` closes the sample).
 - The old root-level `approveListing` / `rejectListing` / `removeListing` of `packages/api/src/listings.ts` are gone: they moved a status without the S3.1 door's side effects and without telling the lister.
+
+## S3.5: the lister's web screens
+
+- `saveDraft` (service.ts): the wizard's autosave. Creates a draft (purpose, type and sub-city are all a first save needs) or updates a `draft` / `rejected` listing with only the limits validated, so a half-typed title is a draft in progress; `submitListing` still insists on the rest. A listing in any other editable status is edited with `updateListing` and its review rules.
+- `dashboard.ts`: `getDashboardOverview` (counts per status, listings ending in 7 days, what needs attention, the account's phone and badges).
+- `actions.ts` (`'use server'`): the dashboard, the wizard (`saveDraftAction`, `previewChecksAction`, `submitListingAction`, photo upload / order / cover / delete) and `bulkListingAction` (pause, resume, renew, archive: one transaction per listing, 50 at most, each answer reported). Photo bytes go to R2 outside any transaction, then the row is recorded.
+- `listings.available_from` (a minor field) is in the service and the shapes, not yet in the REST contract (S3.6 adds it with the mobile wizard).

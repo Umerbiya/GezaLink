@@ -25,6 +25,7 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 |---|---|
 | `verification.ts` | The lister's side: `requestEvidenceUpload`, `submitVerification`, `listMyVerifications`; the moderator's reads: `listVerificationQueue`, `getVerificationCounts`, `getVerificationDetail`, `getEvidenceLinks`. Storage is injected (`VerificationDeps`) so it is tested without R2. |
 | `transitions.ts` | The three doors: `approveVerification`, `rejectVerification`, `revokeVerification` (SQL `_move_verification`: guarded status, reviewer columns, audit row and notice together). |
+| `agency.ts` | The agency account (S3.5): `becomeAgency`, `updateAgency`, `getMyAgency`, `isSlugAvailable`, over the SQL doors `become_agency` / `update_agency_profile` (matrix key `agency.manage`). The public reads are `public_agency_page` / `public_lister_page` (SQL), used by `public/lister-profile.ts`. |
 | `badges.ts` | `getTrustBadges`, `hasTrustBadge`, `getProfileBadges`, `getListingBadges`, and the badge vocabulary. |
 | `rules.ts` | Pure: kinds, accepted documents (Q5), reason codes, evidence keys, `compareNames`, date helpers. |
 | `service.ts` | The stable import point a contract handler or Server Action uses. |

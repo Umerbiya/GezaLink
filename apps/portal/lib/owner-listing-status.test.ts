@@ -6,7 +6,6 @@ import {
   LISTING_STATUSES,
   OWNER_CHANGES_REQUESTED_KEY,
   OWNER_STATUS_KEY,
-  ownerAppLink,
   ownerStatusKey,
   ownerStatusVariant,
 } from './owner-listing-status';
@@ -45,9 +44,5 @@ describe('owner listing status labels', () => {
     expect(ownerStatusKey('pending_verification')).toBeNull();
     expect(ownerStatusKey('closed')).toBeNull();
     expect(ownerStatusKey('reserved')).toBeNull();
-  });
-
-  it('deep-links a listing into the app', () => {
-    expect(ownerAppLink('abc-123')).toBe('gezalink://owner/abc-123');
   });
 });

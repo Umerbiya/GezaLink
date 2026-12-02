@@ -271,3 +271,64 @@ Skipped layers: **marketplace-app screens** (the verification submit screens wit
 - **Evidence size is declared, not enforced.** The types (JPG, PNG, WebP, PDF) are signed into the PUT (`Content-Type`), but the 8 MB limit (a constant in `rules.ts`) is checked against the size the client declares when it asks for the slot: `presignR2Put` signs no content length, so a client that lies about it can upload more. The same is true of the listing-photo presign today. Signing a `ContentLength` (the client must then send exactly that) would close it; it is a change to `presignR2Put`, not to this module.
 - **Production.** The migration is the seventh in the S2.6 window (the runbook says so, including that it fails if a `submitted` licence with no renewal date exists, which cannot before S3.4). It replaces the `mobile_listings` view with identical columns. Not rehearsed on production's data. `infra/postgres/extracted/` has not been re-extracted.
 - CI could not run (billing lock, see S0.1); verification above is local.
+
+## S3.5 Lister experience: web
+
+**Built on the S2.5 baseline plus S3.1 to S3.4, not on production.** Migration `20261202100000_v2_lister_web` applies on a database built the way CI builds one (`roles.sql` + `migrate deploy`, six migrations). The Stage 3 migrations are still not on production (they ship as ordinary releases after S2.6).
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | `become_agency` and `update_agency_profile` (SECURITY DEFINER doors: the agency page and `profiles.account_type` change in one transaction; stable codes `invalid_business_name`, `invalid_slug`, `slug_taken`, `already_agency`, `not_agency`, `invalid_phone`, `invalid_website`, `invalid_about`, `invalid_languages`, `invalid_sub_city`, `invalid_media_key`), `my_agency`, `agency_slug_available`, the public reads `public_agency_page` (licence number only while Verified Agency holds) and `public_lister_page`, and `listings.available_from` (a minor field, column grants for `authenticated`). `agency_profiles` stays closed to `authenticated` and `anon`. |
+| Permissions | New matrix key `agency.manage` (53 keys): a user for their own agency page, no staff. Row in `permission-matrix.md`, allow and deny test. |
+| Service | `modules/identity/agency.ts`; `saveDraft` and `available_from` in `modules/listings/service.ts`; `listings/dashboard.ts` (`getDashboardOverview`); a title search in `listOwned`; `BULK_*` in `rules.ts`; `public/lister-profile.ts` (agency page, lister page, their discoverable listings). The storage prefix `agencies/` is public. |
+| Server Actions | `modules/listings/actions.ts`: dashboard, drafts, edit, `previewChecksAction`, every lister door, `bulkListingAction` (one transaction per listing), photo upload / order / cover / delete. `modules/identity/actions.ts`: `getMyAgencyAction`, `becomeAgencyAction`, `updateAgencyAction`, `isSlugAvailableAction`, `uploadAgencyImageAction`. |
+| Portal | `/dashboard` (stats, ending soon, needs attention, phone and verification prompts, status filter chips with counts, title search, paging, table with row actions and bulk pause / resume / renew / delete), the 7-step wizard at `/dashboard/listings/new` and `/dashboard/listings/[id]/edit` (autosave for draft and rejected, live check results on the review step, map pin with maplibre, photo upload with size / type / resolution hints, drag and arrow reorder, cover), `/become-agency` (create and edit, live slug check, logo and cover), `/agencies/[slug]` and `/users/[id]` (badges, live listings, `RealEstateAgent` / `Person` JSON-LD). `/owner` and `/owner/<id>` redirect; the old owner page, `ManageInAppLink`, `public/owner-listings.ts` and `owner-authz.ts` are deleted. Links, middleware, robots and notification deep links moved to `/dashboard`. `JsonLd` now escapes `<`. |
+| i18n | `dashboard`, `wizard`, `agencyForm`, `listerPage`, `account.navMyListings`, en and am; 343 Amharic rows in `amharic_review.md`. |
+| Docs | module READMEs, `marketplace.md` §3.3a, `CLAUDE.md`, `permission-matrix.md`. |
+
+Skipped layers: **`apps/api` routes and `pnpm generate:api`** (the web screens are Server Actions; the REST endpoints for the agency account and `available_from` come with the mobile screens in S3.6), **marketplace-app** (S3.6).
+
+### What the tests prove
+
+| File | Tests | What |
+|---|---|---|
+| `identity/__tests__/agency.db.test.ts` | 11 | Become an agency as the real roles (page, account type, audit; upgrade from individual; staff, suspended and second page refused; every validation code; slug availability; the table closed to a signed-in user), edit, and the public pages for a guest (licence number hidden until Verified Agency, hidden for a suspended owner, a person by first name and initial with no contact fields). |
+| `listings/__tests__/lister-web.db.test.ts` | 10 | `saveDraft` (creates from three fields, fills in as typed, limits, still not submittable, only draft or rejected and only own, staff and suspended refused, `available_from`), the dashboard overview, the title search. |
+| `permissions*.test.ts` | 415 | The 53 keys, allow and deny for `agency.manage`, doc parity. |
+| Portal | 338 | `listing-wizard.test.ts` (every step's validation, payloads, photo hints, reorder), `dashboard.test.ts` (filters, bulk eligibility, pinned to the service), `lister-seo.test.ts`, `lister-errors.test.ts` (every code has copy in both languages), `agency.test.ts`, `rejection.test.ts`, `notification-link.test.ts`, and `listing-wizard/render.test.ts`: every wizard step, the table for every status and the agency form rendered in en and am with a missing message key throwing. |
+
+### Verification run (2026-12-02)
+
+| Check | Result |
+|---|---|
+| `pnpm type-check` | 9 / 9 tasks pass |
+| `pnpm lint` | 0 errors (warnings are the existing ones, plus three `react-hooks/set-state-in-effect` warnings in the new form and review step) |
+| `packages/api` vitest, database built by `roles.sql` + `migrate deploy` | all pass (the R2 suite is skipped) |
+| `apps/api` vitest | 342 passed |
+| `apps/portal` vitest | 338 passed |
+| `pnpm generate:api` | no change to the generated files |
+| `infra/scripts/verify-legacy-sweep.sh` | no new hits (two words reworded: `leads`) |
+| `marketplace-app` | not touched |
+
+### Deviations from the plan
+
+1. **A lister's public name is a first name and an initial** ("Abebe K."). `profiles` has only `full_name`, and the spec says "display name"; showing a private person's full legal name was the riskier default. A `display_name` column is the proper fix.
+2. **No video upload on the web.** `listing_media.status` is not writable by `authenticated` (the confirm step needs a SQL door) and a browser upload to R2 needs a CORS rule that cannot be checked here. Step 5 says to add a video in the app.
+3. **The first draft is saved when the lister leaves the location step**, not at step 1: the row needs a sub-city. Steps 1 and 2 are held in the form until then.
+4. **A live listing is saved with a button**, not autosaved: every save is a change to something buyers see, and material changes become a revision.
+5. **A new matrix key, `agency.manage`**, so the spec's 52 are now 53. The plan said nothing; CLAUDE.md says every new action needs a key.
+6. **`available_from` is a new column** (the spec lists it in step 6; nothing stored it).
+7. **Moving a pin or the photos of a live listing is never material yet**: the web wizard saves photos at once (the open item from S3.1 stays open).
+8. **The web has no way to verify a phone or to submit an ID or licence.** The dashboard and the review step send the lister to the app for both (S3.4's submit screens are S3.6). The "Become an agency" flow ends with that prompt for the licence.
+
+### Open
+
+- **Nothing was looked at in a browser.** The pages are covered by the static-render tests, the type-check and the lint, not by eye (the playwright MCP server did not connect). Someone should open `/dashboard`, the wizard (with the flag on), `/become-agency`, `/agencies/<slug>` and `/users/<id>` against the replica, in en and am, and in dark mode, before the Stage 3 gate. The map pin and the photo drag are the parts most worth a real click.
+- **`v2_listing_wizard` is off by default**: with it off the wizard routes show "create in the app". Turn it on in `feature_flags` to use the wizard.
+- **The Amharic is a draft** (343 rows in `amharic_review.md`).
+- **R2 CORS and the photo size limit**: photo bytes go through the Server Action (8 MB, the portal allows 11 MB bodies), so no CORS is needed; the size is checked by the action, not by the bucket.
+- **Three React compiler warnings** (`set-state-in-effect`) in `agency-form.tsx` (the slug follows the name; the live slug check) and `review-step.tsx` (the checks run on entering the step). They are intended effects.
+- **Production**: the S3.5 migration is the sixth after the baseline and ships with the other Stage 3 migrations; not rehearsed on production's data. `infra/postgres/extracted/` has not been re-extracted.
+- CI could not run (billing lock, see S0.1); verification above is local.

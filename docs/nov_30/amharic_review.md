@@ -83,3 +83,346 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S3.4 | verification revocation reason: licence_lapsed | the licence is no longer in force | ፈቃዱ ከእንግዲህ ሥራ ላይ ስለሌለ | Clause ("because ...") |
 | S3.4 | verification revocation reason: details_changed | the details on your account no longer match the document | የመለያዎ ዝርዝር ከሰነዱ ጋር ስለማይጣጣም | Clause ("because ...") |
 | S3.4 | verification revocation reason: requested_by_user | you asked us to remove it | እርስዎ እንዲወገድ ስለጠየቁ | Clause ("because ...") |
+| S3.5 | `account.navMyListings` | My listings | የእኔ ዝርዝሮች |  |
+| S3.5 | `dashboard.title` | My listings | የእኔ ዝርዝሮች |  |
+| S3.5 | `dashboard.subtitle` | Create, edit and renew your listings. Changes to a live listing that matter to buyers wait for review while the current version stays visible. | ዝርዝሮችዎን ይፍጠሩ፣ ያስተካክሉ እና ያድሱ። በቀጥታ ላይ ባለ ዝርዝር ላይ ለገዢዎች አስፈላጊ የሆኑ ለውጦች ግምገማ ሲጠብቁ አሁን ያለው ስሪት እንደታየ ይቆያል። |  |
+| S3.5 | `dashboard.createListing` | Create a listing | ዝርዝር ፍጠር |  |
+| S3.5 | `dashboard.becomeAgency` | Become an agency | ኤጀንሲ ይሁኑ |  |
+| S3.5 | `dashboard.editAgency` | Edit agency page | የኤጀንሲ ገጽ አስተካክል |  |
+| S3.5 | `dashboard.viewAgency` | View agency page | የኤጀንሲ ገጽ ይመልከቱ |  |
+| S3.5 | `dashboard.overviewLabel` | Listings by status | ዝርዝሮች በሁኔታ |  |
+| S3.5 | `dashboard.stats.live` | Live | በቀጥታ ላይ |  |
+| S3.5 | `dashboard.stats.inReview` | In review | በግምገማ ላይ |  |
+| S3.5 | `dashboard.stats.drafts` | Drafts | ረቂቆች |  |
+| S3.5 | `dashboard.stats.needsAction` | Need your action | የእርስዎን እርምጃ የሚሹ |  |
+| S3.5 | `dashboard.expiringTitle` | Ending soon | በቅርቡ የሚያልቁ |  |
+| S3.5 | `dashboard.expiringNone` | Nothing ends in the next 7 days. | በሚቀጥሉት 7 ቀናት ውስጥ የሚያልቅ የለም። |  |
+| S3.5 | `dashboard.daysLeft` | {days, plural, =0 {Ends today} one {# day left} other {# days left}} | {days, plural, =0 {ዛሬ ያልቃል} one {# ቀን ቀርቷል} other {# ቀናት ቀርተዋል}} |  |
+| S3.5 | `dashboard.attentionTitle` | Needs your attention | ትኩረትዎን የሚሻ |  |
+| S3.5 | `dashboard.attentionNone` | Everything is in order. | ሁሉም ነገር በሥርዓት ነው። |  |
+| S3.5 | `dashboard.attention.changes_requested` | Changes requested: {reason} | ለውጦች ተጠይቀዋል፦ {reason} |  |
+| S3.5 | `dashboard.attention.expired` | Expired. Renew it to put it back in search. | ጊዜው አልፏል። ወደ ፍለጋ ለመመለስ ያድሱት። |  |
+| S3.5 | `dashboard.attention.stale_draft` | A draft you have not finished. | ያልጨረሱት ረቂቅ። |  |
+| S3.5 | `dashboard.attention.revision_waiting` | Your edit is waiting for review. The current version stays live. | ያስተካከሉት ግምገማ እየጠበቀ ነው። አሁን ያለው ስሪት በቀጥታ ላይ ይቆያል። |  |
+| S3.5 | `dashboard.reasons.incomplete_info` | Information is missing | መረጃ ጎድሏል | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.poor_photos` | Photos need improving | ፎቶዎች መሻሻል አለባቸው | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.duplicate` | Looks like a duplicate | ተባዝቶ ይመስላል | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.misleading_price` | The price looks misleading | ዋጋው አሳሳች ይመስላል | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.prohibited_content` | Contains content we do not allow | የማንፈቅደው ይዘት አለው | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.wrong_category` | Wrong type or purpose | የተሳሳተ ዓይነት ወይም ዓላማ | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.suspected_fraud` | We could not confirm this listing | ይህን ዝርዝር ማረጋገጥ አልቻልንም | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.reasons.other` | See the reviewer note | የገምጋሚውን ማስታወሻ ይመልከቱ | Rejection reason shown to the lister; same codes as the notice templates |
+| S3.5 | `dashboard.account.phoneTitle` | Verify your phone to publish | ለማተም ስልክዎን ያረጋግጡ |  |
+| S3.5 | `dashboard.account.phoneBody` | You can write drafts now. A listing can be submitted once your phone number is confirmed with a one-time code. Verify it in the Gezalink app. | አሁን ረቂቆችን መጻፍ ይችላሉ። ስልክ ቁጥርዎ በአንድ ጊዜ ኮድ ከተረጋገጠ በኋላ ዝርዝር ማስገባት ይችላሉ። በGezalink መተግበሪያ ያረጋግጡት። |  |
+| S3.5 | `dashboard.account.verifyTitle` | Get verified | ይረጋገጡ |  |
+| S3.5 | `dashboard.account.verifyBodyOwner` | Verified owners skip the manual review when every automatic check passes. Submit your ID in the Gezalink app. | የተረጋገጡ ባለቤቶች ሁሉም አውቶማቲክ ፍተሻዎች ሲያልፉ የእጅ ግምገማን ይዘላሉ። መታወቂያዎን በGezalink መተግበሪያ ያስገቡ። |  |
+| S3.5 | `dashboard.account.verifyBodyAgency` | Verified agencies skip the manual review when every automatic check passes. Submit your business licence in the Gezalink app. | የተረጋገጡ ኤጀንሲዎች ሁሉም አውቶማቲክ ፍተሻዎች ሲያልፉ የእጅ ግምገማን ይዘላሉ። የንግድ ፈቃድዎን በGezalink መተግበሪያ ያስገቡ። |  |
+| S3.5 | `dashboard.account.verified` | Your badges | የእርስዎ ባጆች |  |
+| S3.5 | `dashboard.filters.all` | All | ሁሉም |  |
+| S3.5 | `dashboard.filters.active` | Live | በቀጥታ ላይ |  |
+| S3.5 | `dashboard.filters.draft` | Drafts | ረቂቆች |  |
+| S3.5 | `dashboard.filters.pending_review` | In review | በግምገማ ላይ |  |
+| S3.5 | `dashboard.filters.paused` | Paused | ቆሟል |  |
+| S3.5 | `dashboard.filters.expired` | Expired | ጊዜው ያለፈ |  |
+| S3.5 | `dashboard.filters.rejected` | Changes requested | ለውጦች ተጠይቀዋል |  |
+| S3.5 | `dashboard.filters.closed` | Rented or sold | የተከራየ ወይም የተሸጠ |  |
+| S3.5 | `dashboard.filtersLabel` | Filter by status | በሁኔታ አጣራ |  |
+| S3.5 | `dashboard.searchLabel` | Search your listings | ዝርዝሮችዎን ይፈልጉ |  |
+| S3.5 | `dashboard.searchPlaceholder` | Search by title | በርዕስ ይፈልጉ |  |
+| S3.5 | `dashboard.table.listing` | Listing | ዝርዝር |  |
+| S3.5 | `dashboard.table.status` | Status | ሁኔታ |  |
+| S3.5 | `dashboard.table.price` | Price | ዋጋ |  |
+| S3.5 | `dashboard.table.ends` | Ends | ያበቃል |  |
+| S3.5 | `dashboard.table.actions` | Actions | እርምጃዎች |  |
+| S3.5 | `dashboard.table.selectAll` | Select all on this page | በዚህ ገጽ ያሉትን ሁሉ ምረጥ |  |
+| S3.5 | `dashboard.table.selectRow` | Select {title} | {title}ን ምረጥ |  |
+| S3.5 | `dashboard.table.caption` | Your listings | ዝርዝሮችዎ |  |
+| S3.5 | `dashboard.untitled` | Untitled draft | ርዕስ የሌለው ረቂቅ |  |
+| S3.5 | `dashboard.photoCount` | {count, plural, one {# photo} other {# photos}} | {count, plural, one {# ፎቶ} other {# ፎቶዎች}} |  |
+| S3.5 | `dashboard.revisionBadge` | Edit in review | ማስተካከያ በግምገማ ላይ |  |
+| S3.5 | `dashboard.empty` | No listings yet | እስካሁን ዝርዝር የለም |  |
+| S3.5 | `dashboard.emptyBody` | Create your first listing. It takes about five minutes, and you can save a draft and come back. | የመጀመሪያ ዝርዝርዎን ይፍጠሩ። አምስት ደቂቃ ያህል ይወስዳል፤ ረቂቅ አስቀምጠው መመለስ ይችላሉ። |  |
+| S3.5 | `dashboard.noMatches` | No listings match | ምንም ዝርዝር አልተገኘም |  |
+| S3.5 | `dashboard.noMatchesBody` | Try another status or a different search. | ሌላ ሁኔታ ወይም ሌላ ፍለጋ ይሞክሩ። |  |
+| S3.5 | `dashboard.pagePrev` | Previous | ቀዳሚ |  |
+| S3.5 | `dashboard.pageNext` | Next | ቀጣይ |  |
+| S3.5 | `dashboard.pageOf` | Page {page} of {count} | ገጽ {page} ከ{count} |  |
+| S3.5 | `dashboard.row.edit` | Edit | አስተካክል |  |
+| S3.5 | `dashboard.row.view` | View | ይመልከቱ |  |
+| S3.5 | `dashboard.row.pause` | Pause | አቁም |  |
+| S3.5 | `dashboard.row.resume` | Resume | ቀጥል |  |
+| S3.5 | `dashboard.row.renew` | Renew | አድስ |  |
+| S3.5 | `dashboard.row.markRented` | Mark as rented | እንደተከራየ ምልክት አድርግ |  |
+| S3.5 | `dashboard.row.markSold` | Mark as sold | እንደተሸጠ ምልክት አድርግ |  |
+| S3.5 | `dashboard.row.reopen` | Back to live | ወደ ቀጥታ መልስ |  |
+| S3.5 | `dashboard.row.archive` | Delete | ሰርዝ |  |
+| S3.5 | `dashboard.row.more` | More actions for {title} | ለ{title} ተጨማሪ እርምጃዎች |  |
+| S3.5 | `dashboard.row.cancelSubmission` | Back to draft | ወደ ረቂቅ መልስ |  |
+| S3.5 | `dashboard.bulk.selected` | {count, plural, one {# listing selected} other {# listings selected}} | {count, plural, one {# ዝርዝር ተመርጧል} other {# ዝርዝሮች ተመርጠዋል}} |  |
+| S3.5 | `dashboard.bulk.pause` | Pause | አቁም |  |
+| S3.5 | `dashboard.bulk.resume` | Resume | ቀጥል |  |
+| S3.5 | `dashboard.bulk.renew` | Renew | አድስ |  |
+| S3.5 | `dashboard.bulk.archive` | Delete | ሰርዝ |  |
+| S3.5 | `dashboard.bulk.clear` | Clear selection | ምርጫን አጽዳ |  |
+| S3.5 | `dashboard.bulk.done` | {ok} of {total} updated. | ከ{total} ውስጥ {ok} ተዘምኗል። |  |
+| S3.5 | `dashboard.bulk.skipped` | {count, plural, one {# listing was not in a state this applies to.} other {# listings were not in a state this applies to.}} | {count, plural, one {# ዝርዝር ይህ የሚተገበርበት ሁኔታ ላይ አልነበረም።} other {# ዝርዝሮች ይህ የሚተገበርበት ሁኔታ ላይ አልነበሩም።}} |  |
+| S3.5 | `dashboard.bulk.confirmArchive` | Delete the selected listings? This cannot be undone. | የተመረጡትን ዝርዝሮች ይሰርዙ? ይህ ሊመለስ አይችልም። |  |
+| S3.5 | `dashboard.bulk.confirm` | Yes, delete | አዎ፣ ሰርዝ |  |
+| S3.5 | `dashboard.bulk.cancel` | Cancel | ተው |  |
+| S3.5 | `dashboard.closeTitle` | How did it end? | እንዴት ተጠናቀቀ? |  |
+| S3.5 | `dashboard.toastDone` | Done. | ተጠናቀቀ። |  |
+| S3.5 | `dashboard.errors.generic` | Something went wrong. Please try again. | የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ። |  |
+| S3.5 | `dashboard.errors.invalid_status` | This listing is not in a state where that can be done. | ይህ ዝርዝር ያንን ለማድረግ በሚያስችል ሁኔታ ላይ አይደለም። |  |
+| S3.5 | `dashboard.errors.forbidden` | You cannot do that. | ይህን ማድረግ አይችሉም። |  |
+| S3.5 | `dashboard.errors.account_suspended` | Your account is suspended, so changes are paused. | መለያዎ ታግዷል፤ ስለዚህ ለውጦች ቆመዋል። |  |
+| S3.5 | `dashboard.errors.not_found` | We could not find that listing. | ያንን ዝርዝር ማግኘት አልቻልንም። |  |
+| S3.5 | `dashboard.errors.phone_not_verified` | Verify your phone number first. | መጀመሪያ ስልክ ቁጥርዎን ያረጋግጡ። |  |
+| S3.5 | `dashboard.errors.incomplete_listing` | The listing is missing something it needs before it can be submitted. | ዝርዝሩ ከመግባቱ በፊት የሚያስፈልገው ነገር ጎድሎታል። |  |
+| S3.5 | `dashboard.errors.UNAUTHENTICATED` | Sign in again to continue. | ለመቀጠል እንደገና ይግቡ። |  |
+| S3.5 | `wizard.title` | Create a listing | ዝርዝር ፍጠር |  |
+| S3.5 | `wizard.editTitle` | Edit listing | ዝርዝር አስተካክል |  |
+| S3.5 | `wizard.stepOf` | Step {step} of {count} | ደረጃ {step} ከ{count} |  |
+| S3.5 | `wizard.progressLabel` | Listing steps | የዝርዝር ደረጃዎች |  |
+| S3.5 | `wizard.steps.purpose` | Purpose and type | ዓላማ እና ዓይነት |  |
+| S3.5 | `wizard.steps.location` | Location | አካባቢ |  |
+| S3.5 | `wizard.steps.details` | Details | ዝርዝር መረጃ |  |
+| S3.5 | `wizard.steps.amenities` | Amenities | መገልገያዎች |  |
+| S3.5 | `wizard.steps.photos` | Photos | ፎቶዎች |  |
+| S3.5 | `wizard.steps.price` | Price and availability | ዋጋ እና ተገኝነት |  |
+| S3.5 | `wizard.steps.review` | Review | ግምገማ |  |
+| S3.5 | `wizard.stepHints.purpose` | Tell us what you are listing. | ምን እንደሚዘረዝሩ ይንገሩን። |  |
+| S3.5 | `wizard.stepHints.location` | Where is it? We show buyers an approximate area, not your exact pin. | የት ነው? ለገዢዎች ትክክለኛውን ቦታ ሳይሆን ግምታዊ አካባቢ እናሳያለን። |  |
+| S3.5 | `wizard.stepHints.details` | A clear title and description get more replies. | ግልጽ ርዕስ እና መግለጫ ብዙ ምላሽ ያስገኛሉ። |  |
+| S3.5 | `wizard.stepHints.amenities` | Tick what the property has. | ንብረቱ ያለውን ምልክት ያድርጉ። |  |
+| S3.5 | `wizard.stepHints.photos` | Add at least 3 photos. The first one is the cover. | ቢያንስ 3 ፎቶዎችን ይጨምሩ። የመጀመሪያው የሽፋን ፎቶ ነው። |  |
+| S3.5 | `wizard.stepHints.price` | Set the price and when it is available. | ዋጋውን እና ሲገኝ የሚሆንበትን ይወስኑ። |  |
+| S3.5 | `wizard.stepHints.review` | Check the automatic results, then submit. | አውቶማቲክ ውጤቶቹን ያረጋግጡ፣ ከዚያ ያስገቡ። |  |
+| S3.5 | `wizard.fields.purpose` | I want to | ፈልጋለሁ |  |
+| S3.5 | `wizard.fields.purposeRent` | Rent it out | ማከራየት |  |
+| S3.5 | `wizard.fields.purposeSale` | Sell it | መሸጥ |  |
+| S3.5 | `wizard.fields.propertyType` | Property type | የንብረት ዓይነት |  |
+| S3.5 | `wizard.fields.types.apartment` | Apartment | አፓርትመንት |  |
+| S3.5 | `wizard.fields.types.house` | House | ቤት |  |
+| S3.5 | `wizard.fields.types.condo` | Condominium | ኮንዶሚኒየም |  |
+| S3.5 | `wizard.fields.types.commercial` | Commercial | የንግድ |  |
+| S3.5 | `wizard.fields.types.land` | Land | መሬት |  |
+| S3.5 | `wizard.fields.subCity` | Sub-city | ክፍለ ከተማ |  |
+| S3.5 | `wizard.fields.subCityPlaceholder` | Choose a sub-city | ክፍለ ከተማ ይምረጡ |  |
+| S3.5 | `wizard.fields.neighborhood` | Neighbourhood or landmark | ሰፈር ወይም ምልክት |  |
+| S3.5 | `wizard.fields.neighborhoodHint` | For example, near Edna Mall | ለምሳሌ፣ ኤድና ሞል አጠገብ |  |
+| S3.5 | `wizard.fields.title` | Title | ርዕስ |  |
+| S3.5 | `wizard.fields.titleHint` | At least {min} characters, for example “Two bedroom apartment in Bole”. | ቢያንስ {min} ቁምፊዎች፣ ለምሳሌ “በቦሌ ባለ ሁለት መኝታ አፓርትመንት”። |  |
+| S3.5 | `wizard.fields.description` | Description | መግለጫ |  |
+| S3.5 | `wizard.fields.descriptionHint` | At least {min} characters. Do not put phone numbers or links here; buyers contact you through Gezalink. | ቢያንስ {min} ቁምፊዎች። የስልክ ቁጥር ወይም አገናኝ እዚህ አያስገቡ፤ ገዢዎች በGezalink በኩል ያገኙዎታል። |  |
+| S3.5 | `wizard.fields.bedrooms` | Bedrooms | መኝታ ቤቶች |  |
+| S3.5 | `wizard.fields.bathrooms` | Bathrooms | መታጠቢያ ቤቶች |  |
+| S3.5 | `wizard.fields.area` | Area (m²) | ስፋት (ካ.ሜ) |  |
+| S3.5 | `wizard.fields.floors` | Floors in the building | የሕንፃው ፎቆች |  |
+| S3.5 | `wizard.fields.furnished` | Furnished | ዕቃ የተሟላለት |  |
+| S3.5 | `wizard.fields.construction` | Construction status | የግንባታ ሁኔታ |  |
+| S3.5 | `wizard.fields.constructionOptions.ready_to_move` | Ready to move in | ለመግባት ዝግጁ |  |
+| S3.5 | `wizard.fields.constructionOptions.under_construction` | Under construction | በግንባታ ላይ |  |
+| S3.5 | `wizard.fields.constructionOptions.off_plan` | Off plan | በንድፍ ደረጃ |  |
+| S3.5 | `wizard.fields.price` | Price (ETB) | ዋጋ (ብር) |  |
+| S3.5 | `wizard.fields.priceRent` | Rent per month (ETB) | የወር ኪራይ (ብር) |  |
+| S3.5 | `wizard.fields.priceSale` | Asking price (ETB) | የመነሻ ዋጋ (ብር) |  |
+| S3.5 | `wizard.fields.negotiable` | The price is negotiable | ዋጋው ይደራደራል |  |
+| S3.5 | `wizard.fields.availability` | Available from | የሚገኝበት ቀን |  |
+| S3.5 | `wizard.amenities.has_parking` | Parking | ፓርኪንግ |  |
+| S3.5 | `wizard.amenities.has_generator` | Generator | ጀነሬተር |  |
+| S3.5 | `wizard.amenities.has_water_tank` | Water tank | የውሃ ታንከር |  |
+| S3.5 | `wizard.amenities.has_elevator` | Elevator | አሳንሰር |  |
+| S3.5 | `wizard.amenities.has_security_guard` | Security guard | ጥበቃ |  |
+| S3.5 | `wizard.amenities.has_balcony_terrace` | Balcony or terrace | በረንዳ ወይም ቴራስ |  |
+| S3.5 | `wizard.errors.required` | This is required. | ይህ ያስፈልጋል። |  |
+| S3.5 | `wizard.errors.titleShort` | The title needs at least {min} characters. | ርዕሱ ቢያንስ {min} ቁምፊዎች ያስፈልገዋል። |  |
+| S3.5 | `wizard.errors.titleLong` | The title is too long. | ርዕሱ በጣም ረጅም ነው። |  |
+| S3.5 | `wizard.errors.descriptionShort` | The description needs at least {min} characters. | መግለጫው ቢያንስ {min} ቁምፊዎች ያስፈልገዋል። |  |
+| S3.5 | `wizard.errors.descriptionLong` | The description is too long. | መግለጫው በጣም ረጅም ነው። |  |
+| S3.5 | `wizard.errors.number` | Enter a valid whole number. | ትክክለኛ ሙሉ ቁጥር ያስገቡ። |  |
+| S3.5 | `wizard.errors.pricePositive` | Enter a price above zero. | ከዜሮ በላይ ዋጋ ያስገቡ። |  |
+| S3.5 | `wizard.errors.coordinates` | Place the pin again. | ምልክቱን እንደገና ያስቀምጡ። |  |
+| S3.5 | `wizard.errors.photosFew` | Add at least {min} photos. | ቢያንስ {min} ፎቶዎችን ይጨምሩ። |  |
+| S3.5 | `wizard.map.label` | Pin on the map | በካርታ ላይ ምልክት |  |
+| S3.5 | `wizard.map.hint` | Click the map to place the pin, or drag it. Buyers only see an approximate area, never the exact pin. | ምልክት ለማስቀመጥ ካርታውን ይጫኑ ወይም ይጎትቱት። ገዢዎች ግምታዊ አካባቢ ብቻ ያያሉ፤ ትክክለኛ ምልክቱን በፍጹም አያዩም። |  |
+| S3.5 | `wizard.map.clear` | Remove the pin | ምልክቱን አስወግድ |  |
+| S3.5 | `wizard.map.approx` | Shown to buyers as an approximate area | ለገዢዎች እንደ ግምታዊ አካባቢ ይታያል |  |
+| S3.5 | `wizard.map.optional` | Optional | አማራጭ |  |
+| S3.5 | `wizard.nav.back` | Back | ተመለስ |  |
+| S3.5 | `wizard.nav.continue` | Continue | ቀጥል |  |
+| S3.5 | `wizard.nav.saving` | Saving… | በማስቀመጥ ላይ… |  |
+| S3.5 | `wizard.nav.saved` | Draft saved | ረቂቅ ተቀምጧል |  |
+| S3.5 | `wizard.nav.saveFailed` | Could not save. Your changes are still on this page. | ማስቀመጥ አልተቻለም። ለውጦችዎ አሁንም በዚህ ገጽ ላይ አሉ። |  |
+| S3.5 | `wizard.nav.saveChanges` | Save changes | ለውጦችን አስቀምጥ |  |
+| S3.5 | `wizard.nav.changesSaved` | Changes saved. | ለውጦች ተቀምጠዋል። |  |
+| S3.5 | `wizard.nav.toDashboard` | Back to my listings | ወደ ዝርዝሮቼ ተመለስ |  |
+| S3.5 | `wizard.nav.retry` | Try again | እንደገና ሞክር |  |
+| S3.5 | `wizard.photos.add` | Add photos | ፎቶዎችን ጨምር |  |
+| S3.5 | `wizard.photos.drop` | Choose photos to upload | ለመስቀል ፎቶዎችን ይምረጡ |  |
+| S3.5 | `wizard.photos.formats` | JPG, PNG or WebP, up to 8 MB each, at least 800 × 600 pixels. | JPG፣ PNG ወይም WebP፣ እያንዳንዱ እስከ 8 ሜባ፣ ቢያንስ 800 × 600 ፒክሰል። |  |
+| S3.5 | `wizard.photos.count` | {count} of {max} photos | {count} ከ{max} ፎቶዎች |  |
+| S3.5 | `wizard.photos.cover` | Cover | ሽፋን |  |
+| S3.5 | `wizard.photos.makeCover` | Make cover | ሽፋን አድርግ |  |
+| S3.5 | `wizard.photos.remove` | Remove photo {n} | ፎቶ {n}ን አስወግድ |  |
+| S3.5 | `wizard.photos.earlier` | Move photo {n} earlier | ፎቶ {n}ን ወደፊት አንቀሳቅስ |  |
+| S3.5 | `wizard.photos.later` | Move photo {n} later | ፎቶ {n}ን ወደኋላ አንቀሳቅስ |  |
+| S3.5 | `wizard.photos.dragHint` | Drag photos to change the order, or use the arrows. | ቅደም ተከተሉን ለመቀየር ፎቶዎችን ይጎትቱ ወይም ቀስቶቹን ይጠቀሙ። |  |
+| S3.5 | `wizard.photos.photoAlt` | Photo {n} | ፎቶ {n} |  |
+| S3.5 | `wizard.photos.uploading` | Uploading {name}… | {name}ን በመስቀል ላይ… |  |
+| S3.5 | `wizard.photos.needDraft` | Finish the earlier steps first, so photos have a listing to belong to. | ፎቶዎች የሚገቡበት ዝርዝር እንዲኖር መጀመሪያ የቀደሙትን ደረጃዎች ይጨርሱ። |  |
+| S3.5 | `wizard.photos.hintSmall` | Photo {n} is small. Larger photos sell better. | ፎቶ {n} ትንሽ ነው። ትላልቅ ፎቶዎች የተሻለ ይሸጣሉ። |  |
+| S3.5 | `wizard.photos.hintPortrait` | Photo {n} is tall. Landscape photos fit the listing page best. | ፎቶ {n} ረጅም ነው። አግድም ፎቶዎች ለዝርዝር ገጹ ይስማማሉ። |  |
+| S3.5 | `wizard.photos.tooBig` | {name} is larger than 8 MB. | {name} ከ8 ሜባ ይበልጣል። |  |
+| S3.5 | `wizard.photos.badType` | {name} is not a JPG, PNG or WebP image. | {name} JPG፣ PNG ወይም WebP ምስል አይደለም። |  |
+| S3.5 | `wizard.photos.failed` | {name} could not be uploaded. | {name} መስቀል አልተቻለም። |  |
+| S3.5 | `wizard.photos.tooMany` | You can add up to {max} photos. | እስከ {max} ፎቶዎችን መጨመር ይችላሉ። |  |
+| S3.5 | `wizard.photos.videoNote` | To add a video, use the Gezalink app. | ቪዲዮ ለመጨመር የGezalink መተግበሪያን ይጠቀሙ። |  |
+| S3.5 | `wizard.review.summary` | Your listing | ዝርዝርዎ |  |
+| S3.5 | `wizard.review.edit` | Edit | አስተካክል |  |
+| S3.5 | `wizard.review.checksTitle` | Automatic checks | አውቶማቲክ ፍተሻዎች |  |
+| S3.5 | `wizard.review.checksHint` | These run again when you submit. A moderator sees the same results. | እነዚህ ሲያስገቡ እንደገና ይሠራሉ። አወያይ ተመሳሳይ ውጤቶችን ያያል። |  |
+| S3.5 | `wizard.review.running` | Running the checks… | ፍተሻዎችን በማሄድ ላይ… |  |
+| S3.5 | `wizard.review.rerun` | Run the checks again | ፍተሻዎቹን እንደገና አሂድ |  |
+| S3.5 | `wizard.review.checksFailed` | We could not run the checks. You can still submit. | ፍተሻዎቹን ማሄድ አልተቻለም። አሁንም ማስገባት ይችላሉ። |  |
+| S3.5 | `wizard.review.status.pass` | Passed | አልፏል |  |
+| S3.5 | `wizard.review.status.warn` | Check this | ይመልከቱት |  |
+| S3.5 | `wizard.review.status.fail` | Needs fixing | መስተካከል አለበት |  |
+| S3.5 | `wizard.review.checks.required_fields` | Required details | አስፈላጊ መረጃዎች |  |
+| S3.5 | `wizard.review.checks.text_policy` | Text | ጽሑፍ |  |
+| S3.5 | `wizard.review.checks.duplicate_photos` | Photos are your own | ፎቶዎቹ የእርስዎ ናቸው |  |
+| S3.5 | `wizard.review.checks.duplicate_listing` | Not already listed | ቀድሞ አልተዘረዘረም |  |
+| S3.5 | `wizard.review.checks.price_sanity` | Price in line with the area | ዋጋው ከአካባቢው ጋር ይስማማል |  |
+| S3.5 | `wizard.review.checks.image_quality` | Photo quality | የፎቶ ጥራት |  |
+| S3.5 | `wizard.review.messages.required_fields.pass` | Everything required is filled in. | የሚያስፈልገው ሁሉ ተሞልቷል። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.required_fields.fail` | Still needed: {fields}. | አሁንም የሚያስፈልግ፦ {fields}። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.text_policy.pass` | No phone numbers, links or banned wording found. | የስልክ ቁጥር፣ አገናኝ ወይም የተከለከለ ቃል አልተገኘም። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.text_policy.warn` | The text has a phone number, a link or wording we may remove. Take it out and buyers can still reach you through Gezalink. | ጽሑፉ የስልክ ቁጥር፣ አገናኝ ወይም ልናስወግደው የምንችለው ቃል አለው። ያውጡት፤ ገዢዎች አሁንም በGezalink በኩል ያገኙዎታል። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.text_policy.fail` | The text has wording that is not allowed. Rewrite it before submitting. | ጽሑፉ የማይፈቀድ ቃል አለው። ከማስገባትዎ በፊት እንደገና ይጻፉት። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.duplicate_photos.pass` | No photo matches another listing. | ምንም ፎቶ ከሌላ ዝርዝር ጋር አይመሳሰልም። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.duplicate_photos.warn` | {count, plural, one {# photo looks like one on another listing.} other {# photos look like ones on another listing.}} Use your own photos. | {count, plural, one {# ፎቶ በሌላ ዝርዝር ላይ ካለ ጋር ይመሳሰላል።} other {# ፎቶዎች በሌላ ዝርዝር ላይ ካሉ ጋር ይመሳሰላሉ።}} የራስዎን ፎቶዎች ይጠቀሙ። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.duplicate_photos.fail` | Several photos match other listings. Replace them with your own. | ብዙ ፎቶዎች ከሌሎች ዝርዝሮች ጋር ይመሳሰላሉ። በራስዎ ፎቶዎች ይተኩ። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.duplicate_listing.pass` | You have no similar listing. | ተመሳሳይ ዝርዝር የለዎትም። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.duplicate_listing.warn` | You already have a very similar listing. Check you are not listing it twice. | በጣም ተመሳሳይ ዝርዝር አስቀድሞ አለዎት። ሁለት ጊዜ እንዳልዘረዘሩት ያረጋግጡ። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.price_sanity.pass` | The price is within the usual range. | ዋጋው በተለመደው ክልል ውስጥ ነው። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.price_sanity.warn_low` | The price is far below similar listings. Check for a missing zero. | ዋጋው ከተመሳሳይ ዝርዝሮች በጣም ያነሰ ነው። የጎደለ ዜሮ እንደሆነ ያረጋግጡ። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.price_sanity.warn_high` | The price is far above similar listings. Check for an extra zero. | ዋጋው ከተመሳሳይ ዝርዝሮች በጣም ከፍ ያለ ነው። ተጨማሪ ዜሮ እንደሆነ ያረጋግጡ። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.image_quality.pass` | Photos are large enough and not blank. | ፎቶዎቹ በቂ ትልቅ እና ባዶ አይደሉም። | Result line of one automatic check |
+| S3.5 | `wizard.review.messages.image_quality.warn` | Some photos are small or still being checked. | አንዳንድ ፎቶዎች ትንሽ ናቸው ወይም አሁንም እየተፈተሹ ነው። | Result line of one automatic check |
+| S3.5 | `wizard.review.missing.title` | a title | ርዕስ |  |
+| S3.5 | `wizard.review.missing.price` | a price | ዋጋ |  |
+| S3.5 | `wizard.review.missing.description` | a description | መግለጫ |  |
+| S3.5 | `wizard.review.missing.photos` | at least 3 photos | ቢያንስ 3 ፎቶዎች |  |
+| S3.5 | `wizard.review.missing.sub_city` | a sub-city | ክፍለ ከተማ |  |
+| S3.5 | `wizard.review.missing.type` | a type | ዓይነት |  |
+| S3.5 | `wizard.review.missing.purpose` | a purpose | ዓላማ |  |
+| S3.5 | `wizard.review.fix` | Fix | አስተካክል |  |
+| S3.5 | `wizard.review.submit` | Submit for review | ለግምገማ አስገባ |  |
+| S3.5 | `wizard.review.submitting` | Submitting… | በማስገባት ላይ… |  |
+| S3.5 | `wizard.review.resubmit` | Submit again | እንደገና አስገባ |  |
+| S3.5 | `wizard.review.submitHint` | Most listings are reviewed within a day. Verified owners and agencies go live straight away when every check passes. | አብዛኞቹ ዝርዝሮች በአንድ ቀን ውስጥ ይገመገማሉ። የተረጋገጡ ባለቤቶች እና ኤጀንሲዎች ሁሉም ፍተሻዎች ሲያልፉ ወዲያውኑ በቀጥታ ይወጣሉ። |  |
+| S3.5 | `wizard.review.phoneTitle` | Verify your phone first | መጀመሪያ ስልክዎን ያረጋግጡ |  |
+| S3.5 | `wizard.review.phoneBody` | A listing can only be submitted from a verified phone number. Your draft is saved. Verify it in the Gezalink app. | ዝርዝር ሊገባ የሚችለው ከተረጋገጠ ስልክ ቁጥር ብቻ ነው። ረቂቅዎ ተቀምጧል። በGezalink መተግበሪያ ያረጋግጡት። |  |
+| S3.5 | `wizard.review.wentLive` | Your listing is live. | ዝርዝርዎ በቀጥታ ላይ ነው። |  |
+| S3.5 | `wizard.review.inReview` | Submitted. A moderator will review it, and we will tell you the result. | ገብቷል። አወያይ ይገመግመዋል፤ ውጤቱንም እንነግርዎታለን። |  |
+| S3.5 | `wizard.review.viewListing` | View listing | ዝርዝሩን ይመልከቱ |  |
+| S3.5 | `wizard.review.rejectedNoteTitle` | Changes were requested | ለውጦች ተጠይቀዋል |  |
+| S3.5 | `wizard.review.liveNote` | This listing is live. Changes to wording, amenities and small price changes apply at once. A bigger price change, or a different purpose, type or location, waits for review while the current version stays visible. | ይህ ዝርዝር በቀጥታ ላይ ነው። የቃላት፣ የመገልገያ እና ትንሽ የዋጋ ለውጦች ወዲያውኑ ይተገበራሉ። ትልቅ የዋጋ ለውጥ ወይም የተለየ ዓላማ፣ ዓይነት ወይም አካባቢ አሁን ያለው ስሪት እንደታየ እየቆየ ግምገማ ይጠብቃል። |  |
+| S3.5 | `wizard.review.revisionSent` | Saved. Part of your edit waits for review; the current version stays live. | ተቀምጧል። የማስተካከያዎ የተወሰነ ክፍል ግምገማ ይጠብቃል፤ አሁን ያለው ስሪት በቀጥታ ላይ ይቆያል። |  |
+| S3.5 | `wizard.flagOff.title` | Listing on the web is coming soon | በድር ላይ መዘርዘር በቅርቡ ይመጣል |  |
+| S3.5 | `wizard.flagOff.body` | For now, create and edit listings in the Gezalink app. | ለአሁኑ ዝርዝሮችን በGezalink መተግበሪያ ይፍጠሩ እና ያስተካክሉ። |  |
+| S3.5 | `wizard.notEditable.title` | This listing can no longer be edited | ይህ ዝርዝር ከዚህ በኋላ ሊስተካከል አይችልም |  |
+| S3.5 | `wizard.notEditable.body` | Listings that are rented, sold, removed or deleted are closed. | የተከራዩ፣ የተሸጡ፣ የተወገዱ ወይም የተሰረዙ ዝርዝሮች ተዘግተዋል። |  |
+| S3.5 | `wizard.notFound.title` | We could not find that listing | ያንን ዝርዝር ማግኘት አልቻልንም |  |
+| S3.5 | `wizard.notFound.body` | It may have been deleted, or it belongs to another account. | ተሰርዞ ሊሆን ይችላል፣ ወይም የሌላ መለያ ሊሆን ይችላል። |  |
+| S3.5 | `agencyForm.title` | Become an agency | ኤጀንሲ ይሁኑ |  |
+| S3.5 | `agencyForm.editTitle` | Your agency page | የእርስዎ የኤጀንሲ ገጽ |  |
+| S3.5 | `agencyForm.intro` | An agency page shows your business, your badges and your live listings to buyers at a public address. You can keep listing as before. | የኤጀንሲ ገጽ ንግድዎን፣ ባጆችዎን እና በቀጥታ ላይ ያሉ ዝርዝሮችዎን በሕዝብ አድራሻ ለገዢዎች ያሳያል። እንደበፊቱ መዘርዘር መቀጠል ይችላሉ። |  |
+| S3.5 | `agencyForm.businessName` | Business name | የንግድ ስም |  |
+| S3.5 | `agencyForm.slug` | Page address | የገጽ አድራሻ |  |
+| S3.5 | `agencyForm.slugHint` | Letters, numbers and hyphens. It cannot be changed later. | ፊደላት፣ ቁጥሮች እና ሰረዞች። በኋላ ሊቀየር አይችልም። |  |
+| S3.5 | `agencyForm.slugFree` | This address is free. | ይህ አድራሻ ነጻ ነው። |  |
+| S3.5 | `agencyForm.slugTaken` | This address is taken. Try another. | ይህ አድራሻ ተወስዷል። ሌላ ይሞክሩ። |  |
+| S3.5 | `agencyForm.slugChecking` | Checking… | በመፈተሽ ላይ… |  |
+| S3.5 | `agencyForm.slugInvalid` | Use 3 to 60 lowercase letters, numbers and single hyphens. | ከ3 እስከ 60 ትናንሽ ፊደላት፣ ቁጥሮች እና ነጠላ ሰረዞች ይጠቀሙ። |  |
+| S3.5 | `agencyForm.aboutEn` | About (English) | ስለ እኛ (እንግሊዝኛ) |  |
+| S3.5 | `agencyForm.aboutAm` | About (Amharic) | ስለ እኛ (አማርኛ) |  |
+| S3.5 | `agencyForm.aboutHint` | Up to 2000 characters. Fill in the languages your clients read. | እስከ 2000 ቁምፊዎች። ደንበኞችዎ የሚያነቧቸውን ቋንቋዎች ይሙሉ። |  |
+| S3.5 | `agencyForm.officeAddress` | Office address | የቢሮ አድራሻ |  |
+| S3.5 | `agencyForm.subCity` | Office sub-city | የቢሮ ክፍለ ከተማ |  |
+| S3.5 | `agencyForm.subCityNone` | Not set | አልተወሰነም |  |
+| S3.5 | `agencyForm.officePhone` | Office phone | የቢሮ ስልክ |  |
+| S3.5 | `agencyForm.officePhoneHint` | Shown on your public page. | በሕዝብ ገጽዎ ላይ ይታያል። |  |
+| S3.5 | `agencyForm.website` | Website | ድር ጣቢያ |  |
+| S3.5 | `agencyForm.websiteHint` | Starting with https:// | በhttps:// የሚጀምር |  |
+| S3.5 | `agencyForm.languages` | Languages spoken | የሚነገሩ ቋንቋዎች |  |
+| S3.5 | `agencyForm.languageNames.en` | English | እንግሊዝኛ |  |
+| S3.5 | `agencyForm.languageNames.am` | Amharic | አማርኛ |  |
+| S3.5 | `agencyForm.languageNames.om` | Oromo | ኦሮምኛ |  |
+| S3.5 | `agencyForm.languageNames.ti` | Tigrinya | ትግርኛ |  |
+| S3.5 | `agencyForm.languageNames.so` | Somali | ሶማሊኛ |  |
+| S3.5 | `agencyForm.languageNames.aa` | Afar | አፋርኛ |  |
+| S3.5 | `agencyForm.logo` | Logo | አርማ |  |
+| S3.5 | `agencyForm.cover` | Cover image | የሽፋን ምስል |  |
+| S3.5 | `agencyForm.chooseImage` | Choose an image | ምስል ይምረጡ |  |
+| S3.5 | `agencyForm.replaceImage` | Replace | ተካ |  |
+| S3.5 | `agencyForm.removeImage` | Remove | አስወግድ |  |
+| S3.5 | `agencyForm.imageHint` | JPG, PNG or WebP, up to 5 MB. | JPG፣ PNG ወይም WebP፣ እስከ 5 ሜባ። |  |
+| S3.5 | `agencyForm.uploading` | Uploading… | በመስቀል ላይ… |  |
+| S3.5 | `agencyForm.logoAlt` | Agency logo | የኤጀንሲ አርማ |  |
+| S3.5 | `agencyForm.coverAlt` | Agency cover image | የኤጀንሲ የሽፋን ምስል |  |
+| S3.5 | `agencyForm.create` | Create agency page | የኤጀንሲ ገጽ ፍጠር |  |
+| S3.5 | `agencyForm.creating` | Creating… | በመፍጠር ላይ… |  |
+| S3.5 | `agencyForm.save` | Save changes | ለውጦችን አስቀምጥ |  |
+| S3.5 | `agencyForm.saving` | Saving… | በማስቀመጥ ላይ… |  |
+| S3.5 | `agencyForm.saved` | Saved. | ተቀምጧል። |  |
+| S3.5 | `agencyForm.licenceTitle` | Next: verify your business licence | ቀጥሎ፦ የንግድ ፈቃድዎን ያረጋግጡ |  |
+| S3.5 | `agencyForm.licenceBody` | A moderator checks your trade licence and gives your agency the Verified Agency badge. Verified agencies go live without waiting for a review when every check passes. Submit the licence in the Gezalink app. | አወያይ የንግድ ፈቃድዎን ይፈትሻል እና ለኤጀንሲዎ የተረጋገጠ ኤጀንሲ ባጅ ይሰጣል። የተረጋገጡ ኤጀንሲዎች ሁሉም ፍተሻዎች ሲያልፉ ግምገማ ሳይጠብቁ በቀጥታ ይወጣሉ። ፈቃዱን በGezalink መተግበሪያ ያስገቡ። |  |
+| S3.5 | `agencyForm.created` | Your agency page is ready. | የኤጀንሲ ገጽዎ ዝግጁ ነው። |  |
+| S3.5 | `agencyForm.viewPage` | View your page | ገጽዎን ይመልከቱ |  |
+| S3.5 | `agencyForm.toDashboard` | Go to my listings | ወደ ዝርዝሮቼ ሂድ |  |
+| S3.5 | `agencyForm.errors.invalid_business_name` | Enter your business name (up to 120 characters). | የንግድ ስምዎን ያስገቡ (እስከ 120 ቁምፊዎች)። |  |
+| S3.5 | `agencyForm.errors.invalid_slug` | That address is not valid. | ያ አድራሻ ትክክል አይደለም። |  |
+| S3.5 | `agencyForm.errors.slug_taken` | That address is taken. Try another. | ያ አድራሻ ተወስዷል። ሌላ ይሞክሩ። |  |
+| S3.5 | `agencyForm.errors.already_agency` | You already have an agency page. | አስቀድሞ የኤጀንሲ ገጽ አለዎት። |  |
+| S3.5 | `agencyForm.errors.not_agency` | You do not have an agency page yet. | እስካሁን የኤጀንሲ ገጽ የለዎትም። |  |
+| S3.5 | `agencyForm.errors.invalid_phone` | Enter a valid Ethiopian phone number. | ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ። |  |
+| S3.5 | `agencyForm.errors.invalid_website` | Enter a web address that starts with http:// or https://. | በhttp:// ወይም በhttps:// የሚጀምር የድር አድራሻ ያስገቡ። |  |
+| S3.5 | `agencyForm.errors.invalid_about` | The text is too long (2000 characters at most). | ጽሑፉ በጣም ረጅም ነው (ቢበዛ 2000 ቁምፊዎች)። |  |
+| S3.5 | `agencyForm.errors.invalid_languages` | Choose from the languages listed. | ከተዘረዘሩት ቋንቋዎች ይምረጡ። |  |
+| S3.5 | `agencyForm.errors.invalid_sub_city` | Choose a sub-city from the list. | ከዝርዝሩ ክፍለ ከተማ ይምረጡ። |  |
+| S3.5 | `agencyForm.errors.invalid_media_key` | That image could not be used. Upload it again. | ያ ምስል ጥቅም ላይ ሊውል አልቻለም። እንደገና ይስቀሉት። |  |
+| S3.5 | `agencyForm.errors.file_too_large` | The image is larger than 5 MB. | ምስሉ ከ5 ሜባ ይበልጣል። |  |
+| S3.5 | `agencyForm.errors.unsupported_format` | Use a JPG, PNG or WebP image. | JPG፣ PNG ወይም WebP ምስል ይጠቀሙ። |  |
+| S3.5 | `agencyForm.errors.forbidden` | Your account cannot have an agency page. | መለያዎ የኤጀንሲ ገጽ ሊኖረው አይችልም። |  |
+| S3.5 | `agencyForm.errors.account_suspended` | Your account is suspended, so changes are paused. | መለያዎ ታግዷል፤ ስለዚህ ለውጦች ቆመዋል። |  |
+| S3.5 | `agencyForm.errors.generic` | Something went wrong. Please try again. | የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ። |  |
+| S3.5 | `listerPage.agencyEyebrow` | Agency | ኤጀንሲ |  |
+| S3.5 | `listerPage.individualEyebrow` | Lister | ዝርዝር አቅራቢ |  |
+| S3.5 | `listerPage.memberSince` | Member since {year} | ከ{year} ጀምሮ አባል |  |
+| S3.5 | `listerPage.about` | About | ስለ እኛ |  |
+| S3.5 | `listerPage.details` | Details | ዝርዝር መረጃ |  |
+| S3.5 | `listerPage.office` | Office | ቢሮ |  |
+| S3.5 | `listerPage.phone` | Office phone | የቢሮ ስልክ |  |
+| S3.5 | `listerPage.website` | Website | ድር ጣቢያ |  |
+| S3.5 | `listerPage.languages` | Languages | ቋንቋዎች |  |
+| S3.5 | `listerPage.licence` | Trade licence | የንግድ ፈቃድ |  |
+| S3.5 | `listerPage.languageNames.en` | English | እንግሊዝኛ |  |
+| S3.5 | `listerPage.languageNames.am` | Amharic | አማርኛ |  |
+| S3.5 | `listerPage.languageNames.om` | Oromo | ኦሮምኛ |  |
+| S3.5 | `listerPage.languageNames.ti` | Tigrinya | ትግርኛ |  |
+| S3.5 | `listerPage.languageNames.so` | Somali | ሶማሊኛ |  |
+| S3.5 | `listerPage.languageNames.aa` | Afar | አፋርኛ |  |
+| S3.5 | `listerPage.listingsTitle` | Live listings | በቀጥታ ላይ ያሉ ዝርዝሮች |  |
+| S3.5 | `listerPage.listingsCount` | {count, plural, =0 {No live listings} one {# live listing} other {# live listings}} | {count, plural, =0 {በቀጥታ ላይ ዝርዝር የለም} one {# በቀጥታ ላይ ያለ ዝርዝር} other {# በቀጥታ ላይ ያሉ ዝርዝሮች}} |  |
+| S3.5 | `listerPage.noListings` | Nothing is listed right now | አሁን የተዘረዘረ ነገር የለም |  |
+| S3.5 | `listerPage.noListingsBody` | Check back soon, or browse all listings. | በቅርቡ ተመልሰው ይመልከቱ፣ ወይም ሁሉንም ዝርዝሮች ያስሱ። |  |
+| S3.5 | `listerPage.browseAll` | Browse all listings | ሁሉንም ዝርዝሮች አስስ |  |
+| S3.5 | `listerPage.pagination` | Listings pages | የዝርዝር ገጾች |  |
+| S3.5 | `listerPage.prev` | Previous page | ቀዳሚ ገጽ |  |
+| S3.5 | `listerPage.next` | Next page | ቀጣይ ገጽ |  |
+| S3.5 | `listerPage.pageOf` | Page {page} of {count} | ገጽ {page} ከ{count} |  |
+| S3.5 | `listerPage.logoAlt` | {name} logo | የ{name} አርማ |  |
+| S3.5 | `listerPage.descriptionAgency` | {name} on Gezalink: live listings, badges and contact details. | {name} በGezalink፦ በቀጥታ ላይ ያሉ ዝርዝሮች፣ ባጆች እና የመገናኛ መረጃ። | Page title / meta description |
+| S3.5 | `listerPage.titleIndividual` | {name} on Gezalink | {name} በGezalink | Page title / meta description |
+| S3.5 | `listerPage.descriptionIndividual` | Live listings from {name} on Gezalink. | የ{name} በቀጥታ ላይ ያሉ ዝርዝሮች በGezalink። | Page title / meta description |
+| S3.5 | `listerPage.notice` | Contact details are shared per listing, not on this page. | የመገናኛ መረጃ በዝርዝር ነው የሚጋራው፣ በዚህ ገጽ ላይ አይደለም። |  |

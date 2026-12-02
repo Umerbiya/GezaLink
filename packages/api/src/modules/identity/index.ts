@@ -58,3 +58,8 @@ export {
   VERIFICATION_KINDS,
 } from './rules';
 export type { NameMatch, RejectionReason, RevocationReason, SubmittableKind, VerificationKind, VerificationStatus } from './rules';
+
+// S3.5: the agency account.
+export { becomeAgency, getMyAgency, isSlugAvailable, updateAgency } from './agency';
+export type { AgencyFields, MyAgency } from './agency';
+export { AGENCY_LANGUAGES, isValidSlug, slugify } from './rules';

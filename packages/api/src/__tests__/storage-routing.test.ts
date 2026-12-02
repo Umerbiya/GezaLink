@@ -30,6 +30,7 @@ describe('bucketForKey / every prefix this codebase writes', () => {
     ['listings/abc/1783-x.jpg', 'a video poster'],
     ['videos/abc/clip.mp4', 'a listing video'],
     ['avatars/user-id/pic.webp', 'a profile photo'],
+    ['agencies/profile-id/logo.webp', 'an agency logo'],
     ['seed/demo-1.jpg', 'seeded demo imagery'],
     ['submissions/photos/uuid.jpg', 'a guest-submitted listing photo'],
   ])('%s is PUBLIC (%s)', (key) => {

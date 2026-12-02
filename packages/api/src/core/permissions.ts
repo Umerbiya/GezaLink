@@ -233,6 +233,9 @@ const MATRIX = {
   'verification.submit':
     row('verification.submit', 'write',
       [note(OWN, 'own: the subject is the actor'),         note(OWN, 'own: the subject is the actor'), NO, NO,    NO]),
+  'agency.manage':
+    row('agency.manage', 'write',
+      [note(OWN, 'own: the agency page is the actor’s'),   note(OWN, 'own: the agency page is the actor’s'), NO, NO, NO]),
   'verification.review':
     row('verification.review / verification.revoke', 'write',
       [NO,                                                 NO,           YES,               NO,       YES]),

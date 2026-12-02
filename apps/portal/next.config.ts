@@ -89,6 +89,9 @@ const nextConfig: NextConfig = {
   // (`REMOVED_ADMIN_PREFIXES`), and the pre-rewrite `/admin/leads` and `/admin/call-center` URLs now do the same.
   async redirects() {
     return [
+      // The owner page became the lister dashboard (S3.5). Notification links of old builds still say /owner/<id>.
+      { source: '/:locale(en|am)/owner', destination: '/:locale/dashboard', permanent: true },
+      { source: '/:locale(en|am)/owner/:id', destination: '/:locale/dashboard/listings/:id/edit', permanent: false },
       // "My enquiries" (leads) and "My property requests" are gone with the requirement workflow.
       { source: '/:locale(en|am)/account/leads', destination: '/:locale/account', permanent: false },
       { source: '/:locale(en|am)/account/requests', destination: '/:locale/account', permanent: false },

@@ -9,9 +9,13 @@ export {
   createListing,
   getListing,
   listMyListings,
+  saveDraft,
   updateListing,
 } from './service';
-export type { CreateListingInput, MetadataInput, UpdateListingInput } from './service';
+export type { CreateListingInput, MetadataInput, SaveDraftInput, UpdateListingInput } from './service';
+
+export { getDashboardOverview, EXPIRING_WINDOW_DAYS, STALE_DRAFT_DAYS } from './dashboard';
+export type { AttentionItem, AttentionKind, DashboardOverview, ExpiringItem } from './dashboard';
 
 export {
   approveListing,
@@ -45,11 +49,18 @@ export type { MediaItem } from './media';
 export type { ListingDetail, MyListing } from './shape';
 export {
   assessMaterialChange,
+  BULK_ACTIONS,
+  BULK_FROM,
+  BULK_LIMIT,
+  MAX_PHOTOS,
+  MIN_DESCRIPTION_CHARS,
+  MIN_PHOTOS,
+  MIN_TITLE_CHARS,
   missingForSubmit,
   parseRejection,
   REJECTION_REASONS,
 } from './rules';
-export type { ListingStatus } from './rules';
+export type { BulkAction, BulkResult, ListingStatus } from './rules';
 
 // S3.2: the automated checks and auto-publish.
 export {

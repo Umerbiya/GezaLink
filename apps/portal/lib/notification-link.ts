@@ -19,9 +19,10 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/offers',
   '/notifications',
   '/owner',
+  '/dashboard',
 ]);
 
-const KNOWN_DYNAMIC_PREFIXES = ['/listings/', '/appointments/', '/offers/', '/owner/'];
+const KNOWN_DYNAMIC_PREFIXES = ['/listings/', '/appointments/', '/offers/', '/dashboard/'];
 
 /**
  * Map a shared `deep_link` to a public-web href, or `null` when it points somewhere
@@ -35,6 +36,10 @@ export function resolveNotificationHref(deepLink: string | null): string | null 
   // Mobile uses the singular `/listing/<id>`; the public-web detail route is plural.
   if (clean === '/listing') clean = '/listings';
   else if (clean.startsWith('/listing/')) clean = `/listings/${clean.slice('/listing/'.length)}`;
+
+  // The mobile owner screens became the web dashboard (S3.5): `/owner` is the dashboard, `/owner/<id>` that listing.
+  if (clean === '/owner') clean = '/dashboard';
+  else if (clean.startsWith('/owner/')) clean = `/dashboard/listings/${clean.slice('/owner/'.length)}/edit`;
 
   if (KNOWN_STATIC_ROUTES.has(clean)) return clean;
   if (KNOWN_DYNAMIC_PREFIXES.some((p) => clean.startsWith(p) && clean.length > p.length)) return clean;

@@ -65,8 +65,3 @@ export function ownerStatusVariant(status: string, _rejectionReason?: string | n
       return 'outline';
   }
 }
-
-/** Deep link into the owner's own listing in the GezaLink app (marketplace-app `owner/[id]`). */
-export function ownerAppLink(listingId: string): string {
-  return `gezalink://owner/${encodeURIComponent(listingId)}`;
-}

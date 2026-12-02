@@ -73,8 +73,9 @@ export type MyListingRow = {
 export async function listOwned(
   tx: Tx,
   ownerId: string,
-  opts: { status?: string; limit: number; offset: number },
+  opts: { status?: string; q?: string; limit: number; offset: number },
 ): Promise<MyListingRow[]> {
+  const q = opts.q?.trim() ? `%${opts.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   return tx.$queryRaw<MyListingRow[]>`
     SELECT l.id, l.title, l.price::text AS price, l.purpose::text AS purpose, l.property_type::text AS property_type,
            l.status::text AS status, l.sub_city_id, sc.subcity_name, sc.city_name, l.rejection_reason,
@@ -87,6 +88,7 @@ export async function listOwned(
       LEFT JOIN public.mobile_sub_cities sc ON sc.id = l.sub_city_id
      WHERE l.owner_id = ${ownerId}::uuid AND l.deleted_at IS NULL
        AND (${opts.status ?? null}::text IS NULL OR l.status::text = ${opts.status ?? null}::text)
+       AND (${q}::text IS NULL OR l.title ILIKE ${q}::text)
      ORDER BY l.created_at DESC, l.id
      LIMIT ${opts.limit} OFFSET ${opts.offset}`;
 }

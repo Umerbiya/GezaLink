@@ -95,7 +95,7 @@ export function MobileNav({ items }: { items: HeaderNavItem[] }) {
   const close = () => setOpen(false);
 
   const personal = [
-    { href: '/owner', label: nav('listProperty'), icon: Plus },
+    { href: '/dashboard', label: nav('listProperty'), icon: Plus },
     { href: '/favorites', label: nav('savedHomes'), icon: Heart },
     { href: '/saved-searches', label: nav('savedSearches'), icon: Search },
     ...(userId ? [{ href: '/account', label: nav('account'), icon: UserRound }] : []),

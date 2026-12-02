@@ -46,6 +46,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'listing.report': ['listing.report'],
   'report.resolve': ['report.resolve'],
   'verification.submit': ['verification.submit'],
+  'agency.manage': ['agency.manage'],
   'verification.review / verification.revoke': ['verification.review', 'verification.revoke'],
   'conversation.start': ['conversation.start'],
   'message.send': ['message.send'],

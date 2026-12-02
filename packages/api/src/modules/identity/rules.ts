@@ -169,3 +169,33 @@ export function today(now: Date = new Date()): Date {
 export function daysUntil(day: Date, now: Date = new Date()): number {
   return Math.round((day.getTime() - today(now).getTime()) / 86_400_000);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Agency page (S3.5)
+// ---------------------------------------------------------------------------------------------
+
+export const AGENCY_LANGUAGES = ['en', 'am', 'om', 'ti', 'so', 'aa'] as const;
+export type AgencyLanguage = (typeof AGENCY_LANGUAGES)[number];
+export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const MIN_SLUG = 3;
+export const MAX_SLUG = 60;
+
+/**
+ * A URL slug from a business name: Latin letters and digits, hyphen-separated. A name with none of them (Amharic script only)
+ * has no Latin form to derive, so the result is empty and the form asks the person to type one.
+ */
+export function slugify(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, MAX_SLUG)
+    .replace(/-+$/g, '');
+}
+
+export function isValidSlug(slug: string): boolean {
+  return slug.length >= MIN_SLUG && slug.length <= MAX_SLUG && SLUG_PATTERN.test(slug);
+}

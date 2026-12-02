@@ -71,6 +71,7 @@ export const MEDIA_BUCKET = 'media';
  * - `listings/`     listing photos and video posters
  * - `videos/`       listing videos
  * - `avatars/`      profile photos
+ * - `agencies/`     an agency page's logo and cover (S3.5; the public agency page)
  * - `seed/`         seeded demo imagery
  * - `submissions/photos/`  guest-submitted listing photos (become listing photos)
  *
@@ -83,6 +84,7 @@ const PUBLIC_PREFIXES = [
   'listings/',
   'videos/',
   'avatars/',
+  'agencies/',
   'seed/',
   'submissions/photos/',
 ] as const;
