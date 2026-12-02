@@ -186,3 +186,30 @@ See `s2_6_notifications.md`. The lists come from step 6's queries. Nothing is se
 - [ ] `stage_2_status.md`, `docs/architecture/marketplace.md` and `CLAUDE.md` are updated (this phase's doc work, done)
 
 Only then does the closing commit carry `Phase-Done: S2.6`.
+
+## 5. Step 1 results (2026-12-02, read-only) and what they change
+
+**Answers to section 0.**
+
+| | Finding |
+|---|---|
+| Q-A: production | Self-hosted on the VPS `161.97.86.152` (SSH config entry exists, key auth works). Compose project `gezalink-prod`: `gezalink-prod-postgres-1` (postgres:17, **no published port**), `-pgbouncer-1`, `-redis-1`, `-portal-1`, `-api-1`, `-scheduler-1`, all up four weeks. Public site `https://gezalink.et/en`, API `https://api.gezalink.et` (behind Traefik of the `erpnext-v16` stack and Cloudflare). **The VPS is shared** with dtfms, rental and erpnext: every command touches only `gezalink-prod-*`. |
+| Q-B: deploy | `/opt/gezalink-deploy` is an rsynced copy of the repo (not a git checkout) with `infra/docker-compose.prod.yml`. Images (`gezalink-prod-{portal,api,scheduler}:latest`) are built on the server (`docker compose build`, logs in `/opt/gezalink-backups/deploy*.log`). 93 GB free. Earlier dumps: `/opt/gezalink-backups/pre-*.dump`. |
+| Q-C: connection | No URL needed. Everything runs as `postgres` (superuser, so `CREATEROLE` is fine) through `docker exec gezalink-prod-postgres-1 psql -U postgres -d gezalink`, and `pg_dump` is the container's own version 17. For the verifier, a local `psql` shim forwards over ssh (it ignores the URL; the verifier's `default_transaction_read_only=on` is still applied by the server). |
+
+**Pre-flight results.**
+
+- PostgreSQL 17.11, database `gezalink`, 18 MB. Roles: `postgres` (superuser), `gezalink_owner`, `gezalink_app` (login), `anon`, `authenticated`, `service_role`.
+- `_prisma_migrations`: 108 rows, newest `20261025100000_settle_leftovers`, **none unfinished**. So the replica's assumption (`20261024*` and `20261025*` applied) holds.
+- 77 public tables, 202 functions: the same 77 tables the S2.1 verdicts cover. `archive_v1` and `archive_reader` do not exist yet. `profiles.role` is still an enum (v1).
+- **Drift against the extraction the verdicts were written from: one table, `public.job_outbox`** (the self-host job queue; empty; not touched by the S2.2 / S2.3 / S2.4 migrations). Functions identical (202 / 202). Nothing the verdicts do not name.
+- Row counts equal the rehearsal's: 23 profiles, 54 listings, 114 listing_media, 28 inquiries, 3 offers, 3 showing_requests, 2 local_broker_profiles, 1 listing_boost_records, 89 audit_logs, 9 staff_assignments, 69 legacy_record_map, 42 legacy_crm_archive.
+- **`GET /v1/config` is 404 on the live API** (the build is from October). **No min-version gate is deployed in production**, so the "raised for 14 days" gate cannot have been met. If any v1 `marketplace-app` build is installed anywhere, the 22 stubbed RPCs cut it off at the moment of the migration, with no update prompt. It is your call whether that matters (all data is test data per `partner_sunset.md`); the waiver is recorded in `stage_2_status.md` once you give it.
+
+**What this changes in the plan.**
+
+1. **Deploy from a pinned, clean commit, in a separate worktree.** `main`'s branch has moved on: `migrations/` at HEAD has S3.1 (`160000`), S3.2 (`180000`) and S3.3 (`200000`), and the working tree has S3.4 work in progress. Only the three v2 migrations plus S3.1 were rehearsed. Recommended: cut over **Stage 2 only**, from the commit `afb9ab7` (the S2.6 docs commit, whose `migrations/` holds the baseline and nothing else, so `migrate deploy` applies exactly the three v2 migrations), and ship S3.x later as ordinary releases; they apply cleanly after it by name order. The alternative (HEAD at `7786614`, six migrations) needs a fresh rehearsal first, and `verify-core` has not been taught the S3.2 and S3.3 end states.
+2. **Migrations are applied through the container, not from this machine**, because Postgres has no published port: `scp` the three `migration.sql` files, then `docker exec -i gezalink-prod-postgres-1 psql -U postgres -d gezalink -v ON_ERROR_STOP=1 -1 < file`, and insert the `_prisma_migrations` row for each with its sha256, exactly as `rehearse-v2-core.sh`'s psql path does (the path that passed its 152 checks including the restore drill). `prisma migrate deploy` stays unused here.
+3. **Quiesce = stop `gezalink-prod-scheduler-1`, then `-portal-1`, then `-api-1`** (`docker compose -p gezalink-prod ... stop`, or `docker stop` by name). Traefik and Cloudflare then answer 502 for gezalink.et until step 7; nothing else on the VPS is affected.
+4. **Dump** with the container's pg_dump into `/opt/gezalink-backups/pre-v2-<ts>.dump`, checksum it, `pg_restore --list` it inside the container, and `scp` a copy to this machine.
+5. **Deploy (step 7)**: rsync the pinned commit's tree to `/opt/gezalink-deploy` (without overwriting `infra/env/*`, `infra/.env`, `infra/secrets`), `docker compose -p gezalink-prod -f infra/docker-compose.prod.yml build api portal scheduler`, then `up -d` in the order api, portal, scheduler. The env-file diff against `infra/env/*.example` is shown to you with the values masked.
