@@ -11,6 +11,7 @@
     "./core/tx": "./src/core/tx.ts",
     "./modules/listings/actions": "./src/modules/listings/actions.ts",
     "./modules/identity/actions": "./src/modules/identity/actions.ts",
+    "./modules/billing/actions": "./src/modules/billing/actions.ts",
     "./modules/*": "./src/modules/*/index.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/permissions": "./src/domain/permissions.ts",

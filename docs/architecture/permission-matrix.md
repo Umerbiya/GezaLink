@@ -71,6 +71,8 @@ Each is a narrowing, never a widening, except where marked.
 6. **`conversation.read_reported`, admin cell: ✓**, as in the spec (the "only threads with an open report" restriction sits on the moderator cell). Each read is audit-logged by the service (Stage 5).
 7. **Not in this matrix:** the lister prerequisites of spec §2 (phone verified, account type). The tables now exist (S2.3); they are enforced in the services (S3.1, S5.x), next to the error codes the clients map (`phone_not_verified`, …).
 
+8. **Staff reads of the catalog, the plans and the bank accounts (S4.1).** The spec's route table gives Finance "read" on `/admin/catalog`, `/admin/plans` and `/admin/bank-accounts`, and the matrix has no read key for them. The service asks `payment.confirm` (`assertCouldAct`): Admin and Finance, the people who check a transfer against its price and the account it went to. Moderator and `user` are refused. No new key, as the moderation console did for `listing.approve` (S3.3).
+
 ## Route rules and 2FA
 
 - Admin routes: `apps/portal/lib/route-rules.ts` (`ROUTE_RULES`, spec §4). The route table is UX plus a coarse first gate; this matrix is the authorization.

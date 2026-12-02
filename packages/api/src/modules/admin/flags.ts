@@ -149,7 +149,7 @@ export async function flagActorFor(tx: Tx, identityId: string | null | undefined
 }
 
 /**
- * Whether listing posts are charged. Always false until Stage 4 (S4.1) adds `system_configuration.billing_enforce`;
+ * Whether listing posts are charged. Always false until Stage 4 (S4.3, the entitlement gate) adds `system_configuration.billing_enforce`;
  * `GET /v1/config` already carries the field so mobile builds shipped now read it correctly later.
  */
 export async function isBillingEnforced(_tx?: Tx): Promise<boolean> {

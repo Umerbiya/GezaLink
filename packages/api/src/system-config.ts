@@ -13,11 +13,12 @@ import { can } from './domain/permissions';
 export async function getSystemConfig() {
   try {
     const config = await getCurrentSystemConfig();
-    // `spot_check_rate` is a Decimal, which cannot cross into a client component: serialize it to a number.
+    // `spot_check_rate` and `vat_rate` are Decimals, which cannot cross into a client component: serialize them to numbers.
     return {
       data: {
         ...config,
         spot_check_rate: Number(config.spot_check_rate.toString()),
+        vat_rate: Number(config.vat_rate.toString()),
       },
       error: null
     };

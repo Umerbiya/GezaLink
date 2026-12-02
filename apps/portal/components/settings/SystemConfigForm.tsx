@@ -11,6 +11,7 @@ export interface SystemConfigFormProps {
     boost_cap_per_subcity: number;
     offer_counter_cap: number;
     spot_check_rate: number;
+    vat_rate: number;
     call_center_phone: string | null;
     company_whatsapp: string | null;
     company_telegram: string | null;
@@ -19,11 +20,12 @@ export interface SystemConfigFormProps {
   role: string;
 }
 
-type SettingKey = 'offer_counter_cap' | 'spot_check_rate';
+type SettingKey = 'offer_counter_cap' | 'spot_check_rate' | 'vat_rate';
 
 const SETTING_FIELDS: Array<{ key: SettingKey; label: string; help: string; step?: string }> = [
   { key: 'offer_counter_cap', label: 'Counter-offer rounds', help: 'Maximum counters on one offer before it must be accepted or declined.' },
   { key: 'spot_check_rate', label: 'Spot-check rate (0 to 1)', help: 'The share of auto-published listings that a moderator reviews afterwards. 0.2 is one in five; 0 turns the sampling off.', step: '0.05' },
+  { key: 'vat_rate', label: 'VAT rate (0 to 1)', help: 'Catalog prices include VAT; this is the rate a quote takes out of them. 0.15 is 15%. Each invoice keeps the rate it was issued at.', step: '0.01' },
 ];
 
 export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps) {

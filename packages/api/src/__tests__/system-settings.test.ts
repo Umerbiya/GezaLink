@@ -11,11 +11,12 @@ import {
   validateSettingsPatch,
 } from '../system-settings';
 
-describe('system settings defaults (P4.5, reduced to one key in S2.3, plus the spot-check rate in S3.2)', () => {
-  it('is the counter-offer cap and the spot-check rate, equal to the SQL defaults of _cfg()', () => {
+describe('system settings defaults (P4.5, reduced to one key in S2.3, plus the spot-check rate in S3.2 and the VAT rate in S4.1)', () => {
+  it('is the counter-offer cap, the spot-check rate and the VAT rate, equal to the SQL defaults of _cfg()', () => {
     expect(SYSTEM_SETTING_DEFAULTS).toEqual({
       offer_counter_cap: 10, // _cfg('offer_counter_cap')
       spot_check_rate: 0.2, // _cfg('spot_check_rate')
+      vat_rate: 0.15, // _cfg('vat_rate'), Ethiopian VAT (decision Q2)
     });
     expect(Object.keys(SYSTEM_SETTING_DEFAULTS).sort()).toEqual([...SYSTEM_SETTING_KEYS].sort());
     expect(Object.keys(SYSTEM_SETTING_BOUNDS).sort()).toEqual([...SYSTEM_SETTING_KEYS].sort());
@@ -69,6 +70,11 @@ describe('validateSettingsPatch', () => {
     expect('error' in validateSettingsPatch({ offer_counter_cap: 2.5 })).toBe(true);
     expect('error' in validateSettingsPatch({ offer_counter_cap: NaN })).toBe(true);
   });
+  it('vat_rate takes any fraction from 0 to 1 and nothing outside it', () => {
+    for (const ok of [0, 0.05, 0.15, 1]) expect(validateSettingsPatch({ vat_rate: ok })).toEqual({ data: { vat_rate: ok } });
+    for (const bad of [-0.01, 1.01, 15, NaN]) expect('error' in validateSettingsPatch({ vat_rate: bad }), String(bad)).toBe(true);
+  });
+
   it('spot_check_rate takes any fraction from 0 to 1 and nothing outside it', () => {
     for (const ok of [0, 0.05, 0.2, 1]) expect(validateSettingsPatch({ spot_check_rate: ok })).toEqual({ data: { spot_check_rate: ok } });
     for (const bad of [-0.01, 1.01, 20, NaN]) expect('error' in validateSettingsPatch({ spot_check_rate: bad }), String(bad)).toBe(true);
@@ -76,7 +82,7 @@ describe('validateSettingsPatch', () => {
   it('reads the spot-check rate from a Decimal column', async () => {
     const decimal = { toString: () => '0.350' }; // what Prisma returns for numeric(4,3)
     const s = await getSystemSettings({ systemConfiguration: { findFirst: async () => ({ offer_counter_cap: 4, spot_check_rate: decimal }) } } as never);
-    expect(s).toEqual({ offer_counter_cap: 4, spot_check_rate: 0.35 });
+    expect(s).toEqual({ offer_counter_cap: 4, spot_check_rate: 0.35, vat_rate: 0.15 });
   });
   it('ignores a key that is no longer a setting (the dropped v1 knobs cannot be written back)', () => {
     expect(validateSettingsPatch({ reserve_ttl_hours: 10 } as never)).toEqual({ data: {} });

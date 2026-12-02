@@ -2,7 +2,7 @@
  * Typed, cached read of the operating settings in `system_configuration` (P4.5, audit F4).
  *
  * Operating constants that live in the table rather than in code. Since S2.3 only the counter-offer
- * cap is left: the v1 brokerage knobs (offer ghosting, reserve window, lease lead, budget band, variance
+ * cap is left (S4.1 added `vat_rate`): the v1 brokerage knobs (offer ghosting, reserve window, lease lead, budget band, variance
  * tolerance) went with their workflow, S3.2 added `spot_check_rate`, and the other v2 keys arrive with their stages. SQL reads the same row
  * through `_cfg(key)`; the two sides default to the same value.
  *
@@ -20,14 +20,17 @@ export interface SystemSettings {
   offer_counter_cap: number;
   /** The share (0..1) of auto-published listings sampled into the moderators' spot-check queue (spec listing-lifecycle §2). */
   spot_check_rate: number;
+  /** The VAT rate as a fraction (0.15 = 15 %), which a quote extracts from a VAT-inclusive price (S4.1, decision Q2). */
+  vat_rate: number;
 }
 
-export const SYSTEM_SETTING_KEYS = ['offer_counter_cap', 'spot_check_rate'] as const satisfies ReadonlyArray<keyof SystemSettings>;
+export const SYSTEM_SETTING_KEYS = ['offer_counter_cap', 'spot_check_rate', 'vat_rate'] as const satisfies ReadonlyArray<keyof SystemSettings>;
 
 /** The code default, and the fallback when no row exists. Mirrors SQL `_cfg('offer_counter_cap')`. */
 export const SYSTEM_SETTING_DEFAULTS: Readonly<SystemSettings> = Object.freeze({
   offer_counter_cap: 10,
   spot_check_rate: 0.2,
+  vat_rate: 0.15,
 });
 
 const TTL_MS = 60_000;
@@ -62,6 +65,7 @@ export async function getSystemSettings(db?: ConfigReader, now: number = Date.no
 export const SYSTEM_SETTING_BOUNDS: Readonly<Record<keyof SystemSettings, { min: number; max: number; integer: boolean; label: string }>> = {
   offer_counter_cap: { min: 1, max: 50, integer: true, label: 'Counter-offer rounds' },
   spot_check_rate: { min: 0, max: 1, integer: false, label: 'Spot-check rate' },
+  vat_rate: { min: 0, max: 1, integer: false, label: 'VAT rate' },
 };
 
 /** Validates a partial update against the bounds. */

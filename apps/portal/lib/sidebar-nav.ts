@@ -10,6 +10,9 @@ import {
   Flag,
   ClipboardCheck,
   FileCheck2,
+  Tags,
+  Layers,
+  Landmark,
   type LucideIcon,
 } from 'lucide-react';
 import { parseRole } from '@Gezalink/core-sdk/roles';
@@ -49,6 +52,8 @@ const ADMIN = ['admin'];
 /** Admin and moderator work the users page; finance reads it (route table §4). */
 const USERS = ['admin', 'moderator', 'finance'];
 const ALL_STAFF = ['admin', 'moderator', 'finance'];
+/** Admin edits the catalog, the plans and the bank accounts; Finance reads them (route table §4). */
+const MONEY = ['admin', 'finance'];
 
 export function buildNavSections(): NavSection[] {
   return [
@@ -73,6 +78,14 @@ export function buildNavSections(): NavSection[] {
         { name: 'Verifications', href: '/admin/verifications', icon: FileCheck2, allowedRoles: MODERATION },
         { name: 'Reports', href: '/admin/moderation/reports', icon: Flag, allowedRoles: MODERATION },
         { name: 'All listings', href: '/admin/listings', icon: Building2, allowedRoles: MODERATION },
+      ],
+    },
+    {
+      label: 'Billing',
+      items: [
+        { name: 'Catalog', href: '/admin/catalog', icon: Tags, allowedRoles: MONEY },
+        { name: 'Plans', href: '/admin/plans', icon: Layers, allowedRoles: MONEY },
+        { name: 'Bank accounts', href: '/admin/bank-accounts', icon: Landmark, allowedRoles: MONEY },
       ],
     },
     {

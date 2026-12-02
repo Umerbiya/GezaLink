@@ -22,6 +22,9 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 
 | File | Purpose |
 |---|---|
+| `catalog.ts` (S4.1) | The price sheet and `quote` (public), the staff read (`getCatalogAdmin`), and the Admin writes `setPrice` (a NEW version, never an update) and `setProductActive`. |
+| `plans.ts`, `bank-accounts.ts` (S4.1) | The plans (Admin edits, Finance reads) and the company bank accounts. |
+| `money.ts` (S4.1) | Exact arithmetic in integer cents and the VAT extraction. Pure, no bigint literals (the portal compiles it at ES2017). |
 | `service.ts` | Authorization (`assertCan`) and orchestration. `(tx, actor, input) => output`. What a Fastify contract handler and a Server Action both call. |
 | `queries.ts` | Read models. No authorization of its own; called from `service.ts`. |
 | `transitions.ts` | The status state machine for the entities this module owns. |

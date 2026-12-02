@@ -124,6 +124,9 @@ describe.skipIf(!hasDatabase)('no is_verified-style column (the live database)',
         'view:mobile_listings.trust_badges',
         'view:profile_badges.status_badges',
         'view:profile_badges.trust_badges',
+        // S4.1: which status badge a PLAN confers (spec monetization §5, `plans.badge`). A mapping that Admin cannot edit, not a stored
+        // state: a member's badge is derived from an active subscription (S4.6) and is hidden the moment it lapses.
+        'table:plans.badge',
         // thresholds for the activity badge (D17 rule 4), not a badge
         'table:system_configuration.badge_fast_reply_hours',
         'table:system_configuration.badge_fast_reply_min_threads',

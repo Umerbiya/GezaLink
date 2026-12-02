@@ -902,6 +902,121 @@ model FeatureFlag {
 }
 
 // ============================================================================
+// BILLING: CATALOG, PLANS, BANK ACCOUNTS (S4.1, spec monetization §1 and §5)
+// ============================================================================
+
+enum CatalogProductKind {
+  posting_fee
+  boost_premium
+  boost_featured
+  boost_refresh
+  subscription
+
+  @@schema("public")
+}
+
+enum BillingPeriod {
+  monthly
+  yearly
+
+  @@schema("public")
+}
+
+enum BankAccountKind {
+  bank
+  wallet
+
+  @@schema("public")
+}
+
+// Three seeded rows (basic, pro, agency). A NULL quota column is TBD (decision Q1); a plan with one cannot be active
+// (`plans_active_needs_terms`). `badge` is fixed by the migration, never an editor's input.
+model Plan {
+  id                        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                      String           @unique
+  name_en                   String
+  name_am                   String
+  listing_quota             Int?
+  /// `{ "premium": n, "featured": n, "refresh": n }`, NULL while TBD.
+  monthly_boost_credits     Json?
+  max_listing_duration_days Int?
+  analytics                 Boolean          @default(false)
+  priority_support          Boolean          @default(false)
+  badge                     String?
+  allowed_account_types     AccountType[]    @default([individual, agency])
+  is_active                 Boolean          @default(false)
+  sort_order                Int              @default(0)
+  created_at                DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  products                  CatalogProduct[]
+
+  @@map("plans")
+  @@schema("public")
+}
+
+// One row per sellable variant; which dimension columns apply depends on `kind` (CHECK `catalog_products_dimensions`).
+// Seeded inactive and unpriced; it cannot be switched on without a price in force (trigger).
+model CatalogProduct {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code           String             @unique
+  kind           CatalogProductKind
+  purpose        ListingPurpose?
+  category       ListingCategory?
+  duration_days  Int?
+  pack_size      Int?
+  plan_id        String?            @db.Uuid
+  plan           Plan?              @relation(fields: [plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  billing_period BillingPeriod?
+  name_en        String
+  name_am        String
+  is_active      Boolean            @default(false)
+  sort_order     Int                @default(0)
+  created_at     DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+  prices         CatalogPrice[]
+
+  @@index([kind, sort_order])
+  @@map("catalog_products")
+  @@schema("public")
+}
+
+// Append only (trigger `price_immutable`). A version is in force from `effective_from` until the next one; an order line
+// keeps the `price_id` it was bought at. ETB, VAT-inclusive.
+model CatalogPrice {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  product_id     String         @db.Uuid
+  product        CatalogProduct @relation(fields: [product_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  amount         Decimal        @db.Decimal(15, 2)
+  currency       String         @default("ETB")
+  effective_from DateTime       @default(now()) @db.Timestamptz(6)
+  /// Soft reference to profiles.id: a price row is financial history.
+  created_by     String?        @db.Uuid
+  created_at     DateTime       @default(now()) @db.Timestamptz(6)
+
+  @@unique([product_id, effective_from])
+  @@index([product_id, effective_from(sort: Desc)])
+  @@map("catalog_prices")
+  @@schema("public")
+}
+
+// Where a buyer sends a transfer. Replaces boost_bank_accounts and company_payment_accounts (archive_v1). Deactivated, never deleted.
+model CompanyBankAccount {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bank_name      String
+  account_name   String
+  account_number String
+  kind           BankAccountKind @default(bank)
+  is_active      Boolean         @default(true)
+  sort_order     Int             @default(0)
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([is_active, sort_order])
+  @@map("company_bank_accounts")
+  @@schema("public")
+}
+
+// ============================================================================
 // NOTIFICATION LOG
 // ============================================================================
 
@@ -1028,6 +1143,10 @@ model SystemConfiguration {
   /// in hours, and the minimum conversations in the last 30 days. Read through `_cfg()` in SQL and `getSystemSettings()` in TypeScript.
   badge_fast_reply_hours       Decimal @default(4) @db.Decimal(5, 2)
   badge_fast_reply_min_threads Int     @default(5)
+
+  /// S4.1 (decision Q2): the VAT rate as a fraction (0.15 = 15 %), which a quote extracts from a VAT-inclusive price. Read through
+  /// `_cfg('vat_rate')` in SQL and `getSystemSettings()` in TypeScript; the invoice (S4.6) copies the rate it was issued at.
+  vat_rate Decimal @default(0.15) @db.Decimal(5, 4)
 
   // Who created this version (an admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid

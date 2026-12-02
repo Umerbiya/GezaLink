@@ -139,10 +139,12 @@ function raisedCodes(): Set<string> {
 // and two keys of `contact.ts`) belong to screens v2 retires: the offers and boost flows are rebuilt on the v2 modules
 // in Stages 4 and 5, which delete these keys. Until then they are pinned here, named, rather than dropped from the
 // contract: an installed build still shows this copy.
+// S4.1: `invalid_amount` left this list. The billing service raises it (`new DomainError('invalid_amount')`) for a price or a quote amount that is not
+// money, so it is producible again (the v1 offer RPC that used to raise it is archived; the copy in `offers-repo` was always for that).
 // S3.4: `profile_not_found` left this list. The verification service raises it (`new DomainError('profile_not_found')`) when the
 // caller's account facts cannot be read, so it is producible again.
 const DEAD_CLIENT_KEYS: string[] = [
-  'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered', 'invalid_amount',
+  'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered',
   'invalid_move_in_date', 'invalid_occupants', 'listing_not_available', 'not_a_customer', 'not_accepted',
   'not_high_value', 'not_your_turn', 'offer_closed', 'offer_draft_not_found', 'offer_exists', 'offer_not_found',
   'offer_too_low', 'own_listing', 'rate_limited', 'requirement_not_active', 'requirement_not_found',
