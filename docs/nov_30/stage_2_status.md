@@ -276,3 +276,9 @@ Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and
 - **`verify-core` would have failed on production** once S3.1's migration (`20261201160000_v2_listing_lifecycle`, in `migrations/`, so applied by the same `migrate deploy`) was in. It expected exactly `listing:37 verification:3`, only `listing` and `verification` in `enforce`, and no `authenticated` grant on `verifications` and `listing_price_history`. It now accepts the S3.1 end state when `listing_revisions` exists, and is unchanged before it.
 - **`rehearse-v2-core.sh`** now also applies the migrations in `migrations/` that sort after the three (the psql path and the clean-copy step); `--prisma` already got them from the deploy.
 - **Rehearsal result:** psql path, 152 checks, 0 failures, restore drill and clean-copy step included. `--prisma` path: deploy of all four, `verify`, `verify-core` and the guard test passed; the re-migrate after the restore then hit another session's untracked S3.2 migration (`20261201180000_v2_listing_checks`), which references `public.job_outbox`, a table S2.2 archived. That is S3.2's to fix; the runbook now says to pin the deployed commit's migration set.
+
+### S2.6 decisions (2026-12-02, owner)
+
+- **Cut over Stage 2 only, from `afb9ab7`** (three migrations); S3.x ships later as ordinary releases.
+- **Waiver: the 14-day min-version gate and the `v1-endpoint-usage.sh` check.** The owner states that GezaLink is in development and production holds test data only. The live API is the October build with no `/v1/config` route, so the gate could not have been met; installed v1 mobile builds will get `410 gone_upgrade_required`.
+- No notification is sent (nothing real to notify); the drafts stay in `s2_6_notifications.md`.

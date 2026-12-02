@@ -213,3 +213,10 @@ Only then does the closing commit carry `Phase-Done: S2.6`.
 3. **Quiesce = stop `gezalink-prod-scheduler-1`, then `-portal-1`, then `-api-1`** (`docker compose -p gezalink-prod ... stop`, or `docker stop` by name). Traefik and Cloudflare then answer 502 for gezalink.et until step 7; nothing else on the VPS is affected.
 4. **Dump** with the container's pg_dump into `/opt/gezalink-backups/pre-v2-<ts>.dump`, checksum it, `pg_restore --list` it inside the container, and `scp` a copy to this machine.
 5. **Deploy (step 7)**: rsync the pinned commit's tree to `/opt/gezalink-deploy` (without overwriting `infra/env/*`, `infra/.env`, `infra/secrets`), `docker compose -p gezalink-prod -f infra/docker-compose.prod.yml build api portal scheduler`, then `up -d` in the order api, portal, scheduler. The env-file diff against `infra/env/*.example` is shown to you with the values masked.
+
+## 6. Decisions and progress (2026-12-02)
+
+- **Deploy commit: `afb9ab7`, Stage 2 only** (decided by the owner, "choose for me", recommendation taken). Its `migrations/` holds only the baseline; the three v2 migrations are byte-identical to the rehearsed ones (sha256 `81cb8447…`, `f2132b36…`, `766016f1…`). The build tree is a separate git worktree of that commit, so the working tree with other sessions' uncommitted S3.4 work is never touched. S3.1 and later ship as ordinary releases afterwards.
+- **Min-version gate: waived** (owner: development stage, production holds test data only). Consequence accepted: any installed v1 `marketplace-app` build gets `410 gone_upgrade_required` from the 22 stubs with no update prompt.
+- **Step 1** done 2026-12-02 (read-only). **Step 2** done 2026-12-02: `gezalink-prod-scheduler-1`, `-portal-1` and `-api-1` stopped (clean exits), no open transaction, only 8 idle pgbouncer sessions; `gezalink.et` and `api.gezalink.et` answer 404 from the proxy while they are down. Rollback of step 2: `docker start gezalink-prod-api-1 gezalink-prod-portal-1 gezalink-prod-scheduler-1`.
+- **Next: step 3 (the dump), waiting for its own go-ahead.**
