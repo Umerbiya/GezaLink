@@ -9,7 +9,7 @@
 |---|---|---|---|---|
 | 0 | [foundations](implementation_plan/stage-0-foundations.md) | `██████████` 100% | 6/6 | ✅ 2026-11-30 |
 | 1 | [decommission operations, the brokerage workflow and partner-app](implementation_plan/stage-1-decommission.md) | `██████████` 100% | 6/6 | ✅ 2026-12-01 |
-| 2 | [data model reset and migration](implementation_plan/stage-2-data-model.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
+| 2 | [data model reset and migration](implementation_plan/stage-2-data-model.md) | `██████████` 100% | 6/6 | ✅ 2026-12-02 |
 | 3 | [listings core (lifecycle, moderation, verification, badges, dashboard)](implementation_plan/stage-3-listings-core.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
 | 4 | [monetization (catalog, orders, payments, entitlements, boosts, subscriptions)](implementation_plan/stage-4-monetization.md) | `█░░░░░░░░░` 14% | 1/7 | ⬜ |
 | 5 | [engagement (chat, offers, viewings, contact reveal, notifications)](implementation_plan/stage-5-engagement.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -50,7 +50,7 @@
 | S2.4 | Rewrite the kept SQL and reads | ✅ Done | 2026-12-01 | `316f1c5` `b8dc183` |
 | S2.5 | New baseline and sweeps | ✅ Done | 2026-12-01 | `41549af` `ddbc297` |
 | S2.6 | Production cut-over and docs | ✅ Done | 2026-12-02 | `03c1ee9` `afb9ab7` `95da6c4` `a80197e` `a74d25f` `4b8f8c4` |
-| Gate | Stage 2 exit gate | ⬜ Not passed |  | |
+| Gate | Stage 2 exit gate | ✅ Passed | 2026-12-02 | |
 
 ## Stage 3: listings core (lifecycle, moderation, verification, badges, dashboard)
 
