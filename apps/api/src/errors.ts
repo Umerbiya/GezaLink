@@ -98,6 +98,8 @@ const FORBIDDEN = new Set([
   'tc_required',
   // v2 S3.1: a lister must have a verified phone before they submit or renew (spec listing-lifecycle §1).
   'phone_not_verified',
+  // v2 S3.4: an identity check is for an individual, a business licence for an agency.
+  'wrong_account_type',
   // Stage 2 (workflow rewrite): role/ownership gates of the requirement model.
   'not_a_customer',
   'not_executor',
@@ -114,6 +116,8 @@ const NOT_FOUND = new Set([
   // v2 S3.1
   'revision_not_found',
   'media_not_found',
+  // v2 S3.4
+  'verification_not_found',
   'showing_not_found',
   'offer_not_found',
   'lead_not_found',
@@ -161,6 +165,9 @@ const CONFLICT = new Set([
   'video_already_exists',
   // v2 S3.1: the pending edit was already reviewed or withdrawn.
   'revision_not_pending',
+  // v2 S3.4: one document of a kind is waiting for review at a time, and a live approval is not submitted again.
+  'verification_pending',
+  'already_verified',
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',

@@ -72,6 +72,7 @@ import { formatFloor, formatPrice, formatPriceCompact } from '@/lib/format';
 import { useAuth } from '@/providers/auth-provider';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
+import { TrustBadges } from '@/components/badges/TrustBadges';
 import { useTranslation } from '@/providers/locale-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
 import { fetchActiveOfferCounts } from '@/services/api/deals-repo';
@@ -454,13 +455,9 @@ export default function ListingDetailScreen() {
                   icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />}
                 />
               ) : null}
-              {listing.verified ? (
-                <Badge
-                  tone="brand"
-                  label={t('listing.verified')}
-                  icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
-                />
-              ) : null}
+              {/* D17: the lister's document badges, in the trust colour; derived by the database, never stored. */}
+              <TrustBadges badges={listing.trustBadges} card />
+              {listing.listingBadges?.includes('price_reduced') ? <Badge tone="gold" label={t('listing.priceReduced')} /> : null}
               {listing.isNegotiable ? (
                 <Badge
                   tone="gold"

@@ -4,9 +4,11 @@
  * kinds earn, how long a listing has waited, and one plain sentence per automated check.
  *
  * Badge names follow decision D17 and spec `roles-and-permissions.md` §5: a badge is derived from verifications, never stored
- * or bought. S3.4 moves the derivation into `modules/identity/badges.ts` and the components into `ui-web`; until then this is
- * the same three-line mapping as `mobile_listings.trust_badges`, and the console only shows it.
+ * or bought. The derivation is the SQL `_profile_trust_badges` (S3.4); the staff reads of the console return the kinds that
+ * count and `trustBadgesFromKinds` (`@Gezalink/ui-web/badges`) names them, drawn by the shared `TrustBadge` component.
  */
+
+import { trustBadgesFromKinds, type TrustBadgeName } from '@Gezalink/ui-web/badges';
 
 export const MODERATION_TABS = [
   { key: 'pending', label: 'Pending', hint: 'Waiting for a decision, oldest first' },
@@ -49,13 +51,12 @@ export function splitRejection(stored: string | null | undefined): { code: strin
   return i === -1 ? { code: stored, note: null } : { code: stored.slice(0, i), note: stored.slice(i + 2) };
 }
 
-/** The verification kinds that count today -> the badge a seeker sees. A phone check is not a trust badge in the spec, but it is shown to the moderator. */
-export function trustBadges(kinds: readonly string[]): string[] {
-  const names: string[] = [];
-  if (kinds.includes('phone')) names.push('Phone verified');
-  if (kinds.includes('identity')) names.push('Verified Owner');
-  if (kinds.includes('business_license')) names.push('Verified Agency');
-  return names;
+/**
+ * The verification kinds that count today (approved, not expired: the same predicate as the SQL `_profile_trust_badges`) -> the
+ * trust badges, strongest first (D17, S3.4). The moderator sees the phone badge too, which a listing card never shows.
+ */
+export function trustBadges(kinds: readonly string[]): TrustBadgeName[] {
+  return trustBadgesFromKinds(kinds);
 }
 
 export interface QueueAge {

@@ -117,7 +117,6 @@ export default async function ListingDetailPage({
 
   const unit = priceUnitForPurpose(listing.purpose);
   const isLand = listing.property_type === 'land';
-  const verified = listing.ownership_verification_status === 'verified';
   const isReserved = listing.status === 'rented' || listing.status === 'sold';
   const constructionKey = CONSTRUCTION_KEYS[listing.construction_status];
   const where = [listing.sub_city.name, listing.city_name].filter(Boolean).join(', ');
@@ -265,7 +264,8 @@ export default async function ListingDetailPage({
               title={listing.title}
               purpose={listing.purpose}
               status={listing.status}
-              verified={verified}
+              trustBadges={listing.trust_badges}
+              priceReduced={listing.listing_badges.includes('price_reduced')}
               price={listing.price}
               unit={unit}
               pricePerSqm={pricePerSqm}

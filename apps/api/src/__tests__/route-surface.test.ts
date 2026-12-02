@@ -167,9 +167,10 @@ describe('route surface / internal routes', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('registers all four cron jobs, including notifications (Phase 9; six removed in v2 S1.4, three more in S2.2)', async () => {
+  it('registers all six cron jobs, including notifications (Phase 9; six removed in v2 S1.4, three more in S2.2; badge-refresh and verification-expiry added in S3.4)', async () => {
     const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
-    expect(CRON_JOB_NAMES).toHaveLength(4);
+    expect(CRON_JOB_NAMES).toHaveLength(6);
+    expect([...CRON_JOB_NAMES].sort()).toEqual(['badge-refresh', 'listing-lifecycle', 'media-reconcile', 'notifications', 'notify-saved-searches', 'verification-expiry']);
     // `processNotificationRetries` was extracted into
     // `packages/api/src/cron/notification-retry.ts` (no `'use server'`, no
     // `next/*` import) so it can run here and from `apps/scheduler`. See that
@@ -185,8 +186,11 @@ describe('route surface / internal routes', () => {
       fs.readFileSync(new URL('../routes/internal/index.ts', import.meta.url), 'utf8'),
     );
     const ids = [...source.matchAll(/lockId: (\d+)/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(4);
-    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(4);
+    expect(ids).toHaveLength(6);
+    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(6);
+    // S3.4: the two new ids are the next two free ones, and none of the retired ones is reused
+    expect(ids).toEqual(expect.arrayContaining(['2015', '2016']));
+    for (const retired of ['2002', '2003', '2004', '2005', '2007', '2009', '2010', '2011', '2012', '2013', '2014']) expect(ids).not.toContain(retired);
   });
 
   it('refuses a job_outbox drain with no secret', async () => {

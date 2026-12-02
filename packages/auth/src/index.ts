@@ -44,6 +44,7 @@ import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 import { recordSignIn } from './admin';
 import { hashCurrent, verifyLegacyOrCurrent } from './legacy-password';
 import { phoneTempEmail, profileDefaultsFor } from './identity';
+import { ensurePhoneVerificationFor, recordPhoneVerified } from './phone-verification';
 import { requiresSecondFactor, SECOND_FACTOR_SESSION_PATH } from './two-factor-policy';
 
 /**
@@ -278,6 +279,13 @@ export function createGezalinkAuth(transports: AuthTransports) {
         sendPasswordResetOTP: async ({ phoneNumber: phone, code }) => {
           await transports.sendSms(phone, `Your Gezalink password reset code is ${code}`);
         },
+        /**
+         * S3.4: a successful OTP is what makes a phone number verified for posting (spec §2, §3). Recorded as an approved `phone`
+         * row (`_record_phone_verification`), which is also what a new number replacing an old one goes through. Never throws.
+         */
+        callbackOnVerification: async ({ phoneNumber: phone, user }) => {
+          await recordPhoneVerified(user.id, phone);
+        },
         signUpOnVerification: {
           getTempEmail: phoneTempEmail,
           // The profile hook below replaces this with a real name; using the
@@ -445,6 +453,8 @@ export function createGezalinkAuth(transports: AuthTransports) {
            */
           after: async (session) => {
             await recordSignIn(session.userId);
+            // S3.4 backstop: a verified number with no phone row (the callback failed, an older account) gets one now.
+            await ensurePhoneVerificationFor(session.userId);
           },
         },
       },
@@ -472,3 +482,4 @@ export type GezalinkAuth = ReturnType<typeof createGezalinkAuth>;
 export { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 export { phoneTempEmail, isSyntheticPhoneEmail, profileDefaultsFor } from './identity';
 export { hashCurrent, verifyLegacyOrCurrent, isBcryptHash } from './legacy-password';
+export { canonicalPhone, ensurePhoneVerificationFor, recordPhoneVerified } from './phone-verification';

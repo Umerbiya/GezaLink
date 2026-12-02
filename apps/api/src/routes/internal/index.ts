@@ -78,16 +78,25 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2008,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
   },
+  // v2 S3.4: the daily badge cache ("responds quickly"; trust badges are derived on read) and the document end dates.
+  'badge-refresh': {
+    lockId: 2015,
+    load: async () => (await import('@Gezalink/api/cron/badge-refresh')).processBadgeRefreshCron,
+  },
+  'verification-expiry': {
+    lockId: 2016,
+    load: async () => (await import('@Gezalink/api/cron/verification-expiry')).processVerificationExpiryCron,
+  },
   /**
    * Lock registry — ids in use: 1001 notifications; 2001 listing-lifecycle;
-   * 2006 notify-saved-searches; 2008 media-reconcile.
+   * 2006 notify-saved-searches; 2008 media-reconcile; 2015 badge-refresh; 2016 verification-expiry.
    * Retired, do not reuse: 2002 (boost-expiry), 2003 (lease-renewal),
    * 2004 (fomo-closeout), 2005 (sla-breach), 2007 (mirror-to-r2),
    * 2009 (inquiry-expiry), 2010 (showing-reminder), 2011 (offer-expiry),
    * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill).
    * 2002, 2010 and 2011 were removed in v2 S2.2: they ran only against tables
    * that moved to archive_v1 (boost-expiry returns in S4.5, offer-expiry in
-   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2015.
+   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2017.
    */
   /**
    * `notifications` — the notification-retry pass, portal lock 1001 — was

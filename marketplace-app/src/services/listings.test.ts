@@ -101,7 +101,7 @@ describe('buildDiscountSections', () => {
   it('excludes listings that are merely negotiable, boosted, or verified without an active discount', () => {
     const negotiable = mk({ id: 'neg', isNegotiable: true });
     const boosted = mk({ id: 'boost', boosted: true });
-    const verified = mk({ id: 'ver', verified: true });
+    const verified = mk({ id: 'ver', trustBadges: ['verified_owner'] });
     expect(buildDiscountSections([negotiable, boosted, verified], NOW)).toEqual([]);
   });
 

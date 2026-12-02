@@ -17,6 +17,8 @@ export interface ThemeColors {
   gold: string;
   danger: string;
   success: string;
+  /** Trust badges (D17): a blue family on purpose, apart from the brand green and the gold of status badges. */
+  trust: { DEFAULT: string; bg: string; text: string };
   /** Fixed third-party brand colors (same in light/dark — platform identity, not app palette). */
   whatsapp: string;
   telegram: string;
@@ -40,6 +42,9 @@ type Hex = {
   dangerBg: string;
   success: string;
   successBg: string;
+  trust: string;
+  trustBg: string;
+  trustText: string;
   whatsapp: string;
   telegram: string;
 };
@@ -61,6 +66,9 @@ const lightHex: Hex = {
   dangerBg: '#FDECEC',
   success: '#22C55E',
   successBg: '#E9F9EF',
+  trust: '#1F5AA6',
+  trustBg: '#E8F0FB',
+  trustText: '#1A4F94',
   whatsapp: '#25D366',
   telegram: '#0088CC',
 };
@@ -82,6 +90,9 @@ const darkHex: Hex = {
   dangerBg: '#2B1818',
   success: '#34D67A',
   successBg: '#1B2E20',
+  trust: '#5B9BE0',
+  trustBg: '#14202F',
+  trustText: '#86B8F2',
   whatsapp: '#25D366',
   telegram: '#0088CC',
 };
@@ -101,6 +112,7 @@ function toPalette(h: Hex): ThemeColors {
     gold: h.gold,
     danger: h.danger,
     success: h.success,
+    trust: { DEFAULT: h.trust, bg: h.trustBg, text: h.trustText },
     whatsapp: h.whatsapp,
     telegram: h.telegram,
     white: '#FFFFFF',
@@ -125,6 +137,9 @@ function toVars(h: Hex): Record<string, string> {
     '--danger-bg': channels(h.dangerBg),
     '--success': channels(h.success),
     '--success-bg': channels(h.successBg),
+    '--trust': channels(h.trust),
+    '--trust-bg': channels(h.trustBg),
+    '--trust-text': channels(h.trustText),
     '--whatsapp': channels(h.whatsapp),
     '--telegram': channels(h.telegram),
   };

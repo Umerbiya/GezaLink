@@ -24,7 +24,9 @@ async function assertTenantSession() {
 export async function getTenantProfile(): Promise<Result<any>> {
   const { profile, error } = await assertTenantSession();
   if (error || !profile) return { error };
-  return { data: profile };
+  // S3.4: the badges the account holds right now, derived from `verifications` (D17). There is no stored flag on the profile.
+  const rows = await prisma.$queryRaw<{ b: string[] | null }[]>`SELECT public._profile_trust_badges(${profile.id}::uuid) AS b`;
+  return { data: { ...profile, trust_badges: rows[0]?.b ?? [] } };
 }
 
 /**

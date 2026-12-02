@@ -14,6 +14,7 @@ const KEPT_HREFS = new Set([
   '/admin/listings',
   '/admin/moderation/listings',
   '/admin/moderation/reports',
+  '/admin/verifications',
   '/admin/audit',
   '/admin/notifications',
   '/admin/system-config',
@@ -86,6 +87,8 @@ describe('sidebar navigation', () => {
       expect(hrefs.includes('/admin/listings'), role).toBe(moderates);
       expect(hrefs.includes('/admin/moderation/listings'), role).toBe(moderates);
       expect(hrefs.includes('/admin/moderation/reports'), role).toBe(moderates);
+      // S3.4: the verification queue is moderator work too
+      expect(hrefs.includes('/admin/verifications'), role).toBe(moderates);
       // the v1 reports route only redirects; no one is shown it
       expect(hrefs.includes('/admin/listing-reports'), role).toBe(false);
     }

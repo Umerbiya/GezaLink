@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
-import { Tag, Calendar, Bell, Heart, Search, ArrowRight, BadgeCheck, Phone, Mail, ShieldCheck } from 'lucide-react';
+import { Tag, Calendar, Bell, Heart, Search, ArrowRight, Phone, Mail, ShieldCheck } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
 import { Link } from '@/i18n/navigation';
 import { PageHeader } from '@/components/marketplace/page-shell';
+import { TrustBadges } from '@/components/badges/trust-badges';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +20,8 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'account' });
   const { data: profile } = await getTenantProfile();
-  const verified = profile?.identity_verification_status === 'verified';
+  // D17: the badges are derived from approved verifications (`_profile_trust_badges`), never read from a flag on the profile.
+  const trustBadges: string[] = profile?.trust_badges ?? [];
 
   const cards = [
     { href: '/offers', icon: Tag, title: t('navOffers'), body: t('cardOffersBody') },
@@ -54,15 +56,16 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
           </div>
         </dl>
         <div className="flex items-center gap-3">
-          <span
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold',
-              verified ? 'bg-brand-light text-brand-text' : 'bg-muted text-muted-foreground',
-            )}
-          >
-            {verified ? <BadgeCheck className="size-3.5" aria-hidden /> : <ShieldCheck className="size-3.5" aria-hidden />}
-            {verified ? t('identityVerified') : t('identityUnverified')}
-          </span>
+          {trustBadges.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <TrustBadges badges={trustBadges} />
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+              <ShieldCheck className="size-3.5" aria-hidden />
+              {t('identityUnverified')}
+            </span>
+          )}
           <Link href="/account/profile" className="rounded-sm text-sm font-semibold text-brand-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             {t('editProfile')}
           </Link>

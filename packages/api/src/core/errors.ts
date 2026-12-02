@@ -87,6 +87,7 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   otp_rate_limited: 'RATE_LIMITED',
   link_rate_limited: 'RATE_LIMITED',
   shortlist_entry_not_found: 'NOT_FOUND',
+  verification_not_found: 'NOT_FOUND',
 
   // Malformed input — a field is wrong, not the state.
   invalid_input: 'VALIDATION_ERROR',
@@ -112,12 +113,24 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   invalid_reason: 'VALIDATION_ERROR',
   invalid_media_key: 'VALIDATION_ERROR',
   too_many_photos: 'VALIDATION_ERROR',
+  // v2 S3.4: a verification's documents, dates and names are input, not state.
+  invalid_document_type: 'VALIDATION_ERROR',
+  invalid_document_no: 'VALIDATION_ERROR',
+  invalid_name: 'VALIDATION_ERROR',
+  invalid_tin: 'VALIDATION_ERROR',
+  invalid_expiry: 'VALIDATION_ERROR',
+  expiry_required: 'VALIDATION_ERROR',
+  invalid_evidence_key: 'VALIDATION_ERROR',
+  invalid_evidence_count: 'VALIDATION_ERROR',
+  unsupported_format: 'VALIDATION_ERROR',
+  file_too_large: 'VALIDATION_ERROR',
 
   // Authorization raised in SQL rather than by the matrix.
   unauthenticated: 'UNAUTHENTICATED',
   not_a_customer: 'FORBIDDEN',
   forbidden: 'FORBIDDEN',
   phone_not_verified: 'FORBIDDEN',
+  wrong_account_type: 'FORBIDDEN',
   not_executor: 'FORBIDDEN',
   not_agreement_capturer: 'FORBIDDEN',
   advisor_cannot_act_for_property_side: 'FORBIDDEN',

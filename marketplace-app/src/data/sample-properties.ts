@@ -42,7 +42,7 @@ export const sampleProperties: Property[] = [
       whatsapp: '251911223344',
       telegram: 'selam_realty',
     },
-    verified: true,
+    trustBadges: ['verified_owner'],
     boosted: true,
   },
   {
@@ -72,7 +72,7 @@ export const sampleProperties: Property[] = [
       whatsapp: '251912334455',
       telegram: 'dawit_homes',
     },
-    verified: true,
+    trustBadges: ['verified_owner'],
   },
   {
     id: '3',
@@ -126,7 +126,7 @@ export const sampleProperties: Property[] = [
       phone: '0114445566',
       telegram: 'kirkos_listings',
     },
-    verified: true,
+    trustBadges: ['verified_owner'],
   },
   {
     id: '5',

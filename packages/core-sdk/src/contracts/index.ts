@@ -7,6 +7,7 @@
  * OpenAPI `operationId`.
  */
 
+import * as identity from './identity';
 import * as listings from './listings';
 import * as locations from './locations';
 
@@ -22,6 +23,10 @@ export type {
 } from './define';
 
 export const contracts = {
+  'identity.getProfileBadges': identity.getProfileBadges,
+  'identity.listMyVerifications': identity.listMyVerifications,
+  'identity.requestEvidenceUpload': identity.requestEvidenceUpload,
+  'identity.submitVerification': identity.submitVerification,
   'listings.addMedia': listings.addMedia,
   'listings.archive': listings.archive,
   'listings.cancelSubmission': listings.cancelSubmission,

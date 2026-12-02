@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
-import { MapPin, ShieldCheck, CalendarClock, Hash, Tag } from 'lucide-react';
+import { MapPin, CalendarClock, Hash, Tag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { TrustBadges } from '@/components/badges/trust-badges';
 import { ListingActions } from '@/components/marketplace/listing-actions';
 import { formatEtb, type PriceUnit } from '@/lib/utils';
 
@@ -12,14 +13,15 @@ const MAX_BADGES = 3;
  * location, and the price. The price is part of the page's own flow at every width (audit A-03),
  * not only in the rail or the mobile bar, so it is on screen with the title.
  *
- * Badge priority: state (under offer / sold / rented, else for sale / for rent), verified. "Open to offers" is deliberately not a badge: it is a quiet line under the location.
+ * Badge priority: state (under offer / sold / rented, else for sale / for rent), price reduced; the lister's trust badges follow in their own colour (D17). "Open to offers" is deliberately not a badge: it is a quiet line under the location.
  */
 export async function ListingHeader({
   id,
   title,
   purpose,
   status,
-  verified,
+  trustBadges,
+  priceReduced,
   price,
   unit,
   pricePerSqm,
@@ -32,7 +34,9 @@ export async function ListingHeader({
   title: string;
   purpose: string;
   status: string;
-  verified: boolean;
+  /** The lister's document badges (`verified_owner`, `verified_agency`), derived in the database (D17). */
+  trustBadges: readonly string[];
+  priceReduced: boolean;
   price: string;
   unit: PriceUnit;
   pricePerSqm: number | null;
@@ -49,7 +53,7 @@ export async function ListingHeader({
       ? { key: 'state', variant: 'muted' as const, label: status === 'sold' ? t('sold') : t('rented') }
       : { key: 'state', variant: 'secondary' as const, label: purpose === 'sale' ? t('forSale') : t('forRent') },
     status === 'under_offer' ? { key: 'underOffer', variant: 'warning' as const, label: t('underOffer') } : null,
-    verified ? { key: 'verified', variant: 'success' as const, label: t('verified'), icon: true } : null,
+    priceReduced && !reserved ? { key: 'priceReduced', variant: 'warning' as const, label: t('priceReduced') } : null,
   ]
     .filter((b): b is NonNullable<typeof b> => b !== null)
     .slice(0, MAX_BADGES);
@@ -60,10 +64,10 @@ export async function ListingHeader({
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 pt-1">
           {badges.map((b) => (
             <Badge key={b.key} variant={b.variant} size="lg">
-              {'icon' in b && b.icon ? <ShieldCheck aria-hidden /> : null}
               {b.label}
             </Badge>
           ))}
+          <TrustBadges badges={trustBadges} card />
         </div>
         <ListingActions listingId={id} title={title} />
       </div>

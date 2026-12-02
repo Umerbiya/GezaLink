@@ -6,6 +6,7 @@ import { checkRateLimit, getSearchApiLimit } from './rate-limit';
 import { sanitizeText } from '../sanitize';
 import { logger } from '../logger';
 import { LISTING_DISCOVERABLE } from '../listing-visibility';
+import { loadCardBadges, NO_BADGES, type CardBadges } from './listing-badges';
 import * as Sentry from '@sentry/nextjs';
 import { getErrorName, getErrorStack } from '../errors';
 
@@ -50,8 +51,10 @@ export interface SearchListingResult {
   is_negotiable: boolean;
   // Renewal clock — drives the card freshness label, never activation/creation age (G7).
   last_renewed_at: string | null;
-  // Karta / ownership verification state — powers the card "Verified" badge (L1).
-  ownership_verification_status: string;
+  /** Trust badges a moderator granted the lister (D17, S3.4): `verified_owner`, `verified_agency`. Derived, never stored. */
+  trust_badges: string[];
+  /** The listing's own badges: `under_offer`, `price_reduced` (`premium` / `featured` with boosts, S4.5). */
+  listing_badges: string[];
   sub_city: { id: string; name: string };
   // City name for the "subcity, city" location line (L2); search only selects it here.
   city_name: string;
@@ -86,8 +89,6 @@ export const SEARCH_SELECT = {
   purpose: true,
   is_negotiable: true,
   last_renewed_at: true,
-  // The "Verified" badge is derived from the lister's approved identity verification, never stored on the listing.
-  owner: { select: { verifications: { where: { kind: 'identity' as const, status: 'approved' as const }, select: { id: true }, take: 1 } } },
   activated_at: true,
   ranked_at: true,
   status: true,
@@ -114,7 +115,7 @@ export const SEARCH_SELECT = {
 
 type RawSearchListing = Prisma.ListingGetPayload<{ select: typeof SEARCH_SELECT }>;
 
-export function serialize(raw: RawSearchListing): SearchListingResult {
+export function serialize(raw: RawSearchListing, badges: CardBadges = NO_BADGES): SearchListingResult {
   return {
     id: raw.id,
     title: raw.title,
@@ -123,7 +124,8 @@ export function serialize(raw: RawSearchListing): SearchListingResult {
     purpose: raw.purpose,
     is_negotiable: raw.is_negotiable,
     last_renewed_at: raw.last_renewed_at?.toISOString() ?? null,
-    ownership_verification_status: raw.owner.verifications.length > 0 ? 'verified' : 'unverified',
+    trust_badges: badges.trust,
+    listing_badges: badges.listing,
     sub_city: { id: raw.sub_city.id, name: raw.sub_city.name },
     city_name: raw.sub_city.city.name,
     primary_image_url: raw.media[0]?.watermarked_url ?? null,
@@ -303,7 +305,8 @@ export async function searchListings(
 
       const hasMore = rows.length > PAGE_SIZE;
       const pageItems = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
-      const items = pageItems.map(serialize);
+      const badges = await loadCardBadges(pageItems.map((r) => r.id));
+      const items = pageItems.map((r) => serialize(r, badges.get(r.id)));
 
       logger.info({
         action: 'searchListings',
@@ -371,7 +374,8 @@ export async function getFeaturedListings(limit = 8): Promise<SearchListingResul
     orderBy: buildOrderBy('newest'),
     take: limit,
   });
-  return rows.map(serialize);
+  const badges = await loadCardBadges(rows.map((r) => r.id));
+  return rows.map((r) => serialize(r, badges.get(r.id)));
 }
 
 // ============================================================================
@@ -381,7 +385,7 @@ export async function getFeaturedListings(limit = 8): Promise<SearchListingResul
 export interface MarketplaceStats {
   /** Discoverable listings right now. */
   activeListings: number;
-  /** Of those, how many carry a verified ownership check. */
+  /** Of those, how many are listed by someone with a Verified Owner or Verified Agency badge. */
   verifiedListings: number;
   /** Distinct sub-cities with at least one discoverable listing. */
   subCities: number;
@@ -398,9 +402,10 @@ export const getMarketplaceStats = unstable_cache(
     try {
       const [activeListings, verifiedListings, subCityRows] = await Promise.all([
         prisma.listing.count({ where: LISTING_DISCOVERABLE }),
-        prisma.listing.count({
-          where: { ...LISTING_DISCOVERABLE, owner: { verifications: { some: { kind: 'identity', status: 'approved' } } } },
-        }),
+        // Listings whose lister holds a document badge today, by the same derivation the cards use.
+        prisma
+          .$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM public.mobile_listings WHERE cardinality(trust_badges) > 0`
+          .then((rows) => Number(rows[0]?.n ?? 0)),
         prisma.listing.findMany({
           where: LISTING_DISCOVERABLE,
           select: { sub_city_id: true },

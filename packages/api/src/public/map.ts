@@ -3,6 +3,7 @@ import { prisma } from '@Gezalink/database';
 import { Prisma } from '@Gezalink/database';
 import type { SearchFilters, SearchListingResult } from './search';
 import { buildWhere, buildOrderBy, serialize, SEARCH_SELECT } from './search';
+import { loadCardBadges } from './listing-badges';
 import { jitterCoord } from '../geo-obfuscation';
 
 export type LatLng = { lat: number; lng: number };
@@ -125,7 +126,8 @@ export async function getMapViewListings(
     prisma.listing.count({ where }),
   ]);
 
-  const listings = rows.map(serialize);
+  const badges = await loadCardBadges(rows.map((r) => r.id));
+  const listings = rows.map((r) => serialize(r, badges.get(r.id)));
 
   const pins: MapPin[] = rows.map((row) => {
     const exactLat = Number(row.lat!.toString());

@@ -1,5 +1,4 @@
 import {
-  BadgeCheck,
   Bath,
   BedDouble,
   CookingPot,
@@ -14,6 +13,7 @@ import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { ImageCarousel } from '@/components/molecules/image-carousel';
+import { TrustBadges } from '@/components/badges/TrustBadges';
 import { Badge } from '@/components/ui/badge';
 import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { cn } from '@/lib/cn';
@@ -93,13 +93,8 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
           {property.boosted ? (
             <Badge tone="glassDark" label="Boosted" icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />} />
           ) : null}
-          {property.verified ? (
-            <Badge
-              tone="glassDark"
-              label="Verified"
-              icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
-            />
-          ) : null}
+          {/* D17: only a moderator-approved document earns a trust badge here, never the phone one. */}
+          <TrustBadges badges={property.trustBadges} card variant="overlay" size="sm" />
         </View>
 
         {/* Save heart (top-right) */}

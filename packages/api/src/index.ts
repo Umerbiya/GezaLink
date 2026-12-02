@@ -6,7 +6,6 @@ export * from './geography';
 export * from './users';
 export * from './listings';
 export * from './media';
-export * from './verifications';
 // NOT re-exported here: ./system-config-core imports prisma and this barrel is imported by client components.
 // Callers inside packages/api import it by relative path.
 export * from './system-config';

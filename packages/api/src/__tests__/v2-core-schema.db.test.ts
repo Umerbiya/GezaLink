@@ -90,8 +90,10 @@ describeDb('v2 core schema (needs DATABASE_URL)', () => {
 
   it('verifications: one submitted and one approved per (profile, kind)', async () => {
     const p = await profile(tx, 'user');
-    await tx.query(`INSERT INTO verifications (profile_id, kind, status) VALUES ($1, 'business_license', 'submitted')`, [p]);
-    expect(String(await refusal(tx, () => tx.query(`INSERT INTO verifications (profile_id, kind, status) VALUES ($1, 'business_license', 'submitted')`, [p])))).toMatch(/duplicate key|unique/);
+    // S3.4: a submitted licence must carry its renewal date (`ck_verifications_licence_expiry`), so the fixture gives one.
+    await tx.query(`INSERT INTO verifications (profile_id, kind, status, expires_on) VALUES ($1, 'business_license', 'submitted', current_date + 100)`, [p]);
+    expect(String(await refusal(tx, () => tx.query(`INSERT INTO verifications (profile_id, kind, status) VALUES ($1, 'business_license', 'submitted')`, [p])))).toMatch(/duplicate key|unique|ck_verifications_licence_expiry/);
+    expect(String(await refusal(tx, () => tx.query(`INSERT INTO verifications (profile_id, kind, status, expires_on) VALUES ($1, 'business_license', 'submitted', current_date + 100)`, [p])))).toMatch(/duplicate key|unique/);
     await tx.query(`INSERT INTO verifications (profile_id, kind, status) VALUES ($1, 'phone', 'approved')`, [p]);
     expect(String(await refusal(tx, () => tx.query(`INSERT INTO verifications (profile_id, kind, status) VALUES ($1, 'phone', 'approved')`, [p])))).toMatch(/duplicate key|unique/);
     // a different kind, or a rejected one, is fine

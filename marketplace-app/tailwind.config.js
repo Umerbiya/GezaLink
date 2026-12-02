@@ -43,6 +43,11 @@ module.exports = {
           DEFAULT: withVar('--success'),
           bg: withVar('--success-bg'),
         },
+        trust: {
+          DEFAULT: withVar('--trust'), // D17: a document check by a moderator, never bought
+          bg: withVar('--trust-bg'),
+          text: withVar('--trust-text'),
+        },
         whatsapp: withVar('--whatsapp'),
         telegram: withVar('--telegram'),
       },

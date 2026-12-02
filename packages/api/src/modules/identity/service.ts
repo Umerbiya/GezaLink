@@ -1,7 +1,18 @@
 /**
  * `identity` — domain service.
  *
- * Empty until this module's first phase lands. Each function is `(tx, actor, input)`, calls `assertCan` first and runs inside `withUser`.
+ * The verification service is in `verification.ts` (submit, reads, evidence), its status doors in `transitions.ts`, and the badges
+ * in `badges.ts`. This file is the stable import point a contract handler or a Server Action uses.
  */
 
-export {};
+export {
+  getEvidenceLinks,
+  getVerificationCounts,
+  getVerificationDetail,
+  listMyVerifications,
+  listVerificationQueue,
+  requestEvidenceUpload,
+  submitVerification,
+} from './verification';
+export { approveVerification, rejectVerification, revokeVerification } from './transitions';
+export { getListingBadges, getProfileBadges, getTrustBadges, hasTrustBadge } from './badges';

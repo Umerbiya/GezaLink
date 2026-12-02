@@ -5,6 +5,7 @@ import { logger } from '../logger';
 import { LISTING_DISCOVERABLE } from '../listing-visibility';
 import { resolveMediaUrl } from '../media-url';
 import { jitterCoord } from '../geo-obfuscation';
+import { loadCardBadges } from './listing-badges';
 import * as Sentry from '@sentry/nextjs';
 
 export interface PublicListingDetail {
@@ -25,8 +26,10 @@ export interface PublicListingDetail {
   // Renewal clock — the tenant-facing "Posted N days ago" freshness label is
   // driven by this, NOT activation/creation age (G7, mobile `listing/[id].tsx:304-312`).
   last_renewed_at: string | null;
-  // Karta / ownership verification state — powers the "Verified" badge (W53).
-  ownership_verification_status: string;
+  /** Trust badges a moderator granted the lister (D17, S3.4): `verified_owner`, `verified_agency`. Derived, never stored. */
+  trust_badges: string[];
+  /** The listing's own badges: `under_offer`, `price_reduced` (`premium` / `featured` with boosts, S4.5). */
+  listing_badges: string[];
   sub_city: { id: string; name: string };
   city_name: string;
   lat: number | null;
@@ -137,8 +140,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             owner: {
               select: {
                 phone_number: true,
-                // The "Verified" badge is derived from an approved identity verification, never stored.
-                verifications: { where: { kind: 'identity', status: 'approved' }, select: { id: true }, take: 1 },
               },
             },
             sub_city: {
@@ -214,6 +215,9 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
       // The Karta ID is always masked: there are no listing tiers in v2.
       const maskedKartaId = listing.property_metadata?.karta_id ? `K${'•'.repeat(5)}` : null;
 
+      // The same badges the mobile app reads (`mobile_listings`): a listing that is not discoverable has none.
+      const badges = (await loadCardBadges([listing.id])).get(listing.id) ?? { trust: [], listing: [] };
+
       // ANTI-LEAKAGE geolocation gate. The exact pin only leaves the server when
       // `show_map = true` (an explicit City/Super admin decision). Otherwise emit a
       // deterministically-jittered center — the detail map draws a generalized-area
@@ -252,7 +256,8 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         is_negotiable: listing.is_negotiable,
         construction_status: listing.construction_status,
         last_renewed_at: listing.last_renewed_at?.toISOString() ?? null,
-        ownership_verification_status: listing.owner?.verifications.length ? 'verified' : 'unverified',
+        trust_badges: badges.trust,
+        listing_badges: badges.listing,
         sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
         city_name: listing.sub_city.city.name,
         lat,

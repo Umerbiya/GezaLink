@@ -215,6 +215,8 @@ model Profile {
   agency_profile         AgencyProfile?
   verifications          Verification[]        @relation("VerificationSubject")
   verifications_reviewed Verification[]        @relation("VerificationReviewer")
+  verifications_revoked  Verification[]        @relation("VerificationRevoker")
+  activity_stats         ProfileActivityStats?
   price_changes          ListingPriceHistory[]
   listing_revisions      ListingRevision[]     @relation("RevisionRequester")
   revisions_reviewed     ListingRevision[]     @relation("RevisionReviewer")
@@ -722,7 +724,7 @@ model Verification {
   status        VerificationStatus
   document_type String?
   document_no   String?
-  evidence_keys String[]           @default([]) // private bucket
+  evidence_keys String[]           @default([]) // private bucket, `verifications/<profile>/...`
   expires_on    DateTime?          @db.Date
   reviewed_by   String?            @db.Uuid
   reviewer      Profile?           @relation("VerificationReviewer", fields: [reviewed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
@@ -732,8 +734,36 @@ model Verification {
   created_at    DateTime           @default(now()) @db.Timestamptz(6)
   updated_at    DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
 
+  /// S3.4: the name as printed on the document (a person, or the registered business name of a licence). The moderator
+  /// compares it with the profile or the agency. Optional TIN for a licence.
+  name_on_document   String?
+  tin                String?
+  /// Who revoked an approved row and when; an expiry revocation (the cron) has no revoker.
+  revoked_by         String?   @db.Uuid
+  revoker            Profile?  @relation("VerificationRevoker", fields: [revoked_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  revoked_at         DateTime? @db.Timestamptz(6)
+  /// Each expiry reminder is sent once; the cron stamps these.
+  reminded_30d_at    DateTime? @db.Timestamptz(6)
+  reminded_7d_at     DateTime? @db.Timestamptz(6)
+  /// The private-bucket objects were deleted (90 days after a rejection or a revocation) and `evidence_keys` cleared.
+  evidence_purged_at DateTime? @db.Timestamptz(6)
+
   @@index([profile_id, kind, status])
   @@map("verifications")
+  @@schema("public")
+}
+
+// "Responds quickly" (D17): an activity measurement, cached here by the badge-refresh cron. Not a trust badge, so it is a
+// stored measurement; the flag follows the two thresholds in `system_configuration`. Read through the `profile_badges` view.
+model ProfileActivityStats {
+  profile_id                 String   @id @db.Uuid
+  profile                    Profile  @relation(fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  median_first_reply_minutes Int?
+  threads_30d                Int      @default(0)
+  responds_quickly           Boolean  @default(false)
+  computed_at                DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("profile_activity_stats")
   @@schema("public")
 }
 
@@ -750,21 +780,21 @@ enum ListingRevisionStatus {
 }
 
 model ListingRevision {
-  id           String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  listing_id   String                @db.Uuid
-  listing      Listing               @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  requested_by String                @db.Uuid
-  requester    Profile               @relation("RevisionRequester", fields: [requested_by], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  id           String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id   String                   @db.Uuid
+  listing      Listing                  @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  requested_by String                   @db.Uuid
+  requester    Profile                  @relation("RevisionRequester", fields: [requested_by], references: [id], onDelete: Cascade, onUpdate: Cascade)
   changes      Json
   reasons      String[]
-  status       ListingRevisionStatus @default(pending)
-  reviewed_by  String?               @db.Uuid
-  reviewer     Profile?              @relation("RevisionReviewer", fields: [reviewed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  reviewed_at  DateTime?             @db.Timestamptz(6)
+  status       ListingRevisionStatus    @default(pending)
+  reviewed_by  String?                  @db.Uuid
+  reviewer     Profile?                 @relation("RevisionReviewer", fields: [reviewed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  reviewed_at  DateTime?                @db.Timestamptz(6)
   reason_code  String?
   note         String?
-  created_at   DateTime              @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+  created_at   DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime                 @default(now()) @updatedAt @db.Timestamptz(6)
   checks       ListingModerationCheck[]
 
   @@index([status, created_at])
@@ -990,6 +1020,11 @@ model SystemConfiguration {
   banned_words_am  String[] @default(["ዌስተርን ዩኒየን", "ቅድሚያ ክፍያ", "ገንዘብ ላኩ", "ቢትኮይን"])
   flagged_words_en String[] @default(["commission", "broker fee", "agent fee", "brokerage"])
   flagged_words_am String[] @default(["ኮሚሽን", "ደላላ"])
+
+  /// S3.4 (D17 rule 4): the "Responds quickly" badge thresholds, recomputed daily by the badge-refresh cron. Median first-reply time
+  /// in hours, and the minimum conversations in the last 30 days. Read through `_cfg()` in SQL and `getSystemSettings()` in TypeScript.
+  badge_fast_reply_hours       Decimal @default(4) @db.Decimal(5, 2)
+  badge_fast_reply_min_threads Int     @default(5)
 
   // Who created this version (an admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid

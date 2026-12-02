@@ -70,9 +70,8 @@ const INLINE_ROLE_CHECK_DEBT = [
   'users.ts#listUsers',
   'users.ts#getUserStats',
   'users.ts#getUserDetail',
-  'verifications.ts#getIdentityVerifications',
 ];
-const MAX_DEBT = 15; // set to the list's length when this file is written; lower it as entries go
+const MAX_DEBT = 14; // set to the list's length when this file is written; lower it as entries go
 
 /** Names that mean "deliver something to a recipient": never a Server Action. */
 const SENDER_NAMES = ['sendExpoPush', 'dispatchNotification', 'dispatchMultiChannel', 'notifyInApp', 'getCurrentSystemConfig'];
@@ -88,7 +87,8 @@ const debt = new Set(INLINE_ROLE_CHECK_DEBT);
 
 describe('packages/api/src (root-level Server Action modules)', () => {
   it('finds the Server Action modules (the scan cannot pass vacuously)', () => {
-    expect(rootModules.length).toBeGreaterThanOrEqual(15);
+    // 15 -> 14 in S3.4: the root `verifications.ts` was deleted (its doors are `modules/identity/transitions.ts`).
+    expect(rootModules.length).toBeGreaterThanOrEqual(14);
   });
 
   for (const { file, src } of rootModules) {

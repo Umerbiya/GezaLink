@@ -10,6 +10,7 @@
     "./core": "./src/core/index.ts",
     "./core/tx": "./src/core/tx.ts",
     "./modules/listings/actions": "./src/modules/listings/actions.ts",
+    "./modules/identity/actions": "./src/modules/identity/actions.ts",
     "./modules/*": "./src/modules/*/index.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/permissions": "./src/domain/permissions.ts",
@@ -52,7 +53,9 @@
     "./cron/listing-lifecycle": "./src/cron/listing-lifecycle.ts",
     "./cron/notify-saved-searches": "./src/cron/notify-saved-searches.ts",
     "./cron/media-reconcile": "./src/cron/media-reconcile.ts",
-    "./cron/notification-retry": "./src/cron/notification-retry.ts"
+    "./cron/notification-retry": "./src/cron/notification-retry.ts",
+    "./cron/badge-refresh": "./src/cron/badge-refresh.ts",
+    "./cron/verification-expiry": "./src/cron/verification-expiry.ts"
   },
   "scripts": {
     "test": "vitest run",

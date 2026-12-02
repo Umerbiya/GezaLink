@@ -146,7 +146,6 @@
     "sold": "ተሽጧል",
     "rented": "ተከራይቷል",
     "underOffer": "ቅድመ ስምምነት ላይ",
-    "verified": "የተረጋገጠ",
     "openToOffers": "ድርድር ይቀበላል",
     "listingId": "የንብረት መለያ",
     "woreda": "ወረዳ",
@@ -190,7 +189,8 @@
     "factsAria": "ዋና ዋና መረጃዎች",
     "openInMaps": "በካርታ ክፈት",
     "viewLargerMap": "ካርታውን አስፋ",
-    "mapPreviewAria": "የንብረቱ መገኛ ካርታ"
+    "mapPreviewAria": "የንብረቱ መገኛ ካርታ",
+    "priceReduced": "ዋጋ ቀንሷል"
   },
   "listingContact": {
     "forSale": "ለሽያጭ",
@@ -218,7 +218,6 @@
     "sold": "ተሽጧል",
     "rented": "ተከራይቷል",
     "underOffer": "ቅድመ ስምምነት ላይ",
-    "verified": "የተረጋገጠ",
     "furnished": "የቤት ዕቃ ያለው",
     "typeHouse": "ቤት",
     "typeApartment": "አፓርትመንት",
@@ -231,7 +230,8 @@
     "specKitchens": "{count, plural, one {# ወጥ ቤት} other {# ወጥ ቤቶች}}",
     "specArea": "{area} ካሬ ሜትር",
     "new": "አዲስ",
-    "photosOf": "የ{title} ፎቶዎች"
+    "photosOf": "የ{title} ፎቶዎች",
+    "priceReduced": "ዋጋ ቀንሷል"
   },
   "amenities": {
     "title": "አገልግሎቶች",
@@ -335,7 +335,6 @@
     "view": "እይ",
     "profileTitle": "መገለጫ",
     "profileSubtitle": "ዝርዝሮችዎን እና አካውንትዎን ያስተዳድሩ።",
-    "identityVerified": "የተረጋገጠ",
     "identityUnverified": "ያልተረጋገጠ",
     "emailNotSet": "ኢሜይል አልተጨመረም",
     "accountLabel": "አካውንት",
@@ -840,5 +839,39 @@
     "photoAlt": "{title} — ፎቶ {index} ከ{total}",
     "prev": "ቀዳሚ ፎቶ",
     "next": "ቀጣይ ፎቶ"
+  },
+  "badges": {
+    "trust": {
+      "verified_owner": {
+        "label": "የተረጋገጠ ባለቤት",
+        "tooltip": "መታወቂያው በGezalink ተረጋግጧል"
+      },
+      "verified_agency": {
+        "label": "የተረጋገጠ ኤጀንሲ",
+        "tooltip": "የንግድ ፈቃዱ በGezalink ተረጋግጧል"
+      },
+      "phone_verified": {
+        "label": "ስልክ ተረጋግጧል",
+        "tooltip": "ስልክ ቁጥሩ በአንድ ጊዜ ኮድ ተረጋግጧል"
+      }
+    },
+    "status": {
+      "pro_member": {
+        "label": "የፕሮ አባል",
+        "tooltip": "ንቁ የፕሮ ዕቅድ አለው"
+      },
+      "agency_member": {
+        "label": "የኤጀንሲ አባል",
+        "tooltip": "ንቁ የኤጀንሲ ዕቅድ አለው"
+      },
+      "responds_quickly": {
+        "label": "በፍጥነት ይመልሳል",
+        "tooltip": "ብዙውን ጊዜ በጥቂት ሰዓታት ውስጥ ይመልሳል"
+      },
+      "member_since": {
+        "label": "ከ{year} ጀምሮ አባል",
+        "tooltip": "በ{year} ወደ Gezalink ተቀላቅሏል"
+      }
+    }
   }
 }

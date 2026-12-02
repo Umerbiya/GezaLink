@@ -44,7 +44,10 @@ export interface Property {
   description?: string;
   amenities?: string[];
   listedBy?: ListingAgent;
-  verified?: boolean;
+  /** Trust badges the lister holds (D17): `verified_agency`, `verified_owner`. Derived in the database, never stored. */
+  trustBadges?: string[];
+  /** The listing's own badges: `under_offer`, `price_reduced`, `premium`, `featured`. */
+  listingBadges?: string[];
   boosted?: boolean;
   /** WGS84 coordinates for map rendering (project.md §5). */
   lat?: number;

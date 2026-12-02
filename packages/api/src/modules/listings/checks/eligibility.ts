@@ -15,6 +15,7 @@
 
 import type { Tx } from '../../../core/tx';
 import * as billing from '../../billing';
+import * as identity from '../../identity';
 import type { CheckStatus } from './types';
 import { CHECK_NAMES } from './types';
 
@@ -61,21 +62,13 @@ export async function loadOwnerStanding(
   ownerId: string,
   now: Date = new Date(),
 ): Promise<Pick<EligibilityInput, 'hasTrustBadge' | 'hasActiveSubscription' | 'removalsInLookback'>> {
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const since = new Date(now.getTime() - REMOVAL_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  // The same derivation as `mobile_listings.trust_badges` (S2.4): an approved identity check is Verified Owner, an approved
-  // business licence is Verified Agency, and an expired one no longer counts. S3.4's badges.ts becomes the one place.
-  const [badges, removals, subscribed] = await Promise.all([
-    tx.verification.count({
-      where: {
-        profile_id: ownerId,
-        kind: { in: ['identity', 'business_license'] },
-        status: 'approved',
-        OR: [{ expires_on: null }, { expires_on: { gte: today } }],
-      },
-    }),
+  // S3.4: the badge comes from the one derivation (`identity.hasTrustBadge`, SQL `_profile_trust_badges`): an approved,
+  // unexpired identity check is Verified Owner and a licence is Verified Agency. It is the same answer `mobile_listings` serves.
+  const [badge, removals, subscribed] = await Promise.all([
+    identity.hasTrustBadge(tx, ownerId),
     tx.listing.count({ where: { owner_id: ownerId, status: 'removed', updated_at: { gt: since } } }),
     billing.hasActiveSubscription(tx, ownerId),
   ]);
-  return { hasTrustBadge: badges > 0, hasActiveSubscription: subscribed, removalsInLookback: removals };
+  return { hasTrustBadge: badge, hasActiveSubscription: subscribed, removalsInLookback: removals };
 }

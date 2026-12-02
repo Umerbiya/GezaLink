@@ -138,13 +138,15 @@ function raisedCodes(): Set<string> {
 // and two keys of `contact.ts`) belong to screens v2 retires: the offers and boost flows are rebuilt on the v2 modules
 // in Stages 4 and 5, which delete these keys. Until then they are pinned here, named, rather than dropped from the
 // contract: an installed build still shows this copy.
+// S3.4: `profile_not_found` left this list. The verification service raises it (`new DomainError('profile_not_found')`) when the
+// caller's account facts cannot be read, so it is producible again.
 const DEAD_CLIENT_KEYS: string[] = [
   'boost_pending', 'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered',
   'deal_duration_too_long', 'deal_expiry_in_past', 'deal_needs_expiry', 'invalid_amount', 'invalid_bank',
   'invalid_deal_price', 'invalid_move_in_date', 'invalid_occupants', 'invalid_package', 'invalid_reference',
   'listing_has_live_deal', 'listing_not_active', 'listing_not_available', 'not_a_customer', 'not_accepted',
   'not_high_value', 'not_your_turn', 'offer_closed', 'offer_draft_not_found', 'offer_exists', 'offer_not_found',
-  'offer_too_low', 'own_listing', 'profile_not_found', 'rate_limited', 'requirement_not_active',
+  'offer_too_low', 'own_listing', 'rate_limited', 'requirement_not_active',
   'requirement_not_found', 'showing_not_cancellable',
 ];
 
@@ -152,14 +154,17 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 53 codes', () => {
+  it('the client maps between them hold 68 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
     // 44 → 53 in S3.1: the nine codes the listing lifecycle service raises (account_suspended, phone_not_verified,
     // incomplete_listing, invalid_outcome, revision_not_found, revision_not_pending, media_not_found, invalid_media_key,
-    // too_many_photos), added to `owner-listings-repo`.
-    expect(clientKeys.size).toBe(53);
+    // too_many_photos), added to `owner-listings-repo`. 53 → 68 in S3.4: the fifteen codes the verification service raises for a
+    // lister (verification_pending, already_verified, wrong_account_type, invalid_document_type, invalid_document_no, invalid_name,
+    // invalid_tin, invalid_expiry, expiry_required, invalid_evidence_count, invalid_evidence_key, evidence_not_uploaded,
+    // verification_not_found, unsupported_format, file_too_large), added to `owner-listings-repo`.
+    expect(clientKeys.size).toBe(68);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

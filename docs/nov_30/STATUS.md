@@ -49,7 +49,7 @@
 | S2.3 | Core schema and data transform | ✅ Done | 2026-12-01 | `240576c` `312d111` |
 | S2.4 | Rewrite the kept SQL and reads | ✅ Done | 2026-12-01 | `316f1c5` `b8dc183` |
 | S2.5 | New baseline and sweeps | ✅ Done | 2026-12-01 | `41549af` `ddbc297` |
-| S2.6 | Production cut-over and docs | ⛔ Blocked | 2026-12-01 | `03c1ee9` `afb9ab7` `95da6c4` |
+| S2.6 | Production cut-over and docs | ⛔ Blocked | 2026-12-02 | `03c1ee9` `afb9ab7` `95da6c4` `a80197e` `a74d25f` |
 | Gate | Stage 2 exit gate | ⬜ Not passed |  | |
 
 ## Stage 3: listings core (lifecycle, moderation, verification, badges, dashboard)
@@ -59,7 +59,7 @@
 | S3.1 | listings module: lifecycle service | ✅ Done | 2026-12-01 | `21fe849` `2a49fdd` |
 | S3.2 | Automated checks | ✅ Done | 2026-12-01 | `162681f` `cae4363` |
 | S3.3 | Moderation queue (admin) | ✅ Done | 2026-12-02 | `bd8c5ae` `1fffe4b` |
-| S3.4 | Verification and badges | ⬜ Not started |  |  |
+| S3.4 | Verification and badges | 🟡 In progress | 2026-12-02 | `5fc65f1` |
 | S3.5 | Lister experience: web | ⬜ Not started |  |  |
 | S3.6 | Lister experience: mobile | ⬜ Not started |  |  |
 | Gate | Stage 3 exit gate | ⬜ Not passed |  | |

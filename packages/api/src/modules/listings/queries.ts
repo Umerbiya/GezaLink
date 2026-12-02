@@ -23,7 +23,7 @@ export async function countPhotos(tx: Tx, listingId: string): Promise<number> {
   return tx.listingMedia.count({ where: { listing_id: listingId, media_type: 'image' } });
 }
 
-/** Phone verification is recorded by the OTP hook (S3.4); until then only rows that exist count. */
+/** Phone verification is recorded by the OTP hook (S3.4, `_record_phone_verification`): an approved `phone` row. */
 export async function hasVerifiedPhone(tx: Tx, profileId: string): Promise<boolean> {
   const n = await tx.verification.count({ where: { profile_id: profileId, kind: 'phone', status: 'approved' } });
   return n > 0;

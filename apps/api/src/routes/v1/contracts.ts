@@ -42,6 +42,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { DomainError, isDomainError, isPermissionDenied, loadSessionActor, type Actor, type Tx } from '@Gezalink/api/core';
 import { extractPgMessage, withUser } from '@Gezalink/api/rpc-core';
 import * as admin from '@Gezalink/api/modules/admin';
+import * as identity from '@Gezalink/api/modules/identity';
 import * as listings from '@Gezalink/api/modules/listings';
 import {
   contracts,
@@ -77,6 +78,10 @@ function need(actor: Actor | null): Actor {
  * Each is a one-liner into a module service.
  */
 export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
+  'identity.getProfileBadges': ({ tx, input }) => identity.getProfileBadges(tx, input.id),
+  'identity.listMyVerifications': ({ tx, actor }) => identity.listMyVerifications(tx, need(actor)),
+  'identity.requestEvidenceUpload': ({ tx, actor, input }) => identity.requestEvidenceUpload(tx, need(actor), input),
+  'identity.submitVerification': ({ tx, actor, input }) => identity.submitVerification(tx, need(actor), input),
   'listings.addMedia': ({ tx, actor, input }) => listings.addMedia(tx, need(actor), { listing_id: input.id, storage_url: input.storage_url, is_primary: input.is_primary, sort_order: input.sort_order }),
   'listings.archive': ({ tx, actor, input }) => listings.archiveListing(tx, need(actor), input),
   'listings.cancelSubmission': ({ tx, actor, input }) => listings.cancelSubmission(tx, need(actor), input),

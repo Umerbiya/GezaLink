@@ -86,6 +86,9 @@ html:lang(am) {
   --color-brand-dark: var(--brand-dark);
   --color-brand-light: var(--brand-light);
   --color-brand-text: var(--brand-text);
+  --color-trust: var(--trust);
+  --color-trust-bg: var(--trust-bg);
+  --color-trust-text: var(--trust-text);
   --color-gold: var(--gold);
   --color-gold-bg: var(--gold-bg);
   --color-gold-text: var(--gold-text);
@@ -219,6 +222,11 @@ body:has(.marketplace) {
   --brand-dark: #0a5a40;
   --brand-light: #e7f3ec;
   --brand-tint: #f3f8f5;
+  /* Trust badges (D17): Verified Owner / Verified Agency / Phone verified. A blue family on purpose, apart from the brand green and
+     the gold of status badges, so a badge that was earned by a document check is never mistaken for one that was bought. */
+  --trust: #1f5aa6;
+  --trust-bg: #e8f0fb;
+  --trust-text: #1a4f94;
   --gold: #9a6b12;
   --gold-bg: #fbf3e2;
   --gold-text: #8a5f0f;
@@ -264,6 +272,9 @@ body:has(.marketplace) {
   --brand-dark: #0a5a40;
   --brand-light: #12291f;
   --brand-tint: #14231d;
+  --trust: #5b9be0;
+  --trust-bg: #14202f;
+  --trust-text: #86b8f2;
   --gold: #d6ad5c;
   --gold-bg: #2b2414;
   --gold-text: #d6ad5c;

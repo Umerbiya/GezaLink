@@ -47,3 +47,39 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S3.3 | rejection reason: other | of the moderator note below | ከዚህ በታች ባለው የገምጋሚው ማስታወሻ ምክንያት | Used only with a note, which is required for `other`; the note follows in the same message |
 | S3.3 | `listing.removed` title | Your listing was removed | ዝርዝርዎ ተወግዷል | Same word as `owner.statusRemoved`: a take-down, final |
 | S3.3 | `listing.removed` body | Your listing {listing_title} was removed by a moderator. Reason: {reason}. Review the reason before you post again. | ዝርዝርዎ {listing_title} በገምጋሚ ተወግዷል። ምክንያት፦ {reason}። እንደገና ከማውጣትዎ በፊት ምክንያቱን ይመልከቱ። | {reason} is the moderator's free text in whatever language they wrote it |
+| S3.4 | `badges.trust.verified_owner.label` | Verified Owner | የተረጋገጠ ባለቤት | Trust badge (an ID a moderator checked). "ተረጋገጠ" = verified. Only trust badges may use this word; check it reads as "checked", not "guaranteed" |
+| S3.4 | `badges.trust.verified_owner.tooltip` | ID checked by Gezalink | መታወቂያው በGezalink ተረጋግጧል | Says what was checked and by whom |
+| S3.4 | `badges.trust.verified_agency.label` | Verified Agency | የተረጋገጠ ኤጀንሲ | Trust badge (a business licence a moderator checked). Same word as the Verified Owner badge |
+| S3.4 | `badges.trust.verified_agency.tooltip` | Business license checked by Gezalink | የንግድ ፈቃዱ በGezalink ተረጋግጧል | Says what was checked and by whom |
+| S3.4 | `badges.trust.phone_verified.label` | Phone verified | ስልክ ተረጋግጧል | Trust badge, profile only (never on a listing card) |
+| S3.4 | `badges.trust.phone_verified.tooltip` | Phone number confirmed with a one-time code | ስልክ ቁጥሩ በአንድ ጊዜ ኮድ ተረጋግጧል | Says what was checked and by whom |
+| S3.4 | `badges.status.pro_member.label` | Pro member | የፕሮ አባል | Status badge (a paid plan). Must NOT use "የተረጋገጠ" or "ተረጋገጠ": a plan is not a check |
+| S3.4 | `badges.status.pro_member.tooltip` | Has an active Pro plan | ንቁ የፕሮ ዕቅድ አለው |  |
+| S3.4 | `badges.status.agency_member.label` | Agency member | የኤጀንሲ አባል | Status badge (a paid plan). Same rule |
+| S3.4 | `badges.status.agency_member.tooltip` | Has an active Agency plan | ንቁ የኤጀንሲ ዕቅድ አለው |  |
+| S3.4 | `badges.status.responds_quickly.label` | Responds quickly | በፍጥነት ይመልሳል | Status badge (activity, recomputed daily). Same rule |
+| S3.4 | `badges.status.responds_quickly.tooltip` | Usually replies within a few hours | ብዙውን ጊዜ በጥቂት ሰዓታት ውስጥ ይመልሳል |  |
+| S3.4 | `badges.status.member_since.label` | Member since {year} | ከ{year} ጀምሮ አባል | Status badge; {year} is a Gregorian year. Check the Ethiopian calendar is not wanted here |
+| S3.4 | `badges.status.member_since.tooltip` | Joined Gezalink in {year} | በ{year} ወደ Gezalink ተቀላቅሏል |  |
+| S3.4 | `card.priceReduced` / `listingDetail.priceReduced` / app `listing.priceReduced` | Price reduced | ዋጋ ቀንሷል | Status label on a listing whose price dropped 5% or more in 14 days (R4); a plain fact, not a promotion |
+| S3.4 | `verification.approved` title (ID) | Your ID check was approved | የመታወቂያ ማረጋገጫዎ ጸድቋል | Push and in-app title |
+| S3.4 | `verification.approved` body (ID) | Your ID check was approved and the Verified Owner badge now shows on your profile and listings. Open your profile to see it. | የመታወቂያ ማረጋገጫዎ ጸድቆ የተረጋገጠ ባለቤት ምልክት አሁን በመገለጫዎና በዝርዝሮችዎ ላይ ይታያል። ለማየት መገለጫዎን ይክፈቱ። | The badge name "የተረጋገጠ ባለቤት" already starts with "የ", so no extra "የ" is added before it |
+| S3.4 | `verification.approved` title (licence) | Your business licence was approved | የንግድ ፈቃድ ማረጋገጫዎ ጸድቋል | Same pattern as the ID one |
+| S3.4 | `verification.rejected` title | Your ID check was not approved | የመታወቂያ ማረጋገጫዎ አልጸደቀም | Must read as "fix and submit again", not "you are banned" |
+| S3.4 | `verification.rejected` body | Your ID check was not approved because {reason}. Moderator note: {note}. Check the details and submit it again. | የመታወቂያ ማረጋገጫዎ {reason} አልጸደቀም። የገምጋሚ ማስታወሻ፦ {note}። ዝርዝሮቹን ይመልከቱና እንደገና ያቅርቡ። | Same shape as `listing.rejected`; the note part is left out when there is none |
+| S3.4 | `verification.revoked` title | Your Verified Owner badge was removed | የተረጋገጠ ባለቤት ምልክትዎ ተወግዷል | A take-down of a badge, final; same word as `listing.removed` |
+| S3.4 | `verification.revoked` body | The Verified Owner badge was removed from your profile and listings because {reason}. Moderator note: {note}. Your listings stay live. Submit a new document to earn the badge again. | የተረጋገጠ ባለቤት ምልክት {reason} ተወግዷል። የገምጋሚ ማስታወሻ፦ {note}። ዝርዝሮችዎ እንደተለመደው ይታያሉ። ምልክቱን መልሰው ለማግኘት አዲስ ሰነድ ያቅርቡ። | The listings staying live is the thing a lister worries about first, so it is said plainly |
+| S3.4 | `verification.expiring` title | Your Verified Owner badge ends soon | የተረጋገጠ ባለቤት ምልክትዎ ሊያበቃ ነው | Sent at 30 and 7 days before the document ends |
+| S3.4 | `verification.expiring` body | The document behind your Verified Owner badge expires in {days} days. Submit the renewed document before then to keep the badge. | ከየተረጋገጠ ባለቤት ምልክትዎ ጀርባ ያለው ሰነድ በ{days} ቀን ውስጥ ጊዜው ያበቃል። ምልክቱን ለማቆየት የታደሰውን ሰነድ ከዚያ በፊት ያቅርቡ። | "ዛሬ" (today) replaces "በ{days} ቀን ውስጥ" on the last day |
+| S3.4 | `verification.expired` title | Your Verified Owner badge has ended | የተረጋገጠ ባለቤት ምልክትዎ አብቅቷል | Sent when the cron revokes an ended document |
+| S3.4 | `verification.expired` body | The document behind your Verified Owner badge has expired, so the badge was removed. Your listings stay live. Submit the renewed document to earn it back. | ከየተረጋገጠ ባለቤት ምልክትዎ ጀርባ ያለው ሰነድ ጊዜው ስላለፈ ምልክቱ ተወግዷል። ዝርዝሮችዎ እንደተለመደው ይታያሉ። ምልክቱን መልሰው ለማግኘት የታደሰውን ሰነድ ያቅርቡ። |  |
+| S3.4 | verification rejection reason: unreadable | the document could not be read | ሰነዱ ሊነበብ ስላልቻለ | Clause ("because ..."), ends in "ስለ..." |
+| S3.4 | verification rejection reason: document_mismatch | the document does not match the details you entered | ሰነዱ ካስገቡት ዝርዝር ጋር ስለማይጣጣም | Clause ("because ..."), ends in "ስለ..." |
+| S3.4 | verification rejection reason: name_mismatch | the name on the document does not match your account | በሰነዱ ላይ ያለው ስም ከመለያዎ ስም ጋር ስለማይጣጣም | Clause ("because ..."), ends in "ስለ..." |
+| S3.4 | verification rejection reason: expired_document | the document has expired | ሰነዱ ጊዜው ስላለፈበት | Clause ("because ..."), ends in "ስለ..." |
+| S3.4 | verification rejection reason: document_not_accepted | this type of document is not accepted | የሰነዱ ዓይነት ተቀባይነት ስለሌለው | Clause ("because ..."), ends in "ስለ..." |
+| S3.4 | verification rejection reason: suspected_fraud | we could not confirm that the document is genuine | ሰነዱ እውነተኛ መሆኑን ማረጋገጥ ስላልቻልን | Clause ("because ..."); `suspected_fraud` is deliberately soft: the lister reads it |
+| S3.4 | verification revocation reason: document_invalid | the document is no longer valid | ሰነዱ ከእንግዲህ ተቀባይነት ስለሌለው | Clause ("because ...") |
+| S3.4 | verification revocation reason: licence_lapsed | the licence is no longer in force | ፈቃዱ ከእንግዲህ ሥራ ላይ ስለሌለ | Clause ("because ...") |
+| S3.4 | verification revocation reason: details_changed | the details on your account no longer match the document | የመለያዎ ዝርዝር ከሰነዱ ጋር ስለማይጣጣም | Clause ("because ...") |
+| S3.4 | verification revocation reason: requested_by_user | you asked us to remove it | እርስዎ እንዲወገድ ስለጠየቁ | Clause ("because ...") |

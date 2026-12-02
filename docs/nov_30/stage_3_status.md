@@ -192,3 +192,82 @@ Skipped layers: **contracts and `apps/api` routes** (the plan lists none for mod
 - `trustBadges()` in `apps/portal/lib/moderation.ts` is a local three-line mapping until S3.4's `badges.ts` and the shared `TrustBadge` component.
 - Production: the migration is the sixth in the S2.6 window (runbook updated); it has not been rehearsed on production's data. `infra/postgres/extracted/` has not been re-extracted.
 - CI could not run (billing lock, see S0.1); verification above is local.
+
+## S3.4 Verification and badges
+
+**Built on the S2.5 baseline plus S3.1 to S3.3, not on production** (S2.6 is still `Phase-Blocked`). Migration `20261201220000_v2_verification_badges` applies on a database built the way CI builds one (`roles.sql` + `migrate deploy`, five migrations, `migrate status` clean) and on the S3.3 scratch database; `prisma migrate diff` shows nothing from it (only the drift that was there before: `listing_reports`, two index names, the workflow tables and `job_outbox`).
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | `verifications` gains `name_on_document`, `tin`, `revoked_by` / `revoked_at`, `reminded_30d_at` / `reminded_7d_at`, `evidence_purged_at`, and two CHECKs (document types of decision Q5; a submitted licence needs its renewal date). `authenticated` gets a column INSERT grant and a row-security policy (own row, `submitted`, identity or licence, 1 to 3 evidence keys all under `verifications/<own id>/`, active `user`). The door `_move_verification` (approve, reject, revoke; staff only, not on one's own row) writes the guarded status, the reviewer columns, the audit row and the lister's notice. Service-role functions: `_record_phone_verification`, `_expire_verifications`, `_remind_verification_expiry`, `_refresh_profile_activity_stats`. Staff reads: `verification_queue`, `verification_tab_counts`, `verification_subject`. `my_account_facts()`. **`_profile_trust_badges(profile)`**, the one SQL badge derivation, the `profile_badges` view, and `mobile_listings` replaced (same columns) so `trust_badges` calls the function. Table `profile_activity_stats`, `system_configuration.badge_fast_reply_hours` / `badge_fast_reply_min_threads`, `_cfg()` extended. |
+| Contracts | `identity.listMyVerifications`, `.requestEvidenceUpload`, `.submitVerification` (required) and `.getProfileBadges` (public). 26 contracts now; `pnpm generate:api` regenerated the client and OpenAPI (byte-identical on a second run); `type-check:rn` passes. |
+| Service | `modules/identity/`: `verification.ts` (upload slot, submit, my list, queue, counts, detail, evidence links; storage injected), `transitions.ts` (`approveVerification`, `rejectVerification`, `revokeVerification`), `badges.ts` (`getTrustBadges`, `hasTrustBadge`, `getProfileBadges`, `getListingBadges`), `rules.ts` (pure), `actions.ts` (`'use server'`). Auto-publish eligibility (`loadOwnerStanding`) now calls `identity.hasTrustBadge` (S3.2 deviation 8 closed). |
+| Auth | `@Gezalink/auth`: the phone plugin's `callbackOnVerification` records the phone row; a session start repairs an account whose number is verified but has no row. |
+| Crons | `verification-expiry` (lock 2016, daily 03:00 UTC): T-30d and T-7d reminders, expiry revocation, 90-day evidence purge. `badge-refresh` (lock 2015, daily 04:00 UTC): the `responds_quickly` cache. Both registered in `apps/api` and `apps/scheduler`. |
+| Notifications | `verification.approved`, `.rejected`, `.revoked`, `.expiring`, `.expired` in `templates.ts` (en and am); the `notification.send` job takes `entity_id` (still reads `listing_id`) and pushes under the `account` category for a verification. |
+| Portal admin | `/admin/verifications` (five tabs with counts, kind filter, name-match, age or end date, paging) and `/admin/verifications/[id]` (evidence viewer, document, account and agency, badges held now, history, Approve with a correctable end date, Reject, Revoke). Sidebar entry. The old `/admin/users/[profileId]/verify` page and `IdentityVerificationQueue` are deleted. |
+| Portal web | `TrustBadge` / `StatusBadge` in `packages/ui-web/src/badges` (a `trust` colour token pinned by the contrast test); `TrustBadges` / `StatusBadges` (translated) in `components/badges`; used on the listing card, the listing page header, the account page, the admin user detail and the moderation console. Search, map and listing detail read their badges through `public/listing-badges.ts` (`mobile_listings`). |
+| marketplace-app | `components/badges/` (`TrustBadge`, `StatusBadge`, `TrustBadges`, `StatusBadges`, `badge-meta`), `trust` colour tokens, `Property.trustBadges` / `listingBadges` read from `mobile_listings`, used on the feed card, the card and the listing screen; 15 verification codes added to the `owner-listings-repo` copy map. |
+| i18n | `badges.*` (portal en + am, app en + am), `card.priceReduced`, `listingDetail.priceReduced`, `listing.priceReduced`; 36 Amharic rows in `amharic_review.md`. |
+| Docs | module README, `docs/architecture/marketplace.md` §3.3, §6, §7, `CLAUDE.md`, the S2.6 runbook (the migration is the seventh in the window). |
+
+Skipped layers: **marketplace-app screens** (the verification submit screens with camera capture and the phone gate are S3.6; only the badge components, the repo mapping and the copy-map codes landed).
+
+### What the tests prove
+
+| File | Tests | What |
+|---|---|---|
+| `identity/__tests__/rules.test.ts` | 35 | Accepted documents (Q5), account types per kind, evidence keys (own prefix, path tricks), `compareNames` (order, partial, mismatch, unknown, company suffixes, Ethiopic), dates. |
+| `submit.db.test.ts` | 35 | As the real roles: the upload slot, a submit for an ID and a licence, every refusal with its code (wrong account type, no phone, bad document or number or name or TIN, dates, evidence count, foreign key, never uploaded and fail-closed storage, pending, already verified, suspended, staff), and the row-security wall behind the service (no approved row, no other profile, no foreign evidence, no status or reviewer write, no delete). |
+| `review.db.test.ts` | 45 | Approve (status, reviewer, audit row, notice, badge, end date correction, missing evidence is refused), reject and revoke (every reason, `other` needs a note), who may (admin yes; finance, lister, stranger, suspended and the moderator on their own row no), the guard (`assertTransitionGuarded` on all eight pairs, exactly three edges, enforce, bare UPDATE refused, `authenticated` cannot run the system functions), the queue (tabs, counts, kind filter, resubmission, paging, closed to lister, finance and guest in the matrix and in every SQL function), the detail view and the evidence links. **Revoke removes the badge from the profile, the listing card and the eligibility rule in the same transaction.** |
+| `badges.db.test.ts` | 18 | The derivation (approved only, expired stops counting before any cron, strongest first, no repeats, callable by anon), `profile_badges` visibility (public page, own, never a suspended profile or a guest probe), the activity cache closed to clients, `mobile_listings` carries the document badges and never the phone one, auto-publish eligibility reads the same answer. |
+| `cron.db.test.ts` | 22 | The phone row (recorded, no-op for the same number, a new number revokes the old, a migrated row with no number is replaced), expiry (revokes, audits, notifies, idempotent, leaves the rest alone), reminders (T-30d once, T-7d once, a late row gets only T-7d, the day of expiry), the purge (90 days, failed delete keeps the keys, no private bucket changes nothing, not the row revoked this run), "responds quickly" (the two thresholds, the newest configuration, the flag follows the numbers). |
+| `verification-templates.test.ts` | 139 | The copy rules (sentence case, no `!`, no emoji, no shouting, length, deep link, nothing internal) on every key, reason and both languages, Amharic in Ethiopic with nothing of English left, "verified" only in the name of a trust badge. |
+| `no-verified-flags.test.ts` | 13 | **The schema scan:** no column or field named like a verification flag in `schema.prisma` or in any table of the live database (allow-list: Better Auth's own `emailVerified` / `phoneNumberVerified`), none on `profiles`, `agency_profiles` or `listings`, and the only badge columns are the derived arrays of two views. |
+| `listing-badges.db.test.ts` | 3 | The portal's card badges come from the view, and follow a revocation and an end date at the next read. |
+| `apps/api` `identity-contracts.test.ts` | 9 | Over HTTP: guests get 401, malformed input 422, a lister walks slot -> submit -> list, an approval and a revocation show at the next read, staff and an agency are refused with the bare codes. |
+| Portal | 55 | `badges.test.ts` (26: both catalogs, the status wording rule in en and am, the components drawn apart), `verifications.test.ts` (17: tabs, reasons equal to the service's, labels), `render.test.ts` (12: both views for every tab and state). |
+| App | 8 | `badge-meta.test.ts` (the catalog, the wording rule, card versus profile). |
+| Existing, updated | | `error-contract` (53 -> 68 client keys; `profile_not_found` is raised again), `route-surface` (six cron jobs, new lock ids), `v2-core-schema.db` (a submitted licence fixture needs its renewal date), `root-actions-permissions` (the deleted root module), `sidebar-nav`, `tokens-contrast` (the `trust` pair), the legacy-sweep (wording of the two cron headers). |
+
+### Verification run (2026-12-02)
+
+| Check | Result |
+|---|---|
+| `pnpm type-check` | 9 / 9 tasks pass |
+| `pnpm lint` | 0 errors (warnings are the existing ones; none in the new files) |
+| `packages/api` vitest on a database built by `roles.sql` + `migrate deploy` | 1796 passed, 9 skipped (the R2 suite), 0 failed |
+| `packages/api` `src/modules/identity` alone | 155 passed |
+| `apps/api` vitest on the same database | 341 passed; 1 failure, `generated-freshness` "leaves no uncommitted change", which compares against git and passes once the regenerated files are committed |
+| `apps/portal` vitest | 297 passed |
+| `packages/core-sdk`, `packages/auth`, `apps/scheduler` vitest | 88, 27, 5 passed |
+| `marketplace-app`: `tsc --noEmit`, `eslint .`, `npm test` | pass (one existing warning), 152 tests |
+| `pnpm generate:api` | regenerated (4 contracts added), byte-identical on a second run; `type-check:rn` passes |
+| `infra/scripts/verify-legacy-sweep.sh` | no new hits (the two cron headers say "Postgres lock id", because `advisory` matches the retired term `advisor`) |
+| `migrate deploy` on a fresh database | five migrations applied, `migrate status` clean |
+
+### Deviations from the plan
+
+1. **A SQL door, not only a TypeScript one.** `_move_verification` is the status door `authenticated` can run (the S3.1 deviation 1 again): the guard needs `gezalink.transition`, which only a SECURITY DEFINER function can set, and the reviewer columns, audit row and notice belong in the same statement. The authority is still `PERMISSION_MATRIX` (`verification.review` / `verification.revoke`), asked before and after the row is loaded.
+2. **The three doors are in `transitions.ts`, not `verification.ts`.** The module rule is "status changes only in `transitions.ts`". `verification.ts` holds submit and the reads. Expiry is not a service function: it has no actor, so it is the SQL functions the cron calls.
+3. **Submit is column grants plus a row-security check, not a door**, because an INSERT of a `submitted` row does not move a status. A trigger writes the audit row for every writer.
+4. **More evidence than the plan lists**, all from the spec: the name on the document and the TIN (spec §3), the 90-day evidence purge after a rejection or a revocation, the end date a moderator may correct from the document, a phone verification before a document is accepted, and the Q5 document types.
+5. **Status badges that need later tables are not derivable.** `pro_member` / `agency_member` need subscriptions (S4.6) and `premium` / `featured` need boosts (S4.5). The vocabulary, the components and the view have their places; nobody has those badges yet. `responds_quickly` is a daily cache whose measured inputs arrive with messaging (S5.1), so nobody has it yet either; the thresholds and the rule are in and tested.
+6. **`profile_badges` is not world-readable.** It lists a profile only if it owns a live listing, has an agency page, or is the caller, and `getProfileBadges` answers "nothing" for any other, so a guest cannot probe ids. The spec is silent; the alternative leaks which profiles exist and what they have verified.
+7. **The portal had its own "verified" in four places** (search, map and detail, the account page, the admin user list and detail) that ignored expiry and licences, and the account page read a column that no longer exists (so it always said "Unverified"). Search, map and detail now read `mobile_listings`; the account page and the user detail read the SQL function; the user list's filter and count (`documentBadgeWhere`, `users.ts`) restate the predicate as a Prisma filter because a list query cannot call a per-profile function. That one restatement is the only second statement of the predicate left in TypeScript.
+8. **S3.3's staff reads still return `trust_kinds`.** `moderation_queue` and `moderation_lister_summary` compute the kinds with the same predicate inline and the portal names them (`trustBadgesFromKinds`). Moving them onto `_profile_trust_badges` means replacing both functions and their return types; deferred, cheap.
+9. **Two public endpoints beyond the plan:** `GET /v1/profiles/:id/badges` (S3.5's profile and agency pages need it, and a guest may read it) and the upload slot, which the plan implies as "presigned PUT".
+10. **The notification job was generalised** (`entity_id`, `entity_type` from the key) rather than adding a second job kind.
+11. **Old code removed:** the root `packages/api/src/verifications.ts` (a second door with no notice and a made-up reason code), `/admin/users/[profileId]/verify`, `IdentityVerificationQueue`, and the retired `card.verified` / `listingDetail.verified` / `account.identityVerified` strings.
+12. **An existing test had to change:** `v2-core-schema.db.test.ts` inserted a `submitted` licence with no renewal date, which the new `ck_verifications_licence_expiry` refuses.
+
+### Open
+
+- **No visual check of the new pages or the badge components.** The portal pages and both components are covered by static-render tests, the type-check and the lint, not by eye. Someone should open `/admin/verifications` against the replica (a moderator session plus a submitted row) and look at a listing card, the listing page and the app feed once before the Stage 3 gate. The `trust` blue is a design choice for the product owner.
+- **The mobile submit screens and the phone gate are S3.6.** Only the contract, the components and the copy are there.
+- **The Amharic is a draft** (36 rows in `amharic_review.md`), most urgently the badge names and tooltips (they must not let a paid badge read as a check) and the rejection and revocation clauses.
+- **Evidence size is declared, not enforced.** The types (JPG, PNG, WebP, PDF) are signed into the PUT (`Content-Type`), but the 8 MB limit (a constant in `rules.ts`) is checked against the size the client declares when it asks for the slot: `presignR2Put` signs no content length, so a client that lies about it can upload more. The same is true of the listing-photo presign today. Signing a `ContentLength` (the client must then send exactly that) would close it; it is a change to `presignR2Put`, not to this module.
+- **Production.** The migration is the seventh in the S2.6 window (the runbook says so, including that it fails if a `submitted` licence with no renewal date exists, which cannot before S3.4). It replaces the `mobile_listings` view with identical columns. Not rehearsed on production's data. `infra/postgres/extracted/` has not been re-extracted.
+- CI could not run (billing lock, see S0.1); verification above is local.

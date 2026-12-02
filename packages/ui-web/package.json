@@ -9,7 +9,8 @@
     "./web/ListingMap": "./src/web/ListingMap.tsx",
     "./web/geo": "./src/web/geo.ts",
     "./web/search-params": "./src/web/search-params.ts",
-    "./web/useSearchFilters": "./src/web/useSearchFilters.ts"
+    "./web/useSearchFilters": "./src/web/useSearchFilters.ts",
+    "./badges": "./src/badges/index.ts"
   },
   "dependencies": {
     "@Gezalink/api": "workspace:*",

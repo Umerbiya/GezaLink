@@ -21,7 +21,12 @@ interface ListingRow {
   // The feed view dropped is_boosted / is_demoted / listing_tier in v2 (S2.4); they are read as false until the
   // screens that use them are removed in Stage 6.
   is_boosted?: boolean;
-  ownership_verification_status: string;
+  /** v1 compatibility column of `mobile_listings`; the app reads `trust_badges` instead. */
+  ownership_verification_status?: string;
+  /** `verified_owner`, `verified_agency` (D17, S3.4): derived from the lister's approved, unexpired verifications. */
+  trust_badges?: string[] | null;
+  /** `under_offer`, `price_reduced` (`premium` / `featured` once boosts exist). */
+  listing_badges?: string[] | null;
   subcity_name: string;
   city_name: string;
   bedrooms: number | null;
@@ -163,7 +168,8 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     video: video ? (resolveMediaUrl(video.storage_url) ?? undefined) : undefined,
     description: r.description ?? undefined,
     amenities: amenitiesOf(r),
-    verified: r.ownership_verification_status === 'verified',
+    trustBadges: r.trust_badges ?? [],
+    listingBadges: r.listing_badges ?? [],
     boosted: !!r.is_boosted,
     isDemoted: !!r.is_demoted,
     propertyStatus: toPropertyStatus(r.property_status),

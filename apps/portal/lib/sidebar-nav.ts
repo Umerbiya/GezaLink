@@ -9,6 +9,7 @@ import {
   Bell,
   Flag,
   ClipboardCheck,
+  FileCheck2,
   type LucideIcon,
 } from 'lucide-react';
 import { parseRole } from '@Gezalink/core-sdk/roles';
@@ -69,6 +70,7 @@ export function buildNavSections(): NavSection[] {
       label: 'Marketplace',
       items: [
         { name: 'Moderation', href: '/admin/moderation/listings', icon: ClipboardCheck, allowedRoles: MODERATION },
+        { name: 'Verifications', href: '/admin/verifications', icon: FileCheck2, allowedRoles: MODERATION },
         { name: 'Reports', href: '/admin/moderation/reports', icon: Flag, allowedRoles: MODERATION },
         { name: 'All listings', href: '/admin/listings', icon: Building2, allowedRoles: MODERATION },
       ],

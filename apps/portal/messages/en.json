@@ -146,7 +146,6 @@
     "sold": "Sold",
     "rented": "Rented",
     "underOffer": "Under offer",
-    "verified": "Verified",
     "openToOffers": "Open to offers",
     "listingId": "Listing ID",
     "woreda": "Woreda",
@@ -190,7 +189,8 @@
     "factsAria": "Key facts",
     "openInMaps": "Open in Maps",
     "viewLargerMap": "View larger map",
-    "mapPreviewAria": "Map of the property’s location"
+    "mapPreviewAria": "Map of the property’s location",
+    "priceReduced": "Price reduced"
   },
   "listingContact": {
     "forSale": "For sale",
@@ -218,7 +218,6 @@
     "sold": "Sold",
     "rented": "Rented",
     "underOffer": "Under offer",
-    "verified": "Verified",
     "furnished": "Furnished",
     "typeHouse": "House",
     "typeApartment": "Apartment",
@@ -231,7 +230,8 @@
     "specKitchens": "{count, plural, one {# kitchen} other {# kitchens}}",
     "specArea": "{area} square metres",
     "new": "New",
-    "photosOf": "Photos of {title}"
+    "photosOf": "Photos of {title}",
+    "priceReduced": "Price reduced"
   },
   "amenities": {
     "title": "Amenities",
@@ -335,7 +335,6 @@
     "view": "View",
     "profileTitle": "Profile",
     "profileSubtitle": "Manage your details and account.",
-    "identityVerified": "Verified",
     "identityUnverified": "Unverified",
     "emailNotSet": "No email added",
     "accountLabel": "Account",
@@ -840,5 +839,39 @@
     "photoAlt": "{title} — photo {index} of {total}",
     "prev": "Previous photo",
     "next": "Next photo"
+  },
+  "badges": {
+    "trust": {
+      "verified_owner": {
+        "label": "Verified Owner",
+        "tooltip": "ID checked by Gezalink"
+      },
+      "verified_agency": {
+        "label": "Verified Agency",
+        "tooltip": "Business license checked by Gezalink"
+      },
+      "phone_verified": {
+        "label": "Phone verified",
+        "tooltip": "Phone number confirmed with a one-time code"
+      }
+    },
+    "status": {
+      "pro_member": {
+        "label": "Pro member",
+        "tooltip": "Has an active Pro plan"
+      },
+      "agency_member": {
+        "label": "Agency member",
+        "tooltip": "Has an active Agency plan"
+      },
+      "responds_quickly": {
+        "label": "Responds quickly",
+        "tooltip": "Usually replies within a few hours"
+      },
+      "member_since": {
+        "label": "Member since {year}",
+        "tooltip": "Joined Gezalink in {year}"
+      }
+    }
   }
 }

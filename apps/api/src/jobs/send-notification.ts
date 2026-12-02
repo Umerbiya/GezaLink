@@ -1,8 +1,10 @@
 /**
- * Job `notification.send` (S3.3): render a notification template for its recipient and deliver it.
+ * Job `notification.send` (S3.3, S3.4): render a notification template for its recipient and deliver it.
  *
- * Enqueued by `_enqueue_listing_notification` in the transaction of a moderator's decision, so the lister is told if and only if
- * the decision committed. The payload carries the template `key`, the `recipient_id`, the `listing_id` and the variables; the
+ * Enqueued in the transaction of a moderator's decision (`_enqueue_listing_notification`, `_move_verification`) or by a cron that
+ * moved a row itself (`_expire_verifications`, `_remind_verification_expiry`), so the lister is told if and only if the change
+ * committed. The payload carries the template `key`, the `recipient_id`, the `entity_id` (the listing for a `listing.*` key, the
+ * verification for a `verification.*` key; `listing_id` is the S3.3 spelling and is still read) and the variables; the
  * words are rendered here, in the recipient's language (`profiles.notification_prefs.locale`, `en` or `am`, `en` when unset),
  * from `modules/notifications/templates.ts`.
  *
@@ -27,7 +29,9 @@ function str(payload: Record<string, unknown>, field: string): string {
 export async function sendNotificationJob(payload: Record<string, unknown>): Promise<void> {
   const key = str(payload, 'key');
   const recipientId = str(payload, 'recipient_id');
-  const listingId = str(payload, 'listing_id');
+  // `entity_id` since S3.4; the S3.3 jobs already in the queue carry `listing_id`.
+  const entityId = typeof payload.entity_id === 'string' && payload.entity_id ? payload.entity_id : str(payload, 'listing_id');
+  const entityType = key.startsWith('verification.') ? 'verification' : 'listing';
 
   const recipient = await prisma.profile.findUnique({
     where: { id: recipientId },
@@ -37,7 +41,7 @@ export async function sendNotificationJob(payload: Record<string, unknown>): Pro
 
   const prefs = (recipient.notification_prefs ?? {}) as { locale?: unknown };
   const locale: NotificationLocale = isNotificationLocale(prefs.locale) ? prefs.locale : 'en';
-  const note = renderNotification(key, locale, payload.vars ?? {}, listingId);
+  const note = renderNotification(key, locale, payload.vars ?? {}, entityId);
 
   await prisma.$transaction([
     prisma.inAppNotification.create({
@@ -47,7 +51,7 @@ export async function sendNotificationJob(payload: Record<string, unknown>): Pro
         title: note.title,
         body: note.body,
         deep_link: note.deep_link,
-        payload: { key, locale, listing_id: listingId, vars: payload.vars ?? {} } as object,
+        payload: { key, locale, entity_type: entityType, entity_id: entityId, ...(entityType === 'listing' ? { listing_id: entityId } : {}), vars: payload.vars ?? {} } as object,
       },
     }),
     prisma.notificationLog.create({
@@ -57,8 +61,8 @@ export async function sendNotificationJob(payload: Record<string, unknown>): Pro
         recipient: recipientId,
         template: key,
         payload: { title: note.title, body: note.body, locale } as object,
-        entity_type: 'listing',
-        entity_id: listingId,
+        entity_type: entityType,
+        entity_id: entityId,
         sent_at: new Date(),
       },
     }),
@@ -66,7 +70,7 @@ export async function sendNotificationJob(payload: Record<string, unknown>): Pro
 
   await sendExpoPush(
     [recipientId],
-    { title: note.title, body: note.body, data: { deepLink: note.deep_link, template: key, entityId: listingId } },
-    { category: 'listings' },
+    { title: note.title, body: note.body, data: { deepLink: note.deep_link, template: key, entityId } },
+    { category: entityType === 'listing' ? 'listings' : 'account' },
   );
 }

@@ -32,6 +32,9 @@ export const SCHEDULE: ScheduleEntry[] = [
   { cron: '30 * * * *', targets: [job('notify-saved-searches')] },
   { cron: '0 2 * * *', targets: [job('listing-lifecycle')] },
   { cron: '0 5 * * *', targets: [job('media-reconcile')] },
+  // v2 S3.4. The expiry run goes first so the reminder it sends and the revocation it makes are one pass; both before the cache.
+  { cron: '0 3 * * *', targets: [job('verification-expiry')] },
+  { cron: '0 4 * * *', targets: [job('badge-refresh')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

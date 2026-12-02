@@ -61,8 +61,10 @@ export interface PropertyCardData {
   is_furnished: boolean;
   /** Owner-flagged "open to offers" (L1/G6 card affordance). */
   is_negotiable?: boolean;
-  /** Ownership/Karta verification state — powers the card "Verified" badge (L1). */
-  ownership_verification_status?: string;
+  /** `verified_owner` / `verified_agency`: a moderator approved the lister's document (D17, S3.4). Derived in the database, never stored. */
+  trust_badges?: string[];
+  /** `under_offer` / `price_reduced`: the listing's own state (D17). */
+  listing_badges?: string[];
   /** Listing lifecycle status; an Under offer / Sold / Rented card badge shows for non-active rows (L10, S2.4). */
   status?: string;
   /** ISO activation time; drives the card's "New" badge. */

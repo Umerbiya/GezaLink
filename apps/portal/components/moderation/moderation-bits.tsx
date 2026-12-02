@@ -1,4 +1,5 @@
-import { CheckCircle2, AlertTriangle, XCircle, BadgeCheck, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { TRUST_WORDING_EN, TrustBadge } from '@Gezalink/ui-web/badges';
 
 import { Badge } from '@/components/ui/badge';
 import { checkSummaryLabel, queueAge, trustBadges } from '@/lib/moderation';
@@ -39,26 +40,14 @@ function Pill({ n, tone }: { n: number; tone: keyof typeof PILL }) {
   );
 }
 
-/** The lister's derived trust badges (verified kinds -> names). Nothing shown means none earned. */
+/** The lister's derived trust badges (the kinds that count -> the shared TrustBadge, English: the console is English-only). Nothing shown means none earned. */
 export function TrustBadgeList({ kinds }: { kinds: readonly string[] }) {
   const names = trustBadges(kinds);
   if (names.length === 0) return <span className="text-xs text-muted-foreground">No verification</span>;
   return (
     <div className="flex flex-wrap gap-1">
       {names.map((n) => (
-        <Badge
-          key={n}
-          variant="outline"
-          className={cn(
-            'gap-1 font-medium',
-            n === 'Phone verified'
-              ? 'border-border text-muted-foreground'
-              : 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
-          )}
-        >
-          {n === 'Phone verified' ? <ShieldCheck data-icon="inline-start" /> : <BadgeCheck data-icon="inline-start" />}
-          {n}
-        </Badge>
+        <TrustBadge key={n} badge={n} label={TRUST_WORDING_EN[n].label} tooltip={TRUST_WORDING_EN[n].tooltip} size="sm" />
       ))}
     </div>
   );

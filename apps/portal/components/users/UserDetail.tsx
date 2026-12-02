@@ -20,7 +20,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
-import { RoleBadge, StatusBadge, VerificationBadge, UserAvatar, ROLE_LABELS, ACCOUNT_TYPE_LABELS, PROFILE_STATUS_LABELS, formatDate } from './user-meta';
+import { orderedTrustBadges, TrustBadge, TRUST_WORDING_EN } from '@Gezalink/ui-web/badges';
+import { RoleBadge, StatusBadge, UserAvatar, ROLE_LABELS, ACCOUNT_TYPE_LABELS, PROFILE_STATUS_LABELS, formatDate } from './user-meta';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -121,6 +122,8 @@ interface UserDetailProps {
     updated_at: Date;
     agency_profile?: { business_name: string; slug: string; license_number: string | null } | null;
     verifications: Array<{ id: string; kind: string; status: string; reviewed_at: Date | null; created_at: Date }>;
+    /** The badges held now, from the one SQL derivation (`_profile_trust_badges`). */
+    trust_badges?: string[];
   };
   auditLogs: Array<{
     id: string;
@@ -191,12 +194,9 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
   // The matrix decides on the server: a moderator suspends plain users, an admin acts on anyone, nobody on themselves.
   const canManageAccess = actorRole === 'admin' || (actorRole === 'moderator' && profile.role === 'user');
   const assignmentStatus = profile.status;
-  const identityStatus = profile.verifications.find((v) => v.kind === 'identity' && v.status === 'approved')
-    ? 'verified'
-    : profile.verifications.find((v) => v.kind === 'identity' && v.status === 'submitted')
-      ? 'pending'
-      : 'unverified';
-  const identityVerifiedAt = profile.verifications.find((v) => v.kind === 'identity' && v.status === 'approved')?.reviewed_at ?? null;
+  // The badges the account holds NOW (approved, not expired), derived in the database (D17). The rows below are the history.
+  const heldBadges = orderedTrustBadges(profile.trust_badges ?? []);
+  const waitingForReview = profile.verifications.filter((v) => v.status === 'submitted' && v.kind !== 'phone').length;
 
   const [accessLoading, startAccessTransition] = useTransition();
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -396,21 +396,25 @@ export function UserDetail({ profile, auditLogs, actorRole }: UserDetailProps) {
           <Card className="shadow-none">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                Identity Verification
+                Trust badges
                 <span className="text-xs text-muted-foreground font-normal">(read-only)</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <VerificationBadge status={identityStatus} className="py-1.5" />
-              {identityVerifiedAt && (
-                <p className="text-xs text-muted-foreground">
-                  Verified {formatDate(identityVerifiedAt)}
-                </p>
+              <div className="flex flex-wrap gap-1.5">
+                {heldBadges.length === 0 ? (
+                  <span className="text-xs text-muted-foreground">None earned yet</span>
+                ) : (
+                  heldBadges.map((b) => <TrustBadge key={b} badge={b} label={TRUST_WORDING_EN[b].label} tooltip={TRUST_WORDING_EN[b].tooltip} />)
+                )}
+              </div>
+              {waitingForReview > 0 && (
+                <p className="text-xs text-muted-foreground">{waitingForReview} document{waitingForReview === 1 ? '' : 's'} waiting for review</p>
               )}
               <div className="flex justify-end pt-1">
-                <Link href={`/admin/users/${profile.id}/verify`}>
+                <Link href="/admin/verifications">
                   <Button variant="outline" size="sm">
-                    Manage Verification
+                    Open verification queue
                   </Button>
                 </Link>
               </div>

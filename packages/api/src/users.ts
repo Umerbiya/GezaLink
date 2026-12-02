@@ -85,7 +85,7 @@ export interface UserListItem {
   role: PortalRole;
   account_type: string | null;
   status: string;
-  /** True when the account has an approved identity verification (a derived badge, never stored on the profile). */
+  /** True when the account holds a Verified Owner or Verified Agency badge today (derived, never stored on the profile). */
   identity_verified: boolean;
   deleted_at: Date | null;
   created_at: Date;
@@ -107,7 +107,17 @@ function buildScopedWhere(filters?: UserScopeFilters): Prisma.ProfileWhereInput 
   };
 }
 
-const IDENTITY_APPROVED = { some: { kind: 'identity', status: 'approved' } } satisfies Prisma.VerificationListRelationFilter;
+/**
+ * "Holds a document badge today" (D17, S3.4): an approved ID or business licence that has not passed its end date. The same
+ * predicate as the SQL `_profile_trust_badges` (which is the one derivation); written as a Prisma filter only because a list
+ * query filters and counts rows and cannot call a per-profile function. The phone badge is not a document check and does not count.
+ */
+const documentBadgeWhere = (): Prisma.VerificationWhereInput => ({
+  kind: { in: ['identity', 'business_license'] },
+  status: 'approved',
+  OR: [{ expires_on: null }, { expires_on: { gte: new Date(new Date().toISOString().slice(0, 10)) } }],
+});
+const IDENTITY_APPROVED = () => ({ some: documentBadgeWhere() }) satisfies Prisma.VerificationListRelationFilter;
 
 export async function listUsers(filters?: UserScopeFilters & {
   search?: string;
@@ -130,8 +140,8 @@ export async function listUsers(filters?: UserScopeFilters & {
       ...buildScopedWhere(filters),
       ...(status === 'active' && { status: 'active' }),
       ...(status === 'deactivated' && { status: { in: ['suspended', 'deleted'] } }),
-      ...(filters?.verification === 'verified' && { verifications: IDENTITY_APPROVED }),
-      ...(filters?.verification === 'unverified' && { verifications: { none: { kind: 'identity', status: 'approved' } } }),
+      ...(filters?.verification === 'verified' && { verifications: IDENTITY_APPROVED() }),
+      ...(filters?.verification === 'unverified' && { verifications: { none: documentBadgeWhere() } }),
       ...(filters?.search && {
         AND: [
           {
@@ -159,7 +169,7 @@ export async function listUsers(filters?: UserScopeFilters & {
           status: true,
           deleted_at: true,
           created_at: true,
-          verifications: { where: { kind: 'identity', status: 'approved' }, select: { id: true }, take: 1 },
+          verifications: { where: documentBadgeWhere(), select: { id: true }, take: 1 },
         },
       }),
       prisma.profile.count({ where }),
@@ -196,8 +206,8 @@ export async function getUserStats(filters?: UserScopeFilters) {
     const [total, deactivated, verified, pending] = await Promise.all([
       prisma.profile.count({ where: scoped }),
       prisma.profile.count({ where: { ...scoped, status: { in: ['suspended', 'deleted'] } } }),
-      prisma.profile.count({ where: { ...scoped, verifications: IDENTITY_APPROVED } }),
-      prisma.profile.count({ where: { ...scoped, verifications: { some: { kind: 'identity', status: 'submitted' } } } }),
+      prisma.profile.count({ where: { ...scoped, verifications: IDENTITY_APPROVED() } }),
+      prisma.profile.count({ where: { ...scoped, verifications: { some: { kind: { in: ['identity', 'business_license'] }, status: 'submitted' } } } }),
     ]);
 
     const stats: UserStats = { total, active: total - deactivated, deactivated, verified, pending };
@@ -255,7 +265,10 @@ export async function getUserDetail(profileId: string) {
       // Non-fatal — just leave email null
     }
 
-    return { data: { profile: { ...profile, email }, auditLogs }, error: null };
+    // D17 (S3.4): the badges this account holds now, from the one SQL derivation, never worked out again from the rows here.
+    const badgeRows = await prisma.$queryRaw<{ b: string[] | null }[]>`SELECT public._profile_trust_badges(${profileId}::uuid) AS b`;
+
+    return { data: { profile: { ...profile, email, trust_badges: badgeRows[0]?.b ?? [] }, auditLogs }, error: null };
   } catch (e: unknown) {
     console.error('[Error]', e);
     return err('INTERNAL', 'An unexpected error occurred');

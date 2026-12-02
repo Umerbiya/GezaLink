@@ -53,9 +53,11 @@ describe('splitRejection', () => {
 describe('trust badges', () => {
   it('are derived from the verified kinds, by the names of the spec', () => {
     expect(trustBadges([])).toEqual([]);
-    expect(trustBadges(['phone'])).toEqual(['Phone verified']);
-    expect(trustBadges(['phone', 'identity'])).toEqual(['Phone verified', 'Verified Owner']);
-    expect(trustBadges(['business_license'])).toEqual(['Verified Agency']);
+    expect(trustBadges(['phone'])).toEqual(['phone_verified']);
+    expect(trustBadges(['phone', 'identity'])).toEqual(['verified_owner', 'phone_verified']);
+    expect(trustBadges(['business_license'])).toEqual(['verified_agency']);
+    expect(trustBadges(['phone', 'identity', 'business_license'])).toEqual(['verified_agency', 'verified_owner', 'phone_verified']);
+    expect(trustBadges(['something_new'])).toEqual([]);
   });
 });
 

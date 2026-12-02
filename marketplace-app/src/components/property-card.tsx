@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
 import {
-  BadgeCheck,
   Bath,
   BedDouble,
   Building,
@@ -19,6 +18,7 @@ import {
 import { Pressable, type PressableProps, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { TrustBadges } from '@/components/badges/TrustBadges';
 import { Badge } from '@/components/ui/badge';
 import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { cn } from '@/lib/cn';
@@ -123,13 +123,8 @@ export function PropertyCard({
               icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />}
             />
           ) : null}
-          {property.verified ? (
-            <Badge
-              tone="glassDark"
-              label="Verified"
-              icon={<BadgeCheck size={12} color={colors.white} strokeWidth={2.5} />}
-            />
-          ) : null}
+          {/* D17: only a moderator-approved document earns a trust badge here, never the phone one. */}
+          <TrustBadges badges={property.trustBadges} card variant="overlay" size="sm" />
         </View>
 
         {/* Favorite heart (top-right) */}

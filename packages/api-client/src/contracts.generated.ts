@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 22 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 26 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -25,6 +25,10 @@ export type ContractSpec = {
 };
 
 export const CONTRACTS = {
+  'identity.getProfileBadges': { method: 'GET', path: '/profiles/:id/badges', auth: 'public', source: 'query', pathParams: ['id'], errors: [] },
+  'identity.listMyVerifications': { method: 'GET', path: '/me/verifications', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden'] },
+  'identity.requestEvidenceUpload': { method: 'POST', path: '/me/verifications/uploads', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'unsupported_format', 'file_too_large'] },
+  'identity.submitVerification': { method: 'POST', path: '/me/verifications', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'phone_not_verified', 'wrong_account_type', 'invalid_document_type', 'invalid_document_no', 'invalid_name', 'invalid_tin', 'invalid_expiry', 'expiry_required', 'invalid_evidence_count', 'invalid_evidence_key', 'evidence_not_uploaded', 'verification_pending', 'already_verified'] },
   'listings.addMedia': { method: 'POST', path: '/listings/:id/media', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'media_not_found', 'invalid_media_key', 'too_many_photos'] },
   'listings.archive': { method: 'POST', path: '/listings/:id/archive', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status'] },
   'listings.cancelSubmission': { method: 'POST', path: '/listings/:id/cancel-submission', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status'] },
@@ -53,6 +57,10 @@ export type ContractName = keyof typeof CONTRACTS;
 
 /** What the caller supplies, per contract. */
 export type ContractInputs = {
+  'identity.getProfileBadges': { id: string };
+  'identity.listMyVerifications': Record<string, never>;
+  'identity.requestEvidenceUpload': { content_type: string; size_bytes: number };
+  'identity.submitVerification': { kind: "identity" | "business_license"; document_type: string; document_no: string; name_on_document: string; tin?: string | null; expires_on?: string | null; evidence_keys: Array<string> };
   'listings.addMedia': { id: string; storage_url: string; is_primary?: boolean; sort_order?: number };
   'listings.archive': { id: string };
   'listings.cancelSubmission': { id: string };
@@ -79,6 +87,10 @@ export type ContractInputs = {
 
 /** The `data` of a 200 response, per contract. */
 export type ContractOutputs = {
+  'identity.getProfileBadges': { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null };
+  'identity.listMyVerifications': { account_type: string | null; phone_verified: boolean; items: Array<{ id: string; kind: "phone" | "identity" | "business_license"; status: "submitted" | "approved" | "rejected" | "revoked"; document_type: string | null; document_no: string | null; name_on_document: string | null; expires_on: string | null; evidence_count: number; submitted_at: string; decided_at: string | null; reason_code: string | null; note: string | null }>; badges: { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null } };
+  'identity.requestEvidenceUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
+  'identity.submitVerification': { id: string; kind: "phone" | "identity" | "business_license"; status: "submitted" | "approved" | "rejected" | "revoked"; document_type: string | null; document_no: string | null; name_on_document: string | null; expires_on: string | null; evidence_count: number; submitted_at: string; decided_at: string | null; reason_code: string | null; note: string | null };
   'listings.addMedia': { id: string; storage_url: string; is_primary: boolean; sort_order: number; media_type: "image" | "video"; status: "pending" | "ready" | "failed"; created_at: string };
   'listings.archive': { id: string; status: "draft" | "pending_payment" | "pending_review" | "active" | "paused" | "under_offer" | "rented" | "sold" | "expired" | "rejected" | "removed" | "archived"; published_at: string | null; expires_at: string | null; auto_published?: boolean; checks?: { pass: number; warn: number; fail: number } };
   'listings.cancelSubmission': { id: string; status: "draft" | "pending_payment" | "pending_review" | "active" | "paused" | "under_offer" | "rented" | "sold" | "expired" | "rejected" | "removed" | "archived"; published_at: string | null; expires_at: string | null; auto_published?: boolean; checks?: { pass: number; warn: number; fail: number } };
@@ -105,6 +117,10 @@ export type ContractOutputs = {
 
 /** The endpoint-specific error codes, per contract. */
 export type ContractErrors = {
+  'identity.getProfileBadges': never;
+  'identity.listMyVerifications': 'forbidden';
+  'identity.requestEvidenceUpload': 'forbidden' | 'account_suspended' | 'unsupported_format' | 'file_too_large';
+  'identity.submitVerification': 'forbidden' | 'account_suspended' | 'phone_not_verified' | 'wrong_account_type' | 'invalid_document_type' | 'invalid_document_no' | 'invalid_name' | 'invalid_tin' | 'invalid_expiry' | 'expiry_required' | 'invalid_evidence_count' | 'invalid_evidence_key' | 'evidence_not_uploaded' | 'verification_pending' | 'already_verified';
   'listings.addMedia': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status' | 'media_not_found' | 'invalid_media_key' | 'too_many_photos';
   'listings.archive': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status';
   'listings.cancelSubmission': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status';

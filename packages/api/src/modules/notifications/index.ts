@@ -9,7 +9,10 @@ export {
   isNotificationKey,
   isNotificationLocale,
   LISTING_NOTIFICATION_KEYS,
+  NOTIFICATION_KEYS,
   NOTIFICATION_LOCALES,
   renderNotification,
+  VERIFICATION_DEEP_LINK,
+  VERIFICATION_NOTIFICATION_KEYS,
 } from './templates';
 export type { NotificationKey, NotificationLocale, NotificationVars, RenderedNotification } from './templates';

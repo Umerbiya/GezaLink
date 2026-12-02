@@ -71,6 +71,12 @@ describe.each([
     }
   });
 
+  it('--trust-text on every surface a trust badge sits on (D17: a trust badge is a different colour family, so the pair is pinned)', () => {
+    for (const surface of ['trust-bg', 'background', 'card', 'muted']) {
+      expectAA(T(theme, 'trust-text'), T(theme, surface));
+    }
+  });
+
   it('--danger-text on page, card and danger-bg', () => {
     for (const surface of ['background', 'card', 'danger-bg']) {
       expectAA(T(theme, 'danger-text'), T(theme, surface));

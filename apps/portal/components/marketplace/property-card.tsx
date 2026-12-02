@@ -4,7 +4,6 @@ import {
   CookingPot,
   Maximize,
   MapPin,
-  BadgeCheck,
   Percent,
   House,
   Building2,
@@ -19,6 +18,7 @@ import { shouldBypassOptimizer } from '@/lib/image-opt';
 import { Link } from '@/i18n/navigation';
 import { cn, formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
+import { TrustBadges } from '@/components/badges/trust-badges';
 import { FavoriteButton } from '@/components/marketplace/favorite-button';
 import { CardImageCarousel } from '@/components/marketplace/card-image-carousel';
 import { SafeImage } from '@/components/marketplace/safe-image';
@@ -88,7 +88,7 @@ export function PropertyCard({
   const type = TYPE_META[data.property_type];
 
   const unit = priceUnitForPurpose(data.purpose);
-  const verified = data.ownership_verification_status === 'verified';
+  const priceReduced = data.listing_badges?.includes('price_reduced') ?? false;
   const statusLabel =
     data.status === 'under_offer' ? t('underOffer')
     : data.status === 'sold' ? t('sold')
@@ -111,7 +111,10 @@ export function PropertyCard({
   if (statusLabel) {
     pills.push(<Badge key="status" variant="muted" size="lg">{statusLabel}</Badge>);
   }
-  if (!statusLabel && isNewListing(data.activated_at)) {
+  if (!statusLabel && priceReduced) {
+    pills.push(<Badge key="reduced" variant="warning" size="lg">{t('priceReduced')}</Badge>);
+  }
+  if (!statusLabel && !priceReduced && isNewListing(data.activated_at)) {
     pills.push(<Badge key="new" variant="success" size="lg">{t('new')}</Badge>);
   }
 
@@ -159,12 +162,10 @@ export function PropertyCard({
             <p className={cn('font-bold tracking-tight text-foreground', compact ? 'text-lg' : 'text-xl')}>
               {formatEtbCompact(data.price, unit)}
             </p>
-            {verified && (
-              <Badge variant="success" className="mt-0.5" title={t('verified')}>
-                <BadgeCheck aria-hidden />
-                <span className={cn(compact && 'sr-only')}>{t('verified')}</span>
-              </Badge>
-            )}
+            {/* D17: only a document check earns a trust badge here (never the phone one); the database derives it. */}
+            <div className="mt-0.5 flex flex-wrap justify-end gap-1">
+              <TrustBadges badges={data.trust_badges} card size="sm" iconOnly={compact} />
+            </div>
           </div>
 
           <Heading className="mt-1.5 line-clamp-1 text-[0.9375rem] font-semibold text-foreground">{data.title}</Heading>
