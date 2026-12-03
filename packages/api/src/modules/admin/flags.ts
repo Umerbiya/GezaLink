@@ -149,10 +149,21 @@ export async function flagActorFor(tx: Tx, identityId: string | null | undefined
 }
 
 /**
- * Whether listing posts are charged. Always false until Stage 4 (S4.3, the entitlement gate) adds `system_configuration.billing_enforce`;
- * `GET /v1/config` already carries the field so mobile builds shipped now read it correctly later.
+ * Whether listing posts are charged: `system_configuration.billing_enforce` (S4.3, spec monetization §6), false through the free
+ * launch window (decision D19) until Stage 7 switches it on. `GET /v1/config` carries it to the mobile app. Read through `_cfg`, which
+ * a guest may call, so it needs no actor. A read that fails answers false and is logged: this is display state for the app (the
+ * entitlement gate itself reads the same row inside its own transaction), and the config route must not fail with it.
  */
-export async function isBillingEnforced(_tx?: Tx): Promise<boolean> {
+export async function isBillingEnforced(tx?: Tx): Promise<boolean> {
   // permissions: n/a — operating constant, not a resource.
-  return false;
+  const read = async (t: Tx) => {
+    const rows = await t.$queryRaw<{ v: string }[]>`SELECT public._cfg('billing_enforce')::text AS v`;
+    return Number(rows[0]?.v ?? 0) !== 0;
+  };
+  try {
+    return tx ? await read(tx) : await withUser(null, read);
+  } catch (error) {
+    logger.warn({ err: error }, 'billing_enforce read failed');
+    return false;
+  }
 }

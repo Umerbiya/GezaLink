@@ -14,6 +14,7 @@ import { revalidatePath } from 'next/cache';
 import { runAsSessionActor } from '../../session-actor';
 import { createBankAccount, listBankAccounts, updateBankAccount, type BankAccountInput } from './bank-accounts';
 import { getCatalogAdmin, setPrice, setProductActive } from './catalog';
+import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
 import { confirmPayment, listFinanceQueue, refundOrder, rejectPayment, type OrderStatusValue } from './orders';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
 
@@ -94,4 +95,23 @@ export async function refundOrderAction(input: { orderId: string; note?: string 
   const result = await runAsSessionActor('refundOrder', (tx, actor) => refundOrder(tx, actor, { order_id: input.orderId, note: input.note }));
   if (!result.error) revalidatePath('/admin/payments');
   return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4.3: entitlements. The grant card on the admin user page (Admin and Finance, matrix key `entitlement.grant`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The user's stock and its recent history, for the grant card. */
+export async function getUserEntitlementsAction(input: { userId: string }) {
+  return runAsSessionActor('getUserEntitlements', async (tx, actor) => ({
+    stock: await listUserEntitlements(tx, actor, input),
+    ledger: await getUserEntitlementLedger(tx, actor, { userId: input.userId, limit: 30 }),
+  }));
+}
+
+/** `validUntil` is an ISO instant, or omitted for stock that does not run out. */
+export async function grantEntitlementAction(input: Omit<GrantInput, 'validUntil'> & { validUntil?: string | null }) {
+  return runAsSessionActor('grantEntitlement', (tx, actor) =>
+    grant(tx, actor, { ...input, validUntil: input.validUntil ? new Date(input.validUntil) : null }),
+  );
 }

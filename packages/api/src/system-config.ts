@@ -138,6 +138,11 @@ export async function updateSystemConfig(input: {
           banned_words_am: current.banned_words_am,
           flagged_words_en: current.flagged_words_en,
           flagged_words_am: current.flagged_words_am,
+          // S3.4 and S4.3: these were not carried, so saving this form reset them to the column defaults. `billing_enforce` is the
+          // free-launch-window switch: an unrelated edit must never turn it back off (or on).
+          badge_fast_reply_hours: current.badge_fast_reply_hours,
+          badge_fast_reply_min_threads: current.badge_fast_reply_min_threads,
+          billing_enforce: current.billing_enforce,
           ...data,
           created_by_id: actor.id,
         },

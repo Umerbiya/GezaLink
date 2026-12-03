@@ -73,6 +73,8 @@ Each is a narrowing, never a widening, except where marked.
 
 8. **Staff reads of the catalog, the plans and the bank accounts (S4.1).** The spec's route table gives Finance "read" on `/admin/catalog`, `/admin/plans` and `/admin/bank-accounts`, and the matrix has no read key for them. The service asks `payment.confirm` (`assertCouldAct`): Admin and Finance, the people who check a transfer against its price and the account it went to. Moderator and `user` are refused. No new key, as the moderation console did for `listing.approve` (S3.3).
 
+9. **Staff reads of a member's entitlements (S4.3).** The grant card on the admin user page reads the member's stock and ledger. The matrix has no read key for it, so the service asks `entitlement.grant` (`assertCan` with the member as the row): Admin and Finance, never for their own row, and a moderator is refused although they reach the user page. The two SQL read functions repeat the check (`_require_staff(admin, finance)`).
+
 ## Route rules and 2FA
 
 - Admin routes: `apps/portal/lib/route-rules.ts` (`ROUTE_RULES`, spec §4). The route table is UX plus a coarse first gate; this matrix is the authorization.

@@ -222,6 +222,7 @@ model Profile {
   revisions_reviewed     ListingRevision[]     @relation("RevisionReviewer")
   orders                 Order[]               @relation("OrderBuyer")
   orders_confirmed       Order[]               @relation("OrderConfirmer")
+  entitlements           Entitlement[]
   spot_checks_reviewed   ListingSpotCheck[]
 
   user_favorites  UserFavorite[]
@@ -476,6 +477,7 @@ model Listing {
   moderation_checks ListingModerationCheck[]
   spot_checks       ListingSpotCheck[]
   order_items       OrderItem[]
+  entitlements_consumed Entitlement[]
 
   media ListingMedia[]
 
@@ -1095,6 +1097,7 @@ model OrderItem {
   target_plan       Plan?              @relation(fields: [target_plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   meta              Json               @default("{}")
   created_at        DateTime           @default(now()) @db.Timestamptz(6)
+  entitlements      Entitlement[]
 
   @@index([order_id])
   @@map("order_items")
@@ -1270,6 +1273,12 @@ model SystemConfiguration {
   /// S4.1 (decision Q2): the VAT rate as a fraction (0.15 = 15 %), which a quote extracts from a VAT-inclusive price. Read through
   /// `_cfg('vat_rate')` in SQL and `getSystemSettings()` in TypeScript; the invoice (S4.6) copies the rate it was issued at.
   vat_rate Decimal @default(0.15) @db.Decimal(5, 4)
+
+  /// S4.3 (spec monetization §6, decision D19): the free-launch-window switch. false until Stage 7: a listing submit that finds no
+  /// slot mints a `grant` slot of `free_window_duration_days` instead of asking for payment. Read through `_cfg('billing_enforce')`
+  /// (1 or 0) in SQL and `isBillingEnforced()` in TypeScript. Carried into every new version by `updateSystemConfig`.
+  billing_enforce           Boolean @default(false)
+  free_window_duration_days Int     @default(30)
 
   // Who created this version (an admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid
@@ -1529,3 +1538,82 @@ model Ba_jwks {
 /// one staff role). The per-role profile tables no longer carry status (dropped in P2.4 step 4);
 /// profiles.assignment_status is the auth-gate projection of the PRIMARY-role row, kept by a trigger.
 /// Unique (profile_id, role): one row per staff role a person holds.
+
+// ============================================================================
+// BILLING: ENTITLEMENTS (S4.3, spec monetization §3), the one gate for anything paid
+// ============================================================================
+
+enum EntitlementKind {
+  listing_slot
+  boost_premium
+  boost_featured
+  refresh
+
+  @@schema("public")
+}
+
+enum EntitlementSource {
+  order
+  subscription
+  grant
+  migration
+  credit
+
+  @@schema("public")
+}
+
+enum EntitlementStatus {
+  available
+  consumed
+  expired
+  revoked
+
+  @@schema("public")
+}
+
+// Created by an order confirmation, a staff grant, a subscription period or the migration; consumed by the listing and boost
+// code. Never written by a Prisma `create` / `update`: the SQL doors (`_grant_entitlement`, `_consume_listing_slot`,
+// `_consume_boost`, `_release_listing_slot`, `_expire_entitlements`, `_mint_order_entitlements`) are the only writers, and the
+// guard trigger (entity `entitlement`) checks every status edge. `subscription_id` has no relation until S4.6.
+model Entitlement {
+  id                     String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                String             @db.Uuid
+  user                   Profile            @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  kind                   EntitlementKind
+  category               ListingCategory?
+  purpose                ListingPurpose?
+  duration_days          Int?
+  source                 EntitlementSource
+  source_order_item_id   String?            @db.Uuid
+  source_order_item      OrderItem?         @relation(fields: [source_order_item_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  source_ordinal         Int                @default(1)
+  subscription_id        String?            @db.Uuid
+  status                 EntitlementStatus  @default(available)
+  consumed_by_listing_id String?            @db.Uuid
+  consumed_by_listing    Listing?           @relation(fields: [consumed_by_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  consumed_at            DateTime?          @db.Timestamptz(6)
+  valid_until            DateTime?          @db.Timestamptz(6)
+  created_at             DateTime           @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  ledger                 EntitlementLedger[]
+
+  @@unique([source_order_item_id, source_ordinal])
+  @@index([user_id, created_at(sort: Desc)])
+  @@map("entitlements")
+  @@schema("public")
+}
+
+// Append only (trigger `ledger_immutable`: no UPDATE, DELETE or TRUNCATE for any role).
+model EntitlementLedger {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entitlement_id String      @db.Uuid
+  entitlement    Entitlement @relation(fields: [entitlement_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  event          String
+  actor_id       String?     @db.Uuid
+  listing_id     String?     @db.Uuid
+  at             DateTime    @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  note           String?
+
+  @@index([entitlement_id, at])
+  @@map("entitlement_ledger")
+  @@schema("public")
+}

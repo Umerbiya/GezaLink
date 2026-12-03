@@ -165,7 +165,8 @@ const NON_TERMINAL: readonly ListingStatus[] = [
 
 /**
  * draft | rejected -> pending_review. Requires a verified phone and the submit content rules (spec §2 `required-fields`).
- * Takes a listing slot from billing: today a stub that always grants one (free launch window).
+ * Takes a listing slot from billing (S4.3): the oldest usable stock, or, while `billing_enforce` is off, a free-window `grant` slot
+ * minted on the spot. With billing on and none in stock it is `listing_slot_unavailable` until S4.4 opens an order instead.
  *
  * Once the listing is in review the six automated checks run and are recorded, and a lister who clears the auto-publish rule
  * (`checks/eligibility.ts`) goes straight to `active` (S3.2). A resubmission after a rejection is checked again.
@@ -319,7 +320,7 @@ export async function rejectListing(
   if (!(REJECTION_REASONS as readonly string[]).includes(input.reason_code)) throw new DomainError('invalid_reason');
   if (input.reason_code === 'other' && !input.note?.trim()) throw new DomainError('reason_required');
   const result = await move(tx, rec, 'rejected', { reason: formatRejection(input.reason_code, input.note) });
-  await billing.returnListingSlot(tx, slotListing(rec));
+  await billing.release(tx, { listingId: rec.id, reason: 'listing_rejected' });
   await notifyLister(tx, rec.id, 'listing.rejected', { reason_code: input.reason_code, note: input.note?.trim() || null });
   return result;
 }

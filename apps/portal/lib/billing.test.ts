@@ -17,6 +17,10 @@ function raisedCodes(): Set<string> {
   }
   const migration = readFileSync(join(__dirname, '..', '..', '..', 'packages', 'database', 'prisma', 'migrations', '20261202140000_v2_catalog_plans', 'migration.sql'), 'utf8');
   for (const m of migration.matchAll(/RAISE EXCEPTION '([a-z][a-z0-9_]*)'/g)) out.add(m[1]!);
+  // S4.3: the one door an admin screen calls directly is the grant (the others are the lister's, on the listing screens)
+  const ent = readFileSync(join(__dirname, '..', '..', '..', 'packages', 'database', 'prisma', 'migrations', '20261203100000_v2_entitlements', 'migration.sql'), 'utf8');
+  const grantDoor = ent.slice(ent.indexOf('CREATE OR REPLACE FUNCTION public._grant_entitlement('), ent.indexOf('-- consume a listing slot'));
+  for (const m of grantDoor.matchAll(/RAISE EXCEPTION '([a-z][a-z0-9_]*)'/g)) out.add(m[1]!);
   return out;
 }
 
@@ -126,9 +130,10 @@ describe('amounts', () => {
 describe('the words for a refusal', () => {
   /**
    * Raised by the module but never by one of these three screens: the buyer's quote (its words belong to the checkout, S4.4, and to
-   * the mobile copy map), a malformed VAT rate in the settings, and `_cfg`'s guard against a mistyped key.
+   * the mobile copy map), a malformed VAT rate in the settings, `_cfg`'s guard against a mistyped key, and the boost door's guard
+   * against a kind that is not a boost.
    */
-  const NOT_ADMIN_SCREENS = ['empty_quote', 'too_many_items', 'invalid_quantity', 'invalid_vat_rate', 'unknown_setting'];
+  const NOT_ADMIN_SCREENS = ['empty_quote', 'too_many_items', 'invalid_vat_rate', 'unknown_setting', 'invalid_input'];
 
   it('has copy for every code an admin screen can meet, so an admin never reads a bare snake_case word', () => {
     const missing = [...raisedCodes()].filter((c) => !(c in BILLING_ERRORS) && !NOT_ADMIN_SCREENS.includes(c));

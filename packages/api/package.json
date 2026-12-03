@@ -57,7 +57,8 @@
     "./cron/notification-retry": "./src/cron/notification-retry.ts",
     "./cron/badge-refresh": "./src/cron/badge-refresh.ts",
     "./cron/verification-expiry": "./src/cron/verification-expiry.ts",
-    "./cron/order-expiry": "./src/cron/order-expiry.ts"
+    "./cron/order-expiry": "./src/cron/order-expiry.ts",
+    "./cron/entitlement-expiry": "./src/cron/entitlement-expiry.ts"
   },
   "scripts": {
     "test": "vitest run",

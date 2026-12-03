@@ -17,6 +17,7 @@ describe('system settings defaults (P4.5, reduced to one key in S2.3, plus the s
       offer_counter_cap: 10, // _cfg('offer_counter_cap')
       spot_check_rate: 0.2, // _cfg('spot_check_rate')
       vat_rate: 0.15, // _cfg('vat_rate'), Ethiopian VAT (decision Q2)
+      free_window_duration_days: 30, // _cfg('free_window_duration_days'), the free launch window's slot (S4.3)
     });
     expect(Object.keys(SYSTEM_SETTING_DEFAULTS).sort()).toEqual([...SYSTEM_SETTING_KEYS].sort());
     expect(Object.keys(SYSTEM_SETTING_BOUNDS).sort()).toEqual([...SYSTEM_SETTING_KEYS].sort());
@@ -82,7 +83,11 @@ describe('validateSettingsPatch', () => {
   it('reads the spot-check rate from a Decimal column', async () => {
     const decimal = { toString: () => '0.350' }; // what Prisma returns for numeric(4,3)
     const s = await getSystemSettings({ systemConfiguration: { findFirst: async () => ({ offer_counter_cap: 4, spot_check_rate: decimal }) } } as never);
-    expect(s).toEqual({ offer_counter_cap: 4, spot_check_rate: 0.35, vat_rate: 0.15 });
+    expect(s).toEqual({ offer_counter_cap: 4, spot_check_rate: 0.35, vat_rate: 0.15, free_window_duration_days: 30 });
+  });
+  it('free_window_duration_days is a whole number of days from 1 to 365', () => {
+    for (const ok of [1, 30, 60, 365]) expect(validateSettingsPatch({ free_window_duration_days: ok })).toEqual({ data: { free_window_duration_days: ok } });
+    for (const bad of [0, -1, 366, 30.5, NaN]) expect('error' in validateSettingsPatch({ free_window_duration_days: bad }), String(bad)).toBe(true);
   });
   it('ignores a key that is no longer a setting (the dropped v1 knobs cannot be written back)', () => {
     expect(validateSettingsPatch({ reserve_ttl_hours: 10 } as never)).toEqual({ data: {} });

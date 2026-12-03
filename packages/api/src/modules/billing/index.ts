@@ -4,8 +4,34 @@
  * Re-export only what other modules may call.
  */
 
-export { DEFAULT_SLOT_DAYS, attachedListingSlot, consumeListingSlot, hasActiveSubscription, returnListingSlot } from './entitlements';
-export type { ListingSlot, ListingSlotSource, SlotListing } from './entitlements';
+// S4.3: entitlements, the one gate for anything paid (replaces the S3.1 stubs).
+export {
+  DEFAULT_SLOT_DAYS,
+  attachedListingSlot,
+  consumeBoost,
+  consumeListingSlot,
+  expireDue,
+  getUserEntitlementLedger,
+  grant,
+  hasActiveSubscription,
+  listMyEntitlements,
+  listUserEntitlements,
+  release,
+} from './entitlements';
+export type {
+  BoostEntitlement,
+  EntitlementCategory,
+  EntitlementKindValue,
+  EntitlementPurpose,
+  EntitlementRow,
+  EntitlementSourceValue,
+  EntitlementStatusValue,
+  GrantInput,
+  LedgerRow,
+  ListingSlot,
+  ListingSlotSource,
+  SlotListing,
+} from './entitlements';
 
 // S4.1: the catalog, the plans and the company bank accounts.
 export { MAX_QUOTE_ITEMS, MAX_QUOTE_QUANTITY, getCatalogAdmin, getPriceSheet, quote, setPrice, setProductActive } from './catalog';

@@ -54,8 +54,17 @@ export const BILLING_ERRORS: Readonly<Record<string, string>> = {
   invalid_payer_name: 'Enter the name on the bank transfer, up to 160 characters.',
   invalid_paid_at: 'Enter the date and time the transfer was made; it cannot be in the future.',
   receipt_not_uploaded: 'The receipt file was not found. Upload it again before submitting.',
-  reason_required: 'Choose a reason before rejecting this payment.',
+  reason_required: 'Write a reason first, in a few words (up to 500 characters).',
+  // entitlements (S4.3)
+  profile_not_found: 'That user no longer exists.',
+  invalid_target: 'Stock can only be granted to a member who lists, not to a staff account.',
+  invalid_duration: 'Enter a whole number of days from 1 to 365. A refresh has no duration.',
+  invalid_category: 'Only a listing slot has a category or a purpose.',
+  invalid_valid_until: 'The date the stock runs out must be in the future.',
+  listing_slot_unavailable: 'There is no listing slot left to use.',
+  boost_unavailable: 'There is no boost of that kind left to use.',
   // every caller
+  unauthenticated: 'Sign in again to continue.',
   forbidden: 'You do not have permission to change this.',
   account_suspended: 'Your account is suspended, so you cannot change anything right now.',
 };

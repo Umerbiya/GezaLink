@@ -38,6 +38,8 @@ export const SCHEDULE: ScheduleEntry[] = [
   // v2 S4.2. Hourly: a 72h payment window needs finer granularity than the daily crons (the T-24h reminder would
   // otherwise miss its window by up to 23 hours on a once-a-day schedule).
   { cron: '0 * * * *', targets: [job('order-expiry')] },
+  // v2 S4.3. Hourly too, five minutes later: a staff grant can be given a few hours of life.
+  { cron: '5 * * * *', targets: [job('entitlement-expiry')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

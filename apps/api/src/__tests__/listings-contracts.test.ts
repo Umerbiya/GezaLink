@@ -141,6 +141,14 @@ describe.skipIf(!hasDatabase)('listings contracts: a lister over HTTP (database)
     await prisma.listingMedia.deleteMany({ where: { listing_id: { in: listingIds } } });
     await prisma.listingPriceHistory.deleteMany({ where: { listing_id: { in: listingIds } } });
     await prisma.listingRevision.deleteMany({ where: { listing_id: { in: listingIds } } });
+    // a submit takes a slot (S4.3), and the ledger of it is append only: no application role may delete it, so the connecting superuser
+    // does, with triggers off. Only this suite's own profiles' rows.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE NONE`);
+      await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
+      await tx.$executeRaw`DELETE FROM public.entitlement_ledger WHERE entitlement_id IN (SELECT id FROM public.entitlements WHERE user_id = ANY(${made.profiles}::uuid[]))`;
+      await tx.$executeRaw`DELETE FROM public.entitlements WHERE user_id = ANY(${made.profiles}::uuid[])`;
+    });
     await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
     await prisma.verification.deleteMany({ where: { profile_id: { in: made.profiles } } });
     await prisma.profile.deleteMany({ where: { id: { in: made.profiles } } });

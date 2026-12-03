@@ -167,10 +167,10 @@ describe('route surface / internal routes', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('registers all seven cron jobs, including notifications (Phase 9; six removed in v2 S1.4, three more in S2.2; badge-refresh and verification-expiry added in S3.4; order-expiry added in S4.2)', async () => {
+  it('registers all eight cron jobs, including notifications (Phase 9; six removed in v2 S1.4, three more in S2.2; badge-refresh and verification-expiry added in S3.4; order-expiry added in S4.2; entitlement-expiry added in S4.3)', async () => {
     const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
-    expect(CRON_JOB_NAMES).toHaveLength(7);
-    expect([...CRON_JOB_NAMES].sort()).toEqual(['badge-refresh', 'listing-lifecycle', 'media-reconcile', 'notifications', 'notify-saved-searches', 'order-expiry', 'verification-expiry']);
+    expect(CRON_JOB_NAMES).toHaveLength(8);
+    expect([...CRON_JOB_NAMES].sort()).toEqual(['badge-refresh', 'entitlement-expiry', 'listing-lifecycle', 'media-reconcile', 'notifications', 'notify-saved-searches', 'order-expiry', 'verification-expiry']);
     // `processNotificationRetries` was extracted into
     // `packages/api/src/cron/notification-retry.ts` (no `'use server'`, no
     // `next/*` import) so it can run here and from `apps/scheduler`. See that
@@ -186,10 +186,10 @@ describe('route surface / internal routes', () => {
       fs.readFileSync(new URL('../routes/internal/index.ts', import.meta.url), 'utf8'),
     );
     const ids = [...source.matchAll(/lockId: (\d+)/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(7);
-    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(7);
+    expect(ids).toHaveLength(8);
+    expect(new Set(ids).size, `duplicate lock ids: ${ids.join(', ')}`).toBe(8);
     // S3.4: the two new ids are the next two free ones; S4.2 adds the next one after that; none of the retired ones is reused
-    expect(ids).toEqual(expect.arrayContaining(['2015', '2016', '2017']));
+    expect(ids).toEqual(expect.arrayContaining(['2015', '2016', '2017', '2018']));
     for (const retired of ['2002', '2003', '2004', '2005', '2007', '2009', '2010', '2011', '2012', '2013', '2014']) expect(ids).not.toContain(retired);
   });
 
