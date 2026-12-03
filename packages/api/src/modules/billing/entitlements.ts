@@ -17,7 +17,7 @@
  * | `release` | the lister, or the moderator who rejects | the slot a listing held comes back as a `credit` row (decision Q3) |
  * | `consumeBoost` | the lister (S4.5's `applyBoost`) | one boost or refresh entitlement, same ordering, no free-window mint |
  * | `grant` | Admin, Finance (`entitlement.grant`) | goodwill stock for another user, with a logged reason |
- * | `expireDue` | the `entitlement-expiry` cron (service role) | unspent stock past its `valid_until` |
+ * | `expireDue` | the `boost-expiry` cron (service role) | unspent stock past its `valid_until` |
  * | `listUserEntitlements` / `getUserEntitlementLedger` | Admin, Finance | the grant UI's reads |
  *
  * The writes are SQL doors (`SECURITY DEFINER`, in the S4.3 migration), because the status guard (`entity = 'entitlement'`) needs the
@@ -124,7 +124,7 @@ let savepoints = 0;
  * means to handle (`listing_slot_unavailable`) would leave every later statement failing with `25P02`. The error that comes back is
  * a `DomainError` with the door's bare code; anything that is not a bare code (a driver failure) is rethrown as it was.
  */
-async function door<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
+export async function door<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
   const sp = `sp_entitlement_${savepoints++}`;
   await tx.$executeRawUnsafe(`SAVEPOINT ${sp}`);
   try {
@@ -315,7 +315,7 @@ export async function listMyEntitlements(tx: Tx, actor: Actor): Promise<{ availa
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * Unspent stock past its `valid_until` becomes `expired` (cron `entitlement-expiry`; S4.5 folds it into `boost-expiry`). A consumed
+ * Unspent stock past its `valid_until` becomes `expired` (run by the `boost-expiry` cron since S4.5, which folded in the S4.3 job of its own). A consumed
  * row is left alone: the listing or boost it backs has its own clock. Returns how many rows moved.
  */
 export async function expireDue(db: Pick<Tx, '$queryRaw'>): Promise<{ expired: number }> {

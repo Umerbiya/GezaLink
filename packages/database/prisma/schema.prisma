@@ -260,6 +260,7 @@ model City {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
   sub_cities SubCity[]
+  boosts     ListingBoost[]
 
   @@map("cities")
   @@schema("public")
@@ -332,6 +333,10 @@ model Listing {
   // publish, renew and Refresh and is what "Recommended" sorts by.
   published_at DateTime? @db.Timestamptz(6)
   ranked_at    DateTime? @db.Timestamptz(6)
+
+  /// S4.5: 0 to 100, the tie-breaker of the "Recommended" sort (photos, description length, a document badge). A cache the boost
+  /// cron refreshes (`_refresh_listing_quality`); never written by application code.
+  quality_score Int @default(dbgenerated("0")) @db.SmallInt
 
   // Hash of the content a moderator last approved (S3.1): lets a renewal after expiry skip re-review when nothing changed.
   // Written only by `_move_listing` and `_stamp_listing_review`.
@@ -476,13 +481,14 @@ model Listing {
   // CHILD RELATIONS
   // ==========================================================================
 
-  property_metadata PropertyMetadata?
-  price_history     ListingPriceHistory[]
-  revisions         ListingRevision[]
-  moderation_checks ListingModerationCheck[]
-  spot_checks       ListingSpotCheck[]
-  order_items       OrderItem[]
+  property_metadata     PropertyMetadata?
+  price_history         ListingPriceHistory[]
+  revisions             ListingRevision[]
+  moderation_checks     ListingModerationCheck[]
+  spot_checks           ListingSpotCheck[]
+  order_items           OrderItem[]
   entitlements_consumed Entitlement[]
+  boosts                ListingBoost[]
 
   media ListingMedia[]
 
@@ -1112,14 +1118,14 @@ model OrderItem {
 // One row per attempt or refund. `submitReceipt` inserts a new `pending` row every time rather than editing an
 // earlier one, so a rejected attempt stays in the history.
 model Payment {
-  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  order_id     String          @db.Uuid
-  order        Order           @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  provider     String          @default("manual_bank")
-  amount       Decimal         @db.Decimal(15, 2)
-  status       PaymentStatus   @default(pending)
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id     String           @db.Uuid
+  order        Order            @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  provider     String           @default("manual_bank")
+  amount       Decimal          @db.Decimal(15, 2)
+  status       PaymentStatus    @default(pending)
   provider_ref String?
-  created_at   DateTime        @default(now()) @db.Timestamptz(6)
+  created_at   DateTime         @default(now()) @db.Timestamptz(6)
   receipts     PaymentReceipt[]
 
   @@index([order_id, created_at(sort: Desc)])
@@ -1284,6 +1290,11 @@ model SystemConfiguration {
   /// (1 or 0) in SQL and `isBillingEnforced()` in TypeScript. Carried into every new version by `updateSystemConfig`.
   billing_enforce           Boolean @default(false)
   free_window_duration_days Int     @default(30)
+
+  /// S4.5 (spec monetization §4): how many Premium listings the strip at the top of a search carries, and how many Featured listings
+  /// a city's carousel shows at a time (a city's inventory is three times that). Read through `_cfg()` and `getSystemSettings()`.
+  premium_slots_per_page  Int @default(3)
+  featured_slots_per_city Int @default(4)
 
   // Who created this version (an admin). Soft FK to profiles.id.
   created_by_id String?  @db.Uuid
@@ -1581,29 +1592,84 @@ enum EntitlementStatus {
 // `_consume_boost`, `_release_listing_slot`, `_expire_entitlements`, `_mint_order_entitlements`) are the only writers, and the
 // guard trigger (entity `entitlement`) checks every status edge. `subscription_id` has no relation until S4.6.
 model Entitlement {
-  id                     String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id                String             @db.Uuid
-  user                   Profile            @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id                     String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                String              @db.Uuid
+  user                   Profile             @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   kind                   EntitlementKind
   category               ListingCategory?
   purpose                ListingPurpose?
   duration_days          Int?
   source                 EntitlementSource
-  source_order_item_id   String?            @db.Uuid
-  source_order_item      OrderItem?         @relation(fields: [source_order_item_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  source_ordinal         Int                @default(1)
-  subscription_id        String?            @db.Uuid
-  status                 EntitlementStatus  @default(available)
-  consumed_by_listing_id String?            @db.Uuid
-  consumed_by_listing    Listing?           @relation(fields: [consumed_by_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  consumed_at            DateTime?          @db.Timestamptz(6)
-  valid_until            DateTime?          @db.Timestamptz(6)
-  created_at             DateTime           @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  source_order_item_id   String?             @db.Uuid
+  source_order_item      OrderItem?          @relation(fields: [source_order_item_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  source_ordinal         Int                 @default(1)
+  subscription_id        String?             @db.Uuid
+  status                 EntitlementStatus   @default(available)
+  consumed_by_listing_id String?             @db.Uuid
+  consumed_by_listing    Listing?            @relation(fields: [consumed_by_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  consumed_at            DateTime?           @db.Timestamptz(6)
+  valid_until            DateTime?           @db.Timestamptz(6)
+  created_at             DateTime            @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
   ledger                 EntitlementLedger[]
+  boost                  ListingBoost?       @relation("BoostEntitlement")
+  credited_boosts        ListingBoost[]      @relation("BoostCredit")
 
   @@unique([source_order_item_id, source_ordinal])
   @@index([user_id, created_at(sort: Desc)])
   @@map("entitlements")
+  @@schema("public")
+}
+
+// ============================================================================
+// BILLING: BOOSTS (S4.5, spec monetization §4)
+// ============================================================================
+
+enum BoostKind {
+  premium
+  featured
+  refresh
+
+  @@schema("public")
+}
+
+enum BoostStatus {
+  scheduled
+  active
+  ended
+  cancelled
+
+  @@schema("public")
+}
+
+/// A boost a lister spent an entitlement on. Written only by the SQL doors (`_apply_boost`, `_cancel_my_boost`, the cron's
+/// `_boost_tick`, the listing trigger); status moves under the guard entity `boost`. A Refresh is instant and is written `ended`.
+/// "Live" means `status = active AND starts_at <= now() AND ends_at > now()` on a discoverable listing (view `active_listing_boosts`).
+model ListingBoost {
+  id                    String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id            String       @db.Uuid
+  listing               Listing      @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  kind                  BoostKind
+  entitlement_id        String       @unique @db.Uuid
+  entitlement           Entitlement  @relation("BoostEntitlement", fields: [entitlement_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  /// The city the listing was in when the boost was applied (Featured only): the inventory counts by it.
+  city_id               String?      @db.Uuid
+  city                  City?        @relation(fields: [city_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  duration_days         Int?
+  starts_at             DateTime     @db.Timestamptz(6)
+  ends_at               DateTime?    @db.Timestamptz(6)
+  status                BoostStatus
+  cancelled_at          DateTime?    @db.Timestamptz(6)
+  cancel_reason         String?
+  credit_entitlement_id String?      @db.Uuid
+  credit_entitlement    Entitlement? @relation("BoostCredit", fields: [credit_entitlement_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  started_notified_at   DateTime?    @db.Timestamptz(6)
+  ending_notified_at    DateTime?    @db.Timestamptz(6)
+  created_at            DateTime     @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at            DateTime     @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([kind, status, starts_at, ends_at])
+  @@index([listing_id, created_at(sort: Desc)])
+  @@map("listing_boosts")
   @@schema("public")
 }
 

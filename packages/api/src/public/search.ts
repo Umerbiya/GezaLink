@@ -9,6 +9,17 @@ import { LISTING_DISCOVERABLE } from '../listing-visibility';
 import { loadCardBadges, NO_BADGES, type CardBadges } from './listing-badges';
 import * as Sentry from '@sentry/nextjs';
 import { getErrorName, getErrorStack } from '../errors';
+import {
+  decodeCursor,
+  DEFAULT_SORT,
+  encodeCursor,
+  liveBoost,
+  MAX_PREMIUM_CANDIDATES,
+  organicOrderBy,
+  pickFeatured,
+  pickPremium,
+  type FeaturedScope,
+} from '../modules/discovery';
 
 // ============================================================================
 // TYPES
@@ -72,8 +83,12 @@ export interface SearchListingResult {
 }
 
 export interface SearchResult {
+  /** The organic results of this page, in the order the sort says. Never contains a listing of `premium`. */
   items: SearchListingResult[];
+  /** The Premium strip (first page only; empty on every later page): filter-matched, rotated hourly, shown with a "Premium" label (R2). */
+  premium: SearchListingResult[];
   nextCursor: string | null;
+  /** Every listing that matches, the Premium ones included: `premium` plus all organic pages is `total`. */
   total: number;
 }
 
@@ -230,22 +245,12 @@ export function buildWhere(filters: SearchFilters): Prisma.ListingWhereInput {
 // ============================================================================
 // BUILD ORDER BY
 // ============================================================================
+// Recommended (`relevance`, the default): ranked_at, then quality. Newest: published_at. Price sorts ignore boosts. See modules/discovery/ranking.ts.
 
 export function buildOrderBy(
-  sort: SearchSort = 'newest'
+  sort: SearchSort = DEFAULT_SORT
 ): Prisma.ListingOrderByWithRelationInput[] {
-  switch (sort) {
-    case 'price_asc':
-      return [{ price: 'asc' }, { activated_at: 'desc' }];
-    case 'price_desc':
-      return [{ price: 'desc' }, { activated_at: 'desc' }];
-    case 'relevance':
-    case 'newest':
-    default:
-      // Recommended / newest: the rank clock (set at publish, renew and Refresh), then newest activation.
-      // No tier or boost term: boosted placement returns as its own slots with S4.5, not as a sort key.
-      return [{ ranked_at: { sort: 'desc', nulls: 'last' } }, { activated_at: 'desc' }];
-  }
+  return organicOrderBy(sort);
 }
 
 // ============================================================================
@@ -253,6 +258,91 @@ export function buildOrderBy(
 // ============================================================================
 
 const PAGE_SIZE = 24;
+
+/** `system_configuration.premium_slots_per_page` (`_cfg`): the places in the Premium strip. A failed read is the default, never an empty strip. */
+async function premiumSlots(db: Pick<SearchDb, '$queryRaw'> = prisma): Promise<number> {
+  try {
+    const rows = await db.$queryRaw<{ n: number }[]>`SELECT public._cfg('premium_slots_per_page')::integer AS n`;
+    return rows[0]?.n ?? 3;
+  } catch (err: unknown) {
+    logger.warn({ action: 'premiumSlots', error_type: getErrorName(err) });
+    return 3;
+  }
+}
+
+/** `system_configuration.featured_slots_per_city`: the places in a city's Featured carousel. */
+async function featuredSlots(db: Pick<SearchDb, '$queryRaw'> = prisma): Promise<number> {
+  try {
+    const rows = await db.$queryRaw<{ n: number }[]>`SELECT public._cfg('featured_slots_per_city')::integer AS n`;
+    return rows[0]?.n ?? 4;
+  } catch (err: unknown) {
+    logger.warn({ action: 'featuredSlots', error_type: getErrorName(err) });
+    return 4;
+  }
+}
+
+/** What the search reads through: the service-role client in production, a rolled-back transaction in the tests. */
+export type SearchDb = Pick<typeof prisma, 'listing' | '$queryRaw'>;
+
+/**
+ * The search itself, without the rate limit, the sanitising and the tracing around it. `now` is the moment the rotation and "live" are
+ * read at. Page 1 (no cursor) carries the Premium strip; every later page is organic only and leaves out the ids the cursor carries.
+ */
+export async function runSearch(db: SearchDb, filters: SearchFilters, cursor?: string, now: Date = new Date()): Promise<SearchResult> {
+  const sort = filters.sort ?? DEFAULT_SORT;
+  const orderBy = buildOrderBy(sort);
+  const whereNormal = buildWhere(filters);
+
+  // A cursor that is not ours is the end of the list, not an error the visitor can act on.
+  const page = cursor ? decodeCursor(cursor) : { after: null, exclude: [] as string[] };
+  if (!page) return { items: [], premium: [], nextCursor: null, total: 0 };
+
+  // The Premium strip is the first page only. Its candidates come from the very same `where` as the organic results, so a
+  // Premium listing that does not match every filter can never be in it; the cursor then carries the strip's ids so every
+  // later page leaves out exactly the listings page 1 showed.
+  let stripIds = page.exclude;
+  let premiumRows: RawSearchListing[] = [];
+  if (!cursor) {
+    const [slots, candidates] = await Promise.all([
+      premiumSlots(db),
+      db.listing.findMany({
+        where: { AND: [whereNormal, liveBoost('premium', now)] },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+        take: MAX_PREMIUM_CANDIDATES,
+      }),
+    ]);
+    const picked = pickPremium(candidates, { filters: { ...filters }, slots, now }).map((c) => c.id);
+    stripIds = picked;
+    if (picked.length > 0) {
+      const rows = await db.listing.findMany({ where: { id: { in: picked } }, select: SEARCH_SELECT });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      premiumRows = picked.flatMap((id) => byId.get(id) ?? []);
+    }
+  }
+
+  const organicWhere: Prisma.ListingWhereInput = stripIds.length > 0 ? { AND: [whereNormal, { id: { notIn: stripIds } }] } : whereNormal;
+  const [organicRows, total] = await Promise.all([
+    db.listing.findMany({
+      where: organicWhere,
+      select: SEARCH_SELECT,
+      orderBy,
+      take: PAGE_SIZE + 1,
+      ...(page.after ? { cursor: { id: page.after }, skip: 1 } : {}),
+    }),
+    db.listing.count({ where: whereNormal }),
+  ]);
+
+  const hasMore = organicRows.length > PAGE_SIZE;
+  const pageItems = hasMore ? organicRows.slice(0, PAGE_SIZE) : organicRows;
+  const badges = await loadCardBadges([...premiumRows, ...pageItems].map((r) => r.id), db);
+  return {
+    items: pageItems.map((r) => serialize(r, badges.get(r.id))),
+    premium: premiumRows.map((r) => serialize(r, badges.get(r.id))),
+    nextCursor: hasMore ? encodeCursor({ after: pageItems[pageItems.length - 1].id, exclude: stripIds }) : null,
+    total,
+  };
+}
 
 export async function searchListings(
   filters: SearchFilters,
@@ -267,7 +357,7 @@ export async function searchListings(
       await checkRateLimit(getSearchApiLimit());
     } catch {
       logger.warn({ action: 'searchListings', error_type: 'RATE_LIMIT' }, 'Search API rate limited');
-      return { items: [], nextCursor: null, total: 0 };
+      return { items: [], premium: [], nextCursor: null, total: 0 };
     }
 
     // Sanitize the free-text search query
@@ -275,51 +365,16 @@ export async function searchListings(
       filters = { ...filters, q: sanitizeText(filters.q, { maxLength: 200, stripTags: true }) };
     }
 
-    const sort = filters.sort ?? 'newest';
-    const orderBy = buildOrderBy(sort);
-
-    const whereNormal = buildWhere(filters);
-
     try {
-      const [normalRows, normalTotal] = await Promise.all([
-        cursor
-          ? prisma.listing.findMany({
-            where: whereNormal,
-            select: SEARCH_SELECT,
-            orderBy,
-            take: PAGE_SIZE + 1,
-            cursor: { id: cursor },
-            skip: 1,
-          })
-          : prisma.listing.findMany({
-            where: whereNormal,
-            select: SEARCH_SELECT,
-            orderBy,
-            take: PAGE_SIZE + 1,
-          }),
-        prisma.listing.count({ where: whereNormal }),
-      ]);
-
-      const rows = normalRows;
-      const total = normalTotal;
-
-      const hasMore = rows.length > PAGE_SIZE;
-      const pageItems = hasMore ? rows.slice(0, PAGE_SIZE) : rows;
-      const badges = await loadCardBadges(pageItems.map((r) => r.id));
-      const items = pageItems.map((r) => serialize(r, badges.get(r.id)));
-
+      const result = await runSearch(prisma, filters, cursor);
       logger.info({
         action: 'searchListings',
         duration_ms: Date.now() - startTime,
         success: true,
-        result_count: items.length
+        result_count: result.items.length,
+        premium_count: result.premium.length,
       });
-
-      return {
-        items,
-        nextCursor: hasMore ? pageItems[pageItems.length - 1].id : null,
-        total,
-      };
+      return result;
     } catch (err: unknown) {
       logger.error({
         action: 'searchListings',
@@ -364,14 +419,56 @@ export async function countListings(filters: SearchFilters): Promise<number | nu
 // ============================================================================
 
 /**
- * Home-page "Featured" feed: the newest ranked discoverable listings. Boosted placement returns with S4.5 (`listing_boosts`),
- * so until then the strip is simply the top of the default order. Returns [] only when nothing is discoverable.
+ * The Featured carousel (S4.5): live Featured listings only, so the label is true, rotated by hour and capped. The home page asks for
+ * `limit` places across the marketplace; a city's page asks for its own `featured_slots_per_city` (leave `limit` out) among the
+ * listings in that city. Returns [] when nothing is Featured: the page says so rather than filling the carousel with listings that
+ * did not pay for the place.
  */
-export async function getFeaturedListings(limit = 8): Promise<SearchListingResult[]> {
+export async function getFeaturedListings(
+  limit = 8,
+  scope: FeaturedScope = { kind: 'home' },
+): Promise<SearchListingResult[]> {
+  return runFeatured(prisma, limit, scope);
+}
+
+/** `getFeaturedListings` against any client, at any moment: the rotation and "live" are read at `now`. */
+export async function runFeatured(
+  db: SearchDb,
+  limit: number,
+  scope: FeaturedScope = { kind: 'home' },
+  now: Date = new Date(),
+): Promise<SearchListingResult[]> {
+  const candidates = await db.listing.findMany({
+    where: {
+      AND: [
+        { ...LISTING_DISCOVERABLE },
+        liveBoost('featured', now),
+        ...(scope.kind === 'city' ? [{ sub_city: { city_id: scope.cityId } }] : []),
+      ],
+    },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+    take: 500,
+  });
+  const slots = scope.kind === 'city' ? await featuredSlots(db) : limit;
+  const picked = pickFeatured(candidates, { scope, slots, now }).map((c) => c.id);
+  if (picked.length === 0) return [];
+  const rows = await db.listing.findMany({ where: { id: { in: picked } }, select: SEARCH_SELECT });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const ordered = picked.flatMap((id) => byId.get(id) ?? []);
+  const badges = await loadCardBadges(ordered.map((r) => r.id), db);
+  return ordered.map((r) => serialize(r, badges.get(r.id)));
+}
+
+/**
+ * The newest listings (by `published_at`, which a Refresh cannot move): what the home page shows under its own, honest heading
+ * while nothing is Featured, so the page is never an empty box before the first boost is sold.
+ */
+export async function getLatestListings(limit = 8): Promise<SearchListingResult[]> {
   const rows = await prisma.listing.findMany({
     where: { ...LISTING_DISCOVERABLE },
     select: SEARCH_SELECT,
-    orderBy: buildOrderBy('newest'),
+    orderBy: organicOrderBy('newest'),
     take: limit,
   });
   const badges = await loadCardBadges(rows.map((r) => r.id));

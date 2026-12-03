@@ -865,3 +865,20 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S4.4 | `notice order.expired` | Order {ref} expired because we did not receive a payment in time. A listing that was waiting on it is a draft again. Open your listings to start again. | ክፍያ በጊዜው ስላልደረሰን ትዕዛዝ {ref} ጊዜው አልፎበታል። በትዕዛዙ ላይ ይጠባበቅ የነበረ ዝርዝር ወደ ረቂቅ ተመልሷል። እንደገና ለመጀመር ዝርዝሮችዎን ይክፈቱ። |  |
 | S4.4 | `notice order.reminder` | Order {ref} expires in less than 24 hours. Pay and upload your receipt before then, or the order will be cancelled. | ትዕዛዝ {ref} ከ24 ሰዓት በታች ጊዜ ውስጥ ያበቃል። ከዚያ በፊት ከፍለው ደረሰኝዎን ይጫኑ፤ አለበለዚያ ትዕዛዙ ይሰረዛል። |  |
 | S4.4 | `notice listing.slot_expiring` | Your listing {title} ends in {n} days. Renew it to keep it visible in search. | ዝርዝርዎ {title} በ{n} ቀን ውስጥ ያበቃል። በፍለጋ ውስጥ እንዲታይ ለማድረግ ያድሱት። | Titles: ዝርዝርዎ ሊያበቃ ነው (7 days) / ዝርዝርዎ ነገ ያበቃል (1 day). |
+| S4.5 | `portal boost.title` | Boost this listing | ይህን ዝርዝር ያስተዋውቁ |  |
+| S4.5 | `portal boost.premium.what` | Your listing appears in a labelled strip at the top of the searches it matches, and is never repeated in the list below. | ዝርዝርዎ ከሚመሳሰሉ ፍለጋዎች አናት ላይ በተሰየመ ክፍል ውስጥ ይታያል፤ ከታች ባለው ዝርዝር ውስጥ አይደገምም። |  |
+| S4.5 | `portal boost.featured.what` | Your listing is shown on the home page and in its city, with a Featured badge and a gold border. Places are limited per city. | ዝርዝርዎ በመነሻ ገጽና በከተማው ውስጥ በተመራጭ ምልክትና በወርቃማ ጠርዝ ይታያል። ቦታዎች በከተማ የተገደቡ ናቸው። |  |
+| S4.5 | `portal boost.refresh.what` | Moves your listing back to the top of the Recommended sort, once every 24 hours. It does not change the Newest sort. | ዝርዝርዎን በ24 ሰዓት አንድ ጊዜ ወደ «የሚመከር» ዝርዝር አናት ይመልሳል። «አዲስ መጀመሪያ» ዝርዝርን አይለውጥም። |  |
+| S4.5 | `portal boost.queuedNote` | Featured places in this city are taken, so this boost would start on {date}. | በዚህ ከተማ ያሉት የተመራጭ ቦታዎች ተይዘዋል፤ ስለዚህ ይህ ማስተዋወቂያ {date} ይጀምራል። |  |
+| S4.5 | `portal boost.blocked.refresh_too_soon` | You can refresh this listing once every 24 hours. Next refresh: {date}. | ዝርዝርን በ24 ሰዓት አንድ ጊዜ ብቻ ማደስ ይቻላል። ቀጣይ ማደስ፦ {date}። |  |
+| S4.5 | `portal card.premium` / `card.featured` | Premium / Featured | ፕሪሚየም / ተመራጭ |  |
+| S4.5 | `portal listings.premiumStripNote` | Promoted placement. These match your search. | የተስተዋወቀ ቦታ። እነዚህ ከፍለጋዎ ጋር ይመሳሰላሉ። |  |
+| S4.5 | `portal listings.relevance` | Recommended | የሚመከር |  |
+| S4.5 | `portal home.latestHomes` | New on Gezalink | በጌዛሊንክ አዲስ |  |
+| S4.5 | `portal home.featuredHomes` | Featured homes | ተመራጭ ቤቶች |  |
+| S4.5 | `app boost.*` (the same sheet; 45 strings) | see the portal rows; `boost.cancelledCredit`: Boost cancelled. {days} days were credited to you. | ማስተዋወቂያው ተሰርዟል። {days} ቀናት ክሬዲት ተጨምረዋል። |  |
+| S4.5 | `app lister.action.boost` | Boost | አስተዋውቅ |  |
+| S4.5 | `app listingError.boost_unavailable` | You have none of that boost in stock. Buy one first. | ከዚህ ማስተዋወቂያ ምንም የለዎትም። መጀመሪያ ይግዙ። |  |
+| S4.5 | `notice boost.started` | The {product} boost for {title} has started. The listing now shows {place}. | ለ{title} የ{product} ማስተዋወቂያ ተጀምሯል። ዝርዝሩ አሁን {place} ይታያል። |  |
+| S4.5 | `notice boost.ending` | The {product} boost for {title} ends within a day. Open the listing to boost it again if you want it to keep its place. | ለ{title} የ{product} ማስተዋወቂያ በአንድ ቀን ውስጥ ያበቃል። ቦታውን ማቆየት ከፈለጉ ዝርዝሩን ከፍተው እንደገና ያስተዋውቁት። |  |
+| S4.5 | `notice boost.cancelled` | The {product} boost for {title} was cancelled because the listing is no longer on the marketplace. The {days} days left were added to your account as a credit. | ዝርዝሩ ከገበያው ስለወጣ ለ{title} የ{product} ማስተዋወቂያ ተሰርዟል። የቀሩት {days} ቀናት ክሬዲት ሆነው ተጨምረዋል። |  |

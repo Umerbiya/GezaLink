@@ -176,3 +176,112 @@ export const requestReceiptUpload = defineEndpoint({
   errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status', 'unsupported_format', 'file_too_large'],
   summary: 'A presigned PUT into the private bucket for one receipt file (a photo or a PDF, up to 8 MB). Send the key back in the receipt.',
 });
+
+// ---------------------------------------------------------------------------------------------
+// Boosts (S4.5, spec monetization §4)
+// ---------------------------------------------------------------------------------------------
+
+export const boostKind = z.enum(['premium', 'featured', 'refresh']);
+export const boostStatus = z.enum(['scheduled', 'active', 'ended', 'cancelled']);
+
+const boostView = z.object({
+  id,
+  listing_id: id,
+  kind: boostKind,
+  status: boostStatus,
+  starts_at: z.string(),
+  ends_at: z.string().nullable(),
+  duration_days: z.number().int().nullable(),
+  cancelled_at: z.string().nullable(),
+  cancel_reason: z.string().nullable(),
+  days_credited: z.number().int(),
+});
+
+const boostOption = z.object({
+  product_id: id,
+  price_id: id,
+  kind: boostKind,
+  duration_days: z.number().int().nullable(),
+  pack_size: z.number().int().nullable(),
+  name_en: z.string(),
+  name_am: z.string(),
+  currency: z.literal('ETB'),
+  total: z.string(),
+  vat_amount: z.string(),
+  subtotal: z.string(),
+  /** Featured only: when it would start for this listing. */
+  starts_at: z.string().nullable(),
+  /** Featured only: the city is full, so it waits until `starts_at`. */
+  queued: z.boolean(),
+});
+
+export const boostPlan = z.object({
+  listing_id: id,
+  status: z.string(),
+  boostable: z.boolean(),
+  blockers: z.array(z.object({ kind: boostKind, blocker: z.string().nullable(), next_at: z.string().nullable() })),
+  boosts: z.array(boostView),
+  stock: z.array(z.object({ kind: boostKind, duration_days: z.number().int().nullable(), count: z.number().int() })),
+  options: z.array(boostOption),
+  billing_enforce: z.boolean(),
+});
+
+const BOOST_ERRORS = [
+  'forbidden',
+  'account_suspended',
+  'not_found',
+  'listing_not_boostable',
+  'boost_already_applied',
+  'refresh_too_soon',
+  'boost_unavailable',
+  'invalid_duration',
+] as const;
+
+export const getBoostPlan = defineEndpoint({
+  method: 'GET',
+  path: '/listings/:id/boosts',
+  auth: 'required',
+  input: z.object({ id }),
+  output: boostPlan,
+  errors: ['forbidden', 'not_found'],
+  summary: 'The Boost sheet for one of the caller\'s listings: what it can take now and why not, what is running, the stock, the products with price and (Featured) the date each would start. Spends nothing.',
+});
+
+export const applyBoost = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/boosts',
+  auth: 'required',
+  input: z.object({ id, kind: boostKind, duration_days: z.number().int().min(1).max(365).nullable().optional() }),
+  output: z.object({
+    boost_id: id,
+    kind: boostKind,
+    status: boostStatus,
+    starts_at: z.string(),
+    ends_at: z.string().nullable(),
+    duration_days: z.number().int().nullable(),
+    source: z.enum(['order', 'subscription', 'grant', 'migration', 'credit']),
+  }),
+  errors: [...BOOST_ERRORS],
+  summary: 'Spend one unit of stock on a listing. Premium starts now; Featured starts now or, in a full city, on the date the plan showed (status scheduled); Refresh moves the rank clock to now (once per 24 hours).',
+});
+
+export const buyBoost = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/boost-order',
+  auth: 'required',
+  input: z.object({ id, product_id: id }),
+  output: order,
+  // One line, quantity 1, so the empty / too-many / quantity refusals of a general checkout cannot happen here.
+  errors: ['forbidden', 'account_suspended', 'product_not_found', 'product_not_available', 'price_not_set', 'reference_exhausted', 'not_found', 'listing_not_boostable'],
+  summary: 'Buy a boost for a listing: an order that applies the boost when Finance confirms the payment.',
+});
+
+export const cancelBoost = defineEndpoint({
+  method: 'POST',
+  path: '/boosts/:id/cancel',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ credited: z.boolean(), days_credited: z.number().int(), credit_id: id.nullable() }),
+  errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status'],
+  summary: 'End your own Premium or Featured boost. Three or more whole days left come back as a credit of the same kind.',
+});

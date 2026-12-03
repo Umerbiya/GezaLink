@@ -7,7 +7,6 @@ import {
   Maximize,
   MapPin,
   Percent,
-  Zap,
 } from 'lucide-react-native';
 import { memo } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -19,6 +18,8 @@ import { DiscountCountdown } from '@/components/ui/discount-countdown';
 import { cn } from '@/lib/cn';
 import { formatPriceCompact } from '@/lib/format';
 import { discountPercent, isDiscountActive } from '@/services/listings';
+import { isFeatured, isPremium } from '@/lib/boost';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import type { Property } from '@/types/property';
@@ -66,6 +67,7 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
   className,
 }: PropertyFeedCardProps) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const gallery = property.images?.length ? property.images : [property.coverImage];
   const discountActive = isDiscountActive(property);
   const discountPct = discountPercent(property);
@@ -90,9 +92,9 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
               icon={<Percent size={12} color={colors.white} strokeWidth={2.5} />}
             />
           ) : null}
-          {property.boosted ? (
-            <Badge tone="glassDark" label="Boosted" icon={<Zap size={12} color={colors.white} strokeWidth={2.5} />} />
-          ) : null}
+          {/* S4.5 (D17, R2): boost badges are status badges: a plain pill, never "verified". A Premium card is always labelled. */}
+          {isFeatured(property) ? <Badge tone="gold" label={t('badges.listing.featured')} /> : null}
+          {isPremium(property) ? <Badge tone="glassDark" label={t('badges.listing.premium')} /> : null}
           {/* D17: only a moderator-approved document earns a trust badge here, never the phone one. */}
           <TrustBadges badges={property.trustBadges} card variant="overlay" size="sm" />
         </View>

@@ -170,7 +170,8 @@ describe('error contract / every client key is producible', () => {
     // 54 → 68 in S4.4: the fourteen codes of the posting fee (duration_required, invalid_duration, posting_fee_unavailable,
     // payment_under_review, product_not_found, product_not_available, price_not_set, reference_exhausted, order_not_found,
     // receipt_key_mismatch, invalid_sha256, invalid_payer_name, invalid_paid_at, receipt_not_uploaded), added to `listing-errors.ts`.
-    expect(clientKeys.size).toBe(68);
+    // 68 → 72 in S4.5: the four codes of the Boost sheet (listing_not_boostable, boost_already_applied, refresh_too_soon, boost_unavailable).
+    expect(clientKeys.size).toBe(72);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

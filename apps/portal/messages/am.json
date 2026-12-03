@@ -58,7 +58,11 @@
     "exploreMap": "ካርታውን ያስሱ",
     "ownerBandTitle": "ንብረትዎን በGezaLink ያስመዝግቡ",
     "ownerBandBody": "የተረጋገጡ ተከራዮችንና ገዢዎችን ያግኙ። የካርታ ማረጋገጫው ገበያው ለሁሉም ታማኝ እንዲሆን ያደርጋል።",
-    "ownerBandCta": "ንብረት ያስመዝግቡ"
+    "ownerBandCta": "ንብረት ያስመዝግቡ",
+    "featuredHomes": "ተመራጭ ቤቶች",
+    "featuredHomesSubtitle": "ባለቤቶቻቸው ወደ መነሻ ገጽ ያስተዋወቋቸው ዝርዝሮች",
+    "latestHomes": "በጌዛሊንክ አዲስ",
+    "latestHomesSubtitle": "እንደወጡ የሚታዩ አዳዲስ ዝርዝሮች"
   },
   "listings": {
     "title": "ንብረቶችን ፈልግ",
@@ -66,7 +70,7 @@
     "priceAsc": "ዋጋ: ከዝቅተኛ ወደ ከፍተኛ",
     "priceDesc": "ዋጋ: ከከፍተኛ ወደ ዝቅተኛ",
     "newest": "አዲስ መጀመሪያ",
-    "relevance": "ተዛማጅነት",
+    "relevance": "የሚመከር",
     "sortAria": "ማስታወቂያዎችን ደርድር",
     "searchAria": "ማስታወቂያዎችን ፈልግ",
     "loadMore": "ተጨማሪ ጫን",
@@ -135,7 +139,9 @@
     "sortedBy": "የተደረደረው፦ {sort}",
     "loadedOf": "{loaded} ከ{total}",
     "exploreStripAria": "ቅናሾች እና መጪ ጉብኝቶች",
-    "dismiss": "ዝጋ"
+    "dismiss": "ዝጋ",
+    "premiumStripTitle": "ፕሪሚየም ዝርዝሮች",
+    "premiumStripNote": "የተስተዋወቀ ቦታ። እነዚህ ከፍለጋዎ ጋር ይመሳሰላሉ።"
   },
   "listingDetail": {
     "title": "የንብረት ዝርዝሮች",
@@ -231,7 +237,11 @@
     "specArea": "{area} ካሬ ሜትር",
     "new": "አዲስ",
     "photosOf": "የ{title} ፎቶዎች",
-    "priceReduced": "ዋጋ ቀንሷል"
+    "priceReduced": "ዋጋ ቀንሷል",
+    "premium": "ፕሪሚየም",
+    "featured": "ተመራጭ",
+    "premiumHint": "የተስተዋወቀ ቦታ",
+    "featuredHint": "በባለቤቱ የተስተዋወቀ"
   },
   "amenities": {
     "title": "አገልግሎቶች",
@@ -963,7 +973,8 @@
       "archive": "ሰርዝ",
       "more": "ለ{title} ተጨማሪ እርምጃዎች",
       "cancelSubmission": "ወደ ረቂቅ መልስ",
-      "pay": "አሁን ክፈል"
+      "pay": "አሁን ክፈል",
+      "boost": "አስተዋውቅ"
     },
     "bulk": {
       "selected": "{count, plural, one {# ዝርዝር ተመርጧል} other {# ዝርዝሮች ተመርጠዋል}}",
@@ -1445,6 +1456,70 @@
       "order_not_found": "ያንን ትዕዛዝ ማግኘት አልቻልንም።",
       "forbidden": "ይህን ማድረግ አይችሉም።",
       "account_suspended": "መለያዎ ስለታገደ ለውጦች ተቋርጠዋል።"
+    }
+  },
+  "boost": {
+    "title": "ይህን ዝርዝር ያስተዋውቁ",
+    "intro": "{title} እንዴት እንዲታይ እንደሚፈልጉ ይምረጡ። ዝርዝሩ ቢቆም ማስተዋወቂያው መቁጠሩን ይቀጥላል፤ ዝርዝሩ ቢወርድ፣ ቢከራይ ወይም ቢሸጥ ከ3 ቀን በላይ የቀረው የፕሪሚየም ወይም የተመራጭ ማስተዋወቂያ እንደ ክሬዲት ይመለስልዎታል።",
+    "loading": "የማስተዋወቂያ አማራጮችዎን በመጫን ላይ",
+    "notLive": "ማስተዋወቅ የሚቻለው የቀረበ ዝርዝርን ብቻ ነው። መጀመሪያ ዝርዝሩን ይመልሱ ወይም ያድሱት።",
+    "running": "አሁን እየሰራ ያለ",
+    "until": "እስከ {date}",
+    "startsOn": "{date} ይጀምራል",
+    "queuedNote": "በዚህ ከተማ ያሉት የተመራጭ ቦታዎች ተይዘዋል፤ ስለዚህ ይህ ማስተዋወቂያ {date} ይጀምራል።",
+    "startsNow": "እንደተተገበረ ወዲያው ይጀምራል።",
+    "cancel": "ማስተዋወቂያውን ሰርዝ",
+    "cancelled": "ማስተዋወቂያው ተሰርዟል። {days, plural, =0 {ምንም ክሬዲት አልተጨመረም።} one {# ቀን ክሬዲት ተጨምሯል።} other {# ቀናት ክሬዲት ተጨምረዋል።}}",
+    "applied": "ማስተዋወቂያው ተተግብሯል።",
+    "appliedQueued": "ማስተዋወቂያው ተይዟል። {date} ይጀምራል።",
+    "refreshed": "ታድሷል። ዝርዝርዎ በ«የሚመከር» ዝርዝር አናት ላይ ተመልሷል።",
+    "bought": "ትዕዛዝ ተፈጥሯል። ክፍያዎ ሲረጋገጥ ማስተዋወቂያው ይጀምራል።",
+    "days": "{count, plural, one {# ቀን} other {# ቀናት}}",
+    "pack": "{count, plural, one {# ጊዜ ማደስ} other {# ጊዜ ማደስ}}",
+    "inStock": "{count} አለዎት",
+    "use": "አንዱን ተጠቀም",
+    "useDays": "የ{days} ቀን ማስተዋወቂያ ተጠቀም ({count} አለዎት)",
+    "buy": "በ{price} ብር ግዛ",
+    "price": "{price} ብር፣ ተ.እ.ታ ተካቷል",
+    "noStock": "ምንም የለዎትም",
+    "notOnSale": "ገና ለሽያጭ አልቀረበም። በቅርቡ ይመለሱ።",
+    "close": "ዝጋ",
+    "premium": {
+      "name": "ፕሪሚየም",
+      "what": "ዝርዝርዎ ከሚመሳሰሉ ፍለጋዎች አናት ላይ በተሰየመ ክፍል ውስጥ ይታያል፤ ከታች ባለው ዝርዝር ውስጥ አይደገምም።",
+      "example": "ምሳሌ፦ በቦሌ ባለ2 መኝታ አፓርትመንት ሲፈለግ የእርስዎ ባለ2 መኝታ የቦሌ ዝርዝር መጀመሪያ ይታያል።"
+    },
+    "featured": {
+      "name": "ተመራጭ",
+      "what": "ዝርዝርዎ በመነሻ ገጽና በከተማው ውስጥ በተመራጭ ምልክትና በወርቃማ ጠርዝ ይታያል። ቦታዎች በከተማ የተገደቡ ናቸው።",
+      "example": "ምሳሌ፦ መነሻ ገጹን የሚከፍቱ ጎብኚዎች ዝርዝርዎን በተመራጭ መደርደሪያ ውስጥ ያያሉ።"
+    },
+    "refresh": {
+      "name": "ማደስ",
+      "what": "ዝርዝርዎን በ24 ሰዓት አንድ ጊዜ ወደ «የሚመከር» ዝርዝር አናት ይመልሳል። «አዲስ መጀመሪያ» ዝርዝርን አይለውጥም።",
+      "example": "ምሳሌ፦ ከሦስት ሳምንት በፊት የወጣ ዝርዝር ልክ አሁን እንደተሻሻለ ሆኖ እንደገና ይቀመጣል።"
+    },
+    "blocked": {
+      "listing_not_boostable": "ይህ ዝርዝር አሁን አልቀረበም።",
+      "boost_already_applied": "ይህ ዝርዝር ይህ ማስተዋወቂያ አስቀድሞ እየሰራለት ነው።",
+      "refresh_too_soon": "ዝርዝርን በ24 ሰዓት አንድ ጊዜ ብቻ ማደስ ይቻላል። ቀጣይ ማደስ፦ {date}።"
+    },
+    "errors": {
+      "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
+      "UNAUTHENTICATED": "ለመቀጠል እንደገና ይግቡ።",
+      "listing_not_boostable": "ማስተዋወቅ የሚቻለው የቀረበ ዝርዝርን ብቻ ነው።",
+      "boost_already_applied": "ይህ ዝርዝር ይህ ማስተዋወቂያ አስቀድሞ እየሰራለት ነው።",
+      "refresh_too_soon": "ዝርዝርን በ24 ሰዓት አንድ ጊዜ ብቻ ማደስ ይቻላል።",
+      "boost_unavailable": "ከዚህ ማስተዋወቂያ ምንም የለዎትም። መጀመሪያ ይግዙ።",
+      "invalid_duration": "ይህ የቆይታ ጊዜ አይገኝም።",
+      "invalid_status": "ይህ ማስተዋወቂያ ከእንግዲህ ሊሰረዝ አይችልም።",
+      "forbidden": "ይህን ዝርዝር ማስተዋወቅ አይችሉም።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ማስተዋወቂያ መግዛትም መተግበርም አይችሉም።",
+      "not_found": "ዝርዝሩን ማግኘት አልቻልንም።",
+      "product_not_available": "ይህ ማስተዋወቂያ ለሽያጭ አልቀረበም።",
+      "product_not_found": "ይህ ማስተዋወቂያ ለሽያጭ አልቀረበም።",
+      "price_not_set": "ይህ ማስተዋወቂያ ገና ዋጋ የለውም።",
+      "reference_exhausted": "ትዕዛዙን መፍጠር አልቻልንም። እባክዎ እንደገና ይሞክሩ።"
     }
   }
 }

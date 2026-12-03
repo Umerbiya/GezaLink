@@ -104,6 +104,9 @@ export function useListingActions(onChanged: (result?: DoorResult) => void) {
       case 'reopen':
         void perform(listing, () => reopenListing(listing.id));
         return;
+      case 'boost':
+        router.push({ pathname: '/my-listings/[id]/boost', params: { id: listing.id } });
+        return;
       case 'renew':
         router.push({ pathname: '/my-listings/[id]/renew', params: { id: listing.id } });
         return;

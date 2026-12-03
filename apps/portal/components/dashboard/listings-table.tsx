@@ -16,6 +16,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { BoostDialog } from '@/components/dashboard/boost-dialog';
 import { RenewDialog } from '@/components/dashboard/renew-dialog';
 import { bulkEligibility, editHref, isPubliclyViewable } from '@/lib/dashboard';
 import { errorKey } from '@/lib/lister-errors';
@@ -36,13 +37,13 @@ export interface DashboardRow {
   pending_revision_id: string | null;
 }
 
-type RowAction = 'pause' | 'resume' | 'renew' | 'reopen' | 'archive' | 'rented' | 'sold' | 'cancelSubmission' | 'pay';
+type RowAction = 'boost' | 'pause' | 'resume' | 'renew' | 'reopen' | 'archive' | 'rented' | 'sold' | 'cancelSubmission' | 'pay';
 
 /** The row actions a status allows, in menu order. */
 function rowActions(status: string, purpose: string): RowAction[] {
   switch (status) {
-    case 'active': return ['pause', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
-    case 'under_offer': return ['reopen', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
+    case 'active': return ['boost', 'pause', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
+    case 'under_offer': return ['boost', 'reopen', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
     case 'paused': return ['resume', 'archive'];
     case 'expired': return ['renew', 'archive'];
     case 'pending_payment': return ['pay', 'cancelSubmission'];
@@ -60,6 +61,8 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   // a renewal takes a new slot, so it asks what that costs first (S4.4)
   const [renewing, setRenewing] = useState<{ id: string; title: string } | null>(null);
+  // the Boost sheet (S4.5): what the listing can take, what is running, and what the lister holds or can buy
+  const [boosting, setBoosting] = useState<{ id: string; title: string } | null>(null);
 
   const chosen = useMemo(() => rows.filter((r) => selected.includes(r.id)), [rows, selected]);
   const eligible = useMemo(() => bulkEligibility(chosen), [chosen]);
@@ -72,6 +75,7 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
 
   const runRow = (row: DashboardRow, action: RowAction) => {
     if (action === 'renew') return setRenewing({ id: row.id, title: row.title });
+    if (action === 'boost') return setBoosting({ id: row.id, title: row.title });
     if (action === 'pay') return router.push(`/dashboard/listings/${row.id}/pay`);
     return start(async () => {
       const result = await {
@@ -236,6 +240,7 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
         </Table>
       </div>
       <RenewDialog listing={renewing} onClose={() => setRenewing(null)} />
+      <BoostDialog listing={boosting} onClose={() => setBoosting(null)} />
     </div>
   );
 }

@@ -12,7 +12,7 @@ const SORT_KEY: Record<SearchSort, string> = {
  * "132 homes · Sorted by Newest". Live region, so a filter change announces its new count.
  * Pagination progress ("24 of 132") is owned by `LoadMoreListings`, which knows what has loaded.
  */
-export async function ResultsSummary({ total, sort = 'newest' }: { total: number; sort?: SearchSort }) {
+export async function ResultsSummary({ total, sort = 'relevance' }: { total: number; sort?: SearchSort }) {
   const t = await getTranslations('listings');
   return (
     <p className="text-sm text-muted-foreground" aria-live="polite">

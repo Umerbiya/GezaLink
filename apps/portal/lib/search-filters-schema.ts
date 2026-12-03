@@ -49,7 +49,8 @@ const latLng = z.object({
 
 export const boundsSchema = z.object({ sw: latLng, ne: latLng }).strict();
 
-export const cursorSchema = z.string().uuid();
+/** Opaque to the client: a bare uuid (pre-S4.5) or the base64url cursor of `modules/discovery/ranking.ts`. `searchListings` validates the content. */
+export const cursorSchema = z.string().min(1).max(800).regex(/^[A-Za-z0-9_-]+$/);
 
 /**
  * Guest favorites / recently-viewed IDs. Bounded in count and length; a stale

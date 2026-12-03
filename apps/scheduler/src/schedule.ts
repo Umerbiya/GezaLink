@@ -38,8 +38,9 @@ export const SCHEDULE: ScheduleEntry[] = [
   // v2 S4.2. Hourly: a 72h payment window needs finer granularity than the daily crons (the T-24h reminder would
   // otherwise miss its window by up to 23 hours on a once-a-day schedule).
   { cron: '0 * * * *', targets: [job('order-expiry')] },
-  // v2 S4.3. Hourly too, five minutes later: a staff grant can be given a few hours of life.
-  { cron: '5 * * * *', targets: [job('entitlement-expiry')] },
+  // v2 S4.5. Every five minutes, two past (the drain has the round ones): a queued Featured boost starts on its date and a boost that ended stops being a status. The run also
+  // expires unspent stock (S4.3's entitlement-expiry, folded in) and, in the first run of each hour, refreshes the quality score.
+  { cron: '2-57/5 * * * *', targets: [job('boost-expiry')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

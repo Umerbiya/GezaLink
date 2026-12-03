@@ -40,7 +40,7 @@ const HUB_ENTRIES: HubEntry[] = [
   },
   {
     title: 'Platform & Financial Config',
-    description: 'Company commission %, anti-leakage threshold, and the per-subcity boost cap.',
+    description: 'Operating settings: VAT, the free listing window, the Premium and Featured places, and the company contact details.',
     href: '/admin/system-config',
     icon: SlidersHorizontal,
     roles: ['super_admin'],

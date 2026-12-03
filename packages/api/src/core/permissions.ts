@@ -211,6 +211,12 @@ const MATRIX = {
   'listing.renew':
     row('listing.renew', 'write',
       [NO,                                                 OWN_LISTING,  NO,                NO,       NO]),
+  'listing.boost':
+    row('listing.boost / listing.boost_cancel', 'write',
+      [NO,                                                 OWN_LISTING,  NO,                NO,       NO]),
+  'listing.boost_cancel':
+    row('listing.boost / listing.boost_cancel', 'write',
+      [NO,                                                 OWN_LISTING,  NO,                NO,       NO]),
 
   // ── Moderation ────────────────────────────────────────────────────────────
   'listing.approve':

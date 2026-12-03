@@ -72,7 +72,7 @@
 | S4.2 | Orders, payments and receipts (§2) | ✅ Done | 2026-12-03 | `1c7bb1c` |
 | S4.3 | Entitlements (§3) | ✅ Done | 2026-12-03 | `0b39f86` `ad18a2c` |
 | S4.4 | Posting fee in the listing flow | ✅ Done | 2026-12-03 | `306240c` `68e4baa` |
-| S4.5 | Boosts and ranking (§4) | ⬜ Not started |  |  |
+| S4.5 | Boosts and ranking (§4) | 🟡 In progress | 2026-12-03 | `665cf26` |
 | S4.6 | Subscriptions (§5) | ⬜ Not started |  |  |
 | S4.7 | Invoices and finance console (§2, §8) | ⬜ Not started |  |  |
 | Gate | Stage 4 exit gate | ⬜ Not passed |  | |

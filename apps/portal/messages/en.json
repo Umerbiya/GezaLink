@@ -58,15 +58,19 @@
     "exploreMap": "Explore the map",
     "ownerBandTitle": "List your property on GezaLink",
     "ownerBandBody": "Reach verified, pre-screened renters and buyers. Karta verification keeps the marketplace trustworthy for everyone.",
-    "ownerBandCta": "List your property"
+    "ownerBandCta": "List your property",
+    "featuredHomes": "Featured homes",
+    "featuredHomesSubtitle": "Listings their owners promoted to the home page",
+    "latestHomes": "New on Gezalink",
+    "latestHomesSubtitle": "The newest listings, as they are published"
   },
   "listings": {
     "title": "Search Listings",
     "noResults": "No listings found for your search.",
     "priceAsc": "Price: Low to High",
     "priceDesc": "Price: High to Low",
-    "newest": "Newest First",
-    "relevance": "Relevance",
+    "newest": "Newest first",
+    "relevance": "Recommended",
     "sortAria": "Sort listings",
     "searchAria": "Search listings",
     "loadMore": "Load more",
@@ -135,7 +139,9 @@
     "sortedBy": "Sorted by {sort}",
     "loadedOf": "{loaded} of {total}",
     "exploreStripAria": "Deals and upcoming viewings",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "premiumStripTitle": "Premium listings",
+    "premiumStripNote": "Promoted placement. These match your search."
   },
   "listingDetail": {
     "title": "Listing Details",
@@ -231,7 +237,11 @@
     "specArea": "{area} square metres",
     "new": "New",
     "photosOf": "Photos of {title}",
-    "priceReduced": "Price reduced"
+    "priceReduced": "Price reduced",
+    "premium": "Premium",
+    "featured": "Featured",
+    "premiumHint": "Promoted placement",
+    "featuredHint": "Promoted by its owner"
   },
   "amenities": {
     "title": "Amenities",
@@ -963,7 +973,8 @@
       "archive": "Delete",
       "more": "More actions for {title}",
       "cancelSubmission": "Back to draft",
-      "pay": "Pay now"
+      "pay": "Pay now",
+      "boost": "Boost"
     },
     "bulk": {
       "selected": "{count, plural, one {# listing selected} other {# listings selected}}",
@@ -1445,6 +1456,70 @@
       "order_not_found": "We could not find that order.",
       "forbidden": "You cannot do that.",
       "account_suspended": "Your account is suspended, so changes are paused."
+    }
+  },
+  "boost": {
+    "title": "Boost this listing",
+    "intro": "Pick how you want {title} to be seen. A boost keeps running while the listing is paused, and a Premium or Featured boost with 3 or more days left comes back to you as credit if the listing is taken down, rented or sold.",
+    "loading": "Loading your boost options",
+    "notLive": "Only a live listing can be boosted. Resume or renew this listing first.",
+    "running": "Running now",
+    "until": "until {date}",
+    "startsOn": "starts {date}",
+    "queuedNote": "Featured places in this city are taken, so this boost would start on {date}.",
+    "startsNow": "Starts as soon as it is applied.",
+    "cancel": "Cancel boost",
+    "cancelled": "Boost cancelled. {days, plural, =0 {Nothing was credited.} one {# day was credited to you.} other {# days were credited to you.}}",
+    "applied": "Boost applied.",
+    "appliedQueued": "Boost booked. It starts {date}.",
+    "refreshed": "Refreshed. Your listing is back at the top of Recommended.",
+    "bought": "Order created. The boost starts when your payment is confirmed.",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "pack": "{count, plural, one {# refresh} other {# refreshes}}",
+    "inStock": "{count} in stock",
+    "use": "Use one",
+    "useDays": "Use {days}-day boost ({count} in stock)",
+    "buy": "Buy for {price} ETB",
+    "price": "{price} ETB, VAT included",
+    "noStock": "None in stock",
+    "notOnSale": "Not on sale yet. Check back soon.",
+    "close": "Close",
+    "premium": {
+      "name": "Premium",
+      "what": "Your listing appears in a labelled strip at the top of the searches it matches, and is never repeated in the list below.",
+      "example": "Example: a search for 2-bedroom apartments in Bole shows your 2-bedroom Bole listing first."
+    },
+    "featured": {
+      "name": "Featured",
+      "what": "Your listing is shown on the home page and in its city, with a Featured badge and a gold border. Places are limited per city.",
+      "example": "Example: visitors opening the home page see your listing in the Featured shelf."
+    },
+    "refresh": {
+      "name": "Refresh",
+      "what": "Moves your listing back to the top of the Recommended sort, once every 24 hours. It does not change the Newest sort.",
+      "example": "Example: a listing posted three weeks ago is placed again as if just updated."
+    },
+    "blocked": {
+      "listing_not_boostable": "This listing is not live right now.",
+      "boost_already_applied": "This listing already has this boost running.",
+      "refresh_too_soon": "You can refresh this listing once every 24 hours. Next refresh: {date}."
+    },
+    "errors": {
+      "generic": "Something went wrong. Please try again.",
+      "UNAUTHENTICATED": "Sign in again to continue.",
+      "listing_not_boostable": "Only a live listing can be boosted.",
+      "boost_already_applied": "This listing already has this boost running.",
+      "refresh_too_soon": "You can refresh a listing once every 24 hours.",
+      "boost_unavailable": "You have none of that boost in stock. Buy one first.",
+      "invalid_duration": "That duration is not available.",
+      "invalid_status": "This boost can no longer be cancelled.",
+      "forbidden": "You cannot boost this listing.",
+      "account_suspended": "Your account is suspended, so you cannot buy or apply boosts.",
+      "not_found": "We could not find that listing.",
+      "product_not_available": "That boost is not on sale.",
+      "product_not_found": "That boost is not on sale.",
+      "price_not_set": "That boost has no price yet.",
+      "reference_exhausted": "We could not create the order. Please try again."
     }
   }
 }

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ChevronRight, Home, Pause, Pencil, Play, RefreshCw, RotateCcw, Send, Tag, Trash2, Undo2, Wallet } from 'lucide-react-native';
+import { ChevronRight, Home, Pause, Pencil, Play, RefreshCw, RotateCcw, Rocket, Send, Tag, Trash2, Undo2, Wallet } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
 import { ListingStatusChip } from '@/components/lister/status-chip';
@@ -16,6 +16,7 @@ import type { IconComponent } from '@/types/icon';
 
 const ACTION_ICON: Record<ListingAction, IconComponent> = {
   edit: Pencil,
+  boost: Rocket,
   submit: Send,
   pay: Wallet,
   cancelSubmission: Undo2,
@@ -30,6 +31,7 @@ const ACTION_ICON: Record<ListingAction, IconComponent> = {
 
 export const ACTION_LABEL: Record<ListingAction, MessageKey> = {
   edit: 'lister.action.edit',
+  boost: 'lister.action.boost',
   submit: 'lister.action.submit',
   pay: 'lister.action.pay',
   cancelSubmission: 'lister.action.cancelSubmission',

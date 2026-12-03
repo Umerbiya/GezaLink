@@ -477,23 +477,6 @@ export const messages = {
     'search.noResults': 'No results found',
     'search.noResultsHint': 'Try widening your filters or keyword.',
 
-    'boost.title': 'Boost Listing',
-    'boost.paymentSubmitted': 'Payment submitted',
-    'boost.paymentSubmittedBody':
-      "We've recorded your transfer reference. Once an admin confirms the payment, your listing will be featured for {label}. You can track the status under Boosts.",
-    'boost.featureBanner': 'Feature "{title}" at the top of search & the Featured section.',
-    'boost.choosePackage': 'Choose a package',
-    'boost.featuredForDays': 'Featured for {days} days',
-    'boost.transferToBank': 'Transfer to a bank',
-    'boost.accountName': 'Account name',
-    'boost.accountNumber': 'Account number',
-    'boost.amountToTransfer': 'Amount to transfer',
-    'boost.selectPackage': 'Select a package',
-    'boost.bankReference': 'Bank transfer reference',
-    'boost.referenceLabel': 'Reference / transaction no.',
-    'boost.referenceHint':
-      'Transfer the exact amount, then paste the bank reference here. An admin verifies it before your boost goes live.',
-    'boost.submitPayment': 'Submit payment',
 
     'owner.newListingA11y': 'New listing',
 
@@ -994,23 +977,6 @@ export const messages = {
     'search.noResults': 'ምንም ውጤት አልተገኘም',
     'search.noResultsHint': 'ማጣሪያዎችዎን ወይም ቁልፍ ቃልዎን በማስፋት ይሞክሩ።',
 
-    'boost.title': 'ዝርዝር አጎልብት',
-    'boost.paymentSubmitted': 'ክፍያ ገብቷል',
-    'boost.paymentSubmittedBody':
-      'የዝውውር ማጣቀሻዎን መዝግበናል። አስተዳዳሪ ክፍያውን ካረጋገጠ በኋላ፣ ዝርዝርዎ ለ{label} ተለይቶ ይታያል። ሁኔታውን በማጎልበቻዎች ስር መከታተል ይችላሉ።',
-    'boost.featureBanner': '"{title}"ን በፍለጋ አናት እና በተለዩ ክፍል ውስጥ አጉልት።',
-    'boost.choosePackage': 'ጥቅል ይምረጡ',
-    'boost.featuredForDays': 'ለ{days} ቀናት ተለይቶ ይታያል',
-    'boost.transferToBank': 'ወደ ባንክ ያስተላልፉ',
-    'boost.accountName': 'የመለያ ስም',
-    'boost.accountNumber': 'የመለያ ቁጥር',
-    'boost.amountToTransfer': 'የሚተላለፍ መጠን',
-    'boost.selectPackage': 'ጥቅል ይምረጡ',
-    'boost.bankReference': 'የባንክ ዝውውር ማጣቀሻ',
-    'boost.referenceLabel': 'ማጣቀሻ / የግብይት ቁጥር',
-    'boost.referenceHint':
-      'ትክክለኛውን መጠን ያስተላልፉ፣ ከዚያም የባንክ ማጣቀሻውን እዚህ ይለጥፉ። አስተዳዳሪ ማጎልበቻዎ ከመኖሩ በፊት ያረጋግጠዋል።',
-    'boost.submitPayment': 'ክፍያ አስገባ',
 
     'owner.newListingA11y': 'አዲስ ዝርዝር',
 

@@ -27,6 +27,7 @@ Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations f
 | listing.pause / listing.resume / listing.archive | – | own | – | – | – |
 | listing.mark_rented_sold / listing.reopen | – | own | – | – | – |
 | listing.renew | – | own | – | – | – |
+| listing.boost / listing.boost_cancel | – | own | – | – | – |
 | listing.approve / listing.reject | – | – | ✓ | – | ✓ |
 | listing.remove (take-down) | – | – | ✓ | – | ✓ |
 | listing.report | ✓ | – (own listing) | – | – | – |

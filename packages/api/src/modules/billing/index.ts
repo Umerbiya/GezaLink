@@ -81,3 +81,27 @@ export type { PostingFeeOption, PostingListing, PostingTrigger, SlotPreview, Pos
 export { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES, RECEIPT_PRESIGN_TTL_SECONDS, requestReceiptUpload } from './payment';
 export type { PaymentInstructions, ReceiptUploadSlot } from './payment';
 export type { PayableOrder, PaymentProvider, PaymentProviderId, ProviderBankAccount, StartPaymentResult } from './providers';
+
+// S4.5: boosts (Premium, Featured, Refresh), the Boost sheet's plan and the cron's passes.
+export {
+  MIN_CREDIT_DAYS,
+  REFRESH_COOLDOWN_HOURS,
+  applyBoost,
+  cancelBoost,
+  getBoostPlan,
+  openBoostOrder,
+  refreshListingQuality,
+  runBoostTick,
+  scheduleFeatured,
+} from './boosts';
+export type {
+  AppliedBoost,
+  BoostBlocker,
+  BoostKindValue,
+  BoostOption,
+  BoostPlan,
+  BoostStatusValue,
+  BoostStock,
+  BoostTickResult,
+  BoostView,
+} from './boosts';

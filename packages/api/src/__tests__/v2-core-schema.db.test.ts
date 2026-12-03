@@ -44,9 +44,10 @@ describeDb('v2 core schema (needs DATABASE_URL)', () => {
   });
   afterAll(() => closeRolledBackTx(tx));
 
-  it('guards: listing, listing_revision (S3.1), verification, order (S4.2) and entitlement (S4.3) are enforce, and no other entity is configured', async () => {
+  it('guards: listing, listing_revision (S3.1), verification, order (S4.2), entitlement (S4.3) and boost (S4.5) are enforce, and no other entity is configured', async () => {
     const { rows } = await tx.query<{ entity: string; mode: string }>(`SELECT entity, mode FROM workflow_guard_mode ORDER BY entity`);
     expect(rows).toEqual([
+      { entity: 'boost', mode: 'enforce' },
       { entity: 'entitlement', mode: 'enforce' },
       { entity: 'listing', mode: 'enforce' },
       { entity: 'listing_revision', mode: 'enforce' },

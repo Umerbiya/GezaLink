@@ -4,6 +4,8 @@
  * The lister's side of a moderation decision (S3.3): `listing.approved`, `listing.rejected`, `listing.removed`. The end of a slot
  * (S4.4): `listing.slot_expiring` (T-7d, T-1d). The buyer's side of a payment (S4.4): `order.confirmed`, `.rejected`, `.refunded`,
  * `.expired` and `.reminder` (T-24h).
+ * The lister's side of a boost (S4.5): `boost.started` (a queued Featured boost reached its date), `boost.ending` (T-1d) and `boost.cancelled`
+ * (the listing left the marketplace, so the days left came back as credit, or none did).
  * The lister's side of a verification (S3.4): `verification.approved`, `.rejected`, `.revoked`, `.expiring` (T-30d, T-7d) and `.expired`.
  * Each is rendered in `en` or `am` from a variable bag that is validated first, so a caller that forgets the listing's title
  * fails in the job (and is retried and parked with the error) rather than sending "Your listing  is live".
@@ -35,7 +37,14 @@ export const VERIFICATION_NOTIFICATION_KEYS = [
   'verification.expiring',
   'verification.expired',
 ] as const;
-export const NOTIFICATION_KEYS = [...LISTING_NOTIFICATION_KEYS, ...VERIFICATION_NOTIFICATION_KEYS, ...ORDER_NOTIFICATION_KEYS] as const;
+export const BOOST_NOTIFICATION_KEYS = ['boost.started', 'boost.ending', 'boost.cancelled'] as const;
+export const NOTIFICATION_KEYS = [
+  ...LISTING_NOTIFICATION_KEYS,
+  ...VERIFICATION_NOTIFICATION_KEYS,
+  ...ORDER_NOTIFICATION_KEYS,
+  ...BOOST_NOTIFICATION_KEYS,
+] as const;
+export type BoostNotificationKey = (typeof BOOST_NOTIFICATION_KEYS)[number];
 export type ListingNotificationKey = (typeof LISTING_NOTIFICATION_KEYS)[number];
 export type OrderNotificationKey = (typeof ORDER_NOTIFICATION_KEYS)[number];
 export type VerificationNotificationKey = (typeof VERIFICATION_NOTIFICATION_KEYS)[number];
@@ -95,13 +104,23 @@ const ORDER_VARS = {
   'order.reminder': z.object({ reference, expires_at: z.string().max(40).nullish() }),
 } as const satisfies Record<OrderNotificationKey, z.ZodTypeAny>;
 
+// The boost notices (S4.5). `kind` is the product, named in the copy; a Refresh is instant and never notified.
+const boostKind = z.enum(['premium', 'featured']);
+const BOOST_VARS = {
+  'boost.started': z.object({ listing_title: title, kind: boostKind }),
+  'boost.ending': z.object({ listing_title: title, kind: boostKind }),
+  'boost.cancelled': z.object({ listing_title: title, kind: boostKind, days: z.number().int().min(0).max(365) }),
+} as const satisfies Record<BoostNotificationKey, z.ZodTypeAny>;
+
 export type NotificationVars<K extends NotificationKey> = K extends ListingNotificationKey
   ? z.infer<(typeof VARS)[K]>
   : K extends VerificationNotificationKey
     ? z.infer<(typeof VERIFICATION_VARS)[K]>
     : K extends OrderNotificationKey
       ? z.infer<(typeof ORDER_VARS)[K]>
-      : never;
+      : K extends BoostNotificationKey
+        ? z.infer<(typeof BOOST_VARS)[K]>
+        : never;
 
 // ---------------------------------------------------------------------------------------------
 // Copy
@@ -210,6 +229,10 @@ function isListingKey(value: string): value is ListingNotificationKey {
   return (LISTING_NOTIFICATION_KEYS as readonly string[]).includes(value);
 }
 
+function isBoostKey(value: string): value is BoostNotificationKey {
+  return (BOOST_NOTIFICATION_KEYS as readonly string[]).includes(value);
+}
+
 function isOrderKey(value: string): value is OrderNotificationKey {
   return (ORDER_NOTIFICATION_KEYS as readonly string[]).includes(value);
 }
@@ -272,6 +295,62 @@ function orderCopy(key: OrderNotificationKey, locale: NotificationLocale, vars: 
 
 /** Every order notice opens the order's payment screen (`/orders/<id>` on mobile); a client drops a link it does not know. */
 export const ORDER_DEEP_LINK = (orderId: string): string => `/orders/${orderId}`;
+
+// ---------------------------------------------------------------------------------------------
+// Boost copy (S4.5)
+// ---------------------------------------------------------------------------------------------
+
+type BoostProduct = z.infer<typeof boostKind>;
+
+/** The product's name as the lister bought it. A status name: never "verified" (D17). */
+const BOOST_NAME: Record<NotificationLocale, Record<BoostProduct, string>> = {
+  en: { premium: 'Premium', featured: 'Featured' },
+  am: { premium: 'ፕሪሚየም', featured: 'ተመራጭ' },
+};
+
+/** Where the product puts the listing, as the clause after "now shows". */
+const BOOST_PLACE: Record<NotificationLocale, Record<BoostProduct, string>> = {
+  en: { premium: 'at the top of matching searches', featured: 'on the home page and in its city' },
+  am: { premium: 'በሚመሳሰሉ ፍለጋዎች አናት ላይ', featured: 'በመነሻ ገጽና በከተማው ውስጥ' },
+};
+
+function boostCopy(key: BoostNotificationKey, locale: NotificationLocale, vars: Record<string, unknown>): { title: string; body: string } {
+  const listing = vars.listing_title as string;
+  const kind = vars.kind as BoostProduct;
+  const name = BOOST_NAME[locale][kind];
+  const days = typeof vars.days === 'number' ? vars.days : 0;
+  if (locale === 'en') {
+    switch (key) {
+      case 'boost.started':
+        return { title: `Your ${name} boost is live`, body: `The ${name} boost for ${listing} has started. The listing now shows ${BOOST_PLACE.en[kind]}.` };
+      case 'boost.ending':
+        return { title: `Your ${name} boost ends tomorrow`, body: `The ${name} boost for ${listing} ends within a day. Open the listing to boost it again if you want it to keep its place.` };
+      case 'boost.cancelled':
+        return {
+          title: `Your ${name} boost was cancelled`,
+          body:
+            `The ${name} boost for ${listing} was cancelled because the listing is no longer on the marketplace.` +
+            (days >= 3 ? ` The ${days} days left were added to your account as a ${name} credit you can use on another listing.` : ' It had less than 3 days left, so nothing was credited.'),
+        };
+    }
+  }
+  switch (key) {
+    case 'boost.started':
+      return { title: `የ${name} ማስተዋወቂያዎ ተጀምሯል`, body: `ለ${listing} የ${name} ማስተዋወቂያ ተጀምሯል። ዝርዝሩ አሁን ${BOOST_PLACE.am[kind]} ይታያል።` };
+    case 'boost.ending':
+      return { title: `የ${name} ማስተዋወቂያዎ ነገ ያበቃል`, body: `ለ${listing} የ${name} ማስተዋወቂያ በአንድ ቀን ውስጥ ያበቃል። ቦታውን ማቆየት ከፈለጉ ዝርዝሩን ከፍተው እንደገና ያስተዋውቁት።` };
+    case 'boost.cancelled':
+      return {
+        title: `የ${name} ማስተዋወቂያዎ ተሰርዟል`,
+        body:
+          `ዝርዝሩ ከገበያው ስለወጣ ለ${listing} የ${name} ማስተዋወቂያ ተሰርዟል።` +
+          (days >= 3 ? ` የቀሩት ${days} ቀናት በሌላ ዝርዝር ላይ መጠቀም የሚችሉት የ${name} ክሬዲት ሆነው ወደ መለያዎ ተጨምረዋል።` : ' ከ3 ቀን በታች ስለቀረ ምንም ክሬዲት አልተጨመረም።'),
+      };
+  }
+}
+
+/** A boost notice opens the listing's own screen, where the Boost sheet is. */
+export const BOOST_DEEP_LINK = (listingId: string): string => `/owner/${listingId}`;
 
 // ---------------------------------------------------------------------------------------------
 // Verification copy (S3.4)
@@ -441,6 +520,10 @@ export function renderNotification(
   if (isOrderKey(key)) {
     const parsed = ORDER_VARS[key].parse(vars) as Record<string, unknown>;
     return { ...orderCopy(key, locale, parsed), deep_link: ORDER_DEEP_LINK(entityId) };
+  }
+  if (isBoostKey(key)) {
+    const parsed = BOOST_VARS[key].parse(vars) as Record<string, unknown>;
+    return { ...boostCopy(key, locale, parsed), deep_link: BOOST_DEEP_LINK(entityId) };
   }
   if (!isListingKey(key)) {
     const parsed = VERIFICATION_VARS[key].parse(vars) as Record<string, unknown>;

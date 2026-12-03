@@ -20,6 +20,7 @@ import { deleteStorageObjects, putStorageObject } from '../../storage';
 import { createBankAccount, listBankAccounts, updateBankAccount, type BankAccountInput } from './bank-accounts';
 import { getCatalogAdmin, setPrice, setProductActive } from './catalog';
 import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
+import { applyBoost, cancelBoost, getBoostPlan, openBoostOrder, type BoostKindValue } from './boosts';
 import { cancelOrder, confirmPayment, getOrder, listFinanceQueue, refundOrder, rejectPayment, submitReceipt, type OrderStatusValue } from './orders';
 import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
@@ -185,5 +186,32 @@ export async function uploadReceiptAction(formData: FormData): Promise<ServerAct
 export async function cancelOrderAction(id: string) {
   const result = await runAsSessionActor('cancelOrder', (tx, actor) => cancelOrder(tx, actor, { order_id: id }));
   if (!result.error) revalidatePath(`/dashboard/orders/${id}`);
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4.5: the "Boost this listing" sheet. Every action runs as the signed-in lister; the service asks the matrix (`listing.boost`,
+// `listing.boost_cancel`) against the listing's owner, and the SQL doors check it again.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function getBoostPlanAction(listingId: string) {
+  return runAsSessionActor('getBoostPlan', (tx, actor) => getBoostPlan(tx, actor, { listing_id: listingId }));
+}
+
+export async function applyBoostAction(input: { listingId: string; kind: BoostKindValue; durationDays?: number | null }) {
+  const result = await runAsSessionActor('applyBoost', (tx, actor) =>
+    applyBoost(tx, actor, { listing_id: input.listingId, kind: input.kind, duration_days: input.durationDays ?? null }),
+  );
+  if (!result.error) revalidatePath('/dashboard');
+  return result;
+}
+
+export async function buyBoostAction(input: { listingId: string; productId: string }) {
+  return runAsSessionActor('buyBoost', (tx, actor) => openBoostOrder(tx, actor, { listing_id: input.listingId, product_id: input.productId }));
+}
+
+export async function cancelBoostAction(boostId: string) {
+  const result = await runAsSessionActor('cancelBoost', (tx, actor) => cancelBoost(tx, actor, { boost_id: boostId }));
+  if (!result.error) revalidatePath('/dashboard');
   return result;
 }

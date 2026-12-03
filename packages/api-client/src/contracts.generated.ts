@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 35 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 39 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -25,8 +25,12 @@ export type ContractSpec = {
 };
 
 export const CONTRACTS = {
+  'billing.applyBoost': { method: 'POST', path: '/listings/:id/boosts', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'listing_not_boostable', 'boost_already_applied', 'refresh_too_soon', 'boost_unavailable', 'invalid_duration'] },
+  'billing.buyBoost': { method: 'POST', path: '/listings/:id/boost-order', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'product_not_found', 'product_not_available', 'price_not_set', 'reference_exhausted', 'not_found', 'listing_not_boostable'] },
+  'billing.cancelBoost': { method: 'POST', path: '/boosts/:id/cancel', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status'] },
   'billing.cancelOrder': { method: 'POST', path: '/orders/:id/cancel', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status'] },
   'billing.checkout': { method: 'POST', path: '/orders', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'empty_quote', 'too_many_items', 'invalid_quantity', 'product_not_found', 'product_not_available', 'price_not_set', 'reference_exhausted'] },
+  'billing.getBoostPlan': { method: 'GET', path: '/listings/:id/boosts', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'not_found'] },
   'billing.getOrder': { method: 'GET', path: '/orders/:id', auth: 'required', source: 'query', pathParams: ['id'], errors: ['order_not_found'] },
   'billing.getPaymentInstructions': { method: 'GET', path: '/orders/:id/payment', auth: 'required', source: 'query', pathParams: ['id'], errors: ['order_not_found'] },
   'billing.listMyOrders': { method: 'GET', path: '/me/orders', auth: 'required', source: 'query', pathParams: [], errors: [] },
@@ -66,8 +70,12 @@ export type ContractName = keyof typeof CONTRACTS;
 
 /** What the caller supplies, per contract. */
 export type ContractInputs = {
+  'billing.applyBoost': { id: string; kind: "premium" | "featured" | "refresh"; duration_days?: number | null };
+  'billing.buyBoost': { id: string; product_id: string };
+  'billing.cancelBoost': { id: string };
   'billing.cancelOrder': { id: string };
   'billing.checkout': { items: Array<{ product_id: string; quantity?: number; target_listing_id?: string | null; target_plan_id?: string | null }> };
+  'billing.getBoostPlan': { id: string };
   'billing.getOrder': { id: string };
   'billing.getPaymentInstructions': { id: string };
   'billing.listMyOrders': Record<string, never>;
@@ -105,8 +113,12 @@ export type ContractInputs = {
 
 /** The `data` of a 200 response, per contract. */
 export type ContractOutputs = {
+  'billing.applyBoost': { boost_id: string; kind: "premium" | "featured" | "refresh"; status: "scheduled" | "active" | "ended" | "cancelled"; starts_at: string; ends_at: string | null; duration_days: number | null; source: "order" | "subscription" | "grant" | "migration" | "credit" };
+  'billing.buyBoost': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
+  'billing.cancelBoost': { credited: boolean; days_credited: number; credit_id: string | null };
   'billing.cancelOrder': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
   'billing.checkout': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
+  'billing.getBoostPlan': { listing_id: string; status: string; boostable: boolean; blockers: Array<{ kind: "premium" | "featured" | "refresh"; blocker: string | null; next_at: string | null }>; boosts: Array<{ id: string; listing_id: string; kind: "premium" | "featured" | "refresh"; status: "scheduled" | "active" | "ended" | "cancelled"; starts_at: string; ends_at: string | null; duration_days: number | null; cancelled_at: string | null; cancel_reason: string | null; days_credited: number }>; stock: Array<{ kind: "premium" | "featured" | "refresh"; duration_days: number | null; count: number }>; options: Array<{ product_id: string; price_id: string; kind: "premium" | "featured" | "refresh"; duration_days: number | null; pack_size: number | null; name_en: string; name_am: string; currency: "ETB"; total: string; vat_amount: string; subtotal: string; starts_at: string | null; queued: boolean }>; billing_enforce: boolean };
   'billing.getOrder': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
   'billing.getPaymentInstructions': { order: { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> }; reference: string; accounts: Array<{ id: string; bank_name: string; account_name: string; account_number: string; kind: "bank" | "wallet" }>; listing: { id: string; title: string; status: string } | null; receipt_uploaded: boolean };
   'billing.listMyOrders': { items: Array<{ id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> }> };
@@ -144,8 +156,12 @@ export type ContractOutputs = {
 
 /** The endpoint-specific error codes, per contract. */
 export type ContractErrors = {
+  'billing.applyBoost': 'forbidden' | 'account_suspended' | 'not_found' | 'listing_not_boostable' | 'boost_already_applied' | 'refresh_too_soon' | 'boost_unavailable' | 'invalid_duration';
+  'billing.buyBoost': 'forbidden' | 'account_suspended' | 'product_not_found' | 'product_not_available' | 'price_not_set' | 'reference_exhausted' | 'not_found' | 'listing_not_boostable';
+  'billing.cancelBoost': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status';
   'billing.cancelOrder': 'forbidden' | 'account_suspended' | 'order_not_found' | 'invalid_status';
   'billing.checkout': 'forbidden' | 'account_suspended' | 'empty_quote' | 'too_many_items' | 'invalid_quantity' | 'product_not_found' | 'product_not_available' | 'price_not_set' | 'reference_exhausted';
+  'billing.getBoostPlan': 'forbidden' | 'not_found';
   'billing.getOrder': 'order_not_found';
   'billing.getPaymentInstructions': 'order_not_found';
   'billing.listMyOrders': never;

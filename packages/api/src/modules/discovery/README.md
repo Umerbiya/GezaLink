@@ -22,6 +22,7 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 
 | File | Purpose |
 |---|---|
+| `ranking.ts` | (S4.5) The pure ranking rules: the organic orders (Recommended, Newest, price), `liveBoost` (the one Prisma form of "a boost is running"), the page cursor that carries the Premium strip's ids, `pickPremium` / `pickFeatured`. No database client; the reads are `public/search.ts` (`runSearch`, `runFeatured`). The rotation itself is `@Gezalink/core-sdk/ranking`. |
 | `service.ts` | Authorization (`assertCan`) and orchestration. `(tx, actor, input) => output`. What a Fastify contract handler and a Server Action both call. |
 | `queries.ts` | Read models. No authorization of its own; called from `service.ts`. |
 | `transitions.ts` | The status state machine for the entities this module owns. |

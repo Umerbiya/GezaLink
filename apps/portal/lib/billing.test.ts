@@ -133,7 +133,7 @@ describe('the words for a refusal', () => {
    * the mobile copy map), a malformed VAT rate in the settings, `_cfg`'s guard against a mistyped key, and the boost door's guard
    * against a kind that is not a boost.
    */
-  const NOT_ADMIN_SCREENS = ['empty_quote', 'too_many_items', 'invalid_vat_rate', 'unknown_setting', 'invalid_input'];
+  const NOT_ADMIN_SCREENS = ['empty_quote', 'too_many_items', 'invalid_vat_rate', 'unknown_setting', 'invalid_input', 'not_found', 'listing_not_boostable'];
 
   it('has copy for every code an admin screen can meet, so an admin never reads a bare snake_case word', () => {
     const missing = [...raisedCodes()].filter((c) => !(c in BILLING_ERRORS) && !NOT_ADMIN_SCREENS.includes(c));

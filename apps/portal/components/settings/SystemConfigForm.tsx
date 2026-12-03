@@ -8,11 +8,12 @@ import { Loader2 } from 'lucide-react';
 
 export interface SystemConfigFormProps {
   initialConfig: {
-    boost_cap_per_subcity: number;
     offer_counter_cap: number;
     spot_check_rate: number;
     vat_rate: number;
     free_window_duration_days: number;
+    premium_slots_per_page: number;
+    featured_slots_per_city: number;
     call_center_phone: string | null;
     company_whatsapp: string | null;
     company_telegram: string | null;
@@ -21,13 +22,15 @@ export interface SystemConfigFormProps {
   role: string;
 }
 
-type SettingKey = 'offer_counter_cap' | 'spot_check_rate' | 'vat_rate' | 'free_window_duration_days';
+type SettingKey = 'offer_counter_cap' | 'spot_check_rate' | 'vat_rate' | 'free_window_duration_days' | 'premium_slots_per_page' | 'featured_slots_per_city';
 
 const SETTING_FIELDS: Array<{ key: SettingKey; label: string; help: string; step?: string }> = [
   { key: 'offer_counter_cap', label: 'Counter-offer rounds', help: 'Maximum counters on one offer before it must be accepted or declined.' },
   { key: 'spot_check_rate', label: 'Spot-check rate (0 to 1)', help: 'The share of auto-published listings that a moderator reviews afterwards. 0.2 is one in five; 0 turns the sampling off.', step: '0.05' },
   { key: 'vat_rate', label: 'VAT rate (0 to 1)', help: 'Catalog prices include VAT; this is the rate a quote takes out of them. 0.15 is 15%. Each invoice keeps the rate it was issued at.', step: '0.01' },
   { key: 'free_window_duration_days', label: 'Free-window listing duration (days)', help: 'While listing fees are not charged, every listing submitted is given a free slot this long, and goes live for this many days once approved. It has no effect once fees are charged.' },
+  { key: 'premium_slots_per_page', label: 'Premium places per search (1 to 10)', help: 'How many listings with a live Premium boost fill the labelled strip at the top of a search. They are chosen from the ones that match the search and rotate every hour.' },
+  { key: 'featured_slots_per_city', label: 'Featured places per city (1 to 20)', help: 'How many Featured listings a city carousel shows at a time. A city can run three times this many Featured boosts at once; a boost bought when it is full starts on the first date with room.' },
 ];
 
 export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps) {
@@ -39,7 +42,6 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
   const [settings, setSettings] = useState<Record<SettingKey, string>>(() =>
     Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, String(initialConfig[f.key])])) as Record<SettingKey, string>,
   );
-  const [boostCap, setBoostCap] = useState(String(initialConfig.boost_cap_per_subcity));
   const [companyPhone, setCompanyPhone] = useState(initialConfig.call_center_phone ?? '');
   const [companyWhatsapp, setCompanyWhatsapp] = useState(initialConfig.company_whatsapp ?? '');
   const [companyTelegram, setCompanyTelegram] = useState(initialConfig.company_telegram ?? '');
@@ -56,7 +58,6 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
         company_telegram: companyTelegram.trim() || null,
         // `settings.manage` is Admin only; the action ignores these for other roles, so we only send them when editable.
         ...(isAdmin && {
-          boost_cap_per_subcity: Number(boostCap),
           settings: Object.fromEntries(SETTING_FIELDS.map((f) => [f.key, Number(settings[f.key])])),
         }),
       });
@@ -130,23 +131,6 @@ export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps)
 
         {isAdmin && (
         <>
-        <div className="space-y-2">
-          <label htmlFor="boost_cap" className="block text-sm font-medium text-muted-foreground">Featured Boost Cap (per subcity)</label>
-          <Input
-            id="boost_cap"
-            type="number"
-            step="1"
-            min="0"
-            required
-            value={boostCap}
-            onChange={(e) => setBoostCap(e.target.value)}
-            className="bg-background border-border text-foreground focus-visible:ring-indigo-500"
-          />
-          <p className="text-xs text-muted-foreground">
-            Maximum number of concurrently boosted listings allowed in a single subcity&apos;s Featured section. Set to 0 to disable boosting entirely.
-          </p>
-        </div>
-
         <div className="space-y-4 border-t border-border pt-4">
           <h3 className="text-sm font-semibold text-foreground">Operating settings</h3>
           {SETTING_FIELDS.map((f) => (

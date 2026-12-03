@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 53 keys (the 52 of spec §3 and `agency.manage`, S3.5), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(53);
+  it('has the 55 keys (the 52 of spec §3, `agency.manage` (S3.5) and the two boost keys (S4.5)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(55);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -125,6 +125,8 @@ const CASES: Record<Action, Case> = {
   'listing.mark_rented_sold': LISTER_OWN,
   'listing.reopen': LISTER_OWN,
   'listing.renew': LISTER_OWN,
+  'listing.boost': LISTER_OWN,
+  'listing.boost_cancel': LISTER_OWN,
 
   'listing.approve': MOD_OR_ADMIN,
   'listing.reject': MOD_OR_ADMIN,

@@ -14,10 +14,10 @@ import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import type { SearchSort } from '@/lib/marketplace-types';
 
 const OPTIONS: { value: SearchSort; key: string }[] = [
+  { value: 'relevance', key: 'relevance' },
   { value: 'newest', key: 'newest' },
   { value: 'price_asc', key: 'priceAsc' },
   { value: 'price_desc', key: 'priceDesc' },
-  { value: 'relevance', key: 'relevance' },
 ];
 
 export function SortMenu() {
@@ -25,7 +25,7 @@ export function SortMenu() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const current = (searchParams.get('sort') as SearchSort) ?? 'newest';
+  const current = (searchParams.get('sort') as SearchSort) ?? 'relevance';
 
   const onChange = (sort: SearchSort | null) => {
     if (!sort) return;

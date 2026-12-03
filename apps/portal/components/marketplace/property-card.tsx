@@ -54,8 +54,8 @@ const MAX_IMAGE_BADGES = 2;
  * the property type leading the specs row (a plot of land has no bedrooms to lead with). Price is
  * the dominant element. The image is a swipeable carousel when a listing has several photos.
  *
- * Image pills, in priority order and capped at two: under offer / sold / rented, then
- * "New" (first seven days). Verification is a compact mark beside the
+ * Image pills, in priority order and capped at two: under offer / sold / rented, then Premium, Featured,
+ * price reduced, "New" (first seven days). Verification is a compact mark beside the
  * price. Spec icons carry screen-reader labels, since "3 · 2" is meaningless when read aloud.
  */
 export function PropertyCard({
@@ -89,6 +89,9 @@ export function PropertyCard({
 
   const unit = priceUnitForPurpose(data.purpose);
   const priceReduced = data.listing_badges?.includes('price_reduced') ?? false;
+  // S4.5 (D17, R2): boost badges are status badges, a neutral pill, never the word "verified". A Featured card also gets the gold border.
+  const isFeatured = data.listing_badges?.includes('featured') ?? false;
+  const isPremium = data.listing_badges?.includes('premium') ?? false;
   const statusLabel =
     data.status === 'under_offer' ? t('underOffer')
     : data.status === 'sold' ? t('sold')
@@ -111,6 +114,12 @@ export function PropertyCard({
   if (statusLabel) {
     pills.push(<Badge key="status" variant="muted" size="lg">{statusLabel}</Badge>);
   }
+  if (isPremium) {
+    pills.push(<Badge key="premium" variant="muted" size="lg" title={t('premiumHint')}>{t('premium')}</Badge>);
+  }
+  if (isFeatured) {
+    pills.push(<Badge key="featured" variant="warning" size="lg" title={t('featuredHint')}>{t('featured')}</Badge>);
+  }
   if (!statusLabel && priceReduced) {
     pills.push(<Badge key="reduced" variant="warning" size="lg">{t('priceReduced')}</Badge>);
   }
@@ -123,9 +132,11 @@ export function PropertyCard({
       className={cn(
         // A ring only for *keyboard* focus: `focus-within` also matched the pointer focus a tap on
         // the heart leaves behind (audit C-20).
-        'group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(16,40,32,0.04)] transition-[transform,box-shadow,border-color] duration-300 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-background has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[button:focus-visible]:ring-offset-2 has-[button:focus-visible]:ring-offset-background hover:-translate-y-0.5 hover:border-foreground/10 hover:shadow-[0_14px_40px_-18px_rgba(16,40,32,0.35)] motion-reduce:hover:translate-y-0',
+        'group relative flex flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-[0_1px_2px_rgba(16,40,32,0.04)] transition-[transform,box-shadow,border-color] duration-300 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-background has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring has-[button:focus-visible]:ring-offset-2 has-[button:focus-visible]:ring-offset-background hover:-translate-y-0.5 hover:border-foreground/10 hover:shadow-[0_14px_40px_-18px_rgba(16,40,32,0.35)] motion-reduce:hover:translate-y-0',
+        isFeatured ? 'border-amber-400/80 ring-1 ring-amber-300/60' : 'border-border',
         className,
       )}
+      data-boost={isFeatured ? 'featured' : isPremium ? 'premium' : undefined}
     >
       <div className="absolute right-3 top-3 z-20">
         <FavoriteButton listingId={data.id} />

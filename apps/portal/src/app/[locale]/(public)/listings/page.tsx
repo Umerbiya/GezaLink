@@ -59,7 +59,7 @@ export default async function ListingsPage({
   const t = await getTranslations('listings');
 
   const filters = parseSearchFilters(await searchParams);
-  const [{ items, nextCursor, total }, subCities] = await Promise.all([
+  const [{ items, premium, nextCursor, total }, subCities] = await Promise.all([
     searchListings(filters, undefined),
     // The area filter degrades to "not offered" rather than failing the whole page.
     getPublicSubCities().catch((error: unknown) => {
@@ -95,7 +95,18 @@ export default async function ListingsPage({
           />
         ) : (
           <>
-            <PropertyGrid items={items} headingLevel="h2" />
+            {/* R2: a Premium placement is marked as one. The strip is the first page only, filter-matched, and its listings are
+                left out of the list below, so nothing appears twice. */}
+            {premium.length > 0 && (
+              <section aria-labelledby="premium-strip-title" className="mb-8 rounded-2xl bg-muted/50 p-4 sm:p-5" data-testid="premium-strip">
+                <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h2 id="premium-strip-title" className="text-base font-semibold">{t('premiumStripTitle')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('premiumStripNote')}</p>
+                </div>
+                <PropertyGrid items={premium} headingLevel="h3" priorityCount={premium.length} />
+              </section>
+            )}
+            <PropertyGrid items={items} headingLevel="h2" priorityCount={premium.length > 0 ? 0 : 4} />
             {/* Keyed on the filters: a new query remounts it, dropping pages
                 appended for the previous one (audit A3). */}
             <LoadMoreListings

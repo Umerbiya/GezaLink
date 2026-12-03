@@ -52,6 +52,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_payer_name: 'Enter the name on the bank transfer.',
   invalid_paid_at: 'Enter the date you paid. It cannot be in the future.',
   receipt_not_uploaded: 'The receipt did not finish uploading. Please try again.',
+  listing_not_boostable: 'Only a live listing can be boosted.',
+  boost_already_applied: 'This listing already has this boost running.',
+  refresh_too_soon: 'You can refresh a listing once every 24 hours.',
+  boost_unavailable: 'You have none of that boost in stock. Buy one first.',
 };
 
 export { ERROR_MESSAGES as LISTING_ERROR_MESSAGES };

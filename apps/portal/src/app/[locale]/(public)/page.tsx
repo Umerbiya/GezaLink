@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import * as Sentry from '@sentry/nextjs';
 import { ShieldCheck, ArrowRight, Search, KeyRound, Home as HomeIcon } from 'lucide-react';
-import { getFeaturedListings, getHomeFacets, getMarketplaceStats } from '@Gezalink/api/public/search';
+import { getFeaturedListings, getHomeFacets, getLatestListings, getMarketplaceStats } from '@Gezalink/api/public/search';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { HeroSearch } from '@/components/marketplace/hero-search';
@@ -55,14 +55,22 @@ export default async function HomePage({
 
   // A failed featured read degrades to the empty state; it must not take the
   // whole landing page down with it (stats already return null on error).
-  const [featured, stats, facets] = await Promise.all([
-    getFeaturedListings(8).catch((error: unknown) => {
-      Sentry.captureException(error);
-      return [];
-    }),
+  // S4.5: the shelf is the live Featured listings (a boost the owner bought, rotated by hour). While none is running it is the newest
+  // listings under their own heading, so the label is always true and the page is not an empty box before the first boost is sold.
+  const [shelf, stats, facets] = await Promise.all([
+    getFeaturedListings(8)
+      .then(async (items) =>
+        items.length > 0 ? { kind: 'featured' as const, items } : { kind: 'latest' as const, items: await getLatestListings(8) },
+      )
+      .catch((error: unknown) => {
+        Sentry.captureException(error);
+        return { kind: 'latest' as const, items: [] };
+      }),
     getMarketplaceStats(),
     getHomeFacets(),
   ]);
+
+  const featured = shelf.items;
 
   // The first featured listing with a photo is the hero visual (and a live preview of the inventory).
   const heroImage = featured
@@ -144,9 +152,9 @@ export default async function HomePage({
             <div className="mb-8 flex items-end justify-between gap-4">
               <div>
                 <h2 id="home-featured-title" className="text-2xl font-bold heading-1 sm:text-3xl">
-                  {t('featuredPremiumHomes')}
+                  {t(shelf.kind === 'featured' ? 'featuredHomes' : 'latestHomes')}
                 </h2>
-                <p className="mt-2 max-w-lg text-muted-foreground">{t('featuredSubtitle')}</p>
+                <p className="mt-2 max-w-lg text-muted-foreground">{t(shelf.kind === 'featured' ? 'featuredHomesSubtitle' : 'latestHomesSubtitle')}</p>
               </div>
               {featured.length > 0 && (
                 <Link

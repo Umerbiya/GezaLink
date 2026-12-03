@@ -33,6 +33,7 @@ import { Body, Caption, Heading } from '@/components/ui/typography';
 import { formatPriceCompact } from '@/lib/format';
 import { hasCoords, listingsInBounds, type MapBounds } from '@/lib/geo';
 import { useFavorites } from '@/providers/favorites-provider';
+import { withFeaturedFirst } from '@/lib/boost';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -135,8 +136,9 @@ export default function DiscoveryScreen() {
 
   // ── Shared state for both views ────────────────────────────────
 
+  // S4.5: this hour's Featured listings first (rotated, capped), each carrying its Featured badge; the rest keep the feed order.
   const filtered = useMemo(
-    () => query({ types: types as PropertyType[] }),
+    () => withFeaturedFirst(query({ types: types as PropertyType[] })),
     [query, types],
   );
 

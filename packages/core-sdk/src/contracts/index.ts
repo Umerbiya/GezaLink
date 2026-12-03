@@ -24,8 +24,12 @@ export type {
 } from './define';
 
 export const contracts = {
+  'billing.applyBoost': billing.applyBoost,
+  'billing.buyBoost': billing.buyBoost,
+  'billing.cancelBoost': billing.cancelBoost,
   'billing.cancelOrder': billing.cancelOrder,
   'billing.checkout': billing.checkout,
+  'billing.getBoostPlan': billing.getBoostPlan,
   'billing.getOrder': billing.getOrder,
   'billing.getPaymentInstructions': billing.getPaymentInstructions,
   'billing.listMyOrders': billing.listMyOrders,

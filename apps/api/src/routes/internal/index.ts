@@ -92,22 +92,23 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2017,
     load: async () => (await import('@Gezalink/api/cron/order-expiry')).processOrderExpiryCron,
   },
-  // v2 S4.3: unspent entitlements past their valid_until. S4.5 folds this into the returning boost-expiry job.
-  'entitlement-expiry': {
-    lockId: 2018,
-    load: async () => (await import('@Gezalink/api/cron/entitlement-expiry')).processEntitlementExpiryCron,
+  // v2 S4.5: the returning boost-expiry job: ends and starts boosts, warns before one ends, and (folded in from S4.3's
+  // entitlement-expiry) expires unspent stock. Its own lock id: 2002 is the retired v1 job and is never reused.
+  'boost-expiry': {
+    lockId: 2019,
+    load: async () => (await import('@Gezalink/api/cron/boost-expiry')).processBoostExpiryCron,
   },
   /**
    * Lock registry — ids in use: 1001 notifications; 2001 listing-lifecycle;
    * 2006 notify-saved-searches; 2008 media-reconcile; 2015 badge-refresh; 2016 verification-expiry;
-   * 2017 order-expiry; 2018 entitlement-expiry.
-   * Retired, do not reuse: 2002 (boost-expiry), 2003 (lease-renewal),
+   * 2017 order-expiry; 2019 boost-expiry.
+   * Retired, do not reuse: 2002 (the v1 boost-expiry), 2018 (entitlement-expiry, folded into boost-expiry in S4.5), 2003 (lease-renewal),
    * 2004 (fomo-closeout), 2005 (sla-breach), 2007 (mirror-to-r2),
    * 2009 (inquiry-expiry), 2010 (showing-reminder), 2011 (offer-expiry),
    * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill).
    * 2002, 2010 and 2011 were removed in v2 S2.2: they ran only against tables
-   * that moved to archive_v1 (boost-expiry returns in S4.5, offer-expiry in
-   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2019.
+   * that moved to archive_v1 (boost-expiry returned in S4.5 under 2019, offer-expiry in
+   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2020.
    */
   /**
    * `notifications` — the notification-retry pass, portal lock 1001 — was

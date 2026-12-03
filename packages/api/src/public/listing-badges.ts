@@ -11,17 +11,17 @@ import { prisma } from '@Gezalink/database';
 export interface CardBadges {
   /** `verified_owner`, `verified_agency`: a moderator approved the lister's document. */
   trust: string[];
-  /** `under_offer`, `price_reduced` (and `premium` / `featured` once boosts exist, S4.5). */
+  /** `featured`, `premium` (boosts running now, S4.5), `under_offer`, `price_reduced`. */
   listing: string[];
 }
 
 export const NO_BADGES: CardBadges = { trust: [], listing: [] };
 
 /** One round trip for a page of cards. A listing that is not discoverable is not in the view and gets none. */
-export async function loadCardBadges(ids: readonly string[]): Promise<Map<string, CardBadges>> {
+export async function loadCardBadges(ids: readonly string[], db: Pick<typeof prisma, '$queryRaw'> = prisma): Promise<Map<string, CardBadges>> {
   const out = new Map<string, CardBadges>();
   if (ids.length === 0) return out;
-  const rows = await prisma.$queryRaw<{ id: string; trust_badges: string[] | null; listing_badges: string[] | null }[]>`
+  const rows = await db.$queryRaw<{ id: string; trust_badges: string[] | null; listing_badges: string[] | null }[]>`
     SELECT id, trust_badges, listing_badges FROM public.mobile_listings WHERE id = ANY(${ids as string[]}::uuid[])`;
   for (const r of rows) out.set(r.id, { trust: r.trust_badges ?? [], listing: r.listing_badges ?? [] });
   return out;

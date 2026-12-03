@@ -31,7 +31,7 @@
  *
  * The ordering, column lists and filters below are transcribed from the call
  * sites (`marketplace-app/src/services/supabase/{listings,favorites,saved-searches,
- * geography}-repo.ts`), not invented — except the feed order, which v2 (S2.4) changed to
+ * geography}-repo.ts`), not invented — except the feed order, which v2 (S2.4, S4.5) changed to
  * the rank clock: there is no tier, boost flag or demotion to sort by any more.
  */
 
@@ -79,10 +79,10 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
     try {
       const rows = await withUser(toRpcIdentity(req.identity), (tx) =>
         tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
-          // The rank clock (set at publish, renew and Refresh), then newest. Boost placement
-          // returns with S4.5 as its own slots, not as a sort key. `id` makes the page order total.
+          // "Recommended" (S4.5): the rank clock (set at publish, renew and Refresh), then the quality score, then newest. Boosts are
+          // not a sort key: Premium and Featured placement are strips the app cuts from this order. `id` makes the page order total.
           `SELECT * FROM public.mobile_listings
-             ORDER BY ranked_at DESC NULLS LAST, created_at DESC, id
+             ORDER BY ranked_at DESC NULLS LAST, quality_score DESC, created_at DESC, id
              LIMIT $1 OFFSET $2`,
           query.data.limit,
           query.data.offset,

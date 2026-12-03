@@ -35,7 +35,7 @@
 2 apps/portal/src/app/api/auth/login/route.test.ts
 1 apps/portal/src/app/api/auth/login/route.ts
 1 apps/portal/src/app/[locale]/admin/notifications/page.tsx
-4 apps/portal/src/app/[locale]/admin/settings/page.tsx
+3 apps/portal/src/app/[locale]/admin/settings/page.tsx
 1 apps/portal/src/app/[locale]/auth/mobile-callback/page.tsx
 1 apps/scheduler/src/dispatch.ts
 2 apps/scheduler/src/index.ts

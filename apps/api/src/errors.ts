@@ -169,6 +169,10 @@ const CONFLICT = new Set([
   'revision_not_pending',
   // v2 S4.4: a receipt is with Finance, so the listing waiting on the order cannot be taken back until they decide.
   'payment_under_review',
+  // v2 S4.5: a boost the listing already has, a second Refresh inside 24 hours, a listing that is not live.
+  'boost_already_applied',
+  'refresh_too_soon',
+  'listing_not_boostable',
   // v2 S3.4: one document of a kind is waiting for review at a time, and a live approval is not submitted again.
   'verification_pending',
   'already_verified',

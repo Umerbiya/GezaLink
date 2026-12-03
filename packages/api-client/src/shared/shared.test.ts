@@ -12,6 +12,7 @@ import {
   listingWizard as w,
   normalizeEthiopianPhone,
   parseMoneyCents,
+  premiumStrip,
   resolveListingMediaUrlWith,
   resolveMediaUrlWith,
   sha256Hex,
@@ -144,5 +145,44 @@ describe('sha256Hex (a payment receipt is hashed on the device, S4.4)', () => {
       const bytes = new Uint8Array(randomBytes(n));
       expect(sha256Hex(bytes), `length ${n}`).toBe(createHash('sha256').update(bytes).digest('hex'));
     }
+  });
+});
+
+describe('premium strip: parity with core-sdk (packages/core-sdk/src/ranking)', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/premium-strip.json'), 'utf8'),
+  ) as {
+    fnv: { input: string; hash: number }[];
+    mix: { input: number; mixed: number }[];
+    keys: { filters: Record<string, unknown>; same_as: Record<string, unknown> }[];
+    rotations: { name: string; key: string; slots: number; candidates: string[]; hours: number[]; expected: string[][] }[];
+  };
+
+  it('hashes like the fixture', () => {
+    for (const f of fixture.fnv) expect(premiumStrip.fnv1a32(f.input), f.input).toBe(f.hash);
+  });
+
+  it('mixes like the fixture', () => {
+    for (const m of fixture.mix) expect(premiumStrip.mix32(m.input), String(m.input)).toBe(m.mixed);
+  });
+
+  it('keys equal filter sets alike', () => {
+    for (const k of fixture.keys) expect(premiumStrip.searchKey(k.filters)).toBe(premiumStrip.searchKey(k.same_as));
+  });
+
+  it('rotates exactly as the server does', () => {
+    for (const r of fixture.rotations) {
+      const cands = r.candidates.map((id) => ({ id }));
+      const got = r.hours.map((h) => premiumStrip.rotate(cands, { key: r.key, hour: h, slots: r.slots }).map((c) => c.id));
+      expect(got, r.name).toEqual(r.expected);
+    }
+  });
+
+  it('splits a result list without losing or repeating a listing', () => {
+    const results = Array.from({ length: 9 }, (_, i) => ({ id: `r${i}`, premium: i % 2 === 0 }));
+    const { strip, organic } = premiumStrip.splitPremiumStrip(results, (r) => r.premium, { key: 'k', hour: 7, slots: 3 });
+    expect(strip).toHaveLength(3);
+    expect(strip.every((s) => s.premium)).toBe(true);
+    expect([...strip, ...organic].map((r) => r.id).sort()).toEqual(results.map((r) => r.id).sort());
   });
 });

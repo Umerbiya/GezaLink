@@ -79,6 +79,11 @@ function need(actor: Actor | null): Actor {
  * Each is a one-liner into a module service.
  */
 export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
+  'billing.applyBoost': ({ tx, actor, input }) =>
+    billing.applyBoost(tx, need(actor), { listing_id: input.id, kind: input.kind, duration_days: input.duration_days ?? null }),
+  'billing.buyBoost': ({ tx, actor, input }) => billing.openBoostOrder(tx, need(actor), { listing_id: input.id, product_id: input.product_id }),
+  'billing.cancelBoost': ({ tx, actor, input }) => billing.cancelBoost(tx, need(actor), { boost_id: input.id }),
+  'billing.getBoostPlan': ({ tx, actor, input }) => billing.getBoostPlan(tx, need(actor), { listing_id: input.id }),
   'billing.cancelOrder': ({ tx, actor, input }) => billing.cancelOrder(tx, need(actor), { order_id: input.id }),
   'billing.checkout': ({ tx, actor, input }) => billing.checkout(tx, need(actor), { items: input.items }),
   'billing.getOrder': ({ tx, actor, input }) => billing.getOrder(tx, need(actor), { id: input.id }),

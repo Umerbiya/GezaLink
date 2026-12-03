@@ -22,6 +22,7 @@ import { type ChipOption, FilterChips } from '@/components/ui/filter-chips';
 import { IconButton } from '@/components/ui/icon-button';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { orderResults, withPremiumStrip, type ResultSort } from '@/lib/boost';
 import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -102,6 +103,7 @@ export default function SearchScreen() {
   const [advanced, setAdvanced] = useState<AdvancedFilters>(initial ? pickAdvanced(initial) : {});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [sort, setSort] = useState<ResultSort>('recommended');
 
   // Re-apply a saved search when navigated to with a serialized filter set.
   useEffect(() => {
@@ -116,7 +118,10 @@ export default function SearchScreen() {
   }, [params.filters]);
 
   const filters: SearchFilters = { text, types: types as PropertyType[], ...advanced };
-  const results = query(filters);
+  // S4.5: the Premium strip is cut from the filtered results (so a listing that does not match can never be in it), labelled (R2),
+  // and taken out of the list below; "Recommended" is the feed's own order, "Newest" is first publish.
+  const { strip: premiumStrip, organic } = withPremiumStrip(orderResults(query(filters), sort), { ...filters });
+  const results = [...premiumStrip, ...organic];
   const activeCount = countActiveFilters(filters);
   const canSave = !filtersAreEmpty(filters);
   const subcities = useMemo(
@@ -184,7 +189,31 @@ export default function SearchScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
         }
-        ListHeaderComponent={<Caption>{t('search.resultsCount', { count: results.length })}</Caption>}
+        ListHeaderComponent={
+          <View className="gap-2">
+            <Caption>{t('search.resultsCount', { count: results.length })}</Caption>
+            <View className="flex-row gap-2">
+              {(['recommended', 'newest'] as const).map((s) => (
+                <Pressable
+                  key={s}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: sort === s }}
+                  onPress={() => setSort(s)}
+                  className={sort === s ? 'rounded-pill bg-brand-tint px-3 py-1.5' : 'rounded-pill border border-card-border px-3 py-1.5'}
+                >
+                  <Caption className={sort === s ? 'font-semibold text-brand-dark' : 'text-ink-secondary'}>
+                    {t(s === 'recommended' ? 'search.sortRecommended' : 'search.sortNewest')}
+                  </Caption>
+                </Pressable>
+              ))}
+            </View>
+            {premiumStrip.length > 0 ? (
+              <Caption testID="premium-strip-note">
+                {t('search.premiumTitle')}: {t('search.premiumNote')}
+              </Caption>
+            ) : null}
+          </View>
+        }
         ListHeaderComponentStyle={{ marginBottom: 16 }}
         ListEmptyComponent={
           <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">

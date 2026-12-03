@@ -7,3 +7,5 @@ export * from './money';
 export * from './sha256';
 // Namespaced: its names (`LIMITS`, `AMENITIES`, `moveId`, ...) are generic.
 export * as listingWizard from './listing-wizard';
+// Namespaced: `rotate`, `searchKey` and `hourBucket` are generic names.
+export * as premiumStrip from './premium-strip';

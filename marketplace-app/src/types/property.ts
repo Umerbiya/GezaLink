@@ -48,7 +48,10 @@ export interface Property {
   trustBadges?: string[];
   /** The listing's own badges: `under_offer`, `price_reduced`, `premium`, `featured`. */
   listingBadges?: string[];
+  /** A Featured boost is running (S4.5): `listingBadges` has `featured`. */
   boosted?: boolean;
+  /** First publish; a Refresh never moves it. The "Newest" sort orders by it. */
+  publishedAt?: string;
   /** WGS84 coordinates for map rendering (project.md §5). */
   lat?: number;
   lng?: number;

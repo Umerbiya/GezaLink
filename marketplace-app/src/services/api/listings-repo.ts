@@ -25,7 +25,7 @@ interface ListingRow {
   ownership_verification_status?: string;
   /** `verified_owner`, `verified_agency` (D17, S3.4): derived from the lister's approved, unexpired verifications. */
   trust_badges?: string[] | null;
-  /** `under_offer`, `price_reduced` (`premium` / `featured` once boosts exist). */
+  /** `featured`, `premium`, `under_offer`, `price_reduced` (S4.5: the boosts running now). */
   listing_badges?: string[] | null;
   subcity_name: string;
   city_name: string;
@@ -63,6 +63,8 @@ interface ListingRow {
   // — creation date must never reach tenant-facing UI.
   last_renewed_at: string | null;
   created_at: string;
+  /** First publish (S4.5); the "Newest" sort. Absent from an older view. */
+  published_at?: string | null;
   // From property_metadata — present only once the mobile_listings view exposes them
   // (db/2026-08-01-mobile-listings-floor-woreda-construction.sql). Optional so the
   // client keeps working against an older view: the fields simply stay undefined.
@@ -170,7 +172,9 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
     amenities: amenitiesOf(r),
     trustBadges: r.trust_badges ?? [],
     listingBadges: r.listing_badges ?? [],
-    boosted: !!r.is_boosted,
+    // S4.5: "boosted" is a Featured boost running now, read from the badges the view derives (there is no is_boosted column any more).
+    boosted: (r.listing_badges ?? []).includes('featured'),
+    publishedAt: r.published_at ?? undefined,
     isDemoted: !!r.is_demoted,
     propertyStatus: toPropertyStatus(r.property_status),
     constructionStatus: toConstructionStatus(r.construction_status),

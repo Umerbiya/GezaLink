@@ -91,7 +91,7 @@ export function filtersToQuery(f: SearchFilters): Record<string, string> {
   if (f.min_area != null) q.min_area = String(f.min_area);
   if (f.max_area != null) q.max_area = String(f.max_area);
   for (const key of BOOL_KEYS) if (f[key]) q[key] = '1';
-  if (f.sort && f.sort !== 'newest') q.sort = f.sort;
+  if (f.sort && f.sort !== 'relevance') q.sort = f.sort;
   return q;
 }
 
