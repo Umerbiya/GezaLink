@@ -48,11 +48,12 @@ const urlOf = (path: string) => `/v1${path.replace(/:[a-z_]+/g, ZERO)}`;
 
 describe('listings contracts (no database)', () => {
   it('declares the endpoints the plan names', () => {
-    expect(LISTINGS).toHaveLength(21); // 18 from S3.1, the two check endpoints of S3.2, the wizard's draft save of S3.6
+    expect(LISTINGS).toHaveLength(22); // 18 from S3.1, the two check endpoints of S3.2, the wizard's draft save of S3.6, the submit plan of S4.4
     const route = (n: (typeof LISTINGS)[number]) => `${contracts[n].method} ${contracts[n].path}`;
     expect(LISTINGS.map(route).sort()).toEqual([
       'DELETE /listings/:id/media/:media_id',
       'GET /listings/:id/media',
+      'GET /listings/:id/submit-plan',
       'GET /me/listings',
       'GET /me/listings/:id',
       'GET /me/listings/:id/checks',

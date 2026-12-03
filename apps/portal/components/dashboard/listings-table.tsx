@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Eye, MoreHorizontal, Pencil } from 'lucide-react';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import {
-  archiveListingAction, bulkListingAction, cancelSubmissionAction, markClosedAction, pauseListingAction, renewListingAction,
+  archiveListingAction, bulkListingAction, cancelSubmissionAction, markClosedAction, pauseListingAction,
   reopenListingAction, resumeListingAction,
 } from '@Gezalink/api/modules/listings/actions';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -16,6 +16,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { RenewDialog } from '@/components/dashboard/renew-dialog';
 import { bulkEligibility, editHref, isPubliclyViewable } from '@/lib/dashboard';
 import { errorKey } from '@/lib/lister-errors';
 import { ownerStatusKey, ownerStatusVariant } from '@/lib/owner-listing-status';
@@ -35,7 +36,7 @@ export interface DashboardRow {
   pending_revision_id: string | null;
 }
 
-type RowAction = 'pause' | 'resume' | 'renew' | 'reopen' | 'archive' | 'rented' | 'sold' | 'cancelSubmission';
+type RowAction = 'pause' | 'resume' | 'renew' | 'reopen' | 'archive' | 'rented' | 'sold' | 'cancelSubmission' | 'pay';
 
 /** The row actions a status allows, in menu order. */
 function rowActions(status: string, purpose: string): RowAction[] {
@@ -44,7 +45,7 @@ function rowActions(status: string, purpose: string): RowAction[] {
     case 'under_offer': return ['reopen', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
     case 'paused': return ['resume', 'archive'];
     case 'expired': return ['renew', 'archive'];
-    case 'pending_payment': return ['cancelSubmission'];
+    case 'pending_payment': return ['pay', 'cancelSubmission'];
     case 'draft': case 'rejected': case 'pending_review': return ['archive'];
     default: return [];
   }
@@ -57,6 +58,8 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, start] = useTransition();
   const [confirmingArchive, setConfirmingArchive] = useState(false);
+  // a renewal takes a new slot, so it asks what that costs first (S4.4)
+  const [renewing, setRenewing] = useState<{ id: string; title: string } | null>(null);
 
   const chosen = useMemo(() => rows.filter((r) => selected.includes(r.id)), [rows, selected]);
   const eligible = useMemo(() => bulkEligibility(chosen), [chosen]);
@@ -67,12 +70,13 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
   const fail = (error: { code?: string; message?: string } | null | undefined) =>
     toast.error(t(errorKey('dashboard', error) as never));
 
-  const runRow = (row: DashboardRow, action: RowAction) =>
-    start(async () => {
+  const runRow = (row: DashboardRow, action: RowAction) => {
+    if (action === 'renew') return setRenewing({ id: row.id, title: row.title });
+    if (action === 'pay') return router.push(`/dashboard/listings/${row.id}/pay`);
+    return start(async () => {
       const result = await {
         pause: () => pauseListingAction(row.id),
         resume: () => resumeListingAction(row.id),
-        renew: () => renewListingAction(row.id),
         reopen: () => reopenListingAction(row.id),
         archive: () => archiveListingAction(row.id),
         rented: () => markClosedAction({ id: row.id, outcome: 'rented' }),
@@ -86,6 +90,7 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
       toast.success(t('toastDone'));
       router.refresh();
     });
+  };
 
   const runBulk = (action: 'pause' | 'resume' | 'renew' | 'archive') =>
     start(async () => {
@@ -100,6 +105,9 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
       toast.success(t('bulk.done', { ok, total: result.data.length }));
       const skipped = selected.length - ids.length;
       if (skipped > 0) toast.message(t('bulk.skipped', { count: skipped }));
+      // with billing on, a renewal that needs a new payment is chosen one listing at a time (a duration each)
+      const needPayment = result.data.filter((r) => r.code === 'duration_required').length;
+      if (needPayment > 0) toast.message(t('bulk.needsPayment', { count: needPayment }));
       setSelected([]);
       router.refresh();
     });
@@ -227,6 +235,7 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
           </TableBody>
         </Table>
       </div>
+      <RenewDialog listing={renewing} onClose={() => setRenewing(null)} />
     </div>
   );
 }

@@ -337,6 +337,11 @@ model Listing {
   // Written only by `_move_listing` and `_stamp_listing_review`.
   reviewed_hash String?
 
+  // The `expires_at` the T-7d / T-1d reminder was last sent for (S4.4, `_remind_listing_expiry`): a renewal is a new date, so it is
+  // reminded again, and a second run of the cron on the same day is not.
+  expiry_reminded_7d_for DateTime? @db.Timestamptz(6)
+  expiry_reminded_1d_for DateTime? @db.Timestamptz(6)
+
   // When the listing last entered `pending_review` (S3.3): the moderation queue's "age". Stamped by trg_listings_review_queued,
   // so every way into review sets it; never written by application code.
   review_queued_at DateTime? @db.Timestamptz(6)

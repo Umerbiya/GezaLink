@@ -3,6 +3,12 @@ import { describe, expect, it } from '@jest/globals';
 import { isKnownRoute, resolveDeepLink } from '@/lib/deep-link';
 
 describe('isKnownRoute', () => {
+  it('opens a posting fee\'s payment screen, which every order notice points at (S4.4)', () => {
+    expect(isKnownRoute('/orders/8f6c2f5e')).toBe(true);
+    expect(isKnownRoute('/orders')).toBe(false); // there is no list of orders yet
+    expect(resolveDeepLink('/orders/8f6c2f5e')).toBe('/orders/8f6c2f5e');
+  });
+
   it('opens the screens the workflow notifications point at', () => {
     expect(isKnownRoute('/offers/7b2c')).toBe(true); // offer_draft_ready
   });

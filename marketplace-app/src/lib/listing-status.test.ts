@@ -14,7 +14,7 @@ describe('actionsFor', () => {
   it.each<[string, 'rent' | 'sale', string[]]>([
     ['draft', 'rent', ['edit', 'submit', 'archive']],
     ['rejected', 'sale', ['edit', 'submit', 'archive']],
-    ['pending_payment', 'rent', ['cancelSubmission', 'archive']],
+    ['pending_payment', 'rent', ['pay', 'cancelSubmission', 'archive']],
     ['pending_review', 'rent', ['edit', 'archive']],
     ['active', 'rent', ['edit', 'pause', 'markRented', 'archive']],
     ['active', 'sale', ['edit', 'pause', 'markSold', 'archive']],

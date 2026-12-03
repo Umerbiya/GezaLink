@@ -10,11 +10,12 @@
  *   - anything else      released unclaimed with an error, so a build that adds the handler
  *                        picks it up. It is counted in `/internal/jobs/stats`.
  *
- * Registered kinds: `listing_media.analyze` (S3.2, the pHash job) and `notification.send` (S3.3, a moderator's decision told to
- * the lister). The v2 chat, offer and viewing pushes arrive with S5.x.
+ * Registered kinds: `listing_media.analyze` (S3.2, the pHash job), `notification.send` (S3.3, a moderator's decision told to
+ * the lister; S4.4 adds the order and expiry notices) and `listing.review` (S4.4, the automated checks of a listing whose fee was confirmed). The v2 chat, offer and viewing pushes arrive with S5.x.
  */
 
 import { analyzeMediaJob } from './analyze-media.ts';
+import { reviewListingJob } from './review-listing.ts';
 import { sendNotificationJob } from './send-notification.ts';
 
 export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
@@ -30,4 +31,5 @@ export function isDeferredKind(kind: string): boolean {
 export const JOB_HANDLERS: Record<string, JobHandler> = {
   'listing_media.analyze': analyzeMediaJob,
   'notification.send': sendNotificationJob,
+  'listing.review': reviewListingJob,
 };

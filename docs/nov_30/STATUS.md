@@ -71,7 +71,7 @@
 | S4.1 | Catalog and plans (§1, §5) | ✅ Done | 2026-12-02 | `693f5ff` `387fc4d` |
 | S4.2 | Orders, payments and receipts (§2) | ✅ Done | 2026-12-03 | `1c7bb1c` |
 | S4.3 | Entitlements (§3) | ✅ Done | 2026-12-03 | `0b39f86` `ad18a2c` |
-| S4.4 | Posting fee in the listing flow | ⬜ Not started |  |  |
+| S4.4 | Posting fee in the listing flow | 🟡 In progress | 2026-12-03 | `306240c` |
 | S4.5 | Boosts and ranking (§4) | ⬜ Not started |  |  |
 | S4.6 | Subscriptions (§5) | ⬜ Not started |  |  |
 | S4.7 | Invoices and finance console (§2, §8) | ⬜ Not started |  |  |

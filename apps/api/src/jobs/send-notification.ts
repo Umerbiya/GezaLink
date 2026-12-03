@@ -31,7 +31,7 @@ export async function sendNotificationJob(payload: Record<string, unknown>): Pro
   const recipientId = str(payload, 'recipient_id');
   // `entity_id` since S3.4; the S3.3 jobs already in the queue carry `listing_id`.
   const entityId = typeof payload.entity_id === 'string' && payload.entity_id ? payload.entity_id : str(payload, 'listing_id');
-  const entityType = key.startsWith('verification.') ? 'verification' : 'listing';
+  const entityType = key.startsWith('verification.') ? 'verification' : key.startsWith('order.') ? 'order' : 'listing';
 
   const recipient = await prisma.profile.findUnique({
     where: { id: recipientId },

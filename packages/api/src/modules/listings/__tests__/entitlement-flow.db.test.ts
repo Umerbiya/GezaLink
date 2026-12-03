@@ -4,8 +4,9 @@
  * `removeListing` in `transitions.ts`, run as the lister and the moderator; the slot behind them is the entitlements table.
  *
  * Off (the free launch window): submit mints a `grant` slot and approval dates the listing by it. On: submit spends stock the
- * lister holds, and with none it is `listing_slot_unavailable` and the listing stays a draft. Either way a rejection hands the slot
- * back as a credit and the resubmission spends it.
+ * lister holds, and with none (S4.4) the door opens a posting-fee order instead of refusing: `posting-fee-flow.db.test.ts` covers that.
+ * Here the catalog has nothing on sale (the seed is inactive, decision Q1), so there is nothing to open an order for and the answer is
+ * `posting_fee_unavailable`. Either way a rejection hands the slot back as a credit and the resubmission spends it.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -113,13 +114,13 @@ d('billing_enforce off (the free launch window)', () => {
 });
 
 d('billing_enforce on', () => {
-  it('submit with no stock is listing_slot_unavailable: the listing stays a draft, nothing is minted, and the transaction is still usable', () =>
+  it('submit with no stock and nothing on sale is posting_fee_unavailable: the listing stays a draft, nothing is minted, and the transaction is still usable', () =>
     inWorld(async (w) => {
       await setBilling(w, true);
       const owner = await w.lister();
       const id = await readyDraft(w, owner);
       const lister = await w.asUser(owner);
-      await expect(submitListing(w.tx, lister, { id })).rejects.toMatchObject({ code: 'listing_slot_unavailable' });
+      await expect(submitListing(w.tx, lister, { id, duration_days: 30 })).rejects.toMatchObject({ code: 'posting_fee_unavailable' });
       await w.asService();
       expect((await w.one<{ status: string }>(`SELECT status::text FROM listings WHERE id = $1::uuid`, id)).status).toBe('draft');
       expect(await slotRows(w, owner)).toEqual([]);
@@ -143,7 +144,7 @@ d('billing_enforce on', () => {
       const owner = await w.lister();
       await slot(w, owner, { category: 'commercial' });
       const id = await readyDraft(w, owner, { type: 'house' });
-      await expect(submitListing(w.tx, await w.asUser(owner), { id })).rejects.toMatchObject({ code: 'listing_slot_unavailable' });
+      await expect(submitListing(w.tx, await w.asUser(owner), { id, duration_days: 30 })).rejects.toMatchObject({ code: 'posting_fee_unavailable' });
     }));
 
   it('reject credits, and the credit posts the listing again with billing still on', () =>
@@ -193,14 +194,14 @@ d('billing_enforce on', () => {
       ]);
     }));
 
-  it('renewing with no stock is listing_slot_unavailable and leaves the listing expired, with its old slot untouched', () =>
+  it('renewing with no stock and nothing on sale is posting_fee_unavailable and leaves the listing expired, with its old slot untouched', () =>
     inWorld(async (w) => {
       await setBilling(w, true);
       const owner = await w.lister();
       await w.asService();
       const id = await w.listing(owner, { status: 'expired', photos: 3 });
       await w.rows(`INSERT INTO entitlements (user_id, kind, duration_days, source, status, consumed_by_listing_id, consumed_at) VALUES ($1::uuid, 'listing_slot', 30, 'order', 'consumed', $2::uuid, now() - interval '40 days')`, owner, id);
-      await expect(renewListing(w.tx, await w.asUser(owner), { id })).rejects.toMatchObject({ code: 'listing_slot_unavailable' });
+      await expect(renewListing(w.tx, await w.asUser(owner), { id, duration_days: 30 })).rejects.toMatchObject({ code: 'posting_fee_unavailable' });
       expect(await slotRows(w, owner)).toEqual([{ source: 'order', status: 'consumed', duration_days: 30 }]);
     }));
 });

@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AmenitiesStep, DetailsStep, LocationStep, PriceStep, PurposeStep } from '@/components/lister/wizard-steps';
 import { PhotosStep } from '@/components/lister/photos-step';
+import type { PlanChoice } from '@/components/lister/posting-fee';
 import { RejectionNote, ReviewStep } from '@/components/lister/review-step';
 import { Button } from '@/components/ui/button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
@@ -73,6 +74,9 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   const [phoneVerified, setPhoneVerified] = useState<boolean | null>(null);
   const [checksKey, setChecksKey] = useState(0);
   const [, setChecks] = useState<CheckReport | null>(null);
+  // step 7's posting-fee line (S4.4): the plan the server reports and, when the lister has to pay, the duration they picked
+  const [planChoice, setPlanChoice] = useState<PlanChoice | null>(null);
+  const paying = planChoice?.plan.mode === 'payment';
 
   const step: WizardStep = WIZARD_STEPS[stepIndex] ?? 'purpose';
   const autosave = isAutosaveStatus(status);
@@ -230,7 +234,12 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     setMessage(undefined);
     try {
       remember(await saveDraft({ id: listingId, ...asInput(toPayload(values)) }));
-      const result = await submitListing(listingId);
+      const result = await submitListing(listingId, paying ? planChoice?.duration : null);
+      // billing on and nothing in stock: the listing waits for payment, and the next screen says how to pay
+      if (result.order) {
+        router.replace({ pathname: '/orders/[id]', params: { id: result.order.id } });
+        return;
+      }
       Alert.alert(result.status === 'active' ? t('lister.wentLive') : t('lister.submittedForReview'));
       router.replace('/my-listings');
     } catch (err) {
@@ -289,7 +298,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   const stepProps = { values, errors, set };
   const last = step === 'review';
   const primaryLabel = last
-    ? autosave ? (status === 'rejected' ? t('wizard.review.resubmit') : t('wizard.review.submit')) : t('wizard.nav.saveChanges')
+    ? autosave ? (paying ? t('posting.continue') : status === 'rejected' ? t('wizard.review.resubmit') : t('wizard.review.submit')) : t('wizard.nav.saveChanges')
     : t('wizard.nav.continue');
 
   return (
@@ -334,6 +343,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
             rejection={detail?.rejection_reason ?? null}
             onGoToStep={(s) => { setErrors(validateStep(s, values, { photoCount })); goTo(s); }}
             onChecks={setChecks}
+            onPlan={setPlanChoice}
             onVerifyPhone={verifyPhone}
           />
         ) : null}
@@ -352,7 +362,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
             label={busy ? t('wizard.nav.saving') : primaryLabel}
             onPress={() => void next()}
             loading={busy}
-            disabled={busy || (last && autosave && phoneVerified === false)}
+            disabled={busy || (last && autosave && (phoneVerified === false || (paying && planChoice?.duration == null)))}
             fullWidth
           />
         </View>

@@ -218,7 +218,7 @@ d('the status guard and the doors', () => {
   it('every one of the 132 (from, to) pairs: the door succeeds exactly on an edge of workflow_transitions, and says illegal_transition otherwise', () =>
     inWorld(async (w) => {
       const edges = new Set((await w.rows<{ f: string; t: string }>(`SELECT from_status AS f, to_status AS t FROM workflow_transitions WHERE entity = 'listing'`)).map((r) => `${r.f}>${r.t}`));
-      expect(edges.size).toBe(37);
+      expect(edges.size).toBe(38); // S4.4 added rejected -> pending_payment
       const me = await w.lister();
       const mod = await w.profile('moderator'); // staff take every edge, so the guard is the only thing in the way
       const fixtures = new Map<string, string>();
@@ -238,7 +238,7 @@ d('the status guard and the doors', () => {
           }
         }
       }
-      expect(legal).toBe(37);
+      expect(legal).toBe(38);
     }));
 
   it('a terminal listing has no way out, whoever asks', () =>

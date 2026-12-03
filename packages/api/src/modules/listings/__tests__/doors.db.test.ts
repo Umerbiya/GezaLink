@@ -294,25 +294,20 @@ d('side effects of the transition table', () => {
 });
 
 d('system doors', () => {
-  it('onOrderConfirmed moves pending_payment to pending_review, and finance may drive that one edge', () =>
+  it('onOrderConfirmed: a stranger cannot reach the row, and a listing that is not in review is handed back as it is (idempotent)', () =>
     inWorld(async (w) => {
       const owner = await w.lister();
-      const id = await w.listing(owner, { status: 'pending_payment' });
-      const finance = await w.profile('finance');
-      await w.asUser(finance);
-      expect((await onOrderConfirmed(w.tx, { id })).status).toBe('pending_review');
-    }));
-
-  it('onOrderConfirmed: a stranger cannot reach the row, and another state is invalid_status', () =>
-    inWorld(async (w) => {
-      const owner = await w.lister();
-      const id = await w.listing(owner, { status: 'pending_payment' });
+      const waiting = await w.listing(owner, { status: 'pending_payment' });
       const active = await w.listing(owner, { status: 'active' });
       const stranger = await w.lister();
       await w.asUser(stranger);
-      expect(await w.refusal(() => onOrderConfirmed(w.tx, { id }))).toBe('not_found');
+      expect(await w.refusal(() => onOrderConfirmed(w.tx, { id: waiting }))).toBe('not_found');
       await w.asUser(owner);
-      expect(await w.refusal(() => onOrderConfirmed(w.tx, { id: active }))).toBe('invalid_status');
+      // the move to pending_review is SQL, in Finance's confirmation (posting-fee-flow.db.test.ts); this door reviews, and only reviews
+      expect((await onOrderConfirmed(w.tx, { id: waiting })).status).toBe('pending_payment');
+      const again = await onOrderConfirmed(w.tx, { id: active });
+      expect(again.status).toBe('active');
+      expect(again.checks).toBeUndefined();
     }));
 
   it('finance cannot use the door for any other edge (the SQL door refuses it)', () =>

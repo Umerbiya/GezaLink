@@ -14,8 +14,8 @@
  * |---|---|---|---|---|
  * | draft, rejected | pending_review | lister | `submitListing` (resubmit is the same door) | listing.submit |
  * | draft, rejected | pending_payment | lister | `submitListing`, once billing enforces and no slot is left (S4.4) | listing.submit |
- * | pending_payment | draft | lister | `cancelSubmission` | listing.submit |
- * | pending_payment | pending_review | system | `onOrderConfirmed` | (the payment confirmation's own key) |
+ * | pending_payment | draft | lister | `cancelSubmission` (cancels the order that was waiting) | listing.submit |
+ * | pending_payment | pending_review | system | the SQL of Finance's confirmation (`_attach_order_listings`); `onOrderConfirmed` is the job that reviews it | (the payment confirmation's own key) |
  * | pending_review | active | moderator | `approveListing` | listing.approve |
  * | pending_review | rejected | moderator | `rejectListing` | listing.reject |
  * | active | paused | lister | `pauseListing` | listing.pause |
@@ -24,12 +24,12 @@
  * | under_offer | active | lister | `reopenListing` | listing.reopen |
  * | active, under_offer | rented, sold | lister | `markClosed` | listing.mark_rented_sold |
  * | active, paused, under_offer | expired | cron | `transitionListings` in `listing-transition.ts` (service role) | — |
- * | expired | pending_payment, pending_review, active | lister | `renewListing` | listing.renew |
+ * | expired | pending_payment, pending_review, active | lister | `renewListing` (no slot left: an order and `pending_payment`, S4.4) | listing.renew |
  * | any non-terminal | removed | moderator | `removeListing` | listing.remove |
  * | any non-terminal | archived | lister | `archiveListing` | listing.archive |
  *
- * Side effects owned by later phases are marked `SEAM` below (offers S5.2, orders S4.x; the moderator notices are S3.3, done): the door
- * is where they will be called, so they do not have to be found again.
+ * Side effects owned by later phases are marked `SEAM` below (offers S5.2; the moderator notices are S3.3 and the posting fee S4.4, both
+ * done): the door is where they will be called, so they do not have to be found again.
  */
 
 import { DomainError } from '../../core/errors';
@@ -37,6 +37,7 @@ import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import * as billing from '../billing';
 import type { NotificationKey } from '../notifications';
+import type { OrderView } from '../billing';
 import { reviewInPending, type CheckSummary, type ReviewOutcome } from './checks';
 import {
   contentUnchangedSinceReview,
@@ -65,7 +66,28 @@ export interface DoorResult {
   /** Set by the doors that put a listing into review (submit, resubmit, renew): the automated checks (S3.2). */
   auto_published?: boolean;
   checks?: CheckSummary;
+  /** Set by the doors that open a posting-fee order (submit, resubmit, renew with no slot left, S4.4): what the lister now has to pay. */
+  order?: OrderSummary;
 }
+
+/** The part of an order the lister needs to carry on to the payment screen. */
+export interface OrderSummary {
+  id: string;
+  reference: string;
+  status: OrderView['status'];
+  total: string;
+  currency: string;
+  expires_at: string;
+}
+
+export const summarizeOrder = (o: OrderView): OrderSummary => ({
+  id: o.id,
+  reference: o.reference,
+  status: o.status,
+  total: o.total,
+  currency: o.currency,
+  expires_at: o.expires_at,
+});
 
 // ---------------------------------------------------------------------------------------------
 // Shared steps
@@ -166,14 +188,17 @@ const NON_TERMINAL: readonly ListingStatus[] = [
 /**
  * draft | rejected -> pending_review. Requires a verified phone and the submit content rules (spec §2 `required-fields`).
  * Takes a listing slot from billing (S4.3): the oldest usable stock, or, while `billing_enforce` is off, a free-window `grant` slot
- * minted on the spot. With billing on and none in stock it is `listing_slot_unavailable` until S4.4 opens an order instead.
+ * minted on the spot.
+ *
+ * With billing on and nothing in stock (S4.4) the listing is not refused: an order for the chosen `duration_days` is opened and the
+ * listing waits in `pending_payment` (`awaitPayment`). Finance's confirmation does the rest, in the same transaction
+ * (`_attach_order_listings`: slot attached, status `pending_review`), and a `listing.review` job runs the automated checks
+ * (`onOrderConfirmed`), so the fee comes first and the checks after it (decision D14).
  *
  * Once the listing is in review the six automated checks run and are recorded, and a lister who clears the auto-publish rule
  * (`checks/eligibility.ts`) goes straight to `active` (S3.2). A resubmission after a rejection is checked again.
- *
- * SEAM (S4.4): when billing enforces and there is no slot, the door opens an order and moves to `pending_payment` instead.
  */
-export async function submitListing(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
+export async function submitListing(tx: Tx, actor: Actor, input: { id: string; duration_days?: number | null }): Promise<DoorResult> {
   const rec = await load(tx, input.id);
   assertCan(actor, 'listing.submit', { listingOwnerId: rec.owner_id });
   requireFrom(rec, ['draft', 'rejected']);
@@ -187,17 +212,69 @@ export async function submitListing(tx: Tx, actor: Actor, input: { id: string })
   });
   if (missing.length > 0) throw new DomainError('incomplete_listing', { data: { missing } });
 
-  const slot = await billing.consumeListingSlot(tx, slotListing(rec));
+  const trigger = rec.status === 'rejected' ? 'resubmit' : 'submit';
+  const slot = await takeSlot(tx, rec);
+  if (slot === 'needs_payment') return awaitPayment(tx, actor, rec, input.duration_days, trigger);
   const entered = await move(tx, rec, 'pending_review');
-  return review(tx, entered, { trigger: rec.status === 'rejected' ? 'resubmit' : 'submit', slotDays: slot.durationDays });
+  return review(tx, entered, { trigger, slotDays: slot.durationDays });
 }
 
-/** pending_payment -> draft. The open order is cancelled by billing (S4.2) when it exists. */
+/**
+ * The slot for this listing, or `'needs_payment'` when billing enforces and nothing is in stock (S4.3 raises
+ * `listing_slot_unavailable` for that, inside a savepoint, so the transaction is still usable).
+ */
+async function takeSlot(tx: Tx, rec: ListingRecord): Promise<billing.ListingSlot | 'needs_payment'> {
+  try {
+    return await billing.consumeListingSlot(tx, slotListing(rec));
+  } catch (e) {
+    if (e instanceof DomainError && e.code === 'listing_slot_unavailable') return 'needs_payment';
+    throw e;
+  }
+}
+
+/**
+ * draft | rejected | expired -> pending_payment, with the order the lister pays. The order is for one posting-fee line of the chosen
+ * duration, targeting this listing (`billing.openPostingOrder`); `duration_days` is required here because there is no slot to take
+ * a duration from (`duration_required`).
+ */
+async function awaitPayment(
+  tx: Tx,
+  actor: Actor,
+  rec: ListingRecord,
+  durationDays: number | null | undefined,
+  trigger: 'submit' | 'resubmit' | 'renew',
+): Promise<DoorResult> {
+  if (!rec.category) throw new DomainError('posting_fee_unavailable');
+  const order = await billing.openPostingOrder(tx, actor, {
+    listing: { id: rec.id, category: rec.category, purpose: rec.purpose },
+    duration_days: durationDays,
+    trigger,
+  });
+  const moved = await move(tx, rec, 'pending_payment');
+  return { ...moved, order: summarizeOrder(order) };
+}
+
+/**
+ * pending_payment -> draft. The order that was waiting is cancelled with it (`_move_order` puts the listing back to draft in the
+ * same statement). Once the lister has uploaded a receipt the order is Finance's to decide, so it is `payment_under_review` until
+ * they do (a rejected one can be walked away from; the money, if it ever arrives, becomes stock).
+ */
 export async function cancelSubmission(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
   const rec = await load(tx, input.id);
   assertCan(actor, 'listing.submit', { listingOwnerId: rec.owner_id });
   requireFrom(rec, ['pending_payment']);
-  // SEAM (S4.2): cancel the open order for this listing.
+  const open = await billing.findOpenListingOrder(tx, rec.id);
+  if (open?.status === 'payment_submitted') throw new DomainError('payment_under_review');
+  if (open?.status === 'awaiting_payment') {
+    await billing.cancelOrder(tx, actor, { order_id: open.id });
+    const after = await findListing(tx, rec.id);
+    return {
+      id: rec.id,
+      status: (after?.status as ListingStatus | undefined) ?? 'draft',
+      published_at: after?.published_at?.toISOString() ?? null,
+      expires_at: after?.expires_at?.toISOString() ?? null,
+    };
+  }
   return move(tx, rec, 'draft');
 }
 
@@ -250,20 +327,23 @@ export async function reopenListing(tx: Tx, actor: Actor, input: { id: string })
 }
 
 /**
- * expired -> active | pending_review. Same as submit (phone, slot), except that content the moderator already approved is not
- * reviewed again: an unchanged listing goes straight back to `active` with a fresh `expires_at`; an edited one waits in
+ * expired -> active | pending_review | pending_payment. Same as submit (phone, slot), except that content the moderator already
+ * approved is not reviewed again: an unchanged listing goes straight back to `active` with a fresh `expires_at`; an edited one waits in
  * `pending_review` and is dated when it is approved. "Content" is what `_listing_content_hash` hashes (text, type, purpose,
  * location; not the price, not the photos).
  *
- * SEAM (S4.4): with billing enforcing and no slot left, an order and `pending_payment`.
+ * A renewal takes a NEW slot (the old one ran out with the listing). With billing enforcing and none in stock it opens an order for
+ * `duration_days` and the listing waits in `pending_payment` like a first submit does (S4.4); confirmation puts it in review, and
+ * `onOrderConfirmed` publishes it straight away when the content is unchanged.
  */
-export async function renewListing(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
+export async function renewListing(tx: Tx, actor: Actor, input: { id: string; duration_days?: number | null }): Promise<DoorResult> {
   const rec = await load(tx, input.id);
   assertCan(actor, 'listing.renew', { listingOwnerId: rec.owner_id });
   requireFrom(rec, ['expired']);
   await requireVerifiedPhone(tx, rec.owner_id);
 
-  const slot = await billing.consumeListingSlot(tx, slotListing(rec));
+  const slot = await takeSlot(tx, rec);
+  if (slot === 'needs_payment') return awaitPayment(tx, actor, rec, input.duration_days, 'renew');
   if (await contentUnchangedSinceReview(tx, rec.id)) {
     return move(tx, rec, 'active', { expiresAt: expiryFrom(new Date(), slot.durationDays) });
   }
@@ -355,18 +435,45 @@ export async function removeListing(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * pending_payment -> pending_review, once Finance confirms the order. S4.2's `fulfilOrder` calls it.
+ * The second half of `pending_payment -> pending_review` (S4.4). The first half is SQL, in the transaction of Finance's confirmation
+ * (`_attach_order_listings`): the slot the order bought is claimed for the listing, the status moves, and a `listing.review` job is
+ * queued. This is what that job runs, as the lister (the automated checks' own door admits the lister and staff, not Finance): the
+ * checks and the auto-publish decision, which decision D14 puts after the fee, and, for a renewal whose content a moderator already
+ * approved, the straight-to-`active` that `renewListing` gives a free renewal.
  *
- * SEAM (S4.4): decision D14 puts the fee first and the automated checks after it, so for a listing that went through
- * `pending_payment` the checks and the auto-publish decision (`reviewInPending`) belong here, not at submit. They are not
- * called yet because `submitListing` cannot reach `pending_payment` today. `_record_listing_check_run` admits the lister
- * and staff only, so S4.4 decides who runs them (finance is not one of them).
+ * Idempotent: a listing that is no longer in `pending_review` (a moderator got there first, or the job is a retry that had already
+ * succeeded) is returned as it is, so a retried job never reviews twice.
  */
-export async function onOrderConfirmed(tx: Tx, input: { id: string }): Promise<DoorResult> {
-  // permissions: n/a — system door; billing authorizes payment.confirm before it gets here.
+export async function onOrderConfirmed(
+  tx: Tx,
+  input: { id: string; trigger?: 'submit' | 'resubmit' | 'renew' },
+): Promise<DoorResult> {
+  // permissions: n/a — system door, run by the `listing.review` job as the listing's lister; Finance's confirmation was authorized as payment.confirm before it queued the job.
   const rec = await load(tx, input.id);
-  requireFrom(rec, ['pending_payment']);
-  return move(tx, rec, 'pending_review');
+  const current: DoorResult = {
+    id: rec.id,
+    status: rec.status as ListingStatus,
+    published_at: rec.published_at?.toISOString() ?? null,
+    expires_at: rec.expires_at?.toISOString() ?? null,
+  };
+  if (rec.status !== 'pending_review') return current;
+
+  const trigger = input.trigger ?? 'submit';
+  const slot = await billing.attachedListingSlot(tx, rec.id);
+  if (trigger === 'renew' && (await contentUnchangedSinceReview(tx, rec.id))) {
+    const rows = await tx.$queryRaw<{ published: boolean }[]>`
+      SELECT public._publish_renewed_listing(${rec.id}::uuid, ${expiryFrom(new Date(), slot.durationDays)}::timestamptz) AS published`;
+    if (rows[0]?.published === true) {
+      const after = await findListing(tx, rec.id);
+      return {
+        id: rec.id,
+        status: (after?.status as ListingStatus | undefined) ?? 'active',
+        published_at: after?.published_at?.toISOString() ?? current.published_at,
+        expires_at: after?.expires_at?.toISOString() ?? null,
+      };
+    }
+  }
+  return review(tx, current, { trigger, slotDays: slot.durationDays });
 }
 
 /**

@@ -25,7 +25,7 @@ vi.mock('@Gezalink/api/modules/listings/actions', () => {
     archiveListingAction: ok, bulkListingAction: ok, cancelSubmissionAction: ok, markClosedAction: ok, pauseListingAction: ok,
     renewListingAction: ok, reopenListingAction: ok, resumeListingAction: ok, saveDraftAction: ok, submitListingAction: ok,
     updateListingAction: ok, previewChecksAction: ok, uploadListingPhotoAction: ok, deleteListingMediaAction: ok,
-    setListingMediaOrderAction: ok, setListingPrimaryMediaAction: ok,
+    setListingMediaOrderAction: ok, setListingPrimaryMediaAction: ok, getSubmitPlanAction: ok,
   };
 });
 vi.mock('@Gezalink/api/modules/identity/actions', () => {

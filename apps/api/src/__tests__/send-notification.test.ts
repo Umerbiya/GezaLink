@@ -110,4 +110,27 @@ describe('sendNotificationJob', () => {
     await expect(sendNotificationJob(payload('listing.approved', { listing_title: 'x' }))).rejects.toThrow('connection reset');
     expect(db.push).not.toHaveBeenCalled();
   });
+
+  it('tells a buyer about their order (S4.4): an order notice opens the order, is logged as an order, and says its reference', async () => {
+    const ORDER = '3a9c5d1e-7b2f-4e6a-8c10-2d4f6a8b0c12';
+    await sendNotificationJob({ key: 'order.confirmed', recipient_id: OWNER, entity_id: ORDER, vars: { reference: 'K7M4QX', reason_code: null } });
+    expect(db.createInApp).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        template_id: 'order.confirmed',
+        title: 'Payment confirmed',
+        deep_link: `/orders/${ORDER}`,
+        payload: expect.objectContaining({ entity_type: 'order', entity_id: ORDER }),
+      }),
+    });
+    expect(db.createInApp.mock.calls.at(-1)![0]).toMatchObject({ data: { body: expect.stringContaining('K7M4QX') } });
+    expect(db.createLog).toHaveBeenCalledWith({ data: expect.objectContaining({ template: 'order.confirmed', entity_type: 'order', entity_id: ORDER }) });
+  });
+
+  it('tells a lister their listing ends soon (S4.4), in the lister\'s language', async () => {
+    db.findProfile.mockResolvedValue({ id: OWNER, deleted_at: null, notification_prefs: { locale: 'am' } });
+    await sendNotificationJob({ key: 'listing.slot_expiring', recipient_id: OWNER, entity_id: LISTING, vars: { listing_title: 'Bole', days: 7 } });
+    const arg = db.createInApp.mock.calls.at(-1)![0] as { data: { title: string; deep_link: string } };
+    expect(arg.data.title).toBe('ዝርዝርዎ ሊያበቃ ነው');
+    expect(arg.data.deep_link).toBe(`/owner/${LISTING}`);
+  });
 });

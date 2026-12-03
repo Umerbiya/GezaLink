@@ -962,7 +962,8 @@
       "reopen": "Back to live",
       "archive": "Delete",
       "more": "More actions for {title}",
-      "cancelSubmission": "Back to draft"
+      "cancelSubmission": "Back to draft",
+      "pay": "Pay now"
     },
     "bulk": {
       "selected": "{count, plural, one {# listing selected} other {# listings selected}}",
@@ -975,7 +976,8 @@
       "skipped": "{count, plural, one {# listing was not in a state this applies to.} other {# listings were not in a state this applies to.}}",
       "confirmArchive": "Delete the selected listings? This cannot be undone.",
       "confirm": "Yes, delete",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "needsPayment": "{count, plural, one {# listing needs a payment to renew. Renew it on its own to choose a duration.} other {# listings need a payment to renew. Renew each on its own to choose a duration.}}"
     },
     "closeTitle": "How did it end?",
     "toastDone": "Done.",
@@ -1296,5 +1298,153 @@
     "titleIndividual": "{name} on Gezalink",
     "descriptionIndividual": "Live listings from {name} on Gezalink.",
     "notice": "Contact details are shared per listing, not on this page."
+  },
+  "posting": {
+    "title": "Posting fee",
+    "loading": "Checking what this listing uses…",
+    "loadFailed": "We could not work out the posting fee. You can still try to submit.",
+    "slot": {
+      "credit": "This listing uses your credit and stays live for {days} days.",
+      "order": "This listing uses a posting you already paid for and stays live for {days} days.",
+      "grant": "This listing uses a posting we gave you and stays live for {days} days.",
+      "migration": "This listing uses the free period for your existing listings and stays live for {days} days.",
+      "subscription": "This listing uses a slot from your plan and stays live for {days} days."
+    },
+    "free": "Free during the launch period. This listing stays live for {days} days.",
+    "pay": "Choose how long the listing stays live. You pay once by bank transfer, and the listing goes to review after we confirm your payment.",
+    "noPrices": "Posting fees are not available for this type of listing yet. Please try again later.",
+    "awaiting": "This listing is waiting for your payment.",
+    "awaitingRef": "Waiting for payment of order {reference}.",
+    "days": "{days} days",
+    "price": "{amount} ETB",
+    "vatIncluded": "VAT included",
+    "continue": "Continue to payment",
+    "renewTitle": "Renew this listing",
+    "renewConfirm": "Renew",
+    "renewing": "Renewing…",
+    "errors": {
+      "generic": "Something went wrong. Please try again.",
+      "UNAUTHENTICATED": "Sign in again to continue.",
+      "duration_required": "Choose how long the listing should stay live.",
+      "invalid_duration": "That duration is not on offer. Choose one of the options.",
+      "posting_fee_unavailable": "Posting fees are not available for this type of listing yet. Please try again later.",
+      "payment_under_review": "Your payment receipt is with us, so the listing cannot be taken back until we decide.",
+      "phone_not_verified": "Verify your phone number first.",
+      "incomplete_listing": "The listing is missing something it needs before it can be submitted.",
+      "invalid_status": "This listing is not in a state where that can be done.",
+      "forbidden": "You cannot do that.",
+      "account_suspended": "Your account is suspended, so changes are paused.",
+      "not_found": "We could not find that listing.",
+      "order_not_found": "We could not find that order.",
+      "product_not_found": "That posting fee is no longer available. Reload the page.",
+      "product_not_available": "That posting fee is not on sale right now.",
+      "price_not_set": "That posting fee has no price yet.",
+      "reference_exhausted": "We could not create the order. Please try again."
+    }
+  },
+  "payment": {
+    "title": "Pay for your posting",
+    "toDashboard": "Back to my listings",
+    "forListing": "Posting fee for {title}",
+    "notFound": {
+      "title": "We could not find that order",
+      "body": "It may belong to another account, or it no longer exists."
+    },
+    "status": {
+      "awaiting_payment": {
+        "title": "Waiting for your payment",
+        "body": "Pay by bank transfer, then upload your receipt below. Put the reference in the reason for the transfer."
+      },
+      "payment_submitted": {
+        "title": "We are checking your payment",
+        "body": "Your receipt is with us. We confirm most payments within one working day. You can replace the receipt until we decide."
+      },
+      "confirmed": {
+        "title": "Payment confirmed",
+        "body": "Thank you. Your listing is now in review and you can follow it from your dashboard."
+      },
+      "rejected": {
+        "title": "We could not accept your receipt",
+        "body": "Upload a new receipt below. Your listing is still waiting for you."
+      },
+      "expired": {
+        "title": "This order expired",
+        "body": "We did not receive a payment in time. Start again from your listings."
+      },
+      "cancelled": {
+        "title": "This order was cancelled",
+        "body": "Nothing was charged. Start again from your listings when you are ready."
+      },
+      "refunded": {
+        "title": "This order was refunded",
+        "body": "Anything you had not used yet was taken back."
+      }
+    },
+    "rejectedReason": {
+      "amount_mismatch": "The amount does not match the order total.",
+      "reference_missing": "The order reference is missing from the transfer.",
+      "unreadable_receipt": "The receipt could not be read.",
+      "not_received": "We did not receive the transfer.",
+      "duplicate_receipt": "The same receipt was already used.",
+      "other": "There was a problem with the receipt."
+    },
+    "payBefore": "Pay before {date}, or the order is cancelled.",
+    "reference": {
+      "label": "Your payment reference",
+      "spoken": "Payment reference: {reference}",
+      "hint": "Put this in the reason or description of your bank transfer. We use it to find your payment.",
+      "copyLabel": "Copy the payment reference"
+    },
+    "amount": "Amount to pay",
+    "vat": "Of which VAT",
+    "price": "{amount} ETB",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "We could not copy that. Select it and copy it by hand.",
+    "accounts": {
+      "title": "Pay to one of these accounts",
+      "none": "No payment account is available right now. Please contact support.",
+      "holder": "Account name: {name}",
+      "copyLabel": "Copy the account number at {bank}"
+    },
+    "receipt": {
+      "title": "Upload your receipt",
+      "replaceTitle": "Replace your receipt",
+      "hint": "Upload a photo or a PDF of the transfer receipt once you have paid.",
+      "file": "Receipt (photo or PDF)",
+      "fileHint": "JPEG, PNG, WebP or PDF, up to 8 MB.",
+      "payerName": "Name on the transfer",
+      "payerBank": "Your bank (optional)",
+      "paidAt": "When you paid",
+      "bankReference": "Bank reference number (optional)",
+      "submit": "Send receipt",
+      "replace": "Send the new receipt",
+      "submitting": "Sending…",
+      "sent": "Receipt sent. We will confirm your payment shortly."
+    },
+    "cancel": "Cancel this order",
+    "cancelConfirm": "Cancel this order?",
+    "cancelConfirmListing": "Cancel this order and take the listing back to a draft?",
+    "cancelYes": "Yes, cancel",
+    "cancelNo": "Keep it",
+    "cancelBlocked": "You cannot cancel while we check your receipt.",
+    "cancelled": "Order cancelled.",
+    "errors": {
+      "generic": "Something went wrong. Please try again.",
+      "UNAUTHENTICATED": "Sign in again to continue.",
+      "invalid_input": "Choose the receipt file and fill in the required fields.",
+      "file_too_large": "That file is too large. Use one up to 8 MB.",
+      "unsupported_format": "That file type is not accepted. Use a JPEG, PNG, WebP or PDF.",
+      "upload_failed": "We could not upload the file. Please try again.",
+      "receipt_not_uploaded": "We could not find the uploaded file. Please try again.",
+      "receipt_key_mismatch": "That file does not belong to this order. Please try again.",
+      "invalid_sha256": "We could not read that file. Please try again.",
+      "invalid_payer_name": "Enter the name on the bank transfer, up to 160 characters.",
+      "invalid_paid_at": "Enter when you paid. It cannot be in the future.",
+      "invalid_status": "This order can no longer take a receipt.",
+      "order_not_found": "We could not find that order.",
+      "forbidden": "You cannot do that.",
+      "account_suspended": "Your account is suspended, so changes are paused."
+    }
   }
 }

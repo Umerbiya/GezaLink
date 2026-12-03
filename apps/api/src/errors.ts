@@ -118,6 +118,8 @@ const NOT_FOUND = new Set([
   'media_not_found',
   // v2 S3.4
   'verification_not_found',
+  // v2 S4.2: an order that is not the caller's reads back as absent
+  'order_not_found',
   'showing_not_found',
   'offer_not_found',
   'lead_not_found',
@@ -165,6 +167,8 @@ const CONFLICT = new Set([
   'video_already_exists',
   // v2 S3.1: the pending edit was already reviewed or withdrawn.
   'revision_not_pending',
+  // v2 S4.4: a receipt is with Finance, so the listing waiting on the order cannot be taken back until they decide.
+  'payment_under_review',
   // v2 S3.4: one document of a kind is waiting for review at a time, and a live approval is not submitted again.
   'verification_pending',
   'already_verified',

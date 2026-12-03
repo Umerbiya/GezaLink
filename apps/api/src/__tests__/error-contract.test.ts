@@ -155,7 +155,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 54 codes', () => {
+  it('the client maps between them hold 68 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -167,7 +167,10 @@ describe('error contract / every client key is producible', () => {
     // verification_not_found, unsupported_format, file_too_large), added to `owner-listings-repo`. 68 → 54 in S3.6: `owner-listings-repo` and
     // `boost-repo` were deleted with the owner screens (the deal, boost and v1 owner codes went with them, ten of them dead keys
     // pinned below); the lister screens' codes now live in `src/lib/listing-errors.ts` and gained `invalid_date`, `video_already_exists`.
-    expect(clientKeys.size).toBe(54);
+    // 54 → 68 in S4.4: the fourteen codes of the posting fee (duration_required, invalid_duration, posting_fee_unavailable,
+    // payment_under_review, product_not_found, product_not_available, price_not_set, reference_exhausted, order_not_found,
+    // receipt_key_mismatch, invalid_sha256, invalid_payer_name, invalid_paid_at, receipt_not_uploaded), added to `listing-errors.ts`.
+    expect(clientKeys.size).toBe(68);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

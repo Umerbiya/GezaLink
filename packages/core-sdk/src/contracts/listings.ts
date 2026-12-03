@@ -11,6 +11,7 @@
  * Money is a decimal string (`"25000.00"`), times are ISO 8601, ids are UUIDs.
  */
 
+import { orderStatus } from './billing';
 import { defineEndpoint, z } from './define';
 
 // ---------------------------------------------------------------------------------------------
@@ -154,6 +155,36 @@ export const doorResult = z.object({
   expires_at: z.string().nullable(),
   auto_published: z.boolean().optional(),
   checks: checkSummary.optional(),
+  /** Set when the door opened a posting-fee order (S4.4): the listing is `pending_payment` and this is what to pay. */
+  order: z.object({ id, reference: z.string(), status: orderStatus, total: z.string(), currency: z.string(), expires_at: z.string() }).optional(),
+});
+
+/** The price of one duration of the posting fee (S4.4), VAT-inclusive ETB. */
+export const postingFeeOption = z.object({
+  product_id: id,
+  price_id: id,
+  duration_days: z.number().int(),
+  name_en: z.string(),
+  name_am: z.string(),
+  currency: z.literal('ETB'),
+  total: z.string(),
+  vat_amount: z.string(),
+  subtotal: z.string(),
+});
+
+/**
+ * What step 7, "Review & publish", shows (S4.4): the stock that covers the listing, the free window, a price per duration, or the
+ * order already waiting. `kind` is which door the button takes (submit, resubmit after a rejection, renew after expiry).
+ */
+export const submitPlan = z.object({
+  listing_id: id,
+  status: listingStatus,
+  kind: z.enum(['submit', 'resubmit', 'renew']),
+  mode: z.enum(['slot', 'free_window', 'payment', 'awaiting_payment']),
+  source: z.enum(['order', 'subscription', 'grant', 'migration', 'credit']).nullable(),
+  duration_days: z.number().int().nullable(),
+  options: z.array(postingFeeOption),
+  order: z.object({ id, reference: z.string(), status: orderStatus, total: z.string(), currency: z.string(), expires_at: z.string() }).nullable(),
 });
 
 export const checkName = z.enum([
@@ -303,14 +334,32 @@ export const previewChecks = defineEndpoint({
 const DOOR_ERRORS = ['forbidden', 'account_suspended', 'not_found', 'invalid_status'] as const;
 const idOnly = z.object({ id });
 
+/** What the posting-fee flow adds to a submit or a renewal (S4.4): the duration picked, and what can go wrong opening the order. */
+const POSTING_ERRORS = [
+  'duration_required', 'invalid_duration', 'posting_fee_unavailable', 'product_not_found', 'product_not_available', 'price_not_set',
+  'reference_exhausted',
+] as const;
+const durationInput = z.object({ id, duration_days: z.number().int().min(1).max(365).nullable().optional() });
+
 export const submit = defineEndpoint({
   method: 'POST',
   path: '/listings/:id/submit',
   auth: 'required',
-  input: idOnly,
+  input: durationInput,
   output: doorResult,
-  errors: [...DOOR_ERRORS, 'phone_not_verified', 'incomplete_listing'],
-  summary: 'Submit a draft or rejected listing for review (resubmit is the same call).',
+  errors: [...DOOR_ERRORS, 'phone_not_verified', 'incomplete_listing', ...POSTING_ERRORS],
+  summary:
+    'Submit a draft or rejected listing for review (resubmit is the same call). With billing on and no slot in stock it opens a posting-fee order for duration_days and the listing waits in pending_payment.',
+});
+
+export const getSubmitPlan = defineEndpoint({
+  method: 'GET',
+  path: '/listings/:id/submit-plan',
+  auth: 'required',
+  input: idOnly,
+  output: submitPlan,
+  errors: DOOR_ERRORS,
+  summary: 'What submitting or renewing this listing would use or cost: a slot, the free window, a price per duration, or the order already waiting. Spends nothing.',
 });
 
 export const cancelSubmission = defineEndpoint({
@@ -319,8 +368,8 @@ export const cancelSubmission = defineEndpoint({
   auth: 'required',
   input: idOnly,
   output: doorResult,
-  errors: DOOR_ERRORS,
-  summary: 'Take a listing awaiting payment back to draft.',
+  errors: [...DOOR_ERRORS, 'payment_under_review'],
+  summary: 'Take a listing awaiting payment back to draft, cancelling its open order. Refused once a receipt is with Finance.',
 });
 
 export const pause = defineEndpoint({
@@ -367,10 +416,11 @@ export const renew = defineEndpoint({
   method: 'POST',
   path: '/listings/:id/renew',
   auth: 'required',
-  input: idOnly,
+  input: durationInput,
   output: doorResult,
-  errors: [...DOOR_ERRORS, 'phone_not_verified'],
-  summary: 'Renew an expired listing. Unchanged content goes straight back to active.',
+  errors: [...DOOR_ERRORS, 'phone_not_verified', ...POSTING_ERRORS],
+  summary:
+    'Renew an expired listing with a new slot. Unchanged content goes straight back to active. With billing on and no slot in stock it opens a posting-fee order for duration_days.',
 });
 
 export const archive = defineEndpoint({

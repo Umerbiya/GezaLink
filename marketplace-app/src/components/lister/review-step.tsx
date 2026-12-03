@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { Section } from '@/components/lister/form-bits';
+import { PostingFeeSection, type PlanChoice } from '@/components/lister/posting-fee';
 import { Button } from '@/components/ui/button';
 import { Body, Caption } from '@/components/ui/typography';
 import { checkMessage, missingFields, type CheckRow } from '@/lib/check-messages';
@@ -132,6 +133,7 @@ export function ReviewStep({
   rejection,
   onGoToStep,
   onChecks,
+  onPlan,
   onVerifyPhone,
 }: {
   listingId: string;
@@ -145,6 +147,8 @@ export function ReviewStep({
   rejection: string | null;
   onGoToStep: (step: WizardStep) => void;
   onChecks: (report: CheckReport | null) => void;
+  /** The posting-fee plan for this listing, and the duration picked when the lister has to pay (S4.4). */
+  onPlan: (choice: PlanChoice | null) => void;
   onVerifyPhone: () => void;
 }) {
   const { t } = useTranslation();
@@ -182,6 +186,7 @@ export function ReviewStep({
       {autosave ? (
         <>
           <Checks listingId={listingId} refreshKey={refreshKey} onResult={onChecks} onGoToStep={onGoToStep} />
+          <PostingFeeSection listingId={listingId} refreshKey={refreshKey} onChange={onPlan} />
           {phoneVerified === false ? (
             <View className="gap-2 rounded-card border border-gold bg-gold-bg p-4">
               <Body className="font-semibold">{t('wizard.review.phoneTitle')}</Body>

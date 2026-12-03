@@ -14,7 +14,7 @@ export type ListingStatus = (typeof LISTING_STATUSES)[number];
 export const isListingStatus = (v: string): v is ListingStatus => (LISTING_STATUSES as readonly string[]).includes(v);
 
 export type ListingAction =
-  | 'edit' | 'submit' | 'cancelSubmission' | 'pause' | 'resume' | 'markRented' | 'markSold' | 'reopen' | 'renew' | 'archive';
+  | 'edit' | 'submit' | 'pay' | 'cancelSubmission' | 'pause' | 'resume' | 'markRented' | 'markSold' | 'reopen' | 'renew' | 'archive';
 
 /** Statuses a lister can still edit (the same list as the web wizard: `isEditableInWizard`). */
 const EDITABLE: readonly ListingStatus[] = ['draft', 'rejected', 'pending_review', 'active', 'paused', 'under_offer', 'expired'];
@@ -27,7 +27,7 @@ export function actionsFor(status: string, purpose: 'rent' | 'sale'): ListingAct
   const out: ListingAction[] = [];
   if (EDITABLE.includes(status)) out.push('edit');
   if (status === 'draft' || status === 'rejected') out.push('submit');
-  if (status === 'pending_payment') out.push('cancelSubmission');
+  if (status === 'pending_payment') out.push('pay', 'cancelSubmission');
   if (status === 'active') out.push('pause');
   if (status === 'paused') out.push('resume');
   if (status === 'active' || status === 'under_offer') out.push(purpose === 'sale' ? 'markSold' : 'markRented');

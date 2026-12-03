@@ -44,11 +44,11 @@ const EMOJI = /\p{Extended_Pictographic}/u;
 const SHOUTING = /\b[A-Z]{3,}\b/;
 
 describe('the registry', () => {
-  it('has the five verification keys beside the three listing keys', () => {
+  it('has the five verification keys beside the listing and order keys', () => {
     expect(VERIFICATION_NOTIFICATION_KEYS).toEqual([
       'verification.approved', 'verification.rejected', 'verification.revoked', 'verification.expiring', 'verification.expired',
     ]);
-    expect(NOTIFICATION_KEYS).toHaveLength(8);
+    expect(NOTIFICATION_KEYS).toHaveLength(14); // 4 listing + 5 verification + 5 order (S4.4)
     for (const key of NOTIFICATION_KEYS) expect(isNotificationKey(key)).toBe(true);
     expect(isNotificationKey('verification.pending')).toBe(false);
   });

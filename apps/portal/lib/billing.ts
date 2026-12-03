@@ -55,6 +55,12 @@ export const BILLING_ERRORS: Readonly<Record<string, string>> = {
   invalid_paid_at: 'Enter the date and time the transfer was made; it cannot be in the future.',
   receipt_not_uploaded: 'The receipt file was not found. Upload it again before submitting.',
   reason_required: 'Write a reason first, in a few words (up to 500 characters).',
+  // the buyer's side of a posting fee (S4.4): these are shown to a lister by the `posting` and `payment` message files; the staff
+  // screens only ever see them when they read an order.
+  duration_required: 'The lister has not chosen how long the listing stays live.',
+  posting_fee_unavailable: 'No posting fee is on sale for this listing\'s category and purpose.',
+  unsupported_format: 'That file type is not accepted. Use a JPEG, PNG, WebP or PDF.',
+  file_too_large: 'That file is too large. Use one up to 8 MB.',
   // entitlements (S4.3)
   profile_not_found: 'That user no longer exists.',
   invalid_target: 'Stock can only be granted to a member who lists, not to a staff account.',

@@ -28,6 +28,9 @@ const CASES: Case[] = [
   })),
   { key: 'listing.rejected', vars: { listing_title: TITLE, reason_code: 'poor_photos', note: 'The cover photo is dark' }, label: 'rejected with a note' },
   { key: 'listing.removed', vars: { listing_title: TITLE, reason: 'Photos are of another property.' }, label: 'removed' },
+  { key: 'listing.slot_expiring', vars: { listing_title: TITLE, days: 7 }, label: 'slot expiring in 7 days' },
+  { key: 'listing.slot_expiring', vars: { listing_title: TITLE, days: 1 }, label: 'slot expiring in 1 day' },
+  { key: 'listing.slot_expiring', vars: { listing_title: TITLE, days: 0 }, label: 'slot expiring today' },
 ];
 
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -102,6 +105,7 @@ describe('deep links', () => {
     expect(renderNotification('listing.approved', 'en', { listing_title: TITLE }, ID).deep_link).toBe(`/listing/${ID}`);
     expect(renderNotification('listing.rejected', 'en', { listing_title: TITLE, reason_code: 'duplicate' }, ID).deep_link).toBe(`/owner/${ID}`);
     expect(renderNotification('listing.removed', 'en', { listing_title: TITLE, reason: 'x' }, ID).deep_link).toBe(`/owner/${ID}`);
+    expect(renderNotification('listing.slot_expiring', 'en', { listing_title: TITLE, days: 7 }, ID).deep_link).toBe(`/owner/${ID}`);
   });
 });
 
@@ -130,6 +134,6 @@ describe('validation', () => {
       const am = renderNotification('listing.rejected', 'am', { listing_title: TITLE, reason_code: code, note: 'n' }, ID);
       expect(en.body).not.toBe(am.body);
     }
-    expect(LISTING_NOTIFICATION_KEYS).toHaveLength(3);
+    expect(LISTING_NOTIFICATION_KEYS).toHaveLength(4); // S4.4 added listing.slot_expiring
   });
 });

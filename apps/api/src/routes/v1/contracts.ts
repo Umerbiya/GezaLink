@@ -82,7 +82,10 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'billing.cancelOrder': ({ tx, actor, input }) => billing.cancelOrder(tx, need(actor), { order_id: input.id }),
   'billing.checkout': ({ tx, actor, input }) => billing.checkout(tx, need(actor), { items: input.items }),
   'billing.getOrder': ({ tx, actor, input }) => billing.getOrder(tx, need(actor), { id: input.id }),
+  'billing.getPaymentInstructions': ({ tx, actor, input }) => billing.getPaymentInstructions(tx, need(actor), { id: input.id }),
   'billing.listMyOrders': async ({ tx, actor }) => ({ items: await billing.listMyOrders(tx, need(actor)) }),
+  'billing.requestReceiptUpload': ({ tx, actor, input }) =>
+    billing.requestReceiptUpload(tx, need(actor), { order_id: input.id, content_type: input.content_type, size_bytes: input.size_bytes }),
   'billing.submitReceipt': ({ tx, actor, input }) =>
     billing.submitReceipt(tx, need(actor), {
       order_id: input.id,
@@ -105,6 +108,7 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'listings.deleteMedia': ({ tx, actor, input }) => listings.deleteMedia(tx, need(actor), { listing_id: input.id, media_id: input.media_id }),
   'listings.getChecks': ({ tx, actor, input }) => listings.getLatestChecks(tx, need(actor), input),
   'listings.getMine': ({ tx, actor, input }) => listings.getListing(tx, need(actor), input),
+  'listings.getSubmitPlan': ({ tx, actor, input }) => listings.getSubmitPlan(tx, need(actor), input),
   'listings.listMedia': ({ tx, actor, input }) => listings.listMedia(tx, need(actor), { listing_id: input.id }),
   'listings.listMine': ({ tx, actor, input }) => listings.listMyListings(tx, need(actor), input),
   'listings.pause': ({ tx, actor, input }) => listings.pauseListing(tx, need(actor), input),

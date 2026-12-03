@@ -652,3 +652,216 @@ Priority areas: badge names and tooltips (they must not imply that a paid badge 
 | S4.1 | catalog `name_am` (boosts) | Premium boost · 7 days / Featured boost · 7 days | ፕሪሚየም ማስተዋወቂያ · 7 ቀናት / ተመራጭ ማስተዋወቂያ · 7 ቀናት | "ፕሪሚየም" is transliterated and must match the Premium label on search cards (R2). "ተመራጭ" for Featured: the Featured badge on a card must use the same word |
 | S4.1 | catalog `name_am` (refresh) | Refresh pack · 5 refreshes | የማደስ ጥቅል · 5 ጊዜ | Decide whether "ማደስ" (refresh) reads as "bump to the top" or as "renew the listing", which is a different product |
 | S4.1 | catalog `name_am` (plans) | Pro plan · monthly / yearly | ፕሮ እቅድ · ወርሃዊ / ዓመታዊ | Also `plans.name_am`: መሠረታዊ (Basic), ፕሮ (Pro), ኤጀንሲ (Agency). "ኤጀንሲ" must be the same word as the Agency account type in the apps |
+| S4.4 | `portal posting.title` | Posting fee | የማውጫ ክፍያ |  |
+| S4.4 | `portal posting.loading` | Checking what this listing uses… | ይህ ዝርዝር ምን እንደሚጠቀም በመፈተሽ ላይ… |  |
+| S4.4 | `portal posting.loadFailed` | We could not work out the posting fee. You can still try to submit. | የማውጫ ክፍያውን ማወቅ አልቻልንም። አሁንም ለማቅረብ መሞከር ይችላሉ። |  |
+| S4.4 | `portal posting.slot.credit` | This listing uses your credit and stays live for {days} days. | ይህ ዝርዝር ክሬዲትዎን ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `portal posting.slot.order` | This listing uses a posting you already paid for and stays live for {days} days. | ይህ ዝርዝር አስቀድመው የከፈሉበትን ማውጫ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `portal posting.slot.grant` | This listing uses a posting we gave you and stays live for {days} days. | ይህ ዝርዝር የሰጠንዎትን ማውጫ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `portal posting.slot.migration` | This listing uses the free period for your existing listings and stays live for {days} days. | ይህ ዝርዝር ለነባር ዝርዝሮችዎ የተሰጠውን ነጻ ጊዜ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `portal posting.slot.subscription` | This listing uses a slot from your plan and stays live for {days} days. | ይህ ዝርዝር ከእቅድዎ አንድ ቦታ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `portal posting.free` | Free during the launch period. This listing stays live for {days} days. | በመክፈቻው ወቅት ነጻ ነው። ይህ ዝርዝር ለ{days} ቀን ይታያል። |  |
+| S4.4 | `portal posting.pay` | Choose how long the listing stays live. You pay once by bank transfer, and the listing goes to review after we confirm your payment. | ዝርዝሩ ለምን ያህል ጊዜ እንደሚታይ ይምረጡ። አንድ ጊዜ በባንክ ዝውውር ይከፍላሉ፤ ክፍያዎን ካረጋገጥን በኋላ ዝርዝሩ ወደ ግምገማ ይገባል። |  |
+| S4.4 | `portal posting.noPrices` | Posting fees are not available for this type of listing yet. Please try again later. | ለዚህ ዓይነት ዝርዝር የማውጫ ክፍያ እስካሁን አልተዘጋጀም። እባክዎ በኋላ ይሞክሩ። |  |
+| S4.4 | `portal posting.awaiting` | This listing is waiting for your payment. | ይህ ዝርዝር ክፍያዎን እየጠበቀ ነው። |  |
+| S4.4 | `portal posting.awaitingRef` | Waiting for payment of order {reference}. | የትዕዛዝ {reference} ክፍያ በመጠበቅ ላይ። |  |
+| S4.4 | `portal posting.days` | {days} days | {days} ቀን |  |
+| S4.4 | `portal posting.price` | {amount} ETB | {amount} ብር |  |
+| S4.4 | `portal posting.vatIncluded` | VAT included | ተ.እ.ታ ተካቷል |  |
+| S4.4 | `portal posting.continue` | Continue to payment | ወደ ክፍያ ይቀጥሉ |  |
+| S4.4 | `portal posting.renewTitle` | Renew this listing | ይህን ዝርዝር ያድሱ |  |
+| S4.4 | `portal posting.renewConfirm` | Renew | አድስ |  |
+| S4.4 | `portal posting.renewing` | Renewing… | በማደስ ላይ… |  |
+| S4.4 | `portal posting.errors.generic` | Something went wrong. Please try again. | የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal posting.errors.UNAUTHENTICATED` | Sign in again to continue. | ለመቀጠል እንደገና ይግቡ። |  |
+| S4.4 | `portal posting.errors.duration_required` | Choose how long the listing should stay live. | ዝርዝሩ ለምን ያህል ጊዜ እንደሚታይ ይምረጡ። |  |
+| S4.4 | `portal posting.errors.invalid_duration` | That duration is not on offer. Choose one of the options. | ይህ የጊዜ ርዝመት አይሰጥም። ከአማራጮቹ አንዱን ይምረጡ። |  |
+| S4.4 | `portal posting.errors.posting_fee_unavailable` | Posting fees are not available for this type of listing yet. Please try again later. | ለዚህ ዓይነት ዝርዝር የማውጫ ክፍያ እስካሁን አልተዘጋጀም። እባክዎ በኋላ ይሞክሩ። |  |
+| S4.4 | `portal posting.errors.payment_under_review` | Your payment receipt is with us, so the listing cannot be taken back until we decide. | የክፍያ ደረሰኝዎ እኛ ዘንድ ስለሆነ እስክንወስን ድረስ ዝርዝሩን መመለስ አይቻልም። |  |
+| S4.4 | `portal posting.errors.phone_not_verified` | Verify your phone number first. | መጀመሪያ ስልክ ቁጥርዎን ያረጋግጡ። |  |
+| S4.4 | `portal posting.errors.incomplete_listing` | The listing is missing something it needs before it can be submitted. | ዝርዝሩ ለማቅረብ የሚያስፈልገው ነገር ይጎድለዋል። |  |
+| S4.4 | `portal posting.errors.invalid_status` | This listing is not in a state where that can be done. | ዝርዝሩ ይህ እርምጃ ሊወሰድበት በሚችል ሁኔታ ላይ አይደለም። |  |
+| S4.4 | `portal posting.errors.forbidden` | You cannot do that. | ይህን ማድረግ አይችሉም። |  |
+| S4.4 | `portal posting.errors.account_suspended` | Your account is suspended, so changes are paused. | መለያዎ ስለታገደ ለውጦች ተቋርጠዋል። |  |
+| S4.4 | `portal posting.errors.not_found` | We could not find that listing. | ያንን ዝርዝር ማግኘት አልቻልንም። |  |
+| S4.4 | `portal posting.errors.order_not_found` | We could not find that order. | ያንን ትዕዛዝ ማግኘት አልቻልንም። |  |
+| S4.4 | `portal posting.errors.product_not_found` | That posting fee is no longer available. Reload the page. | ይህ የማውጫ ክፍያ አይገኝም። ገጹን እንደገና ይጫኑ። |  |
+| S4.4 | `portal posting.errors.product_not_available` | That posting fee is not on sale right now. | ይህ የማውጫ ክፍያ አሁን ለሽያጭ አልቀረበም። |  |
+| S4.4 | `portal posting.errors.price_not_set` | That posting fee has no price yet. | ይህ የማውጫ ክፍያ እስካሁን ዋጋ የለውም። |  |
+| S4.4 | `portal posting.errors.reference_exhausted` | We could not create the order. Please try again. | ትዕዛዙን መፍጠር አልቻልንም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal payment.title` | Pay for your posting | የማውጫ ክፍያዎን ይክፈሉ |  |
+| S4.4 | `portal payment.toDashboard` | Back to my listings | ወደ ዝርዝሮቼ ተመለስ |  |
+| S4.4 | `portal payment.forListing` | Posting fee for {title} | የ{title} የማውጫ ክፍያ |  |
+| S4.4 | `portal payment.notFound.title` | We could not find that order | ያንን ትዕዛዝ ማግኘት አልቻልንም |  |
+| S4.4 | `portal payment.notFound.body` | It may belong to another account, or it no longer exists. | የሌላ መለያ ሊሆን ይችላል፣ ወይም ከእንግዲህ የለም። |  |
+| S4.4 | `portal payment.status.awaiting_payment.title` | Waiting for your payment | ክፍያዎን እየጠበቅን ነው |  |
+| S4.4 | `portal payment.status.awaiting_payment.body` | Pay by bank transfer, then upload your receipt below. Put the reference in the reason for the transfer. | በባንክ ዝውውር ይክፈሉ፣ ከዚያ ደረሰኝዎን ከታች ይጫኑ። ማጣቀሻውን በዝውውሩ ምክንያት ላይ ያስገቡ። |  |
+| S4.4 | `portal payment.status.payment_submitted.title` | We are checking your payment | ክፍያዎን እየተመለከትን ነው |  |
+| S4.4 | `portal payment.status.payment_submitted.body` | Your receipt is with us. We confirm most payments within one working day. You can replace the receipt until we decide. | ደረሰኝዎ እኛ ዘንድ ደርሷል። አብዛኛውን ክፍያ በአንድ የሥራ ቀን ውስጥ እናረጋግጣለን። እስክንወስን ድረስ ደረሰኙን መተካት ይችላሉ። |  |
+| S4.4 | `portal payment.status.confirmed.title` | Payment confirmed | ክፍያ ተረጋግጧል |  |
+| S4.4 | `portal payment.status.confirmed.body` | Thank you. Your listing is now in review and you can follow it from your dashboard. | እናመሰግናለን። ዝርዝርዎ አሁን በግምገማ ላይ ነው፤ ከዳሽቦርድዎ መከታተል ይችላሉ። |  |
+| S4.4 | `portal payment.status.rejected.title` | We could not accept your receipt | ደረሰኝዎን መቀበል አልቻልንም |  |
+| S4.4 | `portal payment.status.rejected.body` | Upload a new receipt below. Your listing is still waiting for you. | ከታች አዲስ ደረሰኝ ይጫኑ። ዝርዝርዎ አሁንም እየጠበቀዎት ነው። |  |
+| S4.4 | `portal payment.status.expired.title` | This order expired | ይህ ትዕዛዝ ጊዜው አልፎበታል |  |
+| S4.4 | `portal payment.status.expired.body` | We did not receive a payment in time. Start again from your listings. | ክፍያ በጊዜው አልደረሰንም። ከዝርዝሮችዎ እንደገና ይጀምሩ። |  |
+| S4.4 | `portal payment.status.cancelled.title` | This order was cancelled | ይህ ትዕዛዝ ተሰርዟል |  |
+| S4.4 | `portal payment.status.cancelled.body` | Nothing was charged. Start again from your listings when you are ready. | ምንም አልተከፈለም። ሲዘጋጁ ከዝርዝሮችዎ እንደገና ይጀምሩ። |  |
+| S4.4 | `portal payment.status.refunded.title` | This order was refunded | ይህ ትዕዛዝ ተመላሽ ተደርጓል |  |
+| S4.4 | `portal payment.status.refunded.body` | Anything you had not used yet was taken back. | ያልተጠቀሙበት ሁሉ ተመልሷል። |  |
+| S4.4 | `portal payment.rejectedReason.amount_mismatch` | The amount does not match the order total. | መጠኑ ከትዕዛዙ ጠቅላላ ድምር ጋር አይመሳሰልም። |  |
+| S4.4 | `portal payment.rejectedReason.reference_missing` | The order reference is missing from the transfer. | የትዕዛዙ ማጣቀሻ በዝውውሩ ላይ የለም። |  |
+| S4.4 | `portal payment.rejectedReason.unreadable_receipt` | The receipt could not be read. | ደረሰኙ ሊነበብ አልቻለም። |  |
+| S4.4 | `portal payment.rejectedReason.not_received` | We did not receive the transfer. | ዝውውሩ አልደረሰንም። |  |
+| S4.4 | `portal payment.rejectedReason.duplicate_receipt` | The same receipt was already used. | ተመሳሳይ ደረሰኝ ቀደም ብሎ ጥቅም ላይ ውሏል። |  |
+| S4.4 | `portal payment.rejectedReason.other` | There was a problem with the receipt. | በደረሰኙ ላይ ችግር አለ። |  |
+| S4.4 | `portal payment.payBefore` | Pay before {date}, or the order is cancelled. | ከ{date} በፊት ይክፈሉ፤ አለበለዚያ ትዕዛዙ ይሰረዛል። |  |
+| S4.4 | `portal payment.reference.label` | Your payment reference | የክፍያ ማጣቀሻዎ |  |
+| S4.4 | `portal payment.reference.spoken` | Payment reference: {reference} | የክፍያ ማጣቀሻ፦ {reference} |  |
+| S4.4 | `portal payment.reference.hint` | Put this in the reason or description of your bank transfer. We use it to find your payment. | ይህን በባንክ ዝውውርዎ ምክንያት ወይም መግለጫ ላይ ያስገቡ። ክፍያዎን ለማግኘት እንጠቀምበታለን። |  |
+| S4.4 | `portal payment.reference.copyLabel` | Copy the payment reference | የክፍያ ማጣቀሻውን ቅዳ |  |
+| S4.4 | `portal payment.amount` | Amount to pay | የሚከፈል መጠን |  |
+| S4.4 | `portal payment.vat` | Of which VAT | ከዚህ ውስጥ ተ.እ.ታ |  |
+| S4.4 | `portal payment.price` | {amount} ETB | {amount} ብር |  |
+| S4.4 | `portal payment.copy` | Copy | ቅዳ |  |
+| S4.4 | `portal payment.copied` | Copied | ተቀድቷል |  |
+| S4.4 | `portal payment.copyFailed` | We could not copy that. Select it and copy it by hand. | መቅዳት አልቻልንም። መርጠው በእጅ ይቅዱት። |  |
+| S4.4 | `portal payment.accounts.title` | Pay to one of these accounts | ከእነዚህ አካውንቶች ወደ አንዱ ይክፈሉ |  |
+| S4.4 | `portal payment.accounts.none` | No payment account is available right now. Please contact support. | አሁን የክፍያ አካውንት የለም። እባክዎ ድጋፍን ያነጋግሩ። |  |
+| S4.4 | `portal payment.accounts.holder` | Account name: {name} | የአካውንት ስም፦ {name} |  |
+| S4.4 | `portal payment.accounts.copyLabel` | Copy the account number at {bank} | የ{bank} አካውንት ቁጥር ቅዳ |  |
+| S4.4 | `portal payment.receipt.title` | Upload your receipt | ደረሰኝዎን ይጫኑ |  |
+| S4.4 | `portal payment.receipt.replaceTitle` | Replace your receipt | ደረሰኝዎን ይተኩ |  |
+| S4.4 | `portal payment.receipt.hint` | Upload a photo or a PDF of the transfer receipt once you have paid. | ከከፈሉ በኋላ የዝውውሩን ደረሰኝ ፎቶ ወይም ፒዲኤፍ ይጫኑ። |  |
+| S4.4 | `portal payment.receipt.file` | Receipt (photo or PDF) | ደረሰኝ (ፎቶ ወይም ፒዲኤፍ) |  |
+| S4.4 | `portal payment.receipt.fileHint` | JPEG, PNG, WebP or PDF, up to 8 MB. | JPEG፣ PNG፣ WebP ወይም ፒዲኤፍ፣ እስከ 8 ሜባ። |  |
+| S4.4 | `portal payment.receipt.payerName` | Name on the transfer | በዝውውሩ ላይ ያለ ስም |  |
+| S4.4 | `portal payment.receipt.payerBank` | Your bank (optional) | የእርስዎ ባንክ (አማራጭ) |  |
+| S4.4 | `portal payment.receipt.paidAt` | When you paid | የከፈሉበት ጊዜ |  |
+| S4.4 | `portal payment.receipt.bankReference` | Bank reference number (optional) | የባንክ ማጣቀሻ ቁጥር (አማራጭ) |  |
+| S4.4 | `portal payment.receipt.submit` | Send receipt | ደረሰኝ ላክ |  |
+| S4.4 | `portal payment.receipt.replace` | Send the new receipt | አዲሱን ደረሰኝ ላክ |  |
+| S4.4 | `portal payment.receipt.submitting` | Sending… | በመላክ ላይ… |  |
+| S4.4 | `portal payment.receipt.sent` | Receipt sent. We will confirm your payment shortly. | ደረሰኙ ተልኳል። ክፍያዎን በቅርቡ እናረጋግጣለን። |  |
+| S4.4 | `portal payment.cancel` | Cancel this order | ይህን ትዕዛዝ ሰርዝ |  |
+| S4.4 | `portal payment.cancelConfirm` | Cancel this order? | ይህ ትዕዛዝ ይሰረዝ? |  |
+| S4.4 | `portal payment.cancelConfirmListing` | Cancel this order and take the listing back to a draft? | ይህ ትዕዛዝ ተሰርዞ ዝርዝሩ ወደ ረቂቅ ይመለስ? |  |
+| S4.4 | `portal payment.cancelYes` | Yes, cancel | አዎ፣ ሰርዝ |  |
+| S4.4 | `portal payment.cancelNo` | Keep it | ይቀጥል |  |
+| S4.4 | `portal payment.cancelBlocked` | You cannot cancel while we check your receipt. | ደረሰኝዎን እየተመለከትን ሳለ መሰረዝ አይችሉም። |  |
+| S4.4 | `portal payment.cancelled` | Order cancelled. | ትዕዛዙ ተሰርዟል። |  |
+| S4.4 | `portal payment.errors.generic` | Something went wrong. Please try again. | የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal payment.errors.UNAUTHENTICATED` | Sign in again to continue. | ለመቀጠል እንደገና ይግቡ። |  |
+| S4.4 | `portal payment.errors.invalid_input` | Choose the receipt file and fill in the required fields. | የደረሰኙን ፋይል ይምረጡ እና አስፈላጊዎቹን መስኮች ይሙሉ። |  |
+| S4.4 | `portal payment.errors.file_too_large` | That file is too large. Use one up to 8 MB. | ፋይሉ በጣም ትልቅ ነው። እስከ 8 ሜባ ያለ ይጠቀሙ። |  |
+| S4.4 | `portal payment.errors.unsupported_format` | That file type is not accepted. Use a JPEG, PNG, WebP or PDF. | ይህ የፋይል ዓይነት ተቀባይነት የለውም። JPEG፣ PNG፣ WebP ወይም ፒዲኤፍ ይጠቀሙ። |  |
+| S4.4 | `portal payment.errors.upload_failed` | We could not upload the file. Please try again. | ፋይሉን መጫን አልቻልንም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal payment.errors.receipt_not_uploaded` | We could not find the uploaded file. Please try again. | የተጫነውን ፋይል ማግኘት አልቻልንም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal payment.errors.receipt_key_mismatch` | That file does not belong to this order. Please try again. | ይህ ፋይል የዚህ ትዕዛዝ አይደለም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal payment.errors.invalid_sha256` | We could not read that file. Please try again. | ፋይሉን ማንበብ አልቻልንም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `portal payment.errors.invalid_payer_name` | Enter the name on the bank transfer, up to 160 characters. | በባንክ ዝውውሩ ላይ ያለውን ስም ያስገቡ፣ እስከ 160 ፊደላት። |  |
+| S4.4 | `portal payment.errors.invalid_paid_at` | Enter when you paid. It cannot be in the future. | የከፈሉበትን ጊዜ ያስገቡ። ወደፊት ሊሆን አይችልም። |  |
+| S4.4 | `portal payment.errors.invalid_status` | This order can no longer take a receipt. | ይህ ትዕዛዝ ከእንግዲህ ደረሰኝ አይቀበልም። |  |
+| S4.4 | `portal payment.errors.order_not_found` | We could not find that order. | ያንን ትዕዛዝ ማግኘት አልቻልንም። |  |
+| S4.4 | `portal payment.errors.forbidden` | You cannot do that. | ይህን ማድረግ አይችሉም። |  |
+| S4.4 | `portal payment.errors.account_suspended` | Your account is suspended, so changes are paused. | መለያዎ ስለታገደ ለውጦች ተቋርጠዋል። |  |
+| S4.4 | `portal dashboard.row.pay` | Pay now | አሁን ክፈል |  |
+| S4.4 | `portal dashboard.bulk.needsPayment` | {count, plural, one {# listing needs a payment to renew. Renew it on its own to choose a duration.} other {# listings need a payment to renew. Renew each on its own to choose a duration.}} | {count, plural, one {# ዝርዝር ለማደስ ክፍያ ይፈልጋል። የጊዜ ርዝመት ለመምረጥ በተናጠል ያድሱት።} other {# ዝርዝሮች ለማደስ ክፍያ ይፈልጋሉ። የጊዜ ርዝመት ለመምረጥ እያንዳንዳቸውን በተናጠል ያድሱ።}} |  |
+| S4.4 | `app posting.title` | Posting fee | የማውጫ ክፍያ |  |
+| S4.4 | `app posting.loading` | Checking what this listing uses… | ይህ ዝርዝር ምን እንደሚጠቀም በመፈተሽ ላይ… |  |
+| S4.4 | `app posting.loadFailed` | We could not work out the posting fee. You can still try to submit. | የማውጫ ክፍያውን ማወቅ አልቻልንም። አሁንም ለማቅረብ መሞከር ይችላሉ። |  |
+| S4.4 | `app posting.slot.credit` | This listing uses your credit and stays live for {days} days. | ይህ ዝርዝር ክሬዲትዎን ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `app posting.slot.order` | This listing uses a posting you already paid for and stays live for {days} days. | ይህ ዝርዝር አስቀድመው የከፈሉበትን ማውጫ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `app posting.slot.grant` | This listing uses a posting we gave you and stays live for {days} days. | ይህ ዝርዝር የሰጠንዎትን ማውጫ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `app posting.slot.migration` | This listing uses the free period for your existing listings and stays live for {days} days. | ይህ ዝርዝር ለነባር ዝርዝሮችዎ የተሰጠውን ነጻ ጊዜ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `app posting.slot.subscription` | This listing uses a slot from your plan and stays live for {days} days. | ይህ ዝርዝር ከእቅድዎ አንድ ቦታ ይጠቀማል፤ ለ{days} ቀን ይታያል። |  |
+| S4.4 | `app posting.free` | Free during the launch period. This listing stays live for {days} days. | በመክፈቻው ወቅት ነጻ ነው። ይህ ዝርዝር ለ{days} ቀን ይታያል። |  |
+| S4.4 | `app posting.pay` | Choose how long the listing stays live. You pay once by bank transfer, and the listing goes to review after we confirm your payment. | ዝርዝሩ ለምን ያህል ጊዜ እንደሚታይ ይምረጡ። አንድ ጊዜ በባንክ ዝውውር ይከፍላሉ፤ ክፍያዎን ካረጋገጥን በኋላ ዝርዝሩ ወደ ግምገማ ይገባል። |  |
+| S4.4 | `app posting.noPrices` | Posting fees are not available for this type of listing yet. Please try again later. | ለዚህ ዓይነት ዝርዝር የማውጫ ክፍያ እስካሁን አልተዘጋጀም። እባክዎ በኋላ ይሞክሩ። |  |
+| S4.4 | `app posting.awaiting` | This listing is waiting for your payment. | ይህ ዝርዝር ክፍያዎን እየጠበቀ ነው። |  |
+| S4.4 | `app posting.awaitingRef` | Waiting for payment of order {reference}. | የትዕዛዝ {reference} ክፍያ በመጠበቅ ላይ። |  |
+| S4.4 | `app posting.days` | {days} days | {days} ቀን |  |
+| S4.4 | `app posting.price` | {amount} ETB | {amount} ብር |  |
+| S4.4 | `app posting.vatIncluded` | VAT included | ተ.እ.ታ ተካቷል |  |
+| S4.4 | `app posting.continue` | Continue to payment | ወደ ክፍያ ይቀጥሉ |  |
+| S4.4 | `app posting.renewTitle` | Renew this listing | ይህን ዝርዝር ያድሱ |  |
+| S4.4 | `app posting.renewConfirm` | Renew | አድስ |  |
+| S4.4 | `app posting.renewing` | Renewing… | በማደስ ላይ… |  |
+| S4.4 | `app lister.action.pay` | Pay now | አሁን ክፈል |  |
+| S4.4 | `app listingError.duration_required` | Choose how long the listing should stay live. | ዝርዝሩ ለምን ያህል ጊዜ እንደሚታይ ይምረጡ። |  |
+| S4.4 | `app listingError.invalid_duration` | That duration is not on offer. Choose one of the options. | ይህ የጊዜ ርዝመት አይሰጥም። ከአማራጮቹ አንዱን ይምረጡ። |  |
+| S4.4 | `app listingError.posting_fee_unavailable` | Posting fees are not available for this type of listing yet. Please try again later. | ለዚህ ዓይነት ዝርዝር የማውጫ ክፍያ እስካሁን አልተዘጋጀም። እባክዎ በኋላ ይሞክሩ። |  |
+| S4.4 | `app listingError.payment_under_review` | Your payment receipt is with us, so the listing cannot be taken back until we decide. | የክፍያ ደረሰኝዎ እኛ ዘንድ ስለሆነ እስክንወስን ድረስ ዝርዝሩን መመለስ አይቻልም። |  |
+| S4.4 | `app listingError.product_not_found` | That posting fee is no longer available. Please try again. | ይህ የማውጫ ክፍያ አይገኝም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `app listingError.product_not_available` | That posting fee is not on sale right now. | ይህ የማውጫ ክፍያ አሁን ለሽያጭ አልቀረበም። |  |
+| S4.4 | `app listingError.price_not_set` | That posting fee has no price yet. | ይህ የማውጫ ክፍያ እስካሁን ዋጋ የለውም። |  |
+| S4.4 | `app listingError.reference_exhausted` | We could not create the order. Please try again. | ትዕዛዙን መፍጠር አልቻልንም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `app listingError.order_not_found` | We could not find that order. | ያንን ትዕዛዝ ማግኘት አልቻልንም። |  |
+| S4.4 | `app listingError.receipt_key_mismatch` | That file does not belong to this order. Please try again. | ይህ ፋይል የዚህ ትዕዛዝ አይደለም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `app listingError.invalid_sha256` | We could not read that file. Please try again. | ፋይሉን ማንበብ አልቻልንም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `app listingError.invalid_payer_name` | Enter the name on the bank transfer. | በባንክ ዝውውሩ ላይ ያለውን ስም ያስገቡ። |  |
+| S4.4 | `app listingError.invalid_paid_at` | Enter the date you paid. It cannot be in the future. | የከፈሉበትን ቀን ያስገቡ። ወደፊት ሊሆን አይችልም። |  |
+| S4.4 | `app listingError.receipt_not_uploaded` | The receipt did not finish uploading. Please try again. | ደረሰኙ መስቀል አልጨረሰም። እባክዎ እንደገና ይሞክሩ። |  |
+| S4.4 | `app orders.title` | Pay for your posting | የማውጫ ክፍያዎን ይክፈሉ |  |
+| S4.4 | `app orders.forListing` | Posting fee for {title} | የ{title} የማውጫ ክፍያ |  |
+| S4.4 | `app orders.notFound` | We could not find that order. It may belong to another account, or it no longer exists. | ያንን ትዕዛዝ ማግኘት አልቻልንም። የሌላ መለያ ሊሆን ይችላል፣ ወይም ከእንግዲህ የለም። |  |
+| S4.4 | `app orders.toListings` | Back to my listings | ወደ ዝርዝሮቼ ተመለስ |  |
+| S4.4 | `app orders.status.awaiting_payment.title` | Waiting for your payment | ክፍያዎን እየጠበቅን ነው |  |
+| S4.4 | `app orders.status.awaiting_payment.body` | Pay by bank transfer, then upload your receipt below. Put the reference in the reason for the transfer. | በባንክ ዝውውር ይክፈሉ፣ ከዚያ ደረሰኝዎን ከታች ይጫኑ። ማጣቀሻውን በዝውውሩ ምክንያት ላይ ያስገቡ። |  |
+| S4.4 | `app orders.status.payment_submitted.title` | We are checking your payment | ክፍያዎን እየተመለከትን ነው |  |
+| S4.4 | `app orders.status.payment_submitted.body` | Your receipt is with us. We confirm most payments within one working day. You can replace the receipt until we decide. | ደረሰኝዎ እኛ ዘንድ ደርሷል። አብዛኛውን ክፍያ በአንድ የሥራ ቀን ውስጥ እናረጋግጣለን። እስክንወስን ድረስ ደረሰኙን መተካት ይችላሉ። |  |
+| S4.4 | `app orders.status.confirmed.title` | Payment confirmed | ክፍያ ተረጋግጧል |  |
+| S4.4 | `app orders.status.confirmed.body` | Thank you. Your listing is now in review and you can follow it under My listings. | እናመሰግናለን። ዝርዝርዎ አሁን በግምገማ ላይ ነው፤ ከዝርዝሮቼ ውስጥ መከታተል ይችላሉ። |  |
+| S4.4 | `app orders.status.rejected.title` | We could not accept your receipt | ደረሰኝዎን መቀበል አልቻልንም |  |
+| S4.4 | `app orders.status.rejected.body` | Send a new receipt below. Your listing is still waiting for you. | ከታች አዲስ ደረሰኝ ይላኩ። ዝርዝርዎ አሁንም እየጠበቀዎት ነው። |  |
+| S4.4 | `app orders.status.expired.title` | This order expired | ይህ ትዕዛዝ ጊዜው አልፎበታል |  |
+| S4.4 | `app orders.status.expired.body` | We did not receive a payment in time. Start again from your listings. | ክፍያ በጊዜው አልደረሰንም። ከዝርዝሮችዎ እንደገና ይጀምሩ። |  |
+| S4.4 | `app orders.status.cancelled.title` | This order was cancelled | ይህ ትዕዛዝ ተሰርዟል |  |
+| S4.4 | `app orders.status.cancelled.body` | Nothing was charged. Start again from your listings when you are ready. | ምንም አልተከፈለም። ሲዘጋጁ ከዝርዝሮችዎ እንደገና ይጀምሩ። |  |
+| S4.4 | `app orders.status.refunded.title` | This order was refunded | ይህ ትዕዛዝ ተመላሽ ተደርጓል |  |
+| S4.4 | `app orders.status.refunded.body` | Anything you had not used yet was taken back. | ያልተጠቀሙበት ሁሉ ተመልሷል። |  |
+| S4.4 | `app orders.rejectedReason.amount_mismatch` | The amount does not match the order total. | መጠኑ ከትዕዛዙ ጠቅላላ ድምር ጋር አይመሳሰልም። |  |
+| S4.4 | `app orders.rejectedReason.reference_missing` | The order reference is missing from the transfer. | የትዕዛዙ ማጣቀሻ በዝውውሩ ላይ የለም። |  |
+| S4.4 | `app orders.rejectedReason.unreadable_receipt` | The receipt could not be read. | ደረሰኙ ሊነበብ አልቻለም። |  |
+| S4.4 | `app orders.rejectedReason.not_received` | We did not receive the transfer. | ዝውውሩ አልደረሰንም። |  |
+| S4.4 | `app orders.rejectedReason.duplicate_receipt` | The same receipt was already used. | ተመሳሳይ ደረሰኝ ቀደም ብሎ ጥቅም ላይ ውሏል። |  |
+| S4.4 | `app orders.rejectedReason.other` | There was a problem with the receipt. | በደረሰኙ ላይ ችግር አለ። |  |
+| S4.4 | `app orders.payBefore` | Pay before {date}, or the order is cancelled. | ከ{date} በፊት ይክፈሉ፤ አለበለዚያ ትዕዛዙ ይሰረዛል። |  |
+| S4.4 | `app orders.reference.label` | Your payment reference | የክፍያ ማጣቀሻዎ |  |
+| S4.4 | `app orders.reference.spoken` | Payment reference: {reference} | የክፍያ ማጣቀሻ፦ {reference} |  |
+| S4.4 | `app orders.reference.hint` | Put this in the reason or description of your bank transfer. We use it to find your payment. Press and hold it to copy. | ይህን በባንክ ዝውውርዎ ምክንያት ወይም መግለጫ ላይ ያስገቡ። ክፍያዎን ለማግኘት እንጠቀምበታለን። ለመቅዳት ይጫኑና ይያዙት። |  |
+| S4.4 | `app orders.share` | Copy or share | ቅዳ ወይም አጋራ |  |
+| S4.4 | `app orders.amount` | Amount to pay | የሚከፈል መጠን |  |
+| S4.4 | `app orders.vat` | Of which VAT | ከዚህ ውስጥ ተ.እ.ታ |  |
+| S4.4 | `app orders.accounts.title` | Pay to one of these accounts | ከእነዚህ አካውንቶች ወደ አንዱ ይክፈሉ |  |
+| S4.4 | `app orders.accounts.none` | No payment account is available right now. Please contact support. | አሁን የክፍያ አካውንት የለም። እባክዎ ድጋፍን ያነጋግሩ። |  |
+| S4.4 | `app orders.accounts.holder` | Account name: {name} | የአካውንት ስም፦ {name} |  |
+| S4.4 | `app orders.accounts.shareLabel` | Copy or share the account number at {bank} | የ{bank} አካውንት ቁጥር ቅዳ ወይም አጋራ |  |
+| S4.4 | `app orders.receipt.title` | Send your receipt | ደረሰኝዎን ይላኩ |  |
+| S4.4 | `app orders.receipt.replaceTitle` | Replace your receipt | ደረሰኝዎን ይተኩ |  |
+| S4.4 | `app orders.receipt.hint` | Take a photo of the transfer receipt, or choose a screenshot, once you have paid. | ከከፈሉ በኋላ የዝውውሩን ደረሰኝ ፎቶ ያንሱ፣ ወይም ስክሪንሾት ይምረጡ። |  |
+| S4.4 | `app orders.receipt.take` | Take a photo | ፎቶ አንሳ |  |
+| S4.4 | `app orders.receipt.choose` | Choose a photo | ፎቶ ምረጥ |  |
+| S4.4 | `app orders.receipt.chosen` | Receipt ready ({kb} KB) | ደረሰኙ ዝግጁ ነው ({kb} ኪባ) |  |
+| S4.4 | `app orders.receipt.needPhoto` | Take or choose a photo of the receipt first. | መጀመሪያ የደረሰኙን ፎቶ ያንሱ ወይም ይምረጡ። |  |
+| S4.4 | `app orders.receipt.cameraDenied` | Allow camera access in your phone settings to photograph the receipt. | ደረሰኙን ፎቶ ለማንሳት በስልክዎ ቅንብር ውስጥ የካሜራ ፈቃድ ይስጡ። |  |
+| S4.4 | `app orders.receipt.libraryDenied` | Allow photo access in your phone settings to choose the receipt. | ደረሰኙን ለመምረጥ በስልክዎ ቅንብር ውስጥ የፎቶ ፈቃድ ይስጡ። |  |
+| S4.4 | `app orders.receipt.payerName` | Name on the transfer | በዝውውሩ ላይ ያለ ስም |  |
+| S4.4 | `app orders.receipt.payerBank` | Your bank (optional) | የእርስዎ ባንክ (አማራጭ) |  |
+| S4.4 | `app orders.receipt.paidOn` | Date you paid (YYYY-MM-DD) | የከፈሉበት ቀን (ዓዓዓዓ-ወወ-ቀቀ) |  |
+| S4.4 | `app orders.receipt.bankReference` | Bank reference number (optional) | የባንክ ማጣቀሻ ቁጥር (አማራጭ) |  |
+| S4.4 | `app orders.receipt.send` | Send receipt | ደረሰኝ ላክ |  |
+| S4.4 | `app orders.receipt.replace` | Send the new receipt | አዲሱን ደረሰኝ ላክ |  |
+| S4.4 | `app orders.receipt.sending` | Sending… | በመላክ ላይ… |  |
+| S4.4 | `app orders.receipt.sent` | Receipt sent. We will confirm your payment shortly. | ደረሰኙ ተልኳል። ክፍያዎን በቅርቡ እናረጋግጣለን። |  |
+| S4.4 | `app orders.cancel` | Cancel this order | ይህን ትዕዛዝ ሰርዝ |  |
+| S4.4 | `app orders.cancelConfirm` | Cancel this order? | ይህ ትዕዛዝ ይሰረዝ? |  |
+| S4.4 | `app orders.cancelConfirmListing` | Cancel this order and take the listing back to a draft? | ይህ ትዕዛዝ ተሰርዞ ዝርዝሩ ወደ ረቂቅ ይመለስ? |  |
+| S4.4 | `app orders.cancelYes` | Yes, cancel | አዎ፣ ሰርዝ |  |
+| S4.4 | `app orders.cancelNo` | Keep it | ይቀጥል |  |
+| S4.4 | `app orders.cancelBlocked` | You cannot cancel while we check your receipt. | ደረሰኝዎን እየተመለከትን ሳለ መሰረዝ አይችሉም። |  |
+| S4.4 | `notice order.confirmed` | We confirmed your payment for order {ref}. What it covers is now ready to use. Open the order to see the details. | ለትዕዛዝ {ref} ያደረጉትን ክፍያ አረጋግጠናል። ክፍያው የሚሸፍነው አሁን ለአገልግሎት ዝግጁ ነው። ዝርዝሩን ለማየት ትዕዛዙን ይክፈቱ። | Server-rendered notice (`notifications/templates.ts`). The title is ክፍያዎ ተረጋግጧል. |
+| S4.4 | `notice order.rejected` | We could not accept the receipt for order {ref} because {clause}. Open the order and upload a new receipt. | ለትዕዛዝ {ref} የላኩትን ደረሰኝ {clause} መቀበል አልቻልንም። ትዕዛዙን ከፍተው አዲስ ደረሰኝ ይጫኑ። | Six clauses (amount, reference, unreadable, not received, duplicate, other). Title: ክፍያዎ አልተቀበልንም, which is probably ungrammatical: please reword. |
+| S4.4 | `notice order.refunded` | Order {ref} was refunded and anything you had not used yet was taken back. Open the order to see the details. | ትዕዛዝ {ref} ተመላሽ ተደርጓል፤ ያልተጠቀሙበት ሁሉ ተመልሷል። ዝርዝሩን ለማየት ትዕዛዙን ይክፈቱ። |  |
+| S4.4 | `notice order.expired` | Order {ref} expired because we did not receive a payment in time. A listing that was waiting on it is a draft again. Open your listings to start again. | ክፍያ በጊዜው ስላልደረሰን ትዕዛዝ {ref} ጊዜው አልፎበታል። በትዕዛዙ ላይ ይጠባበቅ የነበረ ዝርዝር ወደ ረቂቅ ተመልሷል። እንደገና ለመጀመር ዝርዝሮችዎን ይክፈቱ። |  |
+| S4.4 | `notice order.reminder` | Order {ref} expires in less than 24 hours. Pay and upload your receipt before then, or the order will be cancelled. | ትዕዛዝ {ref} ከ24 ሰዓት በታች ጊዜ ውስጥ ያበቃል። ከዚያ በፊት ከፍለው ደረሰኝዎን ይጫኑ፤ አለበለዚያ ትዕዛዙ ይሰረዛል። |  |
+| S4.4 | `notice listing.slot_expiring` | Your listing {title} ends in {n} days. Renew it to keep it visible in search. | ዝርዝርዎ {title} በ{n} ቀን ውስጥ ያበቃል። በፍለጋ ውስጥ እንዲታይ ለማድረግ ያድሱት። | Titles: ዝርዝርዎ ሊያበቃ ነው (7 days) / ዝርዝርዎ ነገ ያበቃል (1 day). |

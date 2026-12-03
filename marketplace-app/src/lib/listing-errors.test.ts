@@ -11,6 +11,8 @@ const USED = [
   'listings.renew', 'listings.archive', 'listings.listMedia', 'listings.addMedia', 'listings.setMediaOrder',
   'listings.setPrimaryMedia', 'listings.deleteMedia', 'listings.requestVideo',
   'identity.listMyVerifications', 'identity.requestEvidenceUpload', 'identity.submitVerification',
+  // the posting fee (S4.4)
+  'listings.getSubmitPlan', 'billing.getPaymentInstructions', 'billing.requestReceiptUpload', 'billing.submitReceipt', 'billing.cancelOrder',
 ] as const;
 
 // `invalid_input` is a bug in the app (a body the contract refuses) and `rate_limited` / `internal_error` are not the lister's

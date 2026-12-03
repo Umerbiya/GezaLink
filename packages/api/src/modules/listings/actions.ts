@@ -22,6 +22,7 @@ import { previewChecks, recheckListing } from './checks';
 import { getDashboardOverview } from './dashboard';
 import { BULK_ACTIONS, BULK_LIMIT, type BulkAction, type BulkResult } from './rules';
 import { addMedia, deleteMedia, listMedia, setMediaOrder, setPrimaryMedia } from './media';
+import { getSubmitPlan } from './plan';
 import { getListing, listMyListings, saveDraft, updateListing, type SaveDraftInput, type UpdateListingInput } from './service';
 import {
   getModerationCounts,
@@ -139,8 +140,14 @@ export async function previewChecksAction(id: string) {
   return runAsSessionActor('previewChecks', (tx, actor) => previewChecks(tx, actor, { id }));
 }
 
-export async function submitListingAction(id: string) {
-  const result = await runAsSessionActor('submitListing', (tx, actor) => submitListing(tx, actor, { id }));
+/** What step 7 shows: a slot, the free window, a price per duration, or the order already waiting (S4.4). Spends nothing. */
+export async function getSubmitPlanAction(id: string) {
+  return runAsSessionActor('getSubmitPlan', (tx, actor) => getSubmitPlan(tx, actor, { id }));
+}
+
+/** `durationDays` is the posting-fee duration the lister picked; it is only read when billing is on and no slot is in stock. */
+export async function submitListingAction(id: string, durationDays?: number | null) {
+  const result = await runAsSessionActor('submitListing', (tx, actor) => submitListing(tx, actor, { id, duration_days: durationDays ?? null }));
   if (!result.error) refreshMine(id);
   return result;
 }
@@ -175,8 +182,8 @@ export async function reopenListingAction(id: string) {
   return result;
 }
 
-export async function renewListingAction(id: string) {
-  const result = await runAsSessionActor('renewListing', (tx, actor) => renewListing(tx, actor, { id }));
+export async function renewListingAction(id: string, durationDays?: number | null) {
+  const result = await runAsSessionActor('renewListing', (tx, actor) => renewListing(tx, actor, { id, duration_days: durationDays ?? null }));
   if (!result.error) refreshMine(id);
   return result;
 }

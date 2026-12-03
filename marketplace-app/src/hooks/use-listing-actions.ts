@@ -8,9 +8,9 @@ import {
   archiveListing,
   cancelSubmission,
   closeListing,
+  fetchSubmitPlan,
   pauseListing,
   reopenListing,
-  renewListing,
   resumeListing,
   submitListing,
   type DoorResult,
@@ -76,7 +76,21 @@ export function useListingActions(onChanged: (result?: DoorResult) => void) {
         router.push({ pathname: '/my-listings/[id]/edit', params: { id: listing.id } });
         return;
       case 'submit':
-        confirm(t('lister.confirmSubmit'), t('lister.action.submit'), false, () => void perform(listing, () => submitListing(listing.id), true));
+        // With billing on and nothing in stock a submit is a payment, whose price and duration are picked on the review step.
+        void fetchSubmitPlan(listing.id)
+          .then((plan) => {
+            if (plan.mode === 'payment') router.push({ pathname: '/my-listings/[id]/edit', params: { id: listing.id } });
+            else confirm(t('lister.confirmSubmit'), t('lister.action.submit'), false, () => void perform(listing, () => submitListing(listing.id), true));
+          })
+          .catch((err) => fail(listing, err));
+        return;
+      case 'pay':
+        void fetchSubmitPlan(listing.id)
+          .then((plan) => {
+            if (plan.order) router.push({ pathname: '/orders/[id]', params: { id: plan.order.id } });
+            else Alert.alert(t('posting.awaiting'));
+          })
+          .catch((err) => fail(listing, err));
         return;
       case 'cancelSubmission':
         void perform(listing, () => cancelSubmission(listing.id));
@@ -91,7 +105,7 @@ export function useListingActions(onChanged: (result?: DoorResult) => void) {
         void perform(listing, () => reopenListing(listing.id));
         return;
       case 'renew':
-        confirm(t('lister.confirmRenew'), t('lister.action.renew'), false, () => void perform(listing, () => renewListing(listing.id), true));
+        router.push({ pathname: '/my-listings/[id]/renew', params: { id: listing.id } });
         return;
       case 'markRented':
         confirm(t('lister.closeTitle'), t('lister.closeRented'), false, () => void perform(listing, () => closeListing(listing.id, 'rented')));

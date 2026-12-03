@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { saveDraftAction, submitListingAction, updateListingAction } from '@Gezalink/api/modules/listings/actions';
-import { Link } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
 import { ChoiceGroup } from '@/components/marketplace/choice-group';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -18,11 +18,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { PinPicker } from '@/components/listing-wizard/pin-picker';
 import { PhotosStep, type PhotoItem } from '@/components/listing-wizard/photos-step';
 import { ReviewChecks, type ChecksState } from '@/components/listing-wizard/review-step';
+import { PostingFeePanel, type PlanChoice } from '@/components/listing-wizard/posting-fee';
 import {
   AMENITIES, CONSTRUCTION_STATUSES, firstIncompleteStep, isAutosaveStatus, LIMITS, PROPERTY_TYPES, PURPOSES, toPayload,
   validateStep, WIZARD_STEPS, type Amenity, type FieldError, type WizardStep, type WizardValues,
 } from '@/lib/listing-wizard';
 import { parseRejection } from '@/lib/rejection';
+import { errorCopyKey } from '@/lib/posting-fee';
 import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
 
 export interface WizardInitial {
@@ -40,6 +42,8 @@ type Outcome = { kind: 'live' | 'review'; id: string } | null;
 export function ListingWizard({ subCities, initial }: { subCities: { id: string; name: string }[]; initial: WizardInitial }) {
   const t = useTranslations('wizard');
   const dash = useTranslations('dashboard');
+  const posting = useTranslations('posting');
+  const router = useRouter();
   const locale = useLocale();
   const autosave = isAutosaveStatus(initial.status);
   const editing = initial.id !== null;
@@ -57,6 +61,9 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
   const [needsPhone, setNeedsPhone] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // step 7's posting-fee line (S4.4): the plan the service reports and, when the lister has to pay, the duration they picked
+  const [choice, setChoice] = useState<PlanChoice | null>(null);
+  const paying = choice?.plan.mode === 'payment';
 
   const step = WIZARD_STEPS[stepIdx]!;
   const set = <K extends keyof WizardValues>(key: K, value: WizardValues[K]) => {
@@ -123,12 +130,16 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
     setProblem(null);
     setNeedsPhone(false);
     if (!(await persist(values))) { setSubmitting(false); return; }
-    const res = await submitListingAction(listingId);
+    const res = await submitListingAction(listingId, paying ? choice?.duration : null);
     setSubmitting(false);
     if (res.error) {
       if (res.error.message === 'phone_not_verified') return setNeedsPhone(true);
+      const key = errorCopyKey('posting', res.error);
+      if (posting.has(key as never)) return setProblem(posting(key as never));
       return setProblem(dash.has(`errors.${res.error.message}` as never) ? dash(`errors.${res.error.message}` as never) : dash('errors.generic'));
     }
+    // billing on and nothing in stock: the listing waits for payment, and the next screen says how to pay
+    if (res.data.order) return router.push(`/dashboard/orders/${res.data.order.id}`);
     setOutcome({ kind: res.data.status === 'active' ? 'live' : 'review', id: listingId });
   };
 
@@ -352,6 +363,7 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
               </div>
 
               {autosave && listingId && <ReviewChecks listingId={listingId} refreshKey={checksKey} onResult={setChecks} onGoToStep={(s) => goto(WIZARD_STEPS.indexOf(s))} />}
+              {autosave && listingId && <PostingFeePanel listingId={listingId} refreshKey={checksKey} onChange={setChoice} />}
 
               {needsPhone && (
                 <Alert>
@@ -381,8 +393,13 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
             {t('nav.continue')} <ArrowRight aria-hidden className="rtl:rotate-180" />
           </Button>
         ) : autosave ? (
-          <Button type="button" size="touch" disabled={submitting || !listingId || (checks?.rows.some((r) => r.check === 'required_fields' && r.status === 'fail') ?? false)} onClick={() => void submit()}>
-            {submitting ? t('review.submitting') : initial.status === 'rejected' ? t('review.resubmit') : t('review.submit')}
+          <Button
+            type="button" size="touch"
+            disabled={submitting || !listingId || (checks?.rows.some((r) => r.check === 'required_fields' && r.status === 'fail') ?? false)
+              || (paying && choice?.duration == null)}
+            onClick={() => void submit()}
+          >
+            {submitting ? t('review.submitting') : paying ? posting('continue') : initial.status === 'rejected' ? t('review.resubmit') : t('review.submit')}
           </Button>
         ) : (
           <Button type="button" size="touch" disabled={submitting} onClick={() => void saveChanges()}>

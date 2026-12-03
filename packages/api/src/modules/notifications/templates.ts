@@ -1,7 +1,9 @@
 /**
  * `notifications` — template registry (v2 S3.3, spec `engagement.md` §5).
  *
- * Eight keys so far. The lister's side of a moderation decision (S3.3): `listing.approved`, `listing.rejected`, `listing.removed`.
+ * The lister's side of a moderation decision (S3.3): `listing.approved`, `listing.rejected`, `listing.removed`. The end of a slot
+ * (S4.4): `listing.slot_expiring` (T-7d, T-1d). The buyer's side of a payment (S4.4): `order.confirmed`, `.rejected`, `.refunded`,
+ * `.expired` and `.reminder` (T-24h).
  * The lister's side of a verification (S3.4): `verification.approved`, `.rejected`, `.revoked`, `.expiring` (T-30d, T-7d) and `.expired`.
  * Each is rendered in `en` or `am` from a variable bag that is validated first, so a caller that forgets the listing's title
  * fails in the job (and is retried and parked with the error) rather than sending "Your listing  is live".
@@ -17,13 +19,15 @@
 
 import { z } from 'zod';
 
+import { ORDER_REJECTION_REASONS } from '../billing/rules';
 import { REJECTION_REASONS } from '../listings/rules';
 import { REJECTION_REASONS as VERIFICATION_REJECTION_REASONS, REVOCATION_REASONS } from '../identity/rules';
 
 export const NOTIFICATION_LOCALES = ['en', 'am'] as const;
 export type NotificationLocale = (typeof NOTIFICATION_LOCALES)[number];
 
-export const LISTING_NOTIFICATION_KEYS = ['listing.approved', 'listing.rejected', 'listing.removed'] as const;
+export const LISTING_NOTIFICATION_KEYS = ['listing.approved', 'listing.rejected', 'listing.removed', 'listing.slot_expiring'] as const;
+export const ORDER_NOTIFICATION_KEYS = ['order.confirmed', 'order.rejected', 'order.refunded', 'order.expired', 'order.reminder'] as const;
 export const VERIFICATION_NOTIFICATION_KEYS = [
   'verification.approved',
   'verification.rejected',
@@ -31,8 +35,9 @@ export const VERIFICATION_NOTIFICATION_KEYS = [
   'verification.expiring',
   'verification.expired',
 ] as const;
-export const NOTIFICATION_KEYS = [...LISTING_NOTIFICATION_KEYS, ...VERIFICATION_NOTIFICATION_KEYS] as const;
+export const NOTIFICATION_KEYS = [...LISTING_NOTIFICATION_KEYS, ...VERIFICATION_NOTIFICATION_KEYS, ...ORDER_NOTIFICATION_KEYS] as const;
 export type ListingNotificationKey = (typeof LISTING_NOTIFICATION_KEYS)[number];
+export type OrderNotificationKey = (typeof ORDER_NOTIFICATION_KEYS)[number];
 export type VerificationNotificationKey = (typeof VERIFICATION_NOTIFICATION_KEYS)[number];
 export type NotificationKey = (typeof NOTIFICATION_KEYS)[number];
 
@@ -54,10 +59,13 @@ const rejectedVars = z.object({
 });
 const removedVars = z.object({ listing_title: title, reason: z.string().trim().min(1).max(1000) });
 
+const expiringVars = z.object({ listing_title: title, days: z.number().int().min(0).max(30) });
+
 const VARS = {
   'listing.approved': approvedVars,
   'listing.rejected': rejectedVars,
   'listing.removed': removedVars,
+  'listing.slot_expiring': expiringVars,
 } as const satisfies Record<ListingNotificationKey, z.ZodTypeAny>;
 
 const docKind = z.enum(['identity', 'business_license']);
@@ -77,11 +85,23 @@ const VERIFICATION_VARS = {
   'verification.expired': z.object({ kind: docKind }),
 } as const satisfies Record<VerificationNotificationKey, z.ZodTypeAny>;
 
+// The order notices (S4.4). `reference` is the six characters the buyer put in the transfer reason; the order has no title of its own.
+const reference = z.string().trim().min(1).max(40);
+const ORDER_VARS = {
+  'order.confirmed': z.object({ reference }),
+  'order.rejected': z.object({ reference, reason_code: z.string().trim().max(80).nullish() }),
+  'order.refunded': z.object({ reference }),
+  'order.expired': z.object({ reference }),
+  'order.reminder': z.object({ reference, expires_at: z.string().max(40).nullish() }),
+} as const satisfies Record<OrderNotificationKey, z.ZodTypeAny>;
+
 export type NotificationVars<K extends NotificationKey> = K extends ListingNotificationKey
   ? z.infer<(typeof VARS)[K]>
   : K extends VerificationNotificationKey
     ? z.infer<(typeof VERIFICATION_VARS)[K]>
-    : never;
+    : K extends OrderNotificationKey
+      ? z.infer<(typeof ORDER_VARS)[K]>
+      : never;
 
 // ---------------------------------------------------------------------------------------------
 // Copy
@@ -138,6 +158,10 @@ const COPY = {
       title: 'Your listing was removed',
       body: `Your listing ${v.listing_title} was removed by a moderator. Reason: ${stopped(v.reason)}. Review the reason before you post again.`,
     }),
+    'listing.slot_expiring': (v: NotificationVars<'listing.slot_expiring'>) => ({
+      title: v.days <= 1 ? 'Your listing ends tomorrow' : 'Your listing ends soon',
+      body: `Your listing ${v.listing_title} ends ${v.days <= 0 ? 'today' : v.days === 1 ? 'in 1 day' : `in ${v.days} days`}. Renew it to keep it visible in search.`,
+    }),
   },
   am: {
     'listing.approved': (v: NotificationVars<'listing.approved'>) => ({
@@ -158,6 +182,10 @@ const COPY = {
       title: 'ዝርዝርዎ ተወግዷል',
       body: `ዝርዝርዎ ${v.listing_title} በገምጋሚ ተወግዷል። ምክንያት፦ ${stopped(v.reason)}። እንደገና ከማውጣትዎ በፊት ምክንያቱን ይመልከቱ።`,
     }),
+    'listing.slot_expiring': (v: NotificationVars<'listing.slot_expiring'>) => ({
+      title: v.days <= 1 ? 'ዝርዝርዎ ነገ ያበቃል' : 'ዝርዝርዎ ሊያበቃ ነው',
+      body: `ዝርዝርዎ ${v.listing_title} ${v.days <= 0 ? 'ዛሬ' : `በ${v.days} ቀን ውስጥ`} ያበቃል። በፍለጋ ውስጥ እንዲታይ ለማድረግ ያድሱት።`,
+    }),
   },
 } as const;
 
@@ -171,6 +199,7 @@ const DEEP_LINK: Record<ListingNotificationKey, (listingId: string) => string> =
   'listing.approved': (id) => `/listing/${id}`,
   'listing.rejected': (id) => `/owner/${id}`,
   'listing.removed': (id) => `/owner/${id}`,
+  'listing.slot_expiring': (id) => `/owner/${id}`,
 };
 
 export function isNotificationKey(value: unknown): value is NotificationKey {
@@ -180,6 +209,69 @@ export function isNotificationKey(value: unknown): value is NotificationKey {
 function isListingKey(value: string): value is ListingNotificationKey {
   return (LISTING_NOTIFICATION_KEYS as readonly string[]).includes(value);
 }
+
+function isOrderKey(value: string): value is OrderNotificationKey {
+  return (ORDER_NOTIFICATION_KEYS as readonly string[]).includes(value);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Order copy (S4.4)
+// ---------------------------------------------------------------------------------------------
+
+/** Spec monetization §2 reason codes, as the clause that follows "because". A code Finance typed freehand gets the general clause. */
+const ORDER_REJECTION_CLAUSE: Record<NotificationLocale, Record<(typeof ORDER_REJECTION_REASONS)[number], string>> = {
+  en: {
+    amount_mismatch: 'the amount does not match the order total',
+    reference_missing: 'the order reference is missing from the transfer',
+    unreadable_receipt: 'the receipt could not be read',
+    not_received: 'we did not receive the transfer',
+    duplicate_receipt: 'the same receipt was already used',
+    other: 'of a problem with the receipt',
+  },
+  am: {
+    amount_mismatch: 'መጠኑ ከትዕዛዙ ጠቅላላ ድምር ጋር ስለማይመሳሰል',
+    reference_missing: 'የትዕዛዙ ማጣቀሻ በዝውውሩ ላይ ስለሌለ',
+    unreadable_receipt: 'ደረሰኙ ሊነበብ ስላልቻለ',
+    not_received: 'ዝውውሩ ስላልደረሰን',
+    duplicate_receipt: 'ተመሳሳይ ደረሰኝ ቀደም ብሎ ጥቅም ላይ ስለዋለ',
+    other: 'በደረሰኙ ላይ ችግር ስላለ',
+  },
+};
+
+function orderCopy(key: OrderNotificationKey, locale: NotificationLocale, vars: Record<string, unknown>): { title: string; body: string } {
+  const ref = vars.reference as string;
+  const code = typeof vars.reason_code === 'string' ? vars.reason_code.trim() : '';
+  const clause = (ORDER_REJECTION_CLAUSE[locale] as Record<string, string>)[code] ?? ORDER_REJECTION_CLAUSE[locale].other;
+  if (locale === 'en') {
+    switch (key) {
+      case 'order.confirmed':
+        return { title: 'Payment confirmed', body: `We confirmed your payment for order ${ref}. What it covers is now ready to use. Open the order to see the details.` };
+      case 'order.rejected':
+        return { title: 'Payment not accepted', body: `We could not accept the receipt for order ${ref} because ${clause}. Open the order and upload a new receipt.` };
+      case 'order.refunded':
+        return { title: 'Order refunded', body: `Order ${ref} was refunded and anything you had not used yet was taken back. Open the order to see the details.` };
+      case 'order.expired':
+        return { title: 'Order expired', body: `Order ${ref} expired because we did not receive a payment in time. A listing that was waiting on it is a draft again. Open your listings to start again.` };
+      case 'order.reminder':
+        return { title: 'Your order expires soon', body: `Order ${ref} expires in less than 24 hours. Pay and upload your receipt before then, or the order will be cancelled.` };
+    }
+  }
+  switch (key) {
+    case 'order.confirmed':
+      return { title: 'ክፍያዎ ተረጋግጧል', body: `ለትዕዛዝ ${ref} ያደረጉትን ክፍያ አረጋግጠናል። ክፍያው የሚሸፍነው አሁን ለአገልግሎት ዝግጁ ነው። ዝርዝሩን ለማየት ትዕዛዙን ይክፈቱ።` };
+    case 'order.rejected':
+      return { title: 'ክፍያዎ አልተቀበልንም', body: `ለትዕዛዝ ${ref} የላኩትን ደረሰኝ ${clause} መቀበል አልቻልንም። ትዕዛዙን ከፍተው አዲስ ደረሰኝ ይጫኑ።` };
+    case 'order.refunded':
+      return { title: 'ትዕዛዝዎ ተመላሽ ተደርጓል', body: `ትዕዛዝ ${ref} ተመላሽ ተደርጓል፤ ያልተጠቀሙበት ሁሉ ተመልሷል። ዝርዝሩን ለማየት ትዕዛዙን ይክፈቱ።` };
+    case 'order.expired':
+      return { title: 'ትዕዛዝዎ ጊዜው አልፎበታል', body: `ክፍያ በጊዜው ስላልደረሰን ትዕዛዝ ${ref} ጊዜው አልፎበታል። በትዕዛዙ ላይ ይጠባበቅ የነበረ ዝርዝር ወደ ረቂቅ ተመልሷል። እንደገና ለመጀመር ዝርዝሮችዎን ይክፈቱ።` };
+    case 'order.reminder':
+      return { title: 'ትዕዛዝዎ ሊያበቃ ነው', body: `ትዕዛዝ ${ref} ከ24 ሰዓት በታች ጊዜ ውስጥ ያበቃል። ከዚያ በፊት ከፍለው ደረሰኝዎን ይጫኑ፤ አለበለዚያ ትዕዛዙ ይሰረዛል።` };
+  }
+}
+
+/** Every order notice opens the order's payment screen (`/orders/<id>` on mobile); a client drops a link it does not know. */
+export const ORDER_DEEP_LINK = (orderId: string): string => `/orders/${orderId}`;
 
 // ---------------------------------------------------------------------------------------------
 // Verification copy (S3.4)
@@ -346,6 +438,10 @@ export function renderNotification(
   entityId: string,
 ): RenderedNotification {
   if (!isNotificationKey(key)) throw new Error(`notifications: no template for ${key}`);
+  if (isOrderKey(key)) {
+    const parsed = ORDER_VARS[key].parse(vars) as Record<string, unknown>;
+    return { ...orderCopy(key, locale, parsed), deep_link: ORDER_DEEP_LINK(entityId) };
+  }
   if (!isListingKey(key)) {
     const parsed = VERIFICATION_VARS[key].parse(vars) as Record<string, unknown>;
     return { ...verificationCopy(key, locale, parsed), deep_link: VERIFICATION_DEEP_LINK };
@@ -357,6 +453,8 @@ export function renderNotification(
       ? COPY[locale][key](parsed as NotificationVars<'listing.approved'>)
       : key === 'listing.rejected'
         ? COPY[locale][key](parsed as NotificationVars<'listing.rejected'>)
-        : COPY[locale][key](parsed as NotificationVars<'listing.removed'>);
+        : key === 'listing.removed'
+          ? COPY[locale][key](parsed as NotificationVars<'listing.removed'>)
+          : COPY[locale][key](parsed as NotificationVars<'listing.slot_expiring'>);
   return { ...copy, deep_link: DEEP_LINK[key](entityId) };
 }

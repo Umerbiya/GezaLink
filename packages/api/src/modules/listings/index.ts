@@ -32,7 +32,9 @@ export {
   resumeListing,
   submitListing,
 } from './transitions';
-export type { DoorResult } from './transitions';
+export type { DoorResult, OrderSummary } from './transitions';
+export { getSubmitPlan } from './plan';
+export type { SubmitKind, SubmitMode, SubmitPlan } from './plan';
 
 export { approveRevision, rejectRevision, withdrawRevision } from './revisions';
 

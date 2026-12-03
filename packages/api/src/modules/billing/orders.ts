@@ -73,6 +73,11 @@ export interface CheckoutLineInput {
   quantity?: number;
   target_listing_id?: string | null;
   target_plan_id?: string | null;
+  /**
+   * What the line is for, written by server code only (the REST contract has no such field): S4.4 puts `{ trigger: 'submit' |
+   * 'resubmit' | 'renew' }` on a posting fee, which `_attach_order_listings` reads when the payment is confirmed.
+   */
+  meta?: Record<string, unknown>;
 }
 
 /** How long an `awaiting_payment` order waits for a receipt before the cron expires it (spec §2 default). */
@@ -159,7 +164,7 @@ function viewOf(r: OrderRow, items: OrderItemView[]): OrderView {
 }
 
 /** Loads an order the RLS policy already restricted to the caller's own row; `null` means not found or not theirs. */
-async function findOwnOrder(tx: Tx, id: string): Promise<OrderRow | null> {
+export async function findOwnOrder(tx: Tx, id: string): Promise<OrderRow | null> {
   const rows = await tx.$queryRawUnsafe<OrderRow[]>(`SELECT ${ORDER_COLUMNS} FROM public.orders WHERE id = $1::uuid`, id);
   return rows[0] ?? null;
 }
@@ -215,7 +220,8 @@ export async function checkout(
            VALUES ($1::uuid, $2::uuid, $3::"CatalogProductKind", $4::int, $5::numeric, $6::uuid, $7::uuid, $8::jsonb)
            RETURNING id, order_id, price_id, product_kind::text AS product_kind, quantity, unit_amount::text AS unit_amount,
                      target_listing_id, target_plan_id, meta`,
-          order.id, q.price_id, q.kind, quantity, q.unit_amount, line.target_listing_id ?? null, line.target_plan_id ?? null, '{}',
+          order.id, q.price_id, q.kind, quantity, q.unit_amount, line.target_listing_id ?? null, line.target_plan_id ?? null,
+          JSON.stringify(line.meta ?? {}),
         );
         const r = rows[0]!;
         items.push({
@@ -226,7 +232,7 @@ export async function checkout(
           unit_amount: r.unit_amount,
           target_listing_id: r.target_listing_id,
           target_plan_id: r.target_plan_id,
-          meta: {},
+          meta: line.meta ?? {},
         });
       }
       await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${sp}`);
@@ -328,6 +334,26 @@ export async function submitReceipt(tx: Tx, actor: Actor, input: SubmitReceiptIn
   }
 
   return getOrder(tx, actor, { id: order.id });
+}
+
+/**
+ * The open posting-fee order of a listing (S4.4): the newest one for this listing still awaiting payment, waiting on Finance, or
+ * rejected and open to a new receipt. Row security narrows it to the caller's own orders, so for anyone else it is `null`.
+ */
+export async function findOpenListingOrder(tx: Tx, listingId: string): Promise<OrderView | null> {
+  // permissions: n/a — RLS already restricts the SELECT to the caller's own orders.
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT o.id FROM public.orders o
+      JOIN public.order_items oi ON oi.order_id = o.id
+     WHERE oi.target_listing_id = ${listingId}::uuid AND oi.product_kind = 'posting_fee'
+       AND o.status IN ('awaiting_payment', 'payment_submitted', 'rejected')
+     ORDER BY o.created_at DESC LIMIT 1`;
+  const id = rows[0]?.id;
+  if (!id) return null;
+  const order = await findOwnOrder(tx, id);
+  if (!order) return null;
+  const items = (await itemsOf(tx, [order.id])).get(order.id) ?? [];
+  return viewOf(order, items);
 }
 
 export async function cancelOrder(tx: Tx, actor: Actor, input: { order_id: string }): Promise<OrderView> {

@@ -61,6 +61,7 @@ export {
   cancelOrder,
   checkout,
   confirmPayment,
+  findOpenListingOrder,
   fulfilOrder,
   getOrder,
   listFinanceQueue,
@@ -73,4 +74,10 @@ export {
 export type { CheckoutLineInput, FinanceQueueRow, OrderItemView, OrderStatusValue, OrderView, PaymentStatusValue, SubmitReceiptInput } from './orders';
 export { generateOrderReference, REFERENCE_ALPHABET, REFERENCE_PATTERN } from './reference';
 export { ManualBankProvider, manualBankProvider } from './providers';
+
+// S4.4: the posting fee in the listing flow, the payment instructions and the receipt upload.
+export { openPostingOrder, POSTING_DURATIONS, postingFeeOptions, previewListingSlot, postingPlan } from './posting-fee';
+export type { PostingFeeOption, PostingListing, PostingTrigger, SlotPreview, PostingPlan } from './posting-fee';
+export { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES, RECEIPT_PRESIGN_TTL_SECONDS, requestReceiptUpload } from './payment';
+export type { PaymentInstructions, ReceiptUploadSlot } from './payment';
 export type { PayableOrder, PaymentProvider, PaymentProviderId, ProviderBankAccount, StartPaymentResult } from './providers';

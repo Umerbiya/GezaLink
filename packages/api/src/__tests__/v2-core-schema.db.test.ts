@@ -23,6 +23,7 @@ async function refusal(tx: Tx, fn: () => Promise<unknown>): Promise<string | nul
 const LISTING_EDGES: Array<[string, string]> = [
   ['draft', 'pending_payment'], ['draft', 'pending_review'], ['pending_payment', 'pending_review'], ['pending_payment', 'draft'],
   ['pending_review', 'active'], ['pending_review', 'rejected'], ['rejected', 'pending_review'],
+  ['rejected', 'pending_payment'], // S4.4: a resubmission whose credit was spent elsewhere is a payment, like a first submit
   ['active', 'paused'], ['paused', 'active'], ['active', 'under_offer'], ['under_offer', 'active'],
   ['active', 'rented'], ['active', 'sold'], ['under_offer', 'rented'], ['under_offer', 'sold'],
   ['active', 'expired'], ['paused', 'expired'], ['under_offer', 'expired'],

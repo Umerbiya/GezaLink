@@ -28,7 +28,8 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/owner/new',
 ]);
 
-const KNOWN_DYNAMIC_PREFIXES = ['/listing/', '/my-listings/', '/verification/', '/owner/', '/offers/'];
+// `/orders/<id>` is a posting fee's payment screen (S4.4); every order notice opens it.
+const KNOWN_DYNAMIC_PREFIXES = ['/listing/', '/my-listings/', '/verification/', '/owner/', '/offers/', '/orders/'];
 
 // Deleted screens that a dynamic prefix would otherwise swallow (`/owner/offers` would open `owner/[id]`).
 const REMOVED_ROUTES = new Set(['/owner/offers', '/owner/boost']);

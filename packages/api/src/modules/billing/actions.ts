@@ -9,13 +9,19 @@
  * `CONFLICT` with the bare code in `message` (`price_not_set`, `price_unchanged`, `plan_incomplete`, `account_number_taken`, …).
  */
 
+import { createHash, randomUUID } from 'node:crypto';
+
 import { revalidatePath } from 'next/cache';
 
+import { DomainError } from '../../core/errors';
+import { appError, type ServerActionResult } from '../../errors';
 import { runAsSessionActor } from '../../session-actor';
+import { deleteStorageObjects, putStorageObject } from '../../storage';
 import { createBankAccount, listBankAccounts, updateBankAccount, type BankAccountInput } from './bank-accounts';
 import { getCatalogAdmin, setPrice, setProductActive } from './catalog';
 import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
-import { confirmPayment, listFinanceQueue, refundOrder, rejectPayment, type OrderStatusValue } from './orders';
+import { cancelOrder, confirmPayment, getOrder, listFinanceQueue, refundOrder, rejectPayment, submitReceipt, type OrderStatusValue } from './orders';
+import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
 
 export async function getCatalogAdminAction() {
@@ -114,4 +120,70 @@ export async function grantEntitlementAction(input: Omit<GrantInput, 'validUntil
   return runAsSessionActor('grantEntitlement', (tx, actor) =>
     grant(tx, actor, { ...input, validUntil: input.validUntil ? new Date(input.validUntil) : null }),
   );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4.4: the buyer's payment screen (`/dashboard/orders/<id>`): the instructions, the receipt, the cancel.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function getPaymentInstructionsAction(id: string) {
+  return runAsSessionActor('getPaymentInstructions', (tx, actor) => getPaymentInstructions(tx, actor, { id }));
+}
+
+const RECEIPT_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+
+/**
+ * Uploads the receipt (`FormData`: `order_id`, `file`, `payer_name`, `paid_at`, optional `payer_bank`, `bank_reference`) and attaches it.
+ * The bytes go to the PRIVATE bucket under `receipts/<order>/` from the server, outside any transaction, and the server hashes them
+ * itself (so the duplicate-receipt flag is not a number the browser reports, and the bucket needs no CORS rule); the row is recorded
+ * after, and the object is removed again if the row is refused. The order is checked first, as the buyer's own and open to a receipt.
+ */
+export async function uploadReceiptAction(formData: FormData): Promise<ServerActionResult<Awaited<ReturnType<typeof submitReceipt>>>> {
+  const orderId = String(formData.get('order_id') ?? '');
+  const file = formData.get('file');
+  const bad = (code: string) => ({ data: null, error: appError('VALIDATION_ERROR', code) }) as ServerActionResult<never>;
+  if (!/^[0-9a-f-]{36}$/i.test(orderId) || !(file instanceof File) || file.size === 0) return bad('invalid_input');
+  if (file.size > MAX_RECEIPT_BYTES) return bad('file_too_large');
+  const ext = RECEIPT_EXT[file.type];
+  if (!ext || !(RECEIPT_CONTENT_TYPES as readonly string[]).includes(file.type)) return bad('unsupported_format');
+
+  const gate = await runAsSessionActor('uploadReceipt.check', async (tx, actor) => {
+    const order = await getOrder(tx, actor, { id: orderId });
+    if (!['awaiting_payment', 'payment_submitted', 'rejected'].includes(order.status)) throw new DomainError('invalid_status');
+    return true;
+  });
+  if (gate.error) return gate as ServerActionResult<never>;
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const key = `receipts/${orderId}/${randomUUID()}.${ext}`;
+  try {
+    await putStorageObject(key, bytes, file.type);
+  } catch {
+    return { data: null, error: appError('INTERNAL', 'upload_failed') };
+  }
+  const text = (name: string) => {
+    const v = formData.get(name);
+    return typeof v === 'string' && v.trim() ? v.trim() : null;
+  };
+  const submitted = await runAsSessionActor('uploadReceipt', (tx, actor) =>
+    submitReceipt(tx, actor, {
+      order_id: orderId,
+      storage_key: key,
+      sha256,
+      payer_name: text('payer_name') ?? '',
+      payer_bank: text('payer_bank'),
+      paid_at: text('paid_at') ?? '',
+      bank_reference: text('bank_reference'),
+    }),
+  );
+  if (submitted.error) await deleteStorageObjects([key]).catch(() => {});
+  else revalidatePath(`/dashboard/orders/${orderId}`);
+  return submitted;
+}
+
+export async function cancelOrderAction(id: string) {
+  const result = await runAsSessionActor('cancelOrder', (tx, actor) => cancelOrder(tx, actor, { order_id: id }));
+  if (!result.error) revalidatePath(`/dashboard/orders/${id}`);
+  return result;
 }

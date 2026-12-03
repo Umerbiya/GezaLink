@@ -1,9 +1,8 @@
 import prisma from '@Gezalink/database/client';
-import { notifyInApp } from '../notify-core';
 import { transitionListings } from '../listing-transition';
 
 // ============================================================================
-// LISTING LIFECYCLE CRON SERVICE (v2, S2.3)
+// LISTING LIFECYCLE CRON SERVICE (v2, S2.3; reminders S4.4)
 // ============================================================================
 //
 // v1 demoted a listing 30 days after its last renewal and soft-deleted it at 60. Both are gone: they keyed on
@@ -13,8 +12,8 @@ import { transitionListings } from '../listing-transition';
 //
 //   active | paused | under_offer  --(expires_at passed)-->  expired     (renewable; never deleted by this job)
 //
-// plus the T-7d and T-1d reminders to the lister. Each reminder is sent once: the daily run only matches a listing whose
-// `expires_at` falls inside that day's one-day window.
+// plus the T-7d and T-1d reminders to the lister (S4.4: `_remind_listing_expiry` queues a bilingual `listing.slot_expiring`
+// notice for every live listing, once per expiry date, so a second run the same day sends nothing and a renewal is reminded again).
 //
 // Advisory lock ID: 2001
 // Schedule: daily at 02:00 UTC  ("0 2 * * *")
@@ -26,43 +25,19 @@ export interface ListingLifecycleResult {
   timestamp: string;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const LIVE = ['active', 'paused', 'under_offer'] as const;
 
 export async function processListingLifecycleCron(): Promise<ListingLifecycleResult> {
   const now = new Date();
-  const at = (days: number) => new Date(now.getTime() + days * DAY_MS);
 
   // ── Step 0: reminders at T-7d and T-1d ───────────────────────────────────
+  // Queued in the database, in one statement per window, so a listing is never reminded twice for the same expiry date.
   const [sevenDay, oneDay] = await Promise.all([
-    prisma.listing.findMany({
-      where: { status: 'active', deleted_at: null, expires_at: { gte: at(6), lt: at(7) } },
-      select: { id: true, title: true, owner_id: true },
-    }),
-    prisma.listing.findMany({
-      where: { status: 'active', deleted_at: null, expires_at: { gte: now, lt: at(1) } },
-      select: { id: true, title: true, owner_id: true },
-    }),
+    prisma.$queryRaw<{ n: number }[]>`SELECT public._remind_listing_expiry(7) AS n`,
+    prisma.$queryRaw<{ n: number }[]>`SELECT public._remind_listing_expiry(1) AS n`,
   ]);
-
-  // notifyInApp is best-effort per recipient so one bad row can't abort the cron.
-  for (const [rows, days, template] of [
-    [sevenDay, 7, 'listing_demotion_warning'],
-    [oneDay, 1, 'listing_deletion_warning'],
-  ] as const) {
-    for (const listing of rows) {
-      await notifyInApp({
-        recipientId: listing.owner_id,
-        template,
-        title: 'Renew Your Listing',
-        body: `"${listing.title}" expires in ${days} ${days === 1 ? 'day' : 'days'}. Renew it to keep it visible.`,
-        deepLink: `/listing/${listing.id}`,
-        entityType: 'listing',
-        entityId: listing.id,
-        payload: { listing_title: listing.title, days_remaining: days },
-      });
-    }
-  }
+  const remindedSevenDays = Number(sevenDay[0]?.n ?? 0);
+  const remindedOneDay = Number(oneDay[0]?.n ?? 0);
 
   // ── Step 1: expire listings whose expires_at has passed ───────────────────
   // Through _transition_listings, which only moves rows still at `from`: a listing renewed or removed between the read and
@@ -77,13 +52,13 @@ export async function processListingLifecycleCron(): Promise<ListingLifecycleRes
   }
 
   console.log(
-    `[cron/listing-lifecycle] expired=${expired} reminded-7d=${sevenDay.length} reminded-1d=${oneDay.length}`,
+    `[cron/listing-lifecycle] expired=${expired} reminded-7d=${remindedSevenDays} reminded-1d=${remindedOneDay}`,
   );
 
   return {
     expired,
-    remindedSevenDays: sevenDay.length,
-    remindedOneDay: oneDay.length,
+    remindedSevenDays,
+    remindedOneDay,
     timestamp: now.toISOString(),
   };
 }

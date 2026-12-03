@@ -17,6 +17,7 @@ export type MyListingRow = ContractOutputs['listings.listMine']['items'][number]
 export type MyListingsPage = ContractOutputs['listings.listMine'];
 export type DoorResult = ContractOutputs['listings.submit'];
 export type CheckReport = ContractOutputs['listings.previewChecks'];
+export type SubmitPlan = ContractOutputs['listings.getSubmitPlan'];
 export type ListingMedia = ContractOutputs['listings.listMedia'][number];
 export type SaveDraftInput = ContractInputs['listings.saveDraft'];
 export type ListingStatusValue = ListingDetail['status'];
@@ -65,12 +66,19 @@ export async function updateListing(id: string, changes: Omit<ContractInputs['li
 
 // ── Writes: status doors ──────────────────────────────────────────────────────
 
-export const submitListing = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.submit', { id }));
+/**
+ * Submits (or resubmits). `durationDays` is read only when billing is on and no slot is in stock: the server then opens a posting-fee
+ * order for that duration and the listing waits in `pending_payment` (`result.order` says what to pay, S4.4).
+ */
+export const submitListing = async (id: string, durationDays?: number | null): Promise<DoorResult> =>
+  unwrap(await apiClient.contract('listings.submit', { id, ...(durationDays ? { duration_days: durationDays } : {}) }));
+export const fetchSubmitPlan = async (id: string): Promise<SubmitPlan> => unwrap(await apiClient.contract('listings.getSubmitPlan', { id }));
 export const cancelSubmission = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.cancelSubmission', { id }));
 export const pauseListing = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.pause', { id }));
 export const resumeListing = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.resume', { id }));
 export const reopenListing = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.reopen', { id }));
-export const renewListing = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.renew', { id }));
+export const renewListing = async (id: string, durationDays?: number | null): Promise<DoorResult> =>
+  unwrap(await apiClient.contract('listings.renew', { id, ...(durationDays ? { duration_days: durationDays } : {}) }));
 export const archiveListing = async (id: string): Promise<DoorResult> => unwrap(await apiClient.contract('listings.archive', { id }));
 export const closeListing = async (id: string, outcome: 'rented' | 'sold'): Promise<DoorResult> =>
   unwrap(await apiClient.contract('listings.close', { id, outcome }));

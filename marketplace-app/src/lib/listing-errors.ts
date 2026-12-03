@@ -38,6 +38,20 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_evidence_count: 'Upload one to three photos of the document, each only once.',
   invalid_evidence_key: 'One of the photos could not be attached. Please upload it again.',
   evidence_not_uploaded: 'One of the photos did not finish uploading. Please try again.',
+  duration_required: 'Choose how long the listing should stay live.',
+  invalid_duration: 'That duration is not on offer. Choose one of the options.',
+  posting_fee_unavailable: 'Posting fees are not available for this type of listing yet. Please try again later.',
+  payment_under_review: 'Your payment receipt is with us, so the listing cannot be taken back until we decide.',
+  product_not_found: 'That posting fee is no longer available. Please try again.',
+  product_not_available: 'That posting fee is not on sale right now.',
+  price_not_set: 'That posting fee has no price yet.',
+  reference_exhausted: 'We could not create the order. Please try again.',
+  order_not_found: 'We could not find that order.',
+  receipt_key_mismatch: 'That file does not belong to this order. Please try again.',
+  invalid_sha256: 'We could not read that file. Please try again.',
+  invalid_payer_name: 'Enter the name on the bank transfer.',
+  invalid_paid_at: 'Enter the date you paid. It cannot be in the future.',
+  receipt_not_uploaded: 'The receipt did not finish uploading. Please try again.',
 };
 
 export { ERROR_MESSAGES as LISTING_ERROR_MESSAGES };

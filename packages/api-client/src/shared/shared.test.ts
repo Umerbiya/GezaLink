@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ import {
   parseMoneyCents,
   resolveListingMediaUrlWith,
   resolveMediaUrlWith,
+  sha256Hex,
   validateVideoFile,
   whatsappUrl,
 } from './index';
@@ -124,6 +126,23 @@ describe('listing wizard: parity with the portal copy (apps/portal/lib/listing-w
     for (const s of fixture.statuses) {
       expect(w.isAutosaveStatus(s.status)).toBe(s.autosave);
       expect(w.isEditableInWizard(s.status)).toBe(s.editable);
+    }
+  });
+});
+
+describe('sha256Hex (a payment receipt is hashed on the device, S4.4)', () => {
+  it.each([
+    ['', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
+    ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
+    ['abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq', '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1'],
+  ])('matches the published vector for %j', (text, hex) => {
+    expect(sha256Hex(new TextEncoder().encode(text))).toBe(hex);
+  });
+
+  it('matches Node on every length around the 55/56/63/64-byte padding boundaries and on a few large files', () => {
+    for (const n of [...Array.from({ length: 140 }, (_, i) => i), 1000, 65_535, 65_536, 1_000_003]) {
+      const bytes = new Uint8Array(randomBytes(n));
+      expect(sha256Hex(bytes), `length ${n}`).toBe(createHash('sha256').update(bytes).digest('hex'));
     }
   });
 });

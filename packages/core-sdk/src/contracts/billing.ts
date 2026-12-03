@@ -137,3 +137,42 @@ export const cancelOrder = defineEndpoint({
   errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status'],
   summary: 'Cancel an order still awaiting payment.',
 });
+
+// ---------------------------------------------------------------------------------------------
+// The payment screen (S4.4)
+// ---------------------------------------------------------------------------------------------
+
+const bankAccount = z.object({
+  id,
+  bank_name: z.string(),
+  account_name: z.string(),
+  account_number: z.string(),
+  kind: z.enum(['bank', 'wallet']),
+});
+
+export const getPaymentInstructions = defineEndpoint({
+  method: 'GET',
+  path: '/orders/:id/payment',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({
+    order,
+    /** Six characters, no 0/O/1/I: put it in the bank transfer's reason. Finance matches the transfer by it. */
+    reference: z.string(),
+    accounts: z.array(bankAccount),
+    listing: z.object({ id, title: z.string(), status: z.string() }).nullable(),
+    receipt_uploaded: z.boolean(),
+  }),
+  errors: ['order_not_found'],
+  summary: "How to pay an order: its reference, the company's active bank accounts, the listing it is for, and whether a receipt is already with Finance.",
+});
+
+export const requestReceiptUpload = defineEndpoint({
+  method: 'POST',
+  path: '/orders/:id/receipt-upload',
+  auth: 'required',
+  input: z.object({ id, content_type: z.string().max(60), size_bytes: z.number().int() }),
+  output: z.object({ key: z.string(), upload_url: z.string(), content_type: z.string(), expires_in: z.number().int() }),
+  errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status', 'unsupported_format', 'file_too_large'],
+  summary: 'A presigned PUT into the private bucket for one receipt file (a photo or a PDF, up to 8 MB). Send the key back in the receipt.',
+});
