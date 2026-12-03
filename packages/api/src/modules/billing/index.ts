@@ -29,3 +29,22 @@ export type { AccountTypeValue, BoostCredits, Plan, PlanPatch } from './plans';
 export { ACCOUNT_NUMBER_PATTERN, createBankAccount, listBankAccounts, updateBankAccount } from './bank-accounts';
 export type { BankAccount, BankAccountInput, BankAccountKindValue } from './bank-accounts';
 export { MAX_PRICE_MINOR, fromMinor, fromRateScaled, toMinor, toRateScaled, totalsOf, vatIncluded } from './money';
+
+// S4.2: orders, payments and receipts.
+export {
+  cancelOrder,
+  checkout,
+  confirmPayment,
+  fulfilOrder,
+  getOrder,
+  listFinanceQueue,
+  listMyOrders,
+  ORDER_PAYMENT_WINDOW_HOURS,
+  refundOrder,
+  rejectPayment,
+  submitReceipt,
+} from './orders';
+export type { CheckoutLineInput, FinanceQueueRow, OrderItemView, OrderStatusValue, OrderView, PaymentStatusValue, SubmitReceiptInput } from './orders';
+export { generateOrderReference, REFERENCE_ALPHABET, REFERENCE_PATTERN } from './reference';
+export { ManualBankProvider, manualBankProvider } from './providers';
+export type { PayableOrder, PaymentProvider, PaymentProviderId, ProviderBankAccount, StartPaymentResult } from './providers';

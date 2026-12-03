@@ -14,6 +14,7 @@ import { revalidatePath } from 'next/cache';
 import { runAsSessionActor } from '../../session-actor';
 import { createBankAccount, listBankAccounts, updateBankAccount, type BankAccountInput } from './bank-accounts';
 import { getCatalogAdmin, setPrice, setProductActive } from './catalog';
+import { confirmPayment, listFinanceQueue, refundOrder, rejectPayment, type OrderStatusValue } from './orders';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
 
 export async function getCatalogAdminAction() {
@@ -62,5 +63,35 @@ export async function createBankAccountAction(input: BankAccountInput) {
 export async function updateBankAccountAction(input: { id: string; values: BankAccountInput }) {
   const result = await runAsSessionActor('updateBankAccount', (tx, actor) => updateBankAccount(tx, actor, input));
   if (!result.error) revalidatePath('/admin/bank-accounts');
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4.2: the Finance queue and its three doors. No portal page consumes these yet (the plan's Finance console is S4.7);
+// they exist so the service is reachable from the admin surface the moment that page is built, the same way S4.1's
+// `getCatalogAdminAction` shipped ahead of `/admin/catalog`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function listFinanceQueueAction(input: { status?: OrderStatusValue; limit?: number; offset?: number } = {}) {
+  return runAsSessionActor('listFinanceQueue', (tx, actor) => listFinanceQueue(tx, actor, input));
+}
+
+export async function confirmPaymentAction(input: { orderId: string }) {
+  const result = await runAsSessionActor('confirmPayment', (tx, actor) => confirmPayment(tx, actor, { order_id: input.orderId }));
+  if (!result.error) revalidatePath('/admin/payments');
+  return result;
+}
+
+export async function rejectPaymentAction(input: { orderId: string; reasonCode: string; note?: string }) {
+  const result = await runAsSessionActor('rejectPayment', (tx, actor) =>
+    rejectPayment(tx, actor, { order_id: input.orderId, reason_code: input.reasonCode, note: input.note }),
+  );
+  if (!result.error) revalidatePath('/admin/payments');
+  return result;
+}
+
+export async function refundOrderAction(input: { orderId: string; note?: string }) {
+  const result = await runAsSessionActor('refundOrder', (tx, actor) => refundOrder(tx, actor, { order_id: input.orderId, note: input.note }));
+  if (!result.error) revalidatePath('/admin/payments');
   return result;
 }

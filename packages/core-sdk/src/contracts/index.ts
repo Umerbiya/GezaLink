@@ -7,6 +7,7 @@
  * OpenAPI `operationId`.
  */
 
+import * as billing from './billing';
 import * as identity from './identity';
 import * as listings from './listings';
 import * as locations from './locations';
@@ -23,6 +24,11 @@ export type {
 } from './define';
 
 export const contracts = {
+  'billing.cancelOrder': billing.cancelOrder,
+  'billing.checkout': billing.checkout,
+  'billing.getOrder': billing.getOrder,
+  'billing.listMyOrders': billing.listMyOrders,
+  'billing.submitReceipt': billing.submitReceipt,
   'identity.getProfileBadges': identity.getProfileBadges,
   'identity.listMyVerifications': identity.listMyVerifications,
   'identity.requestEvidenceUpload': identity.requestEvidenceUpload,

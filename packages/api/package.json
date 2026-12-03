@@ -56,7 +56,8 @@
     "./cron/media-reconcile": "./src/cron/media-reconcile.ts",
     "./cron/notification-retry": "./src/cron/notification-retry.ts",
     "./cron/badge-refresh": "./src/cron/badge-refresh.ts",
-    "./cron/verification-expiry": "./src/cron/verification-expiry.ts"
+    "./cron/verification-expiry": "./src/cron/verification-expiry.ts",
+    "./cron/order-expiry": "./src/cron/order-expiry.ts"
   },
   "scripts": {
     "test": "vitest run",

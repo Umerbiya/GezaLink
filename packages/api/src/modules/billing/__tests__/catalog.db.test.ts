@@ -176,7 +176,9 @@ d('price versions are append only', () => {
       const v = await version(w, p, '500.00', new Date(Date.now() - DAY));
       expect(await w.refusal(() => w.rows(`UPDATE catalog_prices SET amount = 1 WHERE id = $1::uuid`, v))).toContain('price_immutable');
       expect(await w.refusal(() => w.rows(`DELETE FROM catalog_prices WHERE id = $1::uuid`, v))).toContain('price_immutable');
-      expect(await w.refusal(() => w.rows(`TRUNCATE catalog_prices`))).toContain('price_immutable');
+      // S4.2's order_items.price_id now has a FK into catalog_prices, so a bare TRUNCATE is refused by the foreign
+      // key itself before the BEFORE TRUNCATE trigger below ever runs; either refusal proves the row cannot be wiped.
+      expect(await w.refusal(() => w.rows(`TRUNCATE catalog_prices`))).toMatch(/price_immutable|cannot truncate a table referenced/);
       expect((await w.one<{ amount: string }>(`SELECT amount::text FROM catalog_prices WHERE id = $1::uuid`, v)).amount).toBe('500.00');
     }));
 

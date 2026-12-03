@@ -3,7 +3,7 @@
   "info": {
     "title": "Gezalink REST API",
     "version": "1.0.0",
-    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **27 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
+    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **32 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
   },
   "servers": [
     {
@@ -13084,6 +13084,1908 @@
                 "additionalProperties": false,
                 "required": [],
                 "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/cancel": {
+      "post": {
+        "operationId": "billing.cancelOrder",
+        "summary": "Cancel an order still awaiting payment.",
+        "description": "Contract-first endpoint `billing.cancelOrder`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `order_not_found`, `invalid_status`.",
+        "tags": [
+          "orders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "reference": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "payment_submitted",
+                            "confirmed",
+                            "rejected",
+                            "expired",
+                            "cancelled",
+                            "refunded"
+                          ]
+                        },
+                        "subtotal": {
+                          "type": "string"
+                        },
+                        "vat_amount": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "confirmed_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejected_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejection_reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancelled_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refunded_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "price_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "product_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "posting_fee",
+                                  "boost_premium",
+                                  "boost_featured",
+                                  "boost_refresh",
+                                  "subscription"
+                                ]
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "unit_amount": {
+                                "type": "string"
+                              },
+                              "target_listing_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "target_plan_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meta": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "price_id",
+                              "product_kind",
+                              "quantity",
+                              "unit_amount",
+                              "target_listing_id",
+                              "target_plan_id",
+                              "meta"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reference",
+                        "status",
+                        "subtotal",
+                        "vat_amount",
+                        "total",
+                        "currency",
+                        "provider",
+                        "expires_at",
+                        "confirmed_at",
+                        "rejected_at",
+                        "rejection_reason",
+                        "cancelled_at",
+                        "refunded_at",
+                        "created_at",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders": {
+      "post": {
+        "operationId": "billing.checkout",
+        "summary": "Quote and buy one or more catalog lines. Creates an awaiting_payment order pinned to the current price.",
+        "description": "Contract-first endpoint `billing.checkout`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `empty_quote`, `too_many_items`, `invalid_quantity`, `product_not_found`, `product_not_available`, `price_not_set`, `reference_exhausted`.",
+        "tags": [
+          "orders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "reference": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "payment_submitted",
+                            "confirmed",
+                            "rejected",
+                            "expired",
+                            "cancelled",
+                            "refunded"
+                          ]
+                        },
+                        "subtotal": {
+                          "type": "string"
+                        },
+                        "vat_amount": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "confirmed_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejected_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejection_reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancelled_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refunded_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "price_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "product_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "posting_fee",
+                                  "boost_premium",
+                                  "boost_featured",
+                                  "boost_refresh",
+                                  "subscription"
+                                ]
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "unit_amount": {
+                                "type": "string"
+                              },
+                              "target_listing_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "target_plan_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meta": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "price_id",
+                              "product_kind",
+                              "quantity",
+                              "unit_amount",
+                              "target_listing_id",
+                              "target_plan_id",
+                              "meta"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reference",
+                        "status",
+                        "subtotal",
+                        "vat_amount",
+                        "total",
+                        "currency",
+                        "provider",
+                        "expires_at",
+                        "confirmed_at",
+                        "rejected_at",
+                        "rejection_reason",
+                        "cancelled_at",
+                        "refunded_at",
+                        "created_at",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 50
+                        },
+                        "target_listing_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "target_plan_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "product_id"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}": {
+      "get": {
+        "operationId": "billing.getOrder",
+        "summary": "One of the caller's own orders. Nobody else's id reads back anything (row security).",
+        "description": "Contract-first endpoint `billing.getOrder`, served by a TypeScript module service. Endpoint errors: `order_not_found`.",
+        "tags": [
+          "orders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "reference": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "payment_submitted",
+                            "confirmed",
+                            "rejected",
+                            "expired",
+                            "cancelled",
+                            "refunded"
+                          ]
+                        },
+                        "subtotal": {
+                          "type": "string"
+                        },
+                        "vat_amount": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "confirmed_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejected_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejection_reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancelled_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refunded_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "price_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "product_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "posting_fee",
+                                  "boost_premium",
+                                  "boost_featured",
+                                  "boost_refresh",
+                                  "subscription"
+                                ]
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "unit_amount": {
+                                "type": "string"
+                              },
+                              "target_listing_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "target_plan_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meta": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "price_id",
+                              "product_kind",
+                              "quantity",
+                              "unit_amount",
+                              "target_listing_id",
+                              "target_plan_id",
+                              "meta"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reference",
+                        "status",
+                        "subtotal",
+                        "vat_amount",
+                        "total",
+                        "currency",
+                        "provider",
+                        "expires_at",
+                        "confirmed_at",
+                        "rejected_at",
+                        "rejection_reason",
+                        "cancelled_at",
+                        "refunded_at",
+                        "created_at",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/orders": {
+      "get": {
+        "operationId": "billing.listMyOrders",
+        "summary": "The caller's own orders, newest first.",
+        "description": "Contract-first endpoint `billing.listMyOrders`, served by a TypeScript module service.",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "reference": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "awaiting_payment",
+                                  "payment_submitted",
+                                  "confirmed",
+                                  "rejected",
+                                  "expired",
+                                  "cancelled",
+                                  "refunded"
+                                ]
+                              },
+                              "subtotal": {
+                                "type": "string"
+                              },
+                              "vat_amount": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "string"
+                              },
+                              "currency": {
+                                "type": "string"
+                              },
+                              "provider": {
+                                "type": "string"
+                              },
+                              "expires_at": {
+                                "type": "string"
+                              },
+                              "confirmed_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "rejected_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "rejection_reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cancelled_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "refunded_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                    },
+                                    "price_id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                    },
+                                    "product_kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "posting_fee",
+                                        "boost_premium",
+                                        "boost_featured",
+                                        "boost_refresh",
+                                        "subscription"
+                                      ]
+                                    },
+                                    "quantity": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "unit_amount": {
+                                      "type": "string"
+                                    },
+                                    "target_listing_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "target_plan_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "meta": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "price_id",
+                                    "product_kind",
+                                    "quantity",
+                                    "unit_amount",
+                                    "target_listing_id",
+                                    "target_plan_id",
+                                    "meta"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "reference",
+                              "status",
+                              "subtotal",
+                              "vat_amount",
+                              "total",
+                              "currency",
+                              "provider",
+                              "expires_at",
+                              "confirmed_at",
+                              "rejected_at",
+                              "rejection_reason",
+                              "cancelled_at",
+                              "refunded_at",
+                              "created_at",
+                              "items"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/receipt": {
+      "post": {
+        "operationId": "billing.submitReceipt",
+        "summary": "Attach a bank-transfer receipt (already uploaded to the private bucket) to the order, moving it to payment_submitted.",
+        "description": "Contract-first endpoint `billing.submitReceipt`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `order_not_found`, `invalid_status`, `receipt_key_mismatch`, `invalid_sha256`, `invalid_payer_name`, `invalid_paid_at`, `receipt_not_uploaded`.",
+        "tags": [
+          "orders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "reference": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "awaiting_payment",
+                            "payment_submitted",
+                            "confirmed",
+                            "rejected",
+                            "expired",
+                            "cancelled",
+                            "refunded"
+                          ]
+                        },
+                        "subtotal": {
+                          "type": "string"
+                        },
+                        "vat_amount": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "provider": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "confirmed_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejected_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rejection_reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "cancelled_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "refunded_at": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "price_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "product_kind": {
+                                "type": "string",
+                                "enum": [
+                                  "posting_fee",
+                                  "boost_premium",
+                                  "boost_featured",
+                                  "boost_refresh",
+                                  "subscription"
+                                ]
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "unit_amount": {
+                                "type": "string"
+                              },
+                              "target_listing_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "target_plan_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "meta": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "price_id",
+                              "product_kind",
+                              "quantity",
+                              "unit_amount",
+                              "target_listing_id",
+                              "target_plan_id",
+                              "meta"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reference",
+                        "status",
+                        "subtotal",
+                        "vat_amount",
+                        "total",
+                        "currency",
+                        "provider",
+                        "expires_at",
+                        "confirmed_at",
+                        "rejected_at",
+                        "rejection_reason",
+                        "cancelled_at",
+                        "refunded_at",
+                        "created_at",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "storage_key",
+                  "sha256",
+                  "payer_name",
+                  "paid_at"
+                ],
+                "properties": {
+                  "storage_key": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "payer_name": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "payer_bank": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "paid_at": {
+                    "type": "string"
+                  },
+                  "bank_reference": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
               }
             }
           }

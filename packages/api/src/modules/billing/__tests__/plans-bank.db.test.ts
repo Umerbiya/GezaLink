@@ -237,21 +237,27 @@ d('company bank accounts', () => {
       expect(await w.refusal(() => updateBankAccount(w.tx, actor, { id: crypto.randomUUID(), values: account() }))).toBe('account_not_found');
     }));
 
-  it('are never deleted, never visible to a plain user or a guest, and are written only by an admin in the database too', () =>
+  it('are never deleted, and are written only by an admin in the database too; an ACTIVE one is readable by any authenticated buyer (S4.2 checkout), an INACTIVE one only by Admin and Finance', () =>
     inWorld(async (w) => {
       const who = await staff(w);
-      const row = await createBankAccount(w.tx, await w.asUser(who.admin), account());
+      const admin0 = await w.asUser(who.admin);
+      const active = await createBankAccount(w.tx, admin0, account());
+      const inactive = await createBankAccount(w.tx, admin0, account({ account_number: '2000 9999', is_active: false }));
       await w.asUser(who.admin);
-      expect(await w.refusal(() => w.rows(`DELETE FROM company_bank_accounts WHERE id = $1::uuid`, row.id))).toContain('permission denied');
-      expect(await w.refusal(() => w.rows(`UPDATE company_bank_accounts SET created_at = now() WHERE id = $1::uuid`, row.id))).toContain('permission denied');
+      expect(await w.refusal(() => w.rows(`DELETE FROM company_bank_accounts WHERE id = $1::uuid`, active.id))).toContain('permission denied');
+      expect(await w.refusal(() => w.rows(`UPDATE company_bank_accounts SET created_at = now() WHERE id = $1::uuid`, active.id))).toContain('permission denied');
 
       for (const role of ['moderator', 'user'] as const) {
         await w.asUser(who[role]);
-        expect(await w.rows(`SELECT id FROM company_bank_accounts`), role).toEqual([]);
+        // S4.2: the active account is what a buyer reads at checkout (`company_bank_accounts_select_active`); the
+        // inactive one stays staff-only (`company_bank_accounts_select`, Admin and Finance).
+        expect((await w.rows<{ id: string }>(`SELECT id FROM company_bank_accounts`)).map((r) => r.id), role).toEqual([active.id]);
         expect(await w.refusal(() => w.rows(`INSERT INTO company_bank_accounts (bank_name, account_name, account_number) VALUES ('B', 'N', '123456')`)), role).toContain('row-level security');
       }
       await w.asUser(who.finance);
-      expect((await w.rows<{ id: string }>(`SELECT id FROM company_bank_accounts`)).map((r) => r.id)).toContain(row.id);
+      const financeIds = (await w.rows<{ id: string }>(`SELECT id FROM company_bank_accounts`)).map((r) => r.id);
+      expect(financeIds).toContain(active.id);
+      expect(financeIds).toContain(inactive.id);
       expect(await w.refusal(() => w.rows(`INSERT INTO company_bank_accounts (bank_name, account_name, account_number) VALUES ('B', 'N', '123456')`))).toContain('row-level security');
       await asAnon(w);
       expect(await w.refusal(() => w.rows(`SELECT id FROM company_bank_accounts`))).toContain('permission denied');

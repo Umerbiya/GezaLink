@@ -35,6 +35,9 @@ export const SCHEDULE: ScheduleEntry[] = [
   // v2 S3.4. The expiry run goes first so the reminder it sends and the revocation it makes are one pass; both before the cache.
   { cron: '0 3 * * *', targets: [job('verification-expiry')] },
   { cron: '0 4 * * *', targets: [job('badge-refresh')] },
+  // v2 S4.2. Hourly: a 72h payment window needs finer granularity than the daily crons (the T-24h reminder would
+  // otherwise miss its window by up to 23 hours on a once-a-day schedule).
+  { cron: '0 * * * *', targets: [job('order-expiry')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

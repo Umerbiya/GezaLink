@@ -220,6 +220,8 @@ model Profile {
   price_changes          ListingPriceHistory[]
   listing_revisions      ListingRevision[]     @relation("RevisionRequester")
   revisions_reviewed     ListingRevision[]     @relation("RevisionReviewer")
+  orders                 Order[]               @relation("OrderBuyer")
+  orders_confirmed       Order[]               @relation("OrderConfirmer")
   spot_checks_reviewed   ListingSpotCheck[]
 
   user_favorites  UserFavorite[]
@@ -473,6 +475,7 @@ model Listing {
   revisions         ListingRevision[]
   moderation_checks ListingModerationCheck[]
   spot_checks       ListingSpotCheck[]
+  order_items       OrderItem[]
 
   media ListingMedia[]
 
@@ -949,6 +952,7 @@ model Plan {
   created_at                DateTime         @default(now()) @db.Timestamptz(6)
   updated_at                DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
   products                  CatalogProduct[]
+  order_items               OrderItem[]
 
   @@map("plans")
   @@schema("public")
@@ -992,6 +996,7 @@ model CatalogPrice {
   /// Soft reference to profiles.id: a price row is financial history.
   created_by     String?        @db.Uuid
   created_at     DateTime       @default(now()) @db.Timestamptz(6)
+  order_items    OrderItem[]
 
   @@unique([product_id, effective_from])
   @@index([product_id, effective_from(sort: Desc)])
@@ -1013,6 +1018,124 @@ model CompanyBankAccount {
 
   @@index([is_active, sort_order])
   @@map("company_bank_accounts")
+  @@schema("public")
+}
+
+// ============================================================================
+// BILLING: ORDERS, PAYMENTS, RECEIPTS (S4.2, spec monetization §2)
+// ============================================================================
+
+enum OrderStatus {
+  awaiting_payment
+  payment_submitted
+  confirmed
+  rejected
+  expired
+  cancelled
+  refunded
+
+  @@schema("public")
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  refunded
+
+  @@schema("public")
+}
+
+// A buyer's purchase. Status moves only through `_move_order` (buyer: payment_submitted, cancelled; finance/admin:
+// confirmed, rejected, refunded) or `_expire_orders` (the cron) — never a bare Prisma `update`. No entitlement or
+// invoice row yet (S4.3, S4.7); see `_move_order`'s SEAM comment in the migration.
+model Order {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String      @db.Uuid
+  user             Profile     @relation("OrderBuyer", fields: [user_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  reference        String      @unique
+  status           OrderStatus @default(awaiting_payment)
+  subtotal         Decimal     @db.Decimal(15, 2)
+  vat_amount       Decimal     @db.Decimal(15, 2)
+  total            Decimal     @db.Decimal(15, 2)
+  currency         String      @default("ETB")
+  provider         String      @default("manual_bank")
+  expires_at       DateTime    @db.Timestamptz(6)
+  confirmed_at     DateTime?   @db.Timestamptz(6)
+  confirmed_by     String?     @db.Uuid
+  confirmer        Profile?    @relation("OrderConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  rejected_at      DateTime?   @db.Timestamptz(6)
+  rejection_reason String?
+  cancelled_at     DateTime?   @db.Timestamptz(6)
+  refunded_at      DateTime?   @db.Timestamptz(6)
+  reminded_at      DateTime?   @db.Timestamptz(6)
+  created_at       DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
+  items            OrderItem[]
+  payments         Payment[]
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@map("orders")
+  @@schema("public")
+}
+
+// One line, pinned to the `catalog_prices` row it was quoted at (spec §1), so a later price change never rewrites it.
+model OrderItem {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id          String             @db.Uuid
+  order             Order              @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  price_id          String             @db.Uuid
+  price             CatalogPrice       @relation(fields: [price_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  product_kind      CatalogProductKind
+  quantity          Int
+  unit_amount       Decimal            @db.Decimal(15, 2)
+  target_listing_id String?            @db.Uuid
+  target_listing    Listing?           @relation(fields: [target_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  target_plan_id    String?            @db.Uuid
+  target_plan       Plan?              @relation(fields: [target_plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  meta              Json               @default("{}")
+  created_at        DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([order_id])
+  @@map("order_items")
+  @@schema("public")
+}
+
+// One row per attempt or refund. `submitReceipt` inserts a new `pending` row every time rather than editing an
+// earlier one, so a rejected attempt stays in the history.
+model Payment {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id     String          @db.Uuid
+  order        Order           @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  provider     String          @default("manual_bank")
+  amount       Decimal         @db.Decimal(15, 2)
+  status       PaymentStatus   @default(pending)
+  provider_ref String?
+  created_at   DateTime        @default(now()) @db.Timestamptz(6)
+  receipts     PaymentReceipt[]
+
+  @@index([order_id, created_at(sort: Desc)])
+  @@map("payments")
+  @@schema("public")
+}
+
+// The evidence of a bank transfer. `storage_key` is in the PRIVATE bucket (`receipts/<order>/...`).
+model PaymentReceipt {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  payment_id        String   @db.Uuid
+  payment           Payment  @relation(fields: [payment_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  storage_key       String
+  sha256            String
+  payer_name        String
+  payer_bank        String?
+  paid_at           DateTime @db.Timestamptz(6)
+  bank_reference    String?
+  flagged_duplicate Boolean  @default(false)
+  uploaded_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([payment_id])
+  @@index([sha256])
+  @@map("payment_receipts")
   @@schema("public")
 }
 

@@ -42,6 +42,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { DomainError, isDomainError, isPermissionDenied, loadSessionActor, type Actor, type Tx } from '@Gezalink/api/core';
 import { extractPgMessage, withUser } from '@Gezalink/api/rpc-core';
 import * as admin from '@Gezalink/api/modules/admin';
+import * as billing from '@Gezalink/api/modules/billing';
 import * as identity from '@Gezalink/api/modules/identity';
 import * as listings from '@Gezalink/api/modules/listings';
 import {
@@ -78,6 +79,20 @@ function need(actor: Actor | null): Actor {
  * Each is a one-liner into a module service.
  */
 export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
+  'billing.cancelOrder': ({ tx, actor, input }) => billing.cancelOrder(tx, need(actor), { order_id: input.id }),
+  'billing.checkout': ({ tx, actor, input }) => billing.checkout(tx, need(actor), { items: input.items }),
+  'billing.getOrder': ({ tx, actor, input }) => billing.getOrder(tx, need(actor), { id: input.id }),
+  'billing.listMyOrders': async ({ tx, actor }) => ({ items: await billing.listMyOrders(tx, need(actor)) }),
+  'billing.submitReceipt': ({ tx, actor, input }) =>
+    billing.submitReceipt(tx, need(actor), {
+      order_id: input.id,
+      storage_key: input.storage_key,
+      sha256: input.sha256,
+      payer_name: input.payer_name,
+      payer_bank: input.payer_bank,
+      paid_at: input.paid_at,
+      bank_reference: input.bank_reference,
+    }),
   'identity.getProfileBadges': ({ tx, input }) => identity.getProfileBadges(tx, input.id),
   'identity.listMyVerifications': ({ tx, actor }) => identity.listMyVerifications(tx, need(actor)),
   'identity.requestEvidenceUpload': ({ tx, actor, input }) => identity.requestEvidenceUpload(tx, need(actor), input),

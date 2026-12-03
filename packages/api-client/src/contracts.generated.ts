@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 27 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 32 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -25,6 +25,11 @@ export type ContractSpec = {
 };
 
 export const CONTRACTS = {
+  'billing.cancelOrder': { method: 'POST', path: '/orders/:id/cancel', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status'] },
+  'billing.checkout': { method: 'POST', path: '/orders', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'empty_quote', 'too_many_items', 'invalid_quantity', 'product_not_found', 'product_not_available', 'price_not_set', 'reference_exhausted'] },
+  'billing.getOrder': { method: 'GET', path: '/orders/:id', auth: 'required', source: 'query', pathParams: ['id'], errors: ['order_not_found'] },
+  'billing.listMyOrders': { method: 'GET', path: '/me/orders', auth: 'required', source: 'query', pathParams: [], errors: [] },
+  'billing.submitReceipt': { method: 'POST', path: '/orders/:id/receipt', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status', 'receipt_key_mismatch', 'invalid_sha256', 'invalid_payer_name', 'invalid_paid_at', 'receipt_not_uploaded'] },
   'identity.getProfileBadges': { method: 'GET', path: '/profiles/:id/badges', auth: 'public', source: 'query', pathParams: ['id'], errors: [] },
   'identity.listMyVerifications': { method: 'GET', path: '/me/verifications', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden'] },
   'identity.requestEvidenceUpload': { method: 'POST', path: '/me/verifications/uploads', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'unsupported_format', 'file_too_large'] },
@@ -58,6 +63,11 @@ export type ContractName = keyof typeof CONTRACTS;
 
 /** What the caller supplies, per contract. */
 export type ContractInputs = {
+  'billing.cancelOrder': { id: string };
+  'billing.checkout': { items: Array<{ product_id: string; quantity?: number; target_listing_id?: string | null; target_plan_id?: string | null }> };
+  'billing.getOrder': { id: string };
+  'billing.listMyOrders': Record<string, never>;
+  'billing.submitReceipt': { id: string; storage_key: string; sha256: string; payer_name: string; payer_bank?: string | null; paid_at: string; bank_reference?: string | null };
   'identity.getProfileBadges': { id: string };
   'identity.listMyVerifications': Record<string, never>;
   'identity.requestEvidenceUpload': { content_type: string; size_bytes: number };
@@ -89,6 +99,11 @@ export type ContractInputs = {
 
 /** The `data` of a 200 response, per contract. */
 export type ContractOutputs = {
+  'billing.cancelOrder': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
+  'billing.checkout': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
+  'billing.getOrder': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
+  'billing.listMyOrders': { items: Array<{ id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> }> };
+  'billing.submitReceipt': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
   'identity.getProfileBadges': { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null };
   'identity.listMyVerifications': { account_type: string | null; phone_verified: boolean; items: Array<{ id: string; kind: "phone" | "identity" | "business_license"; status: "submitted" | "approved" | "rejected" | "revoked"; document_type: string | null; document_no: string | null; name_on_document: string | null; expires_on: string | null; evidence_count: number; submitted_at: string; decided_at: string | null; reason_code: string | null; note: string | null }>; badges: { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null } };
   'identity.requestEvidenceUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
@@ -120,6 +135,11 @@ export type ContractOutputs = {
 
 /** The endpoint-specific error codes, per contract. */
 export type ContractErrors = {
+  'billing.cancelOrder': 'forbidden' | 'account_suspended' | 'order_not_found' | 'invalid_status';
+  'billing.checkout': 'forbidden' | 'account_suspended' | 'empty_quote' | 'too_many_items' | 'invalid_quantity' | 'product_not_found' | 'product_not_available' | 'price_not_set' | 'reference_exhausted';
+  'billing.getOrder': 'order_not_found';
+  'billing.listMyOrders': never;
+  'billing.submitReceipt': 'forbidden' | 'account_suspended' | 'order_not_found' | 'invalid_status' | 'receipt_key_mismatch' | 'invalid_sha256' | 'invalid_payer_name' | 'invalid_paid_at' | 'receipt_not_uploaded';
   'identity.getProfileBadges': never;
   'identity.listMyVerifications': 'forbidden';
   'identity.requestEvidenceUpload': 'forbidden' | 'account_suspended' | 'unsupported_format' | 'file_too_large';
