@@ -22,6 +22,7 @@ import { ListingHeader } from '@/components/marketplace/listing-header';
 import { ListingFacts } from '@/components/marketplace/listing-facts';
 import { ListingSectionNav, type SectionNavItem } from '@/components/marketplace/listing-section-nav';
 import { ListingContact } from '@/components/marketplace/listing-contact';
+import { MessageLister } from '@/components/marketplace/message-lister';
 import { OfferComposer } from '@/components/offers/offer-composer';
 import { ViewingComposer } from '@/components/viewings/viewing-composer';
 import { ListingDescription } from '@/components/marketplace/listing-description';
@@ -378,6 +379,10 @@ export default async function ListingDetailPage({
               price={listing.price}
               purpose={listing.purpose}
             />
+            {/* On a phone the same button sits in the bottom bar (ListingContact), so the in-flow one is for the desktop column. */}
+            <div className="hidden lg:block">
+              <MessageLister listingId={listing.id} />
+            </div>
             <OfferComposer
               className="mt-3"
               listingId={listing.id}

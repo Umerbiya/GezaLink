@@ -9,6 +9,7 @@ import { HeaderNav, type HeaderNavItem } from '@/components/marketplace/header-n
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HeaderAuthButton } from '@/components/marketplace/header-auth-button';
+import { InboxLink } from '@/components/marketplace/inbox-link';
 import { NotificationsBell } from '@/components/marketplace/notifications-bell';
 import { SavedHomesLink } from '@/components/marketplace/saved-homes-link';
 import { MobileNav } from '@/components/marketplace/mobile-nav';
@@ -74,6 +75,7 @@ export async function SiteHeader() {
             <span className="sr-only lg:not-sr-only">{nav('listProperty')}</span>
           </Link>
           <SavedHomesLink className="hidden md:inline-flex" />
+          <InboxLink />
           <NotificationsBell />
           <ThemeToggle className="hidden size-10 rounded-full sm:inline-flex" />
           <LocaleSwitcher className="hidden sm:inline-flex" />

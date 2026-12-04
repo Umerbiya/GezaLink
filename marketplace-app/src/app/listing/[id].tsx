@@ -8,6 +8,7 @@ import {
   Building,
   Building2,
   CalendarDays,
+  MessageSquare,
   Camera,
   Car,
   Check,
@@ -79,6 +80,7 @@ import { useTranslation } from '@/providers/locale-provider';
 import { useFlag } from '@/providers/remote-config-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
 import { revealPhone, type RevealedPhone } from '@/services/api/contact-repo';
+import { openConversation } from '@/services/api/conversations-repo';
 import { trackView } from '@/lib/listing-events';
 import { fetchSupabaseListingById } from '@/services/api/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -205,6 +207,8 @@ export default function ListingDetailScreen() {
   const [showOffer, setShowOffer] = useState(false);
   const viewingsOn = useFlag('v2_viewings');
   const revealOn = useFlag('v2_phone_reveal');
+  const messagingOn = useFlag('v2_messaging');
+  const [opening, setOpening] = useState(false);
   const [showViewing, setShowViewing] = useState(false);
   const [showContact, setShowContact] = useState(false);
   const [revealed, setRevealed] = useState<RevealedPhone | null>(null);
@@ -363,6 +367,32 @@ export default function ListingDetailScreen() {
       return;
     }
     setShowViewing(true);
+  };
+
+  // "Message" (S5.6, spec `engagement.md` §1): opens the person's one thread with the lister (the same thread every time) and goes to it. A
+  // member whose phone is not verified is sent to verify it first; the lister of the listing is told it is their own.
+  const handleMessage = async () => {
+    if (!user) {
+      Alert.alert(t('inbox.cta.signIn'), t('inbox.cta.signInBody'));
+      return;
+    }
+    setOpening(true);
+    try {
+      const { conversation_id } = await openConversation(listing.id);
+      router.push({ pathname: '/inbox/[id]', params: { id: conversation_id } });
+    } catch (err) {
+      const code = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message).trim() : '';
+      if (code === 'phone_not_verified') {
+        Alert.alert(t('contact.verifyTitle'), t('contact.verifyBody'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('contact.verifyCta'), onPress: () => router.push('/verify-phone') },
+        ]);
+      } else {
+        Alert.alert(t('inbox.cta.message'), code === 'forbidden' ? t('inbox.cta.own') : chatErrorMessage(err, t));
+      }
+    } finally {
+      setOpening(false);
+    }
   };
 
   // "Show phone" (S5.4, spec `engagement.md` §4): the lister's number is in no listing the app loads. It comes from `revealPhone` only, for a
@@ -694,15 +724,34 @@ export default function ListingDetailScreen() {
               onPress={handleSendOffer}
             />
           ) : null}
-          {viewingsOn ? (
-            <Button
-              label={t('viewing.composer.cta')}
-              variant="secondary"
-              size="lg"
-              fullWidth
-              leftIcon={<CalendarDays size={18} color={colors.brand.primary} strokeWidth={2} />}
-              onPress={handleRequestViewing}
-            />
+          {viewingsOn || messagingOn ? (
+            <View className="flex-row gap-2">
+              {messagingOn ? (
+                <View className="flex-1">
+                  <Button
+                    label={t('inbox.cta.message')}
+                    variant={offersOn ? 'secondary' : 'primary'}
+                    size="lg"
+                    fullWidth
+                    loading={opening}
+                    leftIcon={<MessageSquare size={18} color={offersOn ? colors.brand.primary : colors.white} strokeWidth={2} />}
+                    onPress={() => void handleMessage()}
+                  />
+                </View>
+              ) : null}
+              {viewingsOn ? (
+                <View className="flex-1">
+                  <Button
+                    label={t('viewing.composer.cta')}
+                    variant="secondary"
+                    size="lg"
+                    fullWidth
+                    leftIcon={<CalendarDays size={18} color={colors.brand.primary} strokeWidth={2} />}
+                    onPress={handleRequestViewing}
+                  />
+                </View>
+              ) : null}
+            </View>
           ) : null}
           {revealOn ? (
           <Button

@@ -14,6 +14,7 @@ import { useErrorRetry } from '@/hooks/use-error-retry';
 import { UpdateGate } from '@/app/update-required';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { FavoritesProvider } from '@/providers/favorites-provider';
+import { InboxProvider } from '@/providers/inbox-provider';
 import { ListingsProvider } from '@/providers/listings-provider';
 import { LocaleProvider } from '@/providers/locale-provider';
 import { MaintenanceProvider, useMaintenance } from '@/providers/maintenance-provider';
@@ -120,6 +121,7 @@ function RootStack() {
         <Stack.Screen name="owner/[id]" />
         <Stack.Screen name="owner/new" />
         <Stack.Screen name="listing/[id]" />
+        <Stack.Screen name="inbox/[id]" />
         <Stack.Screen name="offers/index" />
         <Stack.Screen name="offers/[id]" />
         <Stack.Screen name="viewings/index" />
@@ -153,12 +155,14 @@ export default function RootLayout() {
             <FavoritesProvider>
                 <SavedSearchesProvider>
                   <NotificationsProvider>
+                   <InboxProvider>
                     <SessionGate>
                     <MaintenanceGate>
                     <RootStack />
                     </MaintenanceGate>
                     <NetworkBanner />
                     </SessionGate>
+                   </InboxProvider>
                   </NotificationsProvider>
                 </SavedSearchesProvider>
             </FavoritesProvider>

@@ -33,12 +33,14 @@ export default async function MemberLayout({
   const offersEnabled = await isFlagEnabled('v2_offers');
   // S5.3: the same for the viewings pages, behind `v2_viewings`.
   const viewingsEnabled = await isFlagEnabled('v2_viewings');
+  // S5.6: the inbox, behind `v2_messaging`.
+  const messagingEnabled = await isFlagEnabled('v2_messaging');
 
   return (
     <PageContainer className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10 lg:py-10">
       <aside className="lg:sticky lg:top-24 lg:self-start">
         <div className="rounded-2xl border border-border bg-card p-2 shadow-sm">
-          <AccountNav offersEnabled={offersEnabled} viewingsEnabled={viewingsEnabled} />
+          <AccountNav offersEnabled={offersEnabled} viewingsEnabled={viewingsEnabled} messagingEnabled={messagingEnabled} />
           <div className="mt-2 hidden border-t border-border pt-2 lg:block">
             <SignOutButton />
           </div>

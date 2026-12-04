@@ -66,3 +66,11 @@ describe('resolveNotificationHref', () => {
     expect(resolveNotificationHref('/account/leads')).toBeNull();
   });
 });
+
+describe('resolveNotificationHref: the inbox (S5.6)', () => {
+  it('opens the thread a message push names, and the inbox for a digest', () => {
+    expect(resolveNotificationHref('/inbox/5f0c1b6e-0000-4000-8000-000000000001')).toBe('/inbox/5f0c1b6e-0000-4000-8000-000000000001');
+    expect(resolveNotificationHref('/inbox')).toBe('/inbox');
+    expect(resolveNotificationHref('/inbox/')).toBe('/inbox');
+  });
+});

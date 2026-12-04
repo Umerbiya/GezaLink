@@ -8,6 +8,7 @@ import {
   formatCents,
   formatPhoneInternational,
   formatPhoneLocal,
+  inboxUx,
   isValidEthiopianMobile,
   listingWizard as w,
   messageSafety,
@@ -257,4 +258,32 @@ describe('contact helpers, held equal to core-sdk by the fixture (S5.4)', () => 
   it('benchmark verdicts', () => {
     for (const c of fixture.verdicts) expect(contact.benchmarkVerdict(c.mine, c.median)).toBe(c.verdict);
   });
+});
+
+describe('inbox UX rules: parity with core-sdk', () => {
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/inbox-ux.json'), 'utf8')) as {
+    now: string;
+    dayKey: Array<{ at: string; key: string }>;
+    dayLabel: Array<{ key: string; kind: string }>;
+    separators: { messages: Array<{ id: string; created_at: string }>; rows: string[] };
+    unread: Array<{ count: number; text: string | null }>;
+    quickReplies: Array<{ name: string; custom: unknown[] | null; locale: 'en' | 'am'; expected: string[] }>;
+    transient: Array<{ code: string | null; transient: boolean }>;
+    retry: Array<{ attempt: number; ms: number }>;
+    delivery: Array<{ seq: number; readSeq: number; state: string }>;
+  };
+
+  it.each(fixture.dayKey)('day of $at is $key', ({ at, key }) => expect(inboxUx.dayKey(at)).toBe(key));
+  it.each(fixture.dayLabel)('$key reads as $kind', ({ key, kind }) => expect(inboxUx.dayLabelKind(key, fixture.now)).toBe(kind));
+  it('separates the days', () => {
+    const rows = inboxUx.withDaySeparators(fixture.separators.messages, fixture.now).map((r) => (r.type === 'day' ? `day:${r.key}:${r.kind}` : r.message.id));
+    expect(rows).toEqual(fixture.separators.rows);
+  });
+  it.each(fixture.unread)('unread $count shows $text', ({ count, text }) => expect(inboxUx.unreadBadgeText(count)).toBe(text));
+  it.each(fixture.quickReplies.map((c) => [c.name, c] as const))('quick replies: %s', (_n, c) => {
+    expect(inboxUx.resolveQuickReplies(c.custom, c.locale)).toEqual(c.expected);
+  });
+  it.each(fixture.transient)('send error $code is transient: $transient', ({ code, transient }) => expect(inboxUx.isTransientSendError(code)).toBe(transient));
+  it.each(fixture.retry)('retry $attempt waits $ms ms', ({ attempt, ms }) => expect(inboxUx.retryDelayMs(attempt)).toBe(ms));
+  it.each(fixture.delivery)('seq $seq, read $readSeq is $state', ({ seq, readSeq, state }) => expect(inboxUx.deliveryOf(seq, readSeq)).toBe(state));
 });

@@ -1,0 +1,65 @@
+{
+  "now": "2026-12-05T10:00:00Z",
+  "dayKey": [
+    { "at": "2026-12-05T10:00:00Z", "key": "2026-12-05" },
+    { "at": "2026-12-04T20:59:59Z", "key": "2026-12-04" },
+    { "at": "2026-12-04T21:00:00Z", "key": "2026-12-05" },
+    { "at": "2026-12-31T21:30:00Z", "key": "2027-01-01" }
+  ],
+  "dayLabel": [
+    { "key": "2026-12-05", "kind": "today" },
+    { "key": "2026-12-04", "kind": "yesterday" },
+    { "key": "2026-12-03", "kind": "date" },
+    { "key": "2026-12-06", "kind": "date" }
+  ],
+  "separators": {
+    "messages": [
+      { "id": "a", "created_at": "2026-12-03T08:00:00Z" },
+      { "id": "b", "created_at": "2026-12-04T08:00:00Z" },
+      { "id": "c", "created_at": "2026-12-04T20:59:00Z" },
+      { "id": "d", "created_at": "2026-12-04T21:01:00Z" }
+    ],
+    "rows": ["day:2026-12-03:date", "a", "day:2026-12-04:yesterday", "b", "c", "day:2026-12-05:today", "d"]
+  },
+  "unread": [
+    { "count": 0, "text": null },
+    { "count": -3, "text": null },
+    { "count": 1, "text": "1" },
+    { "count": 99, "text": "99" },
+    { "count": 100, "text": "99+" },
+    { "count": 2500, "text": "99+" }
+  ],
+  "quickReplies": [
+    { "name": "no custom list uses the defaults (en)", "custom": null, "locale": "en", "expected": ["Yes, it's available", "When would you like to view?", "Please share your move-in date"] },
+    { "name": "blank lines and repeats go", "custom": ["  Hello  ", "", "Hello", "  ", "Call me   later"], "locale": "en", "expected": ["Hello", "Call me later"] },
+    { "name": "an all-blank list falls back", "custom": ["", "   "], "locale": "am", "expected": ["አዎ፣ ይገኛል", "መቼ ማየት ይፈልጋሉ?", "እባክዎ የሚገቡበትን ቀን ያሳውቁኝ"] },
+    { "name": "at most six", "custom": ["1", "2", "3", "4", "5", "6", "7", "8"], "locale": "en", "expected": ["1", "2", "3", "4", "5", "6"] },
+    { "name": "non-strings are ignored", "custom": [4, null, "ok"], "locale": "en", "expected": ["ok"] }
+  ],
+  "transient": [
+    { "code": "network_error", "transient": true },
+    { "code": "rate_limited", "transient": true },
+    { "code": "internal_error", "transient": true },
+    { "code": null, "transient": true },
+    { "code": "conversation_closed", "transient": false },
+    { "code": "conversation_blocked", "transient": false },
+    { "code": "message_too_long", "transient": false },
+    { "code": "phone_not_verified", "transient": false },
+    { "code": "account_suspended", "transient": false }
+  ],
+  "retry": [
+    { "attempt": 1, "ms": 2000 },
+    { "attempt": 2, "ms": 4000 },
+    { "attempt": 3, "ms": 8000 },
+    { "attempt": 4, "ms": 16000 },
+    { "attempt": 5, "ms": 30000 },
+    { "attempt": 12, "ms": 30000 },
+    { "attempt": 0, "ms": 2000 }
+  ],
+  "delivery": [
+    { "seq": 5, "readSeq": 4, "state": "sent" },
+    { "seq": 5, "readSeq": 5, "state": "seen" },
+    { "seq": 5, "readSeq": 9, "state": "seen" },
+    { "seq": 5, "readSeq": 0, "state": "sent" }
+  ]
+}

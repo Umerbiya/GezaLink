@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -30,6 +30,10 @@ interface TabBarDescriptorOptions {
   title?: string;
   tabBarIcon?: (props: any) => React.ReactNode;
   tabBarAccessibilityLabel?: string;
+  /** A badge on the icon (the Inbox's unread count). */
+  tabBarBadge?: string | number;
+  /** `null` keeps a screen out of the bar (a tab behind a release flag that is off). */
+  href?: string | null;
 }
 
 interface TabBarDescriptor {
@@ -106,9 +110,10 @@ interface TabItemProps {
   onPress: () => void;
   onLongPress: () => void;
   accessibilityLabel: string;
+  badge?: string | number;
 }
 
-function TabItem({ label, isFocused, icon, onPress, onLongPress, accessibilityLabel }: TabItemProps) {
+function TabItem({ label, isFocused, icon, onPress, onLongPress, accessibilityLabel, badge }: TabItemProps) {
   const colors = useThemeColors();
   const progress = useSharedValue(isFocused ? 1 : 0);
 
@@ -138,7 +143,14 @@ function TabItem({ label, isFocused, icon, onPress, onLongPress, accessibilityLa
       style={styles.tabItem}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
-      <Animated.View style={animatedIconStyle}>{icon({ color, size: 20 })}</Animated.View>
+      <Animated.View style={animatedIconStyle}>
+        {icon({ color, size: 20 })}
+        {badge !== undefined && badge !== '' ? (
+          <View style={[styles.badge, { backgroundColor: colors.danger }]} accessibilityElementsHidden importantForAccessibility="no">
+            <Text style={styles.badgeText}>{badge}</Text>
+          </View>
+        ) : null}
+      </Animated.View>
 
       <Animated.Text style={[styles.tabLabel, { color }, animatedLabelStyle]} numberOfLines={1}>
         {label}
@@ -209,7 +221,12 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
   // Lift the floating row above the home indicator / gesture nav bar.
   const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
 
-  const routes = state.routes;
+  // A screen with `href: null` (the Inbox while its release flag is off) is not a tab: it takes no room and no index in the bar.
+  const routes = state.routes.filter((r) => descriptors[r.key]?.options.href !== null);
+  const activeIndex = Math.max(
+    routes.findIndex((r) => r.key === state.routes[state.index]?.key),
+    0,
+  );
   const [tabRowWidth, setTabRowWidth] = useState(0);
   const itemWidth = routes.length > 0 ? tabRowWidth / routes.length : 0;
 
@@ -222,9 +239,9 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
   const indicatorWidth = Math.min(INDICATOR_WIDTH, Math.max(itemWidth - 8, 0));
   const indicatorX = useSharedValue(0);
   useEffect(() => {
-    const centeredX = state.index * itemWidth + (itemWidth - indicatorWidth) / 2;
+    const centeredX = activeIndex * itemWidth + (itemWidth - indicatorWidth) / 2;
     indicatorX.value = withSpring(centeredX, INDICATOR_SPRING);
-  }, [state.index, itemWidth, indicatorWidth, indicatorX]);
+  }, [activeIndex, itemWidth, indicatorWidth, indicatorX]);
 
   const animatedIndicatorStyle = useAnimatedStyle(() => ({
     width: indicatorWidth,
@@ -238,7 +255,7 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
       const descriptor = descriptors[route.key];
       if (!descriptor) return null;
       const options = descriptor.options;
-      const isFocused = state.index === index;
+      const isFocused = activeIndex === index;
 
       const label =
         typeof options.tabBarLabel === 'string'
@@ -274,10 +291,11 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
           onPress={onPress}
           onLongPress={onLongPress}
           accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
+          badge={options.tabBarBadge}
         />
       );
     },
-    [state.index, descriptors, navigation],
+    [activeIndex, descriptors, navigation],
   );
 
   // Animate the whole row in on mount.
@@ -385,6 +403,23 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 0.1,
+  },
+  badge: {
+    position: 'absolute',
+    top: -5,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 12,
   },
   fab: {
     width: BAR_HEIGHT,

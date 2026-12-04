@@ -297,3 +297,47 @@ Updated as each phase lands. Plan: `implementation_plan/stage-5-engagement.md`. 
 ### Scratch databases (port 55432, `gezalink:devpassword`)
 
 `gezalink_s55_fresh` (`roles.sql` + `migrate deploy`, 17 migrations). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s55_fresh`.
+
+## S5.6 Inbox UX: web and mobile
+
+**UI only, on top of the S5.1 to S5.5 server side, not on production.** No migration, no new contract, no new endpoint, no new permission key: every screen calls the S5.1 services (`engagement.*`) that already existed. The inbox and the "Message" buttons ship behind `v2_messaging` (the portal's inbox answers 404 while it is off, the web button and the Inbox tab are hidden); the API is not gated.
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB, contracts, service, `apps/api` | **Skipped: nothing to build.** S5.1 delivered the 17 endpoints, the realtime topics and the push job; `pnpm generate:api` produces no diff. |
+| Shared rules | `@Gezalink/core-sdk/messaging` (`messaging/inbox.ts`), copied to `packages/api-client/src/shared/inbox-ux.ts` (namespace `inboxUx`) and held equal by `__fixtures__/inbox-ux.json` (both suites run it): Addis Ababa day keys and the Today / Yesterday / date separators, the unread badge text (`99+`), the quick replies and starter prompts in English and Amharic, the lister's edited list (`normalizeQuickReplies`: trimmed, no repeats, six at most, 200 characters), the delivery state (`sent` / `seen` from the other side's read pointer), which send errors are transient, the backoff (2, 4, 8, 16, 30 s), and the merge of a page of messages and of the pending ones. |
+| Portal actions | 15 Server Actions added to `modules/engagement/actions.ts` (open, list, unread, get, messages, send, edit, delete, hide, report, read, archive, mute, block, unblock, attachment upload), each `runAsSessionActor` into the S5.1 service, so authorization is the service's `assertCan`. |
+| Portal web | `(member)/inbox` (layout + `/inbox` + `/inbox/[id]`), flag `v2_messaging`: `ThreadList` (tabs All / Buying & renting / My listings / Archived, debounced search by listing or person, rows with avatar, listing, last line, time, unread count), `InboxFrame` (two panes from `lg`, stacked below it: the list at `/inbox`, the thread at `/inbox/<id>` with a back button), `ThreadView` (header with name, avatar, trust badges, "Responds quickly" and a listing strip; day separators; offer and viewing cards from the live record; delivery state under the latest own message; edit / delete-for-everyone inside 5 minutes, hide, report, block, mute, archive; load earlier; closed and blocked notices), `Composer` (Enter sends, up to 5 photos with previews, a character count near 2,000, the safety hint), `QuickReplies` (lister: default or own list kept on the device, tap fills the box), starter prompts (seeker, empty thread), failed-send Retry and Discard with automatic tries for a lost connection. `InboxLink` in the header (unread badge, shown only for a signed-in member with the flag on), an Inbox entry with its badge in the account menu, `MessageLister` on the listing page ("Message", rail on desktop and a compact one in the phone's bottom bar; sign-in modal replays the tap; `phone_not_verified` shows the verify prompt; the lister's own listing says so). `/inbox/<id>` is a known notification link. |
+| Mobile | `(tabs)/inbox` (the Inbox tab, with the unread badge in the custom bar; `href: null` while the flag is off), `inbox/[id]` (the thread: inverted list, day separators, offer and viewing cards, delivery tick, long-press actions in a sheet, edit and report sheets, block with a confirm, quick replies, starter prompts), `Composer` (inside a keyboard-avoiding view and with the home-indicator padding dropped while the keyboard is open; photos from the library or the camera with the permission prompts; previews), `InboxProvider` (unread count, the persisted OUTGOING QUEUE), `conversations-repo`, `chat-media`, the "Message" button on the listing screen (offer, viewing, message, show phone; sign-in and phone-verification gating), `/inbox` and `/inbox/<id>` as known deep links. |
+| i18n | 117 portal strings (`inbox.*`, `account.navInbox`, `account.inboxUnread`) and 105 app strings (`inbox.*`, `tabs.inbox*`) in English and Amharic; 15 grouped rows appended to `amharic_review.md`. |
+| Docs | `CLAUDE.md` (the Messaging bullet and a new inbox bullet), `docs/architecture/marketplace.md`, the module README. |
+
+### Deviations from the plan and the spec
+
+1. **The offline queue is the mobile app's, not the web's.** On the web a failed send is retried automatically up to three times (the same `client_id`, so never a duplicate) and then waits behind a Retry button; nothing is kept across a page reload. The app persists its queue (AsyncStorage, per signed-in person), sends from it on reconnect, foreground and backoff, keeps the keys of photos already uploaded so a retry never uploads twice, and sends a thread's messages in order. A message that was mid-send when the app closed is tried again; the `client_id` makes that safe.
+2. **No realtime socket in the app, and the portal's is shared.** The app has no `EventSource`; the thread polls every 5 seconds while it is open and the app is in the foreground, the list every 20 s and the unread count every 45 s plus on foreground. The portal holds one `EventSource` to the member's `inbox:<profile>` topic in the header (`InboxLink`) and every inbox query refetches on an event; the intervals (20 s thread, 45 s list, 60 s unread) are the safety net, and 5 / 20 / 30 s when `NEXT_PUBLIC_API_BASE_URL` is unset. The spec's per-thread `conversation:<id>` topic is not subscribed from the portal: the inbox event the server fires for the recipient does the same job, and the sender is optimistic.
+3. **Quick replies are edited on the device, not on the server.** The spec says "editable templates, en/am"; storing them per account needs a table and two contracts, which the plan's S5.6 does not list. The lister's list is kept per language in `localStorage` / AsyncStorage (six at most, 200 characters each); the three defaults are the spec's. A server-side list would be one small migration and two endpoints, if the owner wants it synced across devices.
+4. **A tap on a quick reply or a starter prompt fills the message box instead of sending.** One tap and then Send, so a wrong tap is not a sent message; the text can be changed first.
+5. **Photos from a browser upload straight to the private bucket** with the presigned PUT of `requestAttachmentUpload`. That needs the bucket's CORS to allow `PUT` from the portal's origin; it is a deploy setting nobody here could check.
+6. **The conversation menu has Block and Unblock both, by thread status.** A thread's header does not say who blocked whom, so a blocked thread shows "Unblock" to both people; for the person who did not block, the door is a no-op. Reports are per message (the message menu), as the spec says.
+7. **The Inbox tab is the fifth tab.** The custom bar now skips a screen with `href: null`, so the bar has four tabs while the flag is off.
+8. **Mobile dates are English.** The thread's times and day headings use the app's existing Hermes-safe helpers (no `Intl`, Addis Ababa fixed offset), which have no Amharic month names; the portal's use `Intl` in the reader's language.
+9. **The `conversation_closed` and `conversation_blocked` notices are the S5.1 error copy**, reused as the line that replaces the message box, so the wording is one place.
+
+### Tests
+
+- `packages/core-sdk` `messaging/inbox.test.ts` (43) and `packages/api-client` `shared.test.ts` (+31): one fixture, `__fixtures__/inbox-ux.json`, run by both.
+- `apps/portal` `lib/inbox.test.ts` (4: the edit window, the photo check, the quick-reply text and the stored list) and `lib/notification-link.test.ts` (+1: the inbox links); the existing `am-parity` test now covers the new keys.
+- `marketplace-app` `lib/inbox.test.ts` (6: the client id, the error code, the edit window, the retry rules, the Addis Ababa times) and `lib/deep-link.test.ts` (+1).
+- Not tested: the screens. There is no component test harness in either app.
+
+### Open
+
+- **No browser and no device was run.** The web inbox and the app screens are type-checked, linted and unit-tested only. The device pass (two accounts, web and phone talking to each other, the keyboard on both platforms, the camera permission prompts, a message sent in airplane mode and delivered on reconnect, a push that opens the exact thread) is the Stage 5 exit gate item and needs a build and a staging API.
+- The mobile "Inbox" tab and the thread were designed against the app's existing components and theme tokens and never rendered; expect spacing and keyboard fixes on the first device pass. `react-native-keyboard-controller`'s `KeyboardAvoidingView` is used as in the offer sheets.
+- Realtime in the app is polling (deviation 2). A native SSE client is a native-module decision (`react-native-sse` or a fetch stream) and is not made here.
+- The Amharic strings are drafts (`amharic_review.md`).
+- The `v2_messaging` flag is off everywhere until the gate; the headers' `InboxLink` and the listing's "Message" ask for it after the page has loaded, because the listing page is cached.
+- `pnpm test` includes database suites that need a database; this session ran the suites that do not (see the summary).

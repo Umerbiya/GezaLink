@@ -10,6 +10,9 @@
  *
  * A refusal is `FORBIDDEN` (matrix), or `CONFLICT` with the bare code in `message` (`forbidden` once no report is open, `not_found`).
  *
+ * S5.6 adds the thread actions of the portal's inbox (`/inbox`): the same services the Expo app reaches through the REST contracts, run as the
+ * signed-in member. The portal has no SSE connection to `apps/api`, so a thread refetches on an interval (`listMessagesAction`).
+ *
  * S5.2 adds the offer actions of the portal's member screens (the composer on a listing, "My offers", "Offers received"). They are the same
  * services the Expo app reaches through the REST contracts, run as the signed-in member; a refusal carries the bare code in `message`.
  */
@@ -18,6 +21,26 @@ import { revalidatePath } from 'next/cache';
 
 import { runAsSessionActor } from '../../session-actor';
 import { getListingAnalytics, listMyListingStats } from './analytics';
+import {
+  blockUser,
+  deleteMessage,
+  editMessage,
+  getConversation,
+  getUnreadCount,
+  hideMessage,
+  listConversations,
+  listMessages,
+  markRead,
+  openConversation,
+  reportMessage,
+  requestAttachmentUpload,
+  sendMessage,
+  setArchived,
+  setMuted,
+  unblockUser,
+  type ListConversationsInput,
+  type SendMessageInput,
+} from './conversations';
 import { revealPhone, type RevealPhoneInput } from './contact';
 import {
   acceptOffer,
@@ -201,4 +224,75 @@ export async function listMyListingStatsAction() {
 
 export async function getListingAnalyticsAction(input: { listing_id: string; days?: number }) {
   return runAsSessionActor('getListingAnalytics', (tx, actor) => getListingAnalytics(tx, actor, input));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The inbox (S5.6): the member's threads
+// ---------------------------------------------------------------------------------------------
+
+/** "Message" on a listing: opens the caller's thread (or returns the one that exists). */
+export async function openConversationAction(input: { listing_id: string }) {
+  return runAsSessionActor('openConversation', (tx, actor) => openConversation(tx, actor, input));
+}
+
+export async function listConversationsAction(input: ListConversationsInput = {}) {
+  return runAsSessionActor('listConversations', (tx, actor) => listConversations(tx, actor, input));
+}
+
+/** The unread badge of the header and the account menu. */
+export async function getUnreadCountAction() {
+  return runAsSessionActor('getUnreadCount', (tx, actor) => getUnreadCount(tx, actor));
+}
+
+export async function getConversationAction(input: { id: string }) {
+  return runAsSessionActor('getConversation', (tx, actor) => getConversation(tx, actor, input));
+}
+
+export async function listMessagesAction(input: { conversation_id: string; before?: string | null; limit?: number }) {
+  return runAsSessionActor('listMessages', (tx, actor) => listMessages(tx, actor, input));
+}
+
+export async function sendMessageAction(input: SendMessageInput) {
+  return runAsSessionActor('sendMessage', (tx, actor) => sendMessage(tx, actor, input));
+}
+
+export async function editMessageAction(input: { message_id: string; body: string }) {
+  return runAsSessionActor('editMessage', (tx, actor) => editMessage(tx, actor, input));
+}
+
+export async function deleteMessageAction(input: { message_id: string }) {
+  return runAsSessionActor('deleteMessage', (tx, actor) => deleteMessage(tx, actor, input));
+}
+
+export async function hideMessageAction(input: { message_id: string }) {
+  return runAsSessionActor('hideMessage', (tx, actor) => hideMessage(tx, actor, input));
+}
+
+export async function reportMessageAction(input: { message_id: string; reason: Parameters<typeof reportMessage>[2]['reason']; note?: string | null }) {
+  return runAsSessionActor('reportMessage', (tx, actor) => reportMessage(tx, actor, input));
+}
+
+export async function markReadAction(input: { conversation_id: string; message_id?: string | null }) {
+  return runAsSessionActor('markRead', (tx, actor) => markRead(tx, actor, input));
+}
+
+export async function setArchivedAction(input: { conversation_id: string; archived: boolean }) {
+  return runAsSessionActor('setArchived', (tx, actor) => setArchived(tx, actor, input));
+}
+
+export async function setMutedAction(input: { conversation_id: string; muted: boolean }) {
+  return runAsSessionActor('setMuted', (tx, actor) => setMuted(tx, actor, input));
+}
+
+export async function blockUserAction(input: { user_id: string }) {
+  return runAsSessionActor('blockUser', (tx, actor) => blockUser(tx, actor, input));
+}
+
+export async function unblockUserAction(input: { user_id: string }) {
+  return runAsSessionActor('unblockUser', (tx, actor) => unblockUser(tx, actor, input));
+}
+
+/** A presigned PUT into the thread's private prefix; the browser uploads, then sends the key. */
+export async function requestAttachmentUploadAction(input: { conversation_id: string; content_type: string; size_bytes: number }) {
+  return runAsSessionActor('requestAttachmentUpload', (tx, actor) => requestAttachmentUpload(tx, actor, input));
 }

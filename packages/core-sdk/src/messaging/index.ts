@@ -74,3 +74,5 @@ export function detectSafetyHint(text: string | null | undefined): SafetyHint | 
   if (containsPhoneNumber(text)) return 'phone';
   return null;
 }
+
+export * from './inbox';

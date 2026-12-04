@@ -15,6 +15,7 @@ import { phoneRevealEnabledAction } from '@/lib/flag-actions';
 import { useGatedAction } from '@/hooks/use-gated-action';
 import { useAuthStore } from '@/stores/auth';
 import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
+import { MessageLister } from '@/components/marketplace/message-lister';
 
 /**
  * Listing contact surface (S5.4, spec `engagement.md` §4, decision D13): a sticky desktop rail card and a one-row mobile bar.
@@ -75,6 +76,7 @@ export function ListingContact({ listingId, title, price, purpose }: ContactProp
         <div className="min-w-0 flex-1">
           <Price price={price} unit={unit} label={purposeLabel} variant="bar" />
         </div>
+        <MessageLister variant="bar" listingId={listingId} />
         {enabled ? (
           <Button size="touch" shape="pill" onClick={() => setSheetOpen(true)}>
             <Phone aria-hidden /> {t('contactCta')}

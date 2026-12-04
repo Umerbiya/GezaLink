@@ -363,7 +363,9 @@
     "navInvoices": "Invoices",
     "navOffersReceived": "Offers received",
     "navViewingsReceived": "Viewing requests",
-    "navAnalytics": "Analytics"
+    "navAnalytics": "Analytics",
+    "navInbox": "Messages",
+    "inboxUnread": "{count} unread"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -1940,6 +1942,155 @@
       "reveal_limit_reached": "You have reached today’s limit for showing phone numbers. Try again tomorrow, or message the lister.",
       "analytics_not_in_plan": "Trends and comparisons come with a plan that includes analytics.",
       "too_many_events": "Too many events in one request."
+    },
+    "metaTitle": "Messages",
+    "title": "Messages",
+    "selectPrompt": "Choose a conversation to read it and reply.",
+    "link": "Messages",
+    "linkUnread": "Messages, {count} unread",
+    "listLabel": "Conversations",
+    "searchPlaceholder": "Search by listing or person",
+    "searchLabel": "Search your conversations by listing title or person",
+    "boxesLabel": "Show conversations",
+    "boxes": {
+      "all": "All",
+      "buying": "Buying & renting",
+      "listings": "My listings",
+      "archived": "Archived"
+    },
+    "listError": "We could not load your conversations.",
+    "retry": "Try again",
+    "emptySearchTitle": "No conversations found",
+    "emptySearchBody": "Try the title of the listing or the other person's name.",
+    "empty": {
+      "all": {
+        "title": "No messages yet",
+        "body": "When you message a lister, or someone messages you about your listing, the conversation shows here."
+      },
+      "buying": {
+        "title": "You have not messaged anyone yet",
+        "body": "Open a listing and choose Message to ask the lister a question."
+      },
+      "listings": {
+        "title": "No messages about your listings",
+        "body": "When someone writes to you about a listing of yours, it shows here."
+      },
+      "archived": {
+        "title": "Nothing archived",
+        "body": "Conversations you archive are kept here. A new message brings one back to your inbox."
+      }
+    },
+    "browse": "Browse listings",
+    "preview": {
+      "deleted": "Message deleted",
+      "photo": "Photo",
+      "offer": "Offer",
+      "viewing": "Viewing",
+      "system": "Update"
+    },
+    "unreadCount": "{count} unread",
+    "mutedTag": "Muted",
+    "back": "Back to messages",
+    "threadLabel": "Conversation with {name}",
+    "threadMenu": "Conversation options",
+    "viewListing": "View listing",
+    "listingStatus": {
+      "under_offer": "Under offer",
+      "rented": "Rented",
+      "sold": "Sold",
+      "paused": "Paused",
+      "expired": "Expired",
+      "removed": "Removed",
+      "archived": "Archived"
+    },
+    "loadEarlier": "Load earlier messages",
+    "starters": {
+      "title": "Start the conversation"
+    },
+    "emptyThread": "No messages yet. They will show here.",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "deleted": "This message was deleted",
+    "photoAlt": "Photo in the conversation",
+    "photoUnavailable": "Photo unavailable",
+    "edited": "edited",
+    "delivery": {
+      "queued": "Waiting to send",
+      "sending": "Sending…",
+      "sent": "Sent",
+      "seen": "Seen"
+    },
+    "messageMenu": "Message options",
+    "menu": {
+      "edit": "Edit",
+      "deleteForAll": "Delete for everyone",
+      "hide": "Hide for me",
+      "report": "Report",
+      "mute": "Mute notifications",
+      "unmute": "Unmute notifications",
+      "archive": "Archive",
+      "unarchive": "Move to inbox",
+      "block": "Block",
+      "unblock": "Unblock"
+    },
+    "system": {
+      "listing_unavailable": "This listing is no longer available. You can read this conversation but not reply.",
+      "listing_available": "This listing is available again.",
+      "generic": "Conversation update"
+    },
+    "pendingPhotos": "{count} photo(s)",
+    "failed": "Not sent",
+    "discard": "Discard",
+    "editTitle": "Edit message",
+    "editHelp": "The other person sees that it was edited. You can edit for 5 minutes after sending.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "blockTitle": "Block {name}?",
+    "blockHelp": "Neither of you can send new messages, offers or viewing requests to the other. The conversation leaves your inbox. You can unblock later.",
+    "unblockTitle": "Unblock {name}?",
+    "unblockHelp": "You can message each other again.",
+    "blocked": "Blocked. The conversation left your inbox.",
+    "unblocked": "Unblocked.",
+    "reportTitle": "Report this message",
+    "reportHelp": "A moderator will read this conversation to decide what to do. The other person is not told who reported.",
+    "reportReason": "Reason for the report",
+    "reportNote": "Add details (optional)",
+    "reportSubmit": "Send report",
+    "reportSent": "Thank you. A moderator will look at it.",
+    "reasons": {
+      "spam": "Spam or advertising",
+      "harassment": "Harassment or abuse",
+      "scam": "Scam or request for money",
+      "inappropriate": "Inappropriate content",
+      "other": "Something else"
+    },
+    "hint": {
+      "phone": "For your safety, keep talking here until you have seen the property. Share a phone number only when you are sure.",
+      "payment": "For your safety, never pay before viewing the property."
+    },
+    "quick": {
+      "label": "Quick replies",
+      "edit": "Edit quick replies",
+      "editTitle": "Quick replies",
+      "editHelp": "One reply per line, up to {max} replies of {length} characters. They are kept on this device, for the language you are using now. Clear the box to go back to the defaults.",
+      "reset": "Clear",
+      "save": "Save"
+    },
+    "composer": {
+      "photos": "Photos to send",
+      "removePhoto": "Remove photo",
+      "attach": "Add photos (up to {max})",
+      "placeholder": "Write a message",
+      "send": "Send",
+      "left": "{count} characters left"
+    },
+    "cta": {
+      "message": "Message",
+      "signIn": "Sign in to message the lister",
+      "own": "This is your own listing.",
+      "verifyPhoneTitle": "Verify your phone number",
+      "verifyPhoneBody": "Verify your phone number in the Gezalink app to message listers. It keeps conversations safe for everyone.",
+      "safetyTip": "Safety tips for renting and buying"
     }
   },
   "analytics": {

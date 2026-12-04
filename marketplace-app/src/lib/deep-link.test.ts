@@ -9,6 +9,14 @@ describe('isKnownRoute', () => {
     expect(resolveDeepLink('/orders/8f6c2f5e')).toBe('/orders/8f6c2f5e');
   });
 
+  it('opens the Inbox tab and one conversation, where a message push and the digest land (S5.6)', () => {
+    const thread = '/inbox/5f0c1b6e-0000-4000-8000-000000000001';
+    expect(isKnownRoute(thread)).toBe(true);
+    expect(resolveDeepLink(thread)).toBe(thread);
+    expect(isKnownRoute('/inbox')).toBe(true);
+    expect(isKnownRoute('/inbox/')).toBe(false);
+  });
+
   it('opens the screens the workflow notifications point at', () => {
     expect(isKnownRoute('/offers/7b2c')).toBe(true); // offer_draft_ready
   });

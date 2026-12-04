@@ -24,3 +24,11 @@ export async function viewingsEnabledAction(): Promise<boolean> {
 export async function phoneRevealEnabledAction(): Promise<boolean> {
   return isFlagEnabled('v2_phone_reveal');
 }
+
+/**
+ * Is the messaging release (`v2_messaging`, S5.6) on for the caller? It gates the inbox pages and the "Message" buttons. The listing page is
+ * cached, so its client components ask after load; every chat action authorizes on its own.
+ */
+export async function messagingEnabledAction(): Promise<boolean> {
+  return isFlagEnabled('v2_messaging');
+}

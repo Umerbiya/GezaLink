@@ -18,12 +18,14 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/viewings',
   '/viewings/received',
   '/offers',
+  '/inbox',
   '/notifications',
   '/owner',
   '/dashboard',
 ]);
 
-const KNOWN_DYNAMIC_PREFIXES = ['/listings/', '/viewings/', '/offers/', '/dashboard/'];
+// `/inbox/<conversation>` is where a message push and the digest land (S5.6).
+const KNOWN_DYNAMIC_PREFIXES = ['/listings/', '/viewings/', '/offers/', '/inbox/', '/dashboard/'];
 
 /**
  * Map a shared `deep_link` to a public-web href, or `null` when it points somewhere

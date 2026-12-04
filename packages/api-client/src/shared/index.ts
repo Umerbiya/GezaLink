@@ -17,3 +17,5 @@ export * as offers from './offers';
 export * as viewings from './viewings';
 // Namespaced: `phoneDigits`, `formatPhone` and `COUNTER_KEYS` are generic.
 export * as contact from './contact';
+// Namespaced: `dayKey`, `QUICK_REPLIES` and `mergeMessages` are inbox-only.
+export * as inboxUx from './inbox-ux';
