@@ -101,6 +101,9 @@ export async function processNotificationRetries(): Promise<{
   const failedLogs = await prisma.notificationLog.findMany({
     where: {
       status: 'failed',
+      // The channels this cron can re-send from a log row. A failed in-app, push or email delivery is retried by its job (`notifications.send`
+      // reuses the same log row), so it is not this cron's to retry or to alert on.
+      channel: { in: ['sms', 'telegram', 'whatsapp'] },
       retry_count: { lt: MAX_RETRIES },
       alert_sent: false,
     } as any,

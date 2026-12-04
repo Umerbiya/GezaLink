@@ -44,6 +44,8 @@ const ALLOW_LATIN = new Set([
   'profileForm.emailPlaceholder',
   'appointments.detail.whatsapp',
   'appointments.detail.telegram',
+  // S5.5: each language is named in its own script, so the English option reads "English" in the Amharic catalog too.
+  'notificationPrefs.locales.en',
 ]);
 
 /** `{name}` and the `{count, plural, …}` argument heads; the words around them are free to change. */

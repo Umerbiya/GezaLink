@@ -1,7 +1,9 @@
 import { prisma } from '@Gezalink/database';
 
-import { portalOrigin, sendEmail, type EmailMessage } from '../email';
 import { DIGEST_AFTER_HOURS } from '../modules/engagement/rules';
+import type { SendOptions, SendResult } from '../modules/notifications/send';
+import type { NotificationVars } from '../modules/notifications/templates';
+import { sendNotification } from '../notify-core';
 import { isDocsBucketConfigured, removeR2Objects } from '../storage/r2';
 
 // ============================================================================
@@ -10,9 +12,10 @@ import { isDocsBucketConfigured, removeR2Objects } from '../storage/r2';
 //
 //   1. digest   A person with unread chat messages older than 12 hours gets ONE email listing the threads (`_digest_candidates`:
 //               muted and blocked threads, deleted messages, system lines and what an earlier digest already counted are left out).
-//               `digest_through_seq` then moves past what the email counted, so the next one carries only newer messages. A person who
-//               switched the `messages` category off in `profiles.notification_prefs` gets nothing, and their threads are moved past too
-//               (otherwise they would be read again every hour). S5.5's preference center adds the per-channel matrix on top.
+//               The email is the `message.digest` notice (S5.5): `notifications.send` asks the person's preference for messages by email,
+//               writes it in their language and logs it. `digest_through_seq` then moves past what the email counted, so the next one carries
+//               only newer messages. A person who switched messages email off gets nothing, and their threads are moved past too
+//               (otherwise they would be read again every hour).
 //   2. purge    The messages of an account deleted more than 90 days ago are removed (decision Q8): the images from the private bucket
 //               first, the rows after, so a failed delete is retried and a missing bucket changes nothing.
 //
@@ -24,9 +27,6 @@ import { isDocsBucketConfigured, removeR2Objects } from '../storage/r2';
 
 type Candidate = {
   recipient_id: string;
-  email: string;
-  locale: string | null;
-  prefs: Record<string, unknown> | null;
   conversation_id: string;
   listing_title: string;
   counterpart_name: string;
@@ -36,16 +36,15 @@ type Candidate = {
 
 export interface MessageDigestDeps {
   db: Pick<typeof prisma, '$queryRaw'>;
-  send: (msg: EmailMessage) => Promise<unknown>;
-  origin: () => string;
+  /** `notifications.send` (bound to the real transports by default). */
+  notify: (recipientId: string, vars: NotificationVars<'message.digest'>, opts: SendOptions) => Promise<SendResult>;
   docsConfigured: () => boolean;
   removeObjects: (keys: string[]) => Promise<void>;
 }
 
 const defaultDeps: MessageDigestDeps = {
   db: prisma,
-  send: sendEmail,
-  origin: portalOrigin,
+  notify: (recipientId, vars, opts) => sendNotification('message.digest', recipientId, vars, opts),
   docsConfigured: isDocsBucketConfigured,
   removeObjects: (keys) => removeR2Objects(keys, 'docs'),
 };
@@ -62,33 +61,12 @@ export interface MessageDigestResult {
 
 const PURGE_BATCH = 200;
 
-/** One line per thread. Sentence case, no exclamation mark, no emoji; names the listing and the person (spec §5). */
-function line(locale: 'en' | 'am', c: Candidate): string {
-  if (locale === 'am') return `${c.counterpart_name} ስለ ${c.listing_title}: ${c.unread_count} ያልተነበበ መልእክት`;
-  return `${c.counterpart_name} about ${c.listing_title}: ${c.unread_count} unread ${c.unread_count === 1 ? 'message' : 'messages'}`;
-}
-
-export function composeDigest(locale: 'en' | 'am', threads: Candidate[], origin: string): { subject: string; text: string } {
-  const total = threads.reduce((n, t) => n + t.unread_count, 0);
-  const link = threads.length === 1 ? `${origin}/${locale}/inbox/${threads[0]!.conversation_id}` : `${origin}/${locale}/inbox`;
-  if (locale === 'am') {
-    return {
-      subject: `${total} ያልተነበቡ መልእክቶች በGezalink ላይ ይጠብቁዎታል`,
-      text: [`ያልተነበቡ መልእክቶች አልዎት:`, ...threads.map((t) => `- ${line('am', t)}`), '', `መልእክቶቹን ለማንበብ ይክፈቱ: ${link}`].join('\n'),
-    };
-  }
-  return {
-    subject: `You have ${total} unread ${total === 1 ? 'message' : 'messages'} on Gezalink`,
-    text: [`These conversations are waiting for your reply:`, ...threads.map((t) => `- ${line('en', t)}`), '', `Read and reply: ${link}`].join('\n'),
-  };
-}
-
 export async function processMessageDigestCron(
   now: Date = new Date(),
-  { db, send, origin, docsConfigured, removeObjects }: MessageDigestDeps = defaultDeps,
+  { db, notify, docsConfigured, removeObjects }: MessageDigestDeps = defaultDeps,
 ): Promise<MessageDigestResult> {
   const rows = await db.$queryRaw<Candidate[]>`
-    SELECT recipient_id, email, locale, prefs, conversation_id, listing_title, counterpart_name, unread_count, newest_seq
+    SELECT recipient_id, conversation_id, listing_title, counterpart_name, unread_count, newest_seq
       FROM public._digest_candidates(make_interval(hours => ${DIGEST_AFTER_HOURS}), 500)`;
 
   const byRecipient = new Map<string, Candidate[]>();
@@ -111,17 +89,24 @@ export async function processMessageDigestCron(
 
   for (const threads of byRecipient.values()) {
     const first = threads[0]!;
-    if (first.prefs?.messages === false) {
-      await markDone(threads);
-      result.skippedByPreference++;
-      continue;
-    }
-    const locale = first.locale === 'am' ? 'am' : 'en';
     try {
-      const mail = composeDigest(locale, threads, origin());
-      await send({ to: first.email, subject: mail.subject, text: mail.text });
+      const out = await notify(
+        first.recipient_id,
+        {
+          total: threads.reduce((n, t) => n + t.unread_count, 0),
+          threads: threads.map((t) => ({ counterpart_name: t.counterpart_name, listing_title: t.listing_title, unread_count: t.unread_count })),
+        },
+        {
+          // one thread opens that thread, several open the inbox (the entity is then empty)
+          entityId: threads.length === 1 ? first.conversation_id : '',
+          entityType: 'conversation',
+          // a retry after `_mark_digest_sent` failed does not email the same digest twice
+          dedupeKey: `digest:${first.recipient_id}:${threads.map((t) => `${t.conversation_id}-${t.newest_seq}`).join(',')}`,
+        },
+      );
       await markDone(threads);
-      result.emailed++;
+      if (out.channels.email === 'sent' || out.channels.email === 'duplicate') result.emailed++;
+      else result.skippedByPreference++;
     } catch (error) {
       console.error('[message-digest] send failed', first.recipient_id, error);
       result.failed++;

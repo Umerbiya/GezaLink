@@ -5,27 +5,42 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { composeDigest, processMessageDigestCron, type MessageDigestDeps } from '../../../cron/message-digest';
+import { processMessageDigestCron, type MessageDigestDeps } from '../../../cron/message-digest';
+import { send } from '../../notifications/send';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 import { sendMessage } from '../conversations';
 import { fakeDeps, scene } from './helpers';
 
 const d = describe.skipIf(!hasDatabase);
 
-function cronDeps(w: World, over: Partial<MessageDigestDeps> = {}) {
+function cronDeps(w: World, over: Partial<MessageDigestDeps> & { failEmail?: () => boolean } = {}) {
   const sent: Array<{ to: string; subject: string; text: string }> = [];
   const removed: string[][] = [];
+  const { failEmail, ...rest } = over;
   const deps: MessageDigestDeps = {
     db: w.tx,
-    send: async (m) => {
-      sent.push({ to: m.to, subject: m.subject, text: m.text });
-    },
-    origin: () => 'https://gezalink.test',
+    // the real `notifications.send` (templates table, preferences, log rows) over the rolled-back transaction, with the transports faked
+    notify: (recipientId, vars, opts) =>
+      send(
+        {
+          db: w.tx as never,
+          push: async () => {},
+          email: async (m) => {
+            if (failEmail?.()) throw new Error('smtp down');
+            sent.push({ to: m.to, subject: m.subject, text: m.text });
+          },
+          origin: () => 'https://gezalink.test',
+        },
+        'message.digest',
+        recipientId,
+        vars,
+        opts,
+      ),
     docsConfigured: () => false,
     removeObjects: async (keys) => {
       removed.push(keys);
     },
-    ...over,
+    ...rest,
   };
   return { deps, sent, removed };
 }
@@ -73,11 +88,11 @@ d('processMessageDigestCron', () => {
       expect(sent[0]!.text).toContain('/am/inbox/');
     }));
 
-  it('sends nothing to a person who switched the messages category off, and does not look at them again', () =>
+  it('sends nothing to a person who switched messages email off, and does not look at them again', () =>
     inWorld(async (w) => {
       const { s } = await stale(w);
       await w.asService();
-      await w.rows(`UPDATE profiles SET notification_prefs = '{"messages":false}'::jsonb WHERE id = $1::uuid`, s.lister);
+      await w.rows(`INSERT INTO notification_preferences (profile_id, category, channel, enabled) VALUES ($1::uuid, 'messages', 'email', false)`, s.lister);
       const { deps, sent } = cronDeps(w);
       const first = await processMessageDigestCron(new Date(), deps);
       expect(first).toMatchObject({ emailed: 0, skippedByPreference: 1 });
@@ -89,12 +104,7 @@ d('processMessageDigestCron', () => {
     inWorld(async (w) => {
       await stale(w);
       let fail = true;
-      const { deps, sent } = cronDeps(w, {
-        send: async (m) => {
-          if (fail) throw new Error('smtp down');
-          sent.push({ to: m.to, subject: m.subject, text: m.text });
-        },
-      });
+      const { deps } = cronDeps(w, { failEmail: () => fail });
       const origError = console.error;
       console.error = () => {};
       try {
@@ -161,33 +171,4 @@ d('processMessageDigestCron', () => {
       }
       expect(await w.rows(`SELECT 1 FROM messages WHERE sender_id = $1::uuid`, s2.seeker)).toHaveLength(1);
     }));
-});
-
-describe('composeDigest', () => {
-  const t = (n: number, title = 'Studio, Bole') => ({
-    recipient_id: 'r', email: 'e', locale: null, prefs: null, conversation_id: `c${n}`, listing_title: title, counterpart_name: 'Sara', unread_count: n, newest_seq: BigInt(n),
-  });
-
-  it('names the listing and the person, sums the count, and links the thread or the inbox', () => {
-    const one = composeDigest('en', [t(2)], 'https://g.test');
-    expect(one.subject).toBe('You have 2 unread messages on Gezalink');
-    expect(one.text).toContain('Sara about Studio, Bole: 2 unread messages');
-    expect(one.text).toContain('https://g.test/en/inbox/c2');
-    const many = composeDigest('en', [t(1), t(3, '3-bed, Kazanchis')], 'https://g.test');
-    expect(many.subject).toBe('You have 4 unread messages on Gezalink');
-    expect(many.text).toContain('Sara about Studio, Bole: 1 unread message\n');
-    expect(many.text).toContain('https://g.test/en/inbox\n'.trimEnd());
-    expect(many.text).not.toContain('/inbox/c');
-  });
-
-  it('follows the copy rules in both languages: no exclamation mark, no emoji, no all-caps words', () => {
-    for (const locale of ['en', 'am'] as const) {
-      const { subject, text } = composeDigest(locale, [t(1), t(2)], 'https://g.test');
-      for (const s of [subject, text]) {
-        expect(s).not.toMatch(/!|！/);
-        expect(s).not.toMatch(/\p{Extended_Pictographic}/u);
-        expect(s).not.toMatch(/\b[A-Z]{4,}\b/);
-      }
-    }
-  });
 });

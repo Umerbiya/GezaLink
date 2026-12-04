@@ -3,28 +3,19 @@
 import React, { useState, useTransition } from 'react';
 import {
   updateMyProfile,
-  updateMyNotificationPrefs,
   changeMyPassword,
   errorMessage,
 } from '@Gezalink/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
+import { NotificationPreferences } from '@/components/notifications/notification-preferences';
 import {
   Loader2, Save, User, Phone, Mail, Bell, KeyRound, ShieldCheck,
 } from 'lucide-react';
-
-type NotificationPrefs = {
-  push_enabled?: boolean;
-  listings?: boolean;
-  deals?: boolean;
-  showings?: boolean;
-  account?: boolean;
-};
 
 export interface AccountData {
   id: string;
@@ -34,7 +25,6 @@ export interface AccountData {
   avatar_url: string | null;
   email: string | null;
   status: string;
-  notification_prefs: NotificationPrefs;
 }
 
 function StatusNote({ error, success, successMsg }: { error: string | null; success: boolean; successMsg: string }) {
@@ -139,48 +129,10 @@ function ProfileCard({ account }: { account: AccountData }) {
 }
 
 // ---------------------------------------------------------------------------
-// Notification preferences
+// Notification preferences (S5.5: the same centre members use; every role has its own switches)
 // ---------------------------------------------------------------------------
 
-const CATEGORIES: { key: keyof NotificationPrefs; label: string; hint: string }[] = [
-  { key: 'listings', label: 'Listings', hint: 'Approvals, boosts, and lifecycle changes.' },
-  { key: 'deals', label: 'Deals & Payouts', hint: 'Closures, commission claims, and settlements.' },
-  { key: 'showings', label: 'Showings', hint: 'Scheduling, confirmations, and reminders.' },
-  { key: 'account', label: 'Account & Security', hint: 'Assignment and access changes.' },
-];
-
-function NotificationsCard({ account }: { account: AccountData }) {
-  // Missing/undefined means enabled (mirrors the push layer default).
-  const initial: NotificationPrefs = {
-    push_enabled: account.notification_prefs?.push_enabled !== false,
-    listings: account.notification_prefs?.listings !== false,
-    deals: account.notification_prefs?.deals !== false,
-    showings: account.notification_prefs?.showings !== false,
-    account: account.notification_prefs?.account !== false,
-  };
-  const [prefs, setPrefs] = useState<NotificationPrefs>(initial);
-  const [saving, startSave] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-
-  const set = (key: keyof NotificationPrefs, value: boolean) =>
-    setPrefs((p) => ({ ...p, [key]: value }));
-
-  const handleSave = () => {
-    setError(null);
-    setSuccess(false);
-    startSave(async () => {
-      const res = await updateMyNotificationPrefs(prefs);
-      if (res.error) setError(errorMessage(res.error));
-      else {
-        setSuccess(true);
-        setTimeout(() => setSuccess(false), 3000);
-      }
-    });
-  };
-
-  const master = prefs.push_enabled !== false;
-
+function NotificationsCard() {
   return (
     <Card className="bg-card border-border shadow-none">
       <CardHeader>
@@ -188,46 +140,11 @@ function NotificationsCard({ account }: { account: AccountData }) {
           <Bell className="h-4 w-4 text-indigo-400" /> Notifications
         </CardTitle>
         <CardDescription className="text-muted-foreground">
-          Choose which notifications you receive.
+          Choose which notices reach you, on which channel, and in which language.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-foreground">All notifications</p>
-            <p className="text-xs text-muted-foreground">Master switch — turn everything off.</p>
-          </div>
-          <Switch checked={master} onCheckedChange={(v) => set('push_enabled', v)} />
-        </div>
-
-        <Separator className="bg-muted" />
-
-        <div className="space-y-3">
-          {CATEGORIES.map((c) => (
-            <div key={c.key} className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-foreground">{c.label}</p>
-                <p className="text-xs text-muted-foreground">{c.hint}</p>
-              </div>
-              <Switch
-                checked={master && prefs[c.key] !== false}
-                disabled={!master}
-                onCheckedChange={(v) => set(c.key, v)}
-              />
-            </div>
-          ))}
-        </div>
-
-        <StatusNote error={error} success={success} successMsg="Preferences saved." />
-
-        <Button
-          onClick={handleSave}
-          disabled={saving}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white"
-        >
-          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-          Save Preferences
-        </Button>
+      <CardContent>
+        <NotificationPreferences />
       </CardContent>
     </Card>
   );
@@ -349,7 +266,7 @@ export function AccountSettings({ account }: { account: AccountData }) {
   return (
     <div className="space-y-6">
       <ProfileCard account={account} />
-      <NotificationsCard account={account} />
+      <NotificationsCard />
       <SecurityCard />
     </div>
   );

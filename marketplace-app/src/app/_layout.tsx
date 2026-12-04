@@ -129,6 +129,7 @@ function RootStack() {
         <Stack.Screen name="saved-searches" />
         <Stack.Screen name="legal" />
         <Stack.Screen name="about" />
+        <Stack.Screen name="notification-settings" />
       </Stack.Protected>
     </Stack>
   );

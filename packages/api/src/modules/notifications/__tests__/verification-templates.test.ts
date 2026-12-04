@@ -48,7 +48,7 @@ describe('the registry', () => {
     expect(VERIFICATION_NOTIFICATION_KEYS).toEqual([
       'verification.approved', 'verification.rejected', 'verification.revoked', 'verification.expiring', 'verification.expired',
     ]);
-    expect(NOTIFICATION_KEYS).toHaveLength(24); // 4 listing + 5 verification + 5 order (S4.4) + 3 boost (S4.5) + 4 subscription (S4.6) + 3 viewing (S5.3)
+    expect(NOTIFICATION_KEYS).toHaveLength(42); // 4 listing + 5 verification + 5 order (S4.4) + 3 boost (S4.5) + 4 subscription (S4.6) + 3 viewing reminders (S5.3) + 8 viewing events + 7 offer events + 2 message (S5.5) + 1 saved search
     for (const key of NOTIFICATION_KEYS) expect(isNotificationKey(key)).toBe(true);
     expect(isNotificationKey('verification.pending')).toBe(false);
   });

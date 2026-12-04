@@ -46,6 +46,7 @@ import * as billing from '@Gezalink/api/modules/billing';
 import * as engagement from '@Gezalink/api/modules/engagement';
 import * as identity from '@Gezalink/api/modules/identity';
 import * as listings from '@Gezalink/api/modules/listings';
+import * as notifications from '@Gezalink/api/modules/notifications';
 import {
   contracts,
   type ContractName,
@@ -108,6 +109,10 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'engagement.getOffer': ({ tx, actor, input }) => engagement.getOffer(tx, need(actor), { id: input.id }).then((offer) => ({ offer })),
   'engagement.listOffers': ({ tx, actor, input }) => engagement.listOffers(tx, need(actor), input),
   'engagement.rescindOffer': ({ tx, actor, input }) => engagement.rescindOffer(tx, need(actor), { id: input.id, note: input.note }),
+  'notifications.getPreferences': ({ tx, actor }) => notifications.getMyNotificationPreferences(tx, need(actor)),
+  'notifications.setLocale': ({ tx, actor, input }) => notifications.setMyNotificationLocale(tx, need(actor), { locale: input.locale }),
+  'notifications.setPreference': ({ tx, actor, input }) =>
+    notifications.setMyNotificationPreference(tx, need(actor), { category: input.category, channel: input.channel, enabled: input.enabled }),
   'engagement.revealPhone': ({ tx, actor, input }) => engagement.revealPhone(tx, need(actor), { listing_id: input.id, channel: input.channel }),
   'engagement.submitOffer': ({ tx, actor, input }) =>
     engagement.submitOffer(tx, need(actor), {

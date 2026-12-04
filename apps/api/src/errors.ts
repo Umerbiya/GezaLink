@@ -203,6 +203,8 @@ const CONFLICT = new Set([
   'viewing_slot_passed',
   'viewing_not_over',
   'viewing_not_confirmed',
+  // v2 S5.5: billing and security notices cannot be switched off.
+  'notification_locked',
   // v2 S5.4: the lister's own listing has no number to reveal to its lister; a lister with no number on file.
   'cannot_reveal_own_listing',
   'lister_phone_unavailable',

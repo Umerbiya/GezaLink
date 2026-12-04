@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 57 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6) and `conversation.read` (S5.1)), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(57);
+  it('has the 58 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(58);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -153,6 +153,10 @@ const CASES: Record<Action, Case> = {
     deny: staffOn(M, { hasOpenReport: false }),
   },
   'user.block': { allow: { who: 'a user', actor: U }, deny: staffOn(F) },
+  'notification.preferences': {
+    allow: { who: 'a user, for their own preferences', actor: U, resource: { ownerId: ME } },
+    deny: { who: 'a user, for somebody else’s preferences', actor: U, resource: { ownerId: OTHER } },
+  },
 
   'offer.submit': SEEKER_ONLY,
   'offer.withdraw': SEEKER_ONLY,

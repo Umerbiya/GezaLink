@@ -12,13 +12,15 @@
  *      row update, so two replicas or a retried job cannot both send).
  *
  * The messages dropped by (4) are not lost: they stay unread, and the digest cron emails them after 12 hours. The recipient's push switch
- * for the `messages` category (`profiles.notification_prefs`) is honoured by `sendExpoPush`. The in-app bell is NOT written: the inbox and its
- * unread badge are the in-app surface for chat.
+ * for the `messages`, `offers` or `viewings` category is honoured by `notifications.send` (S5.5: `_notification_allowed`), which also writes the
+ * words in the recipient's language from the `message.new`, `offer.*` and `viewing.*` templates. The in-app bell is NOT written: the inbox and its
+ * unread badge are the in-app surface for chat, so all of these keys are push-only.
  */
 
 import { prisma } from '@Gezalink/database';
-import { formatViewingWhen, PUSH_DEBOUNCE_SECONDS } from '@Gezalink/api/modules/engagement';
-import { sendExpoPush } from '@Gezalink/api/push';
+import { PUSH_DEBOUNCE_SECONDS } from '@Gezalink/api/modules/engagement';
+import { isNotificationKey, type NotificationKey, type NotificationVars } from '@Gezalink/api/modules/notifications';
+import { sendNotification } from '@Gezalink/api/notify-core';
 
 import { presence } from '../realtime/presence.ts';
 
@@ -33,7 +35,6 @@ export interface PushCandidate {
   deleted: boolean;
   conversation_status: string;
   recipient_active: boolean;
-  recipient_locale: 'en' | 'am';
   already_read: boolean;
 }
 
@@ -42,17 +43,20 @@ export interface MessagePushDeps {
   isPresent(conversationId: string, profileId: string): boolean;
   /** `true` only for the first caller in the debounce window (and never for a muted thread). */
   claim(conversationId: string, recipientId: string, windowSeconds: number): Promise<boolean>;
-  push(recipientId: string, message: { title: string; body: string; deepLink: string; conversationId: string }): Promise<void>;
+  /** Hands the notice to `notifications.send`; the key says which template, the entity is the thread. */
+  push(recipientId: string, notice: PushNotice): Promise<void>;
 }
+
+export type PushNotice = { [K in NotificationKey]: { key: K; vars: NotificationVars<K>; conversationId: string } }[NotificationKey];
 
 export const defaultMessagePushDeps: MessagePushDeps = {
   async load(messageId, recipientId) {
     const rows = await prisma.$queryRaw<
-      Array<Omit<PushCandidate, 'recipient_locale'> & { locale: string | null }>
+      PushCandidate[]
     >`
       SELECT c.id AS conversation_id, l.title AS listing_title, coalesce(ag.business_name, sp.full_name, 'Gezalink') AS sender_name,
              m.kind::text AS kind, m.body, m.system_vars, m.deleted_at IS NOT NULL AS deleted, c.status::text AS conversation_status,
-             (rp.status = 'active' AND rp.deleted_at IS NULL) AS recipient_active, rp.notification_prefs ->> 'locale' AS locale,
+             (rp.status = 'active' AND rp.deleted_at IS NULL) AS recipient_active,
              coalesce(
                (SELECT rm.seq FROM public.messages rm WHERE rm.id = me.last_read_message_id) >= m.seq, false) AS already_read
         FROM public.messages m
@@ -63,10 +67,7 @@ export const defaultMessagePushDeps: MessagePushDeps = {
         JOIN public.profiles rp ON rp.id = ${recipientId}::uuid
         JOIN public.conversation_participants me ON me.conversation_id = c.id AND me.profile_id = rp.id
        WHERE m.id = ${messageId}::uuid`;
-    const r = rows[0];
-    if (!r) return null;
-    const { locale, ...rest } = r;
-    return { ...rest, recipient_locale: locale === 'am' ? 'am' : 'en' };
+    return rows[0] ?? null;
   },
   isPresent: (conversationId, profileId) => presence.isPresent(conversationId, profileId),
   async claim(conversationId, recipientId, windowSeconds) {
@@ -74,91 +75,39 @@ export const defaultMessagePushDeps: MessagePushDeps = {
       SELECT public._message_push_claim(${conversationId}::uuid, ${recipientId}::uuid, make_interval(secs => ${windowSeconds})) AS ok`;
     return rows[0]?.ok === true;
   },
-  async push(recipientId, m) {
-    await sendExpoPush(
-      [recipientId],
-      { title: m.title, body: m.body, data: { deepLink: m.deepLink, template: 'message.new', entityId: m.conversationId } },
-      { category: 'messages' },
-    );
+  async push(recipientId, n) {
+    await sendNotification(n.key, recipientId, n.vars as never, { entityId: n.conversationId });
   },
 };
 
 const PREVIEW_CHARS = 120;
 
-/** `12000` -> `12,000` (ETB, no decimals unless there are some). */
-function formatBirr(amount: unknown): string | null {
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return null;
-  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** The preview of a text message: whitespace collapsed, cut at 120 characters. An image with no caption has none (the template says "Sent a photo"). */
+export function previewOf(body: string | null): string {
+  const text = body?.replace(/\s+/g, ' ').trim() ?? '';
+  return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS - 1).trimEnd()}…` : text;
 }
 
 /**
- * The line of an offer card (S5.2): what happened, then the amount where there is one. Sentence case, no exclamation mark, no emoji
- * (spec §5). The Amharic lines are drafts for the native-speaker review sheet.
+ * Which notice a message is: a chat message (`message.new`), or the card of an offer (`offer.<event>`) or of a viewing (`viewing.<event>`), whose
+ * event the card carries in `system_vars`. A card whose event this build does not know is a plain `message.new` rather than a dropped push.
  */
-export function offerPushBody(vars: Record<string, unknown> | null | undefined, locale: 'en' | 'am'): string {
-  const event = typeof vars?.event === 'string' ? vars.event : 'submitted';
-  const birr = formatBirr(vars?.amount);
-  const en: Record<string, string> = {
-    submitted: birr ? `New offer of ETB ${birr}` : 'New offer',
-    countered: birr ? `Counter-offer of ETB ${birr}` : 'Counter-offer',
-    accepted: birr ? `Offer of ETB ${birr} accepted` : 'Offer accepted',
-    declined: 'Offer declined',
-    withdrawn: 'Offer withdrawn',
-    expired: 'Offer expired',
-    rescinded: 'Accepted offer withdrawn',
-  };
-  const am: Record<string, string> = {
-    submitted: birr ? `አዲስ ቅናሽ፦ ብር ${birr}` : 'አዲስ ቅናሽ',
-    countered: birr ? `ተቃራኒ ቅናሽ፦ ብር ${birr}` : 'ተቃራኒ ቅናሽ',
-    accepted: birr ? `ቅናሽ ተቀባይነት አግኝቷል፦ ብር ${birr}` : 'ቅናሽ ተቀባይነት አግኝቷል',
-    declined: 'ቅናሹ ውድቅ ተደርጓል',
-    withdrawn: 'ቅናሹ ተመልሷል',
-    expired: 'የቅናሹ ጊዜ አልፏል',
-    rescinded: 'ተቀባይነት ያገኘው ቅናሽ ተሰርዟል',
-  };
-  return (locale === 'am' ? am : en)[event] ?? (locale === 'am' ? am : en).submitted!;
-}
-
-/**
- * The line of a viewing card (S5.3): what happened, with the time where there is one (the confirmed start, or the first time proposed).
- * Sentence case, no exclamation mark, no emoji. The Amharic lines are drafts for the native-speaker review sheet.
- */
-export function viewingPushBody(vars: Record<string, unknown> | null | undefined, locale: 'en' | 'am'): string {
-  const event = typeof vars?.event === 'string' ? vars.event : 'requested';
-  const startsAt = typeof vars?.starts_at === 'string' ? vars.starts_at : null;
-  const when = startsAt ? formatViewingWhen(startsAt, locale) : '';
-  const en: Record<string, string> = {
-    requested: when ? `Viewing requested, from ${when}` : 'Viewing requested',
-    rescheduled: when ? `New viewing times proposed, from ${when}` : 'New viewing times proposed',
-    confirmed: when ? `Viewing confirmed for ${when}` : 'Viewing confirmed',
-    declined: 'Viewing declined',
-    cancelled: 'Viewing cancelled',
-    completed: 'Viewing marked as completed',
-    no_show: 'Viewing marked as a no-show',
-    expired: 'Viewing request expired',
-  };
-  const am: Record<string, string> = {
-    requested: when ? `የቀጠሮ ጥያቄ፣ ከ${when}` : 'የቀጠሮ ጥያቄ',
-    rescheduled: when ? `አዲስ የቀጠሮ ሰዓቶች ቀርበዋል፣ ከ${when}` : 'አዲስ የቀጠሮ ሰዓቶች ቀርበዋል',
-    confirmed: when ? `ቀጠሮ ተረጋግጧል፦ ${when}` : 'ቀጠሮ ተረጋግጧል',
-    declined: 'ቀጠሮው ውድቅ ተደርጓል',
-    cancelled: 'ቀጠሮው ተሰርዟል',
-    completed: 'ቀጠሮው እንደተጠናቀቀ ተመዝግቧል',
-    no_show: 'ጎብኚው እንዳልመጣ ተመዝግቧል',
-    expired: 'የቀጠሮ ጥያቄው ጊዜ አልፏል',
-  };
-  return (locale === 'am' ? am : en)[event] ?? (locale === 'am' ? am : en).requested!;
-}
-
-/** The push text: the sender's name over a short preview, or "sent a photo". Sentence case, no emoji, no exclamation mark (spec §5). */
-export function pushCopy(c: PushCandidate): { title: string; body: string } {
-  if (c.kind === 'offer') return { title: `${c.sender_name} · ${c.listing_title}`, body: offerPushBody(c.system_vars, c.recipient_locale) };
-  if (c.kind === 'viewing') return { title: `${c.sender_name} · ${c.listing_title}`, body: viewingPushBody(c.system_vars, c.recipient_locale) };
-  const text = c.body?.replace(/\s+/g, ' ').trim() ?? '';
-  const preview = text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS - 1).trimEnd()}…` : text;
-  const photo = c.recipient_locale === 'am' ? 'ፎቶ ልከዋል' : 'Sent a photo';
-  return { title: `${c.sender_name} · ${c.listing_title}`, body: c.kind === 'image' && !preview ? photo : preview || photo };
+export function pushNotice(c: PushCandidate): PushNotice {
+  const common = { sender_name: c.sender_name, listing_title: c.listing_title };
+  if (c.kind === 'offer' || c.kind === 'viewing') {
+    const raw = typeof c.system_vars?.event === 'string' ? c.system_vars.event : c.kind === 'offer' ? 'submitted' : 'requested';
+    const key = `${c.kind}.${raw}`;
+    if (isNotificationKey(key)) {
+      const amount = c.system_vars?.amount;
+      const startsAt = c.system_vars?.starts_at;
+      const vars = c.kind === 'offer'
+        ? { ...common, amount: typeof amount === 'string' || typeof amount === 'number' ? amount : null }
+        : { ...common, starts_at: typeof startsAt === 'string' ? startsAt : null };
+      return { key, vars, conversationId: c.conversation_id } as PushNotice;
+    }
+  }
+  const preview = previewOf(c.body);
+  return { key: 'message.new', vars: { ...common, preview, photo: c.kind === 'image' }, conversationId: c.conversation_id };
 }
 
 export type PushOutcome = 'sent' | 'gone' | 'read' | 'present' | 'debounced';
@@ -174,8 +123,7 @@ export async function pushForMessage(payload: Record<string, unknown>, deps: Mes
   if (deps.isPresent(c.conversation_id, recipientId)) return 'present';
   if (!(await deps.claim(c.conversation_id, recipientId, PUSH_DEBOUNCE_SECONDS))) return 'debounced';
 
-  const copy = pushCopy(c);
-  await deps.push(recipientId, { ...copy, deepLink: `/inbox/${c.conversation_id}`, conversationId: c.conversation_id });
+  await deps.push(recipientId, pushNotice(c));
   return 'sent';
 }
 

@@ -25,7 +25,6 @@ vi.mock('../profile', () => ({ getMyProfile: async () => ({ data: null }) }));
 vi.mock('../push', () => ({ sendExpoPush: async () => {} }));
 vi.mock('../write-guard', () => ({ blockedWriteError: async () => null }));
 
-import { dispatchNotification } from '../notify-core';
 import { processNotificationRetries, sendViaChannel } from '../cron/notification-retry';
 
 beforeEach(() => {
@@ -41,31 +40,6 @@ describe('channels that tell the truth (P4.2)', () => {
   it('telegram and whatsapp throw channel_not_configured instead of claiming success', async () => {
     await expect(sendViaChannel('telegram', '123', 'hi')).rejects.toThrow('channel_not_configured');
     await expect(sendViaChannel('whatsapp', '+2519', 'hi')).rejects.toThrow('channel_not_configured');
-  });
-
-  it('a telegram dispatch records a failed row with the reason, never sent', async () => {
-    const res = await dispatchNotification({
-      template: 'renewal_reminder',
-      channel: 'telegram',
-      recipient: '123',
-      vars: {},
-    } as never);
-    expect(res.success).toBe(false);
-    expect(res.error).toBe('channel_not_configured');
-    const data = h.update.mock.calls[0]![0].data;
-    expect(data.status).toBe('failed');
-    expect(data.failure_reason).toBe('channel_not_configured');
-  });
-
-  it('an in_app dispatch with nobody to deliver to fails rather than recording sent', async () => {
-    const res = await dispatchNotification({
-      template: 'renewal_reminder',
-      channel: 'in_app',
-      recipient: 'x',
-      vars: {},
-    } as never);
-    expect(res.success).toBe(false);
-    expect(res.error).toBe('recipient_required');
   });
 
   it('exhausted SMS retries alert the super admin by email and SMS', async () => {

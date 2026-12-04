@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 78 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 81 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -103,6 +103,9 @@ export const CONTRACTS = {
   'listings.update': { method: 'PATCH', path: '/listings/:id', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'invalid_title', 'invalid_price', 'invalid_sub_city', 'invalid_coordinates', 'invalid_date', 'not_found', 'invalid_status'] },
   'locations.listCities': { method: 'GET', path: '/locations/cities', auth: 'public', source: 'query', pathParams: [], errors: [] },
   'locations.listSubCities': { method: 'GET', path: '/locations/sub-cities', auth: 'public', source: 'query', pathParams: [], errors: [] },
+  'notifications.getPreferences': { method: 'GET', path: '/me/notification-preferences', auth: 'required', source: 'query', pathParams: [], errors: ['unauthenticated', 'forbidden'] },
+  'notifications.setLocale': { method: 'PUT', path: '/me/notification-locale', auth: 'required', source: 'body', pathParams: [], errors: ['unauthenticated', 'forbidden', 'account_suspended', 'invalid_notification_locale'] },
+  'notifications.setPreference': { method: 'PUT', path: '/me/notification-preferences', auth: 'required', source: 'body', pathParams: [], errors: ['unauthenticated', 'forbidden', 'account_suspended', 'invalid_notification_preference', 'notification_locked'] },
 } as const satisfies Record<string, ContractSpec>;
 
 export type ContractName = keyof typeof CONTRACTS;
@@ -187,6 +190,9 @@ export type ContractInputs = {
   'listings.update': { id: string; title?: string; price?: number; property_type?: "house" | "apartment" | "condo" | "commercial" | "land"; purpose?: "sale" | "rent"; sub_city_id?: string; description?: string | null; neighborhood?: string | null; lat?: number | null; lng?: number | null; is_negotiable?: boolean; construction_status?: "off_plan" | "under_construction" | "ready_to_move"; agent_display_name?: string | null; available_from?: string | null; bedrooms?: number; bathrooms?: number; kitchens?: number | null; area_sqm?: number | null; floor_count?: number; is_furnished?: boolean; woreda?: string | null; has_parking?: boolean; has_generator?: boolean; has_water_tank?: boolean; has_elevator?: boolean; has_security_guard?: boolean; has_balcony_terrace?: boolean; nearby_schools?: Array<string> | null; nearby_hospitals?: Array<string> | null; nearby_markets?: Array<string> | null };
   'locations.listCities': Record<string, never>;
   'locations.listSubCities': Record<string, never>;
+  'notifications.getPreferences': Record<string, never>;
+  'notifications.setLocale': { locale: "en" | "am" };
+  'notifications.setPreference': { category: "messages" | "offers" | "viewings" | "listing_status" | "billing" | "security" | "saved_search_alerts" | "marketing"; channel: "in_app" | "push" | "email"; enabled: boolean };
 };
 
 /** The `data` of a 200 response, per contract. */
@@ -269,6 +275,9 @@ export type ContractOutputs = {
   'listings.update': { id: string; owner_id: string; status: "draft" | "pending_payment" | "pending_review" | "active" | "paused" | "under_offer" | "rented" | "sold" | "expired" | "rejected" | "removed" | "archived"; title: string; description: string | null; price: string; property_type: "house" | "apartment" | "condo" | "commercial" | "land"; purpose: "sale" | "rent"; sub_city_id: string; neighborhood: string | null; lat: string | null; lng: string | null; is_negotiable: boolean; construction_status: "off_plan" | "under_construction" | "ready_to_move"; agent_display_name: string | null; available_from: string | null; rejection_reason: string | null; published_at: string | null; ranked_at: string | null; expires_at: string | null; created_at: string; updated_at: string; metadata: { bedrooms: number; bathrooms: number; kitchens: number | null; area_sqm: string | null; floor_count: number; is_furnished: boolean; woreda: string | null; has_parking: boolean; has_generator: boolean; has_water_tank: boolean; has_elevator: boolean; has_security_guard: boolean; has_balcony_terrace: boolean; nearby_schools: Array<string>; nearby_hospitals: Array<string>; nearby_markets: Array<string> } | null; pending_revision: { id: string; reasons: Array<string>; changes: { listing?: Record<string, string | number | boolean | null> }; created_at: string } | null };
   'locations.listCities': Array<{ id: string; name: string }>;
   'locations.listSubCities': Array<{ id: string; name: string; city_id: string; city_name: string }>;
+  'notifications.getPreferences': { locale: "en" | "am"; cells: Array<{ category: "messages" | "offers" | "viewings" | "listing_status" | "billing" | "security" | "saved_search_alerts" | "marketing"; channel: "in_app" | "push" | "email"; enabled: boolean; locked: boolean }> };
+  'notifications.setLocale': { locale: "en" | "am" };
+  'notifications.setPreference': { category: "messages" | "offers" | "viewings" | "listing_status" | "billing" | "security" | "saved_search_alerts" | "marketing"; channel: "in_app" | "push" | "email"; enabled: boolean; locked: boolean };
 };
 
 /** The endpoint-specific error codes, per contract. */
@@ -351,4 +360,7 @@ export type ContractErrors = {
   'listings.update': 'forbidden' | 'account_suspended' | 'invalid_title' | 'invalid_price' | 'invalid_sub_city' | 'invalid_coordinates' | 'invalid_date' | 'not_found' | 'invalid_status';
   'locations.listCities': never;
   'locations.listSubCities': never;
+  'notifications.getPreferences': 'unauthenticated' | 'forbidden';
+  'notifications.setLocale': 'unauthenticated' | 'forbidden' | 'account_suspended' | 'invalid_notification_locale';
+  'notifications.setPreference': 'unauthenticated' | 'forbidden' | 'account_suspended' | 'invalid_notification_preference' | 'notification_locked';
 };

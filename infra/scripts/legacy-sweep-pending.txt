@@ -19,7 +19,6 @@
 8 apps/portal/components/audit/AuditLogTable.tsx
 4 apps/portal/components/geography/SubCityManager.tsx
 5 apps/portal/components/notifications/NotificationBell.tsx
-4 apps/portal/components/settings/AccountSettings.tsx
 5 apps/portal/components/users/UserDetail.tsx
 1 apps/portal/components/users/UserManager.tsx
 2 apps/portal/lib/flags.test.ts
@@ -67,7 +66,7 @@
 4 packages/api-client/src/index.test.ts
 5 packages/api-client/src/index.ts
 1 packages/api-client/src/shared/phone.ts
-3 packages/api/src/account.ts
+1 packages/api/src/account.ts
 1 packages/api/src/core/authorize.ts
 6 packages/api/src/core/errors.ts
 1 packages/api/src/cron/listing-lifecycle.ts
@@ -78,12 +77,10 @@
 10 packages/api/src/geography.ts
 2 packages/api/src/modules/admin/__tests__/flags.test.ts
 2 packages/api/src/notifications.ts
-40 packages/api/src/notify-core.ts
 3 packages/api/src/observability.ts
 2 packages/api/src/public/listing-detail.ts
 3 packages/api/src/public/rate-limit.ts
 1 packages/api/src/public/session-errors.ts
-2 packages/api/src/push.ts
 1 packages/api/src/session-security.ts
 3 packages/api/src/system-config.ts
 1 packages/api/src/__tests__/errors.test.ts

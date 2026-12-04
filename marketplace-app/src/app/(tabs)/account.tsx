@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   BadgeCheck,
   Bell,
+  BellRing,
   Bookmark,
   ChevronRight,
   CalendarDays,
@@ -168,6 +169,12 @@ export default function AccountScreen() {
       label: 'Notifications',
       hint: unreadCount > 0 ? `${unreadCount} unread` : 'Renewals, replies & alerts',
       onPress: () => router.push('/notifications'),
+    },
+    {
+      icon: BellRing,
+      label: t('account.notificationSettings'),
+      hint: t('account.notificationSettingsHint'),
+      onPress: () => router.push('/notification-settings'),
     },
     { icon: ShieldCheck, label: 'Privacy Policy', onPress: () => router.push('/legal') },
     {

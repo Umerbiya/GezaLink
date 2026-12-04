@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pushCopy, pushForMessage, type MessagePushDeps, type PushCandidate } from '../jobs/message-push.ts';
+import { previewOf, pushForMessage, pushNotice, type MessagePushDeps, type PushCandidate, type PushNotice } from '../jobs/message-push.ts';
 import { Presence } from '../realtime/presence.ts';
 
 const base: PushCandidate = {
@@ -12,12 +12,11 @@ const base: PushCandidate = {
   deleted: false,
   conversation_status: 'open',
   recipient_active: true,
-  recipient_locale: 'en',
   already_read: false,
 };
 
 function deps(over: Partial<PushCandidate> | null, o: { present?: boolean; claim?: boolean } = {}) {
-  const pushed: Array<{ to: string; title: string; body: string; deepLink: string }> = [];
+  const pushed: Array<{ to: string; notice: PushNotice }> = [];
   const claims: Array<[string, string, number]> = [];
   const d: MessagePushDeps = {
     load: async () => (over === null ? null : { ...base, ...over }),
@@ -26,8 +25,8 @@ function deps(over: Partial<PushCandidate> | null, o: { present?: boolean; claim
       claims.push([c, r, w]);
       return o.claim ?? true;
     },
-    push: async (to, m) => {
-      pushed.push({ to, title: m.title, body: m.body, deepLink: m.deepLink });
+    push: async (to, notice) => {
+      pushed.push({ to, notice });
     },
   };
   return { d, pushed, claims };
@@ -36,10 +35,15 @@ function deps(over: Partial<PushCandidate> | null, o: { present?: boolean; claim
 const job = { message_id: 'm1', recipient_id: 'r1' };
 
 describe('message.push', () => {
-  it('sends a push with the sender, the listing and a deep link to the thread', async () => {
+  it('hands a chat message to notifications.send as message.new, with the sender, the listing and the thread', async () => {
     const { d, pushed, claims } = deps({});
     expect(await pushForMessage(job, d)).toBe('sent');
-    expect(pushed).toEqual([{ to: 'r1', title: 'Sara · 2-bed apartment, Bole', body: 'Is it still available?', deepLink: '/inbox/c1' }]);
+    expect(pushed).toEqual([
+      {
+        to: 'r1',
+        notice: { key: 'message.new', vars: { sender_name: 'Sara', listing_title: '2-bed apartment, Bole', preview: 'Is it still available?', photo: false }, conversationId: 'c1' },
+      },
+    ]);
     expect(claims).toEqual([['c1', 'r1', 120]]);
   });
 
@@ -79,15 +83,33 @@ describe('message.push', () => {
   });
 });
 
-describe('push copy', () => {
-  it('shortens a long message, collapses whitespace and says "Sent a photo" for an image with no caption, in both languages', () => {
-    expect(pushCopy({ ...base, body: 'a  b\n\nc' }).body).toBe('a b c');
-    const long = pushCopy({ ...base, body: 'word '.repeat(60) }).body;
+describe('what a message becomes', () => {
+  it('shortens a long preview and collapses whitespace; an image with no caption has no preview and is flagged as a photo', () => {
+    expect(previewOf('a  b\n\nc')).toBe('a b c');
+    const long = previewOf('word '.repeat(60));
     expect(long.length).toBeLessThanOrEqual(120);
     expect(long.endsWith('…')).toBe(true);
-    expect(pushCopy({ ...base, kind: 'image', body: null }).body).toBe('Sent a photo');
-    expect(pushCopy({ ...base, kind: 'image', body: null, recipient_locale: 'am' }).body).toBe('ፎቶ ልከዋል');
-    expect(pushCopy({ ...base, kind: 'image', body: 'the kitchen' }).body).toBe('the kitchen');
+    expect(previewOf(null)).toBe('');
+    expect(pushNotice({ ...base, kind: 'image', body: null })).toMatchObject({ key: 'message.new', vars: { preview: '', photo: true } });
+    expect(pushNotice({ ...base, kind: 'image', body: 'the kitchen' })).toMatchObject({ key: 'message.new', vars: { preview: 'the kitchen', photo: true } });
+  });
+
+  it('turns an offer card into offer.<event> with its amount, and a viewing card into viewing.<event> with its time', () => {
+    expect(pushNotice({ ...base, kind: 'offer', body: null, system_vars: { event: 'countered', amount: '12000.00' } })).toEqual({
+      key: 'offer.countered',
+      vars: { sender_name: 'Sara', listing_title: '2-bed apartment, Bole', amount: '12000.00' },
+      conversationId: 'c1',
+    });
+    expect(pushNotice({ ...base, kind: 'viewing', body: null, system_vars: { event: 'confirmed', starts_at: '2026-12-10T07:30:00.000Z' } })).toEqual({
+      key: 'viewing.confirmed',
+      vars: { sender_name: 'Sara', listing_title: '2-bed apartment, Bole', starts_at: '2026-12-10T07:30:00.000Z' },
+      conversationId: 'c1',
+    });
+  });
+
+  it('treats an offer with no event as submitted, and a card event this build does not know as a plain message', () => {
+    expect(pushNotice({ ...base, kind: 'offer', body: null, system_vars: null })).toMatchObject({ key: 'offer.submitted' });
+    expect(pushNotice({ ...base, kind: 'offer', body: 'x', system_vars: { event: 'teleported' } })).toMatchObject({ key: 'message.new' });
   });
 });
 

@@ -25,56 +25,15 @@ type PushMessage = {
   data?: Record<string, unknown>;
 };
 
-/** The per-user switches in `profiles.notification_prefs`; absent keys mean enabled. */
-type NotificationPrefs = { push_enabled?: boolean } & Partial<Record<'listings' | 'deals' | 'showings' | 'viewings' | 'account' | 'messages', boolean>>;
-
-/** Notification category a message belongs to, for per-user preference gating. */
-export type PushCategory = 'listings' | 'deals' | 'showings' | 'viewings' | 'account' | 'messages';
-
-type PushOptions = {
-  /** When set, recipients who disabled this category (or push entirely) are skipped. */
-  category?: PushCategory;
-};
-
-/**
- * Filter recipients down to those who still allow a push for this category.
- * Preferences default to enabled (null column / missing key). The in-app row is
- * unaffected — this only gates the Expo push courtesy layer.
- */
-async function allowedRecipients(ids: string[], category?: PushCategory): Promise<string[]> {
-  if (!category) return ids;
-  try {
-    const profiles = await prisma.profile.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, notification_prefs: true },
-    });
-    const prefById = new Map(profiles.map((p) => [p.id, (p.notification_prefs ?? null) as NotificationPrefs | null]));
-    return ids.filter((id) => {
-      const prefs = prefById.get(id);
-      if (!prefs) return true; // no prefs row → all enabled
-      if (prefs.push_enabled === false) return false; // master switch off
-      return prefs[category] !== false; // category off → skip
-    });
-  } catch {
-    return ids; // on any error, don't suppress delivery
-  }
-}
-
 /**
  * Send an Expo push to every device registered for the given profile(s).
  * Silently no-ops when there are no tokens or the request fails.
- * Pass `opts.category` to honor per-user notification preferences.
+ *
+ * A transport only: whether this person wants this notice is decided by `notifications.send` (`_notification_allowed`) before it gets here.
  */
-export async function sendExpoPush(
-  profileIds: string[],
-  message: PushMessage,
-  opts?: PushOptions,
-): Promise<void> {
+export async function sendExpoPush(profileIds: string[], message: PushMessage): Promise<void> {
   try {
-    let ids = Array.from(new Set(profileIds.filter(Boolean)));
-    if (ids.length === 0) return;
-
-    ids = await allowedRecipients(ids, opts?.category);
+    const ids = Array.from(new Set(profileIds.filter(Boolean)));
     if (ids.length === 0) return;
 
     const rows = await prisma.devicePushToken.findMany({

@@ -45,6 +45,10 @@
       "types": "./src/messaging/index.ts",
       "default": "./src/messaging/index.ts"
     },
+    "./notifications": {
+      "types": "./src/notifications/index.ts",
+      "default": "./src/notifications/index.ts"
+    },
     "./offers": {
       "types": "./src/offers/index.ts",
       "default": "./src/offers/index.ts"

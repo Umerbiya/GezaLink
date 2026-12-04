@@ -1,12 +1,12 @@
 import { prisma } from '@Gezalink/database';
 import { buildWhere, SearchFilters } from '../public/search';
-import { sendExpoPush } from '../push';
+import { sendNotification } from '../notify-core';
 
 /**
  * Saved-search new-match alerts (W59 / F2). For each `SavedSearch`, count the
  * listings that match its stored filters AND were activated since the last alert
- * (or since the search was saved). If any, write an in-app notification, fire a
- * best-effort push, and advance `last_notified_at`.
+ * (or since the search was saved). If any, send `saved_search.alert` (S5.5: the
+ * bell row and the push, unless the person switched them off) and advance `last_notified_at`.
  *
  * The match set is computed with a direct `listing.count` over `buildWhere(...)`
  * (the same predicate the public search uses) rather than paging `searchListings`
@@ -39,37 +39,17 @@ export async function processSavedSearchesCron() {
 
       if (newMatchCount === 0) continue;
 
-      // Web opens the results from the saved-searches page; mobile deep-links the
-      // same route into its own tab.
-      const deepLink = '/saved-searches';
-      const title = `New properties matching "${search.name}"`;
-      const body = `We found ${newMatchCount} new propert${newMatchCount === 1 ? 'y' : 'ies'} that match your saved search.`;
-
-      await prisma.inAppNotification.create({
-        data: {
-          recipient_id: search.profile_id,
-          title,
-          body,
-          is_read: false,
-          template_id: 'saved_search_alert',
-          deep_link: deepLink,
-          payload: {
-            type: 'saved_search_alert',
-            saved_search_id: search.id,
-          },
-        },
+      // The bell row, the push, the person's language and their saved-search preference are `notifications.send`'s (key `saved_search.alert`).
+      // It runs first: when it throws, `last_notified_at` does not move and the next run tries this search again.
+      await sendNotification('saved_search.alert', search.profile_id, { search_name: search.name, count: newMatchCount }, {
+        entityId: search.id,
+        // a retry of this very run (the update below failed) does not send the same alert twice
+        dedupeKey: `saved_search:${search.id}:${sinceDate.getTime()}`,
       });
 
       await prisma.savedSearch.update({
         where: { id: search.id },
         data: { last_notified_at: new Date() },
-      });
-
-      // Push banner (best-effort).
-      await sendExpoPush([search.profile_id], {
-        title,
-        body,
-        data: { deepLink, template: 'saved_search_alert', savedSearchId: search.id },
       });
 
       console.log(`Notified profile ${search.profile_id} for search ${search.id} (${newMatchCount} new matches)`);

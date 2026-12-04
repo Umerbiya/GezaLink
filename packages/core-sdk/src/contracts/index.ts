@@ -12,6 +12,7 @@ import * as engagement from './engagement';
 import * as identity from './identity';
 import * as listings from './listings';
 import * as locations from './locations';
+import * as notifications from './notifications';
 
 export { defineEndpoint, UNIVERSAL_ERRORS, z } from './define';
 export type {
@@ -103,6 +104,9 @@ export const contracts = {
   'listings.update': listings.update,
   'locations.listCities': locations.listCities,
   'locations.listSubCities': locations.listSubCities,
+  'notifications.getPreferences': notifications.getPreferences,
+  'notifications.setLocale': notifications.setLocale,
+  'notifications.setPreference': notifications.setPreference,
 } as const;
 
 export type ContractName = keyof typeof contracts;

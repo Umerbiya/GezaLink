@@ -4,7 +4,7 @@
  * Self-service account settings (pr.web-portal Settings §).
  *
  * Every portal staff member — regardless of role — manages their own basic
- * account here: display name, contact phone, notification channel preferences,
+ * account here: display name, contact phone,
  * and password. Role-specific *operational* settings (a SubCity Admin's payout
  * bank details, a Super Admin's platform financial knobs) live in their own
  * modules (subcity-profile.ts, system-config) and are surfaced from the Settings
@@ -25,17 +25,6 @@ import { getServerSession } from './auth';
 import { auth } from './auth-server';
 import { getMyProfile } from './profile';
 import { requireRecentReauth, clearReauth } from './session-security';
-
-// Categories the mobile/push layer honors (mirror of PushCategory in push.ts).
-export type NotificationPrefs = {
-  push_enabled?: boolean;
-  listings?: boolean;
-  deals?: boolean;
-  showings?: boolean;
-  /** Viewing reminders (S5.3). */
-  viewings?: boolean;
-  account?: boolean;
-};
 
 function normalizeEthiopianPhone(phone: string): string {
   const trimmed = phone.trim();
@@ -70,7 +59,6 @@ export async function getMyAccount() {
         phone_number: true,
         avatar_url: true,
         status: true,
-        notification_prefs: true,
       },
     });
     if (!profile) return err('NOT_FOUND', 'Profile not found.');
@@ -83,7 +71,6 @@ export async function getMyAccount() {
       avatar_url: profile.avatar_url,
       status: profile.status as string,
       email: user.email ?? null,
-      notification_prefs: (profile.notification_prefs ?? {}) as NotificationPrefs,
     });
   } catch (e) {
     console.error('[getMyAccount]', e);
@@ -152,44 +139,6 @@ export async function updateMyProfile(input: {
     return ok({ full_name, phone_number });
   } catch (e) {
     console.error('[updateMyProfile]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Update: notification channel preferences
-// ---------------------------------------------------------------------------
-
-// permissions: n/a — own rows only: every read and write is keyed on the signed-in user's own id
-export async function updateMyNotificationPrefs(
-  prefs: NotificationPrefs,
-): Promise<ServerActionResult<NotificationPrefs>> {
-  try {
-    const { data: caller, error } = await getMyProfile();
-    if (error || !caller) return err('UNAUTHORIZED', 'You are not signed in.');
-
-    const existing = await prisma.profile.findUnique({
-      where: { id: caller.id },
-      select: { notification_prefs: true },
-    });
-    const current = (existing?.notification_prefs ?? {}) as NotificationPrefs;
-
-    // Only persist known boolean keys — never let an arbitrary JSON blob through.
-    const allowed: (keyof NotificationPrefs)[] = ['push_enabled', 'listings', 'deals', 'showings', 'viewings', 'account'];
-    const merged: NotificationPrefs = { ...current };
-    for (const key of allowed) {
-      if (typeof prefs[key] === 'boolean') merged[key] = prefs[key];
-    }
-
-    await prisma.profile.update({
-      where: { id: caller.id },
-      data: { notification_prefs: merged as any },
-    });
-
-    revalidatePath('/admin/settings/account');
-    return ok(merged);
-  } catch (e) {
-    console.error('[updateMyNotificationPrefs]', e);
     return err('INTERNAL', 'An unexpected error occurred');
   }
 }

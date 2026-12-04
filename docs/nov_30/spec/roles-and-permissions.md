@@ -57,6 +57,7 @@ The legend matches `docs/architecture/permission-matrix.md`: ✓ = allowed, **ow
 | `conversation.start` / `message.send` | ✓ | own thread | ✗ | ✗ | ✗ |
 | `conversation.read_reported` | ✗ | ✗ | ✓ (only threads with an open report) | ✗ | ✓ |
 | `user.block` | ✓ | ✓ | ✗ | ✗ | ✗ |
+| `notification.preferences` (S5.5) | own | own | own | own | own |
 | `offer.submit` / `offer.withdraw` / `offer.counter` (seeker side) | ✓ | ✗ (own listing) | ✗ | ✗ | ✗ |
 | `offer.accept` / `offer.decline` / `offer.counter` (lister side) | ✗ | own | ✗ | ✗ | ✗ |
 | `viewing.request` / `viewing.cancel` (seeker) | ✓ | ✗ (own listing) | ✗ | ✗ | ✗ |

@@ -25,7 +25,7 @@ describe('outbox drain', () => {
     const handler = vi.fn(async () => undefined);
     const { store, calls } = fakeStore([job(1, 'push.offer')]);
     const r = await drain(store, { 'push.offer': handler }, 50);
-    expect(handler).toHaveBeenCalledWith({ id: 'x' });
+    expect(handler).toHaveBeenCalledWith({ id: 'x' }, { jobId: '1' });
     expect(calls.done).toEqual([1n]);
     expect(r).toMatchObject({ claimed: 1, handled: 1, failed: 0, deferred: 0, unhandled: 0, byKind: { 'push.offer': 1 } });
   });

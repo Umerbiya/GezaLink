@@ -59,7 +59,7 @@ export async function drain(
     }
 
     try {
-      await handler(job.payload);
+      await handler(job.payload, { jobId: String(job.id) });
       await store.markDone(job.id);
       out.handled++;
     } catch (e) {

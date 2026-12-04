@@ -113,6 +113,8 @@ enum NotificationChannel {
   telegram
   whatsapp
   in_app
+  push
+  email
 
   @@schema("public")
 }
@@ -1213,6 +1215,9 @@ model NotificationLog {
   retry_count Int     @default(0)
   alert_sent  Boolean @default(false)
 
+  /// S5.5: makes one delivery idempotent (`<job>:<channel>`); `notifications.send` claims it with ON CONFLICT.
+  dedupe_key String? @unique
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([entity_type, entity_id])
@@ -1220,6 +1225,41 @@ model NotificationLog {
   @@index([recipient])
   @@index([status, retry_count]) // used by retry cron
   @@map("notification_logs")
+  @@schema("public")
+}
+
+/// S5.5: the words of every notice, one row per (key, channel, locale), with `{{placeholder}}` slots. Seeded from the code catalog
+/// (`modules/notifications/templates.ts`); Admin edits wording only (a trigger refuses the other columns and any placeholder the key does not
+/// declare). Closed to every application role: `notifications.send` reads it as the service role.
+model NotificationTemplate {
+  key               String
+  channel           String
+  locale            String
+  category          String
+  title             String
+  body              String
+  deep_link_pattern String
+  web_link_pattern  String
+  variables         String[]
+  updated_at        DateTime @default(now()) @db.Timestamptz(6)
+  updated_by        String?  @db.Uuid
+
+  @@id([key, channel, locale])
+  @@map("notification_templates")
+  @@schema("public")
+}
+
+/// S5.5: one row per explicit choice. A missing row is the category's default (on, except marketing); billing and security are locked on (CHECK).
+/// Written only by `_set_notification_preference`; a person reads their own rows through row security.
+model NotificationPreference {
+  profile_id String   @db.Uuid
+  category   String
+  channel    String
+  enabled    Boolean
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([profile_id, category, channel])
+  @@map("notification_preferences")
   @@schema("public")
 }
 

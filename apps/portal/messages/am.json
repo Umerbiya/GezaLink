@@ -332,6 +332,7 @@
     "navOffers": "የእኔ ቅናሾች",
     "navViewings": "የእኔ ጉብኝቶች",
     "navNotifications": "ማሳወቂያዎች",
+    "navNotificationSettings": "የማሳወቂያ ቅንብሮች",
     "navSavedHomes": "የተቀመጡ ቤቶች",
     "navSavedSearches": "የተቀመጡ ፍለጋዎች",
     "navProfile": "መገለጫ",
@@ -2010,5 +2011,73 @@
     "upsellTitle": "አዝማሚያውን እና ከሌሎች ጋር ያለዎትን ንጽጽር ይመልከቱ",
     "upsellBody": "ትንታኔን የሚያካትቱ ዕቅዶች የ30 ወይም የ90 ቀን አዝማሚያ፣ እይታዎችዎ ከየት እንደመጡ እና ከተመሳሳይ ዝርዝሮች ጋር ንጽጽር ይጨምራሉ።",
     "upsellCta": "ዕቅዶችን ይመልከቱ"
+  },
+  "notificationPrefs": {
+    "metaTitle": "የማሳወቂያ ቅንብሮች",
+    "title": "የማሳወቂያ ቅንብሮች",
+    "subtitle": "ምን፣ በየትኛው መንገድ እና በየትኛው ቋንቋ እንደሚደርስዎ ይምረጡ።",
+    "loading": "ቅንብሮችዎ በመጫን ላይ ናቸው።",
+    "languageTitle": "የማሳወቂያዎችዎ ቋንቋ",
+    "languageHint": "ማሳወቂያዎች፣ የግፋ መልእክቶች እና ኢሜይሎች በዚህ ቋንቋ ይጻፋሉ።",
+    "locales": {
+      "en": "English",
+      "am": "አማርኛ"
+    },
+    "matrixTitle": "የሚደርስዎት",
+    "lockedRule": "የክፍያና የደህንነት ማሳወቂያዎች ሁልጊዜ ክፍት ናቸው። ስለ ክፍያዎችና ስለ መለያዎ ስለሚያሳውቁ ሊዘጉ አይችሉም።",
+    "categoryHeading": "ማሳወቂያ",
+    "channels": {
+      "in_app": "በመተግበሪያው ውስጥ",
+      "push": "የግፋ መልእክት",
+      "email": "ኢሜይል"
+    },
+    "alwaysOn": "ሁልጊዜ ክፍት",
+    "offByDefault": "እስኪከፍቱት ድረስ ዝግ ነው።",
+    "notApplicable": "ለዚህ ማሳወቂያ አይገኝም",
+    "switchLabel": "{category}፣ {channel}",
+    "saved": "ተቀምጧል።",
+    "categories": {
+      "messages": {
+        "title": "መልእክቶች",
+        "hint": "በውይይቶችዎ ውስጥ አዲስ መልእክት። ያልተነበቡ መልእክቶች ከ12 ሰዓት በኋላ በኢሜይል ይላካሉ።"
+      },
+      "offers": {
+        "title": "ቅናሾች",
+        "hint": "በዝርዝርዎ ላይ የቀረበ ቅናሽ፣ ተቃራኒ ቅናሽ፣ እና ባቀረቡት ቅናሽ ላይ የሚሆነው።"
+      },
+      "viewings": {
+        "title": "ቀጠሮዎች",
+        "hint": "የቀጠሮ ጥያቄዎች፣ ማረጋገጫዎችና ማስታወሻዎች።"
+      },
+      "listing_status": {
+        "title": "የዝርዝር ሁኔታ",
+        "hint": "ዝርዝር ሲጸድቅ ወይም ማስተካከያ ሲፈልግ፣ ሊያበቃ ሲል፣ ወይም ማስተዋወቂያ ሲጀምር ወይም ሲያበቃ።"
+      },
+      "billing": {
+        "title": "ክፍያ",
+        "hint": "ክፍያዎች፣ ደረሰኞች፣ ተመላሾችና ዕቅድዎ።"
+      },
+      "security": {
+        "title": "ደህንነትና ማረጋገጫ",
+        "hint": "የመታወቂያ ማረጋገጫዎና የተረጋገጠ ምልክቶችዎ።"
+      },
+      "saved_search_alerts": {
+        "title": "የተቀመጡ ፍለጋዎች ማሳወቂያ",
+        "hint": "ካስቀመጡት ፍለጋ ጋር የሚጣጣሙ አዳዲስ ንብረቶች።"
+      },
+      "marketing": {
+        "title": "ዜናና ቅናሾች",
+        "hint": "ከGezalink የሚመጡ ምክሮችና ዜናዎች።"
+      }
+    },
+    "errors": {
+      "generic": "ማስቀመጥ አልቻልንም። ግንኙነትዎን ይፈትሹና እንደገና ይሞክሩ።",
+      "unauthenticated": "የማሳወቂያ ቅንብሮችዎን ለመቀየር ይግቡ።",
+      "forbidden": "እነዚህን ቅንብሮች መቀየር አይችሉም።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ቅንብሮቹን ማየት ይችላሉ እንጂ መቀየር አይችሉም።",
+      "notification_locked": "የክፍያና የደህንነት ማሳወቂያዎች ሊዘጉ አይችሉም።",
+      "invalid_notification_preference": "ይህ ቅንብር የለም። ገጹን እንደገና ከፍተው ይሞክሩ።",
+      "invalid_notification_locale": "ይህ ቋንቋ አይገኝም።"
+    }
   }
 }

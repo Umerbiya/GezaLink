@@ -265,6 +265,10 @@ const MATRIX = {
   'user.block':
     row('user.block', 'write',
       [YES,                                                YES,          NO,                NO,       NO]),
+  // S5.5: every role has a bell, so every role keeps its own switches. `own`: the preferences are the actor's (a suspended account reads, never writes).
+  'notification.preferences':
+    row('notification.preferences', 'write',
+      [note(OWN, 'own preferences'),                       note(OWN, 'own preferences'), note(OWN, 'own preferences'), note(OWN, 'own preferences'), note(OWN, 'own preferences')]),
 
   // ── Offers ────────────────────────────────────────────────────────────────
   'offer.submit':

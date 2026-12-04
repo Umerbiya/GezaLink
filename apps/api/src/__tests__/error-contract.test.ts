@@ -52,6 +52,8 @@ const CLIENT_MAPS = [
   ['marketplace-app/src/lib/offer-errors.ts', 'ERROR_MESSAGES'],
   // S5.3: the viewing screens' map (the codes of the viewing contracts).
   ['marketplace-app/src/lib/viewing-errors.ts', 'ERROR_MESSAGES'],
+  // S5.5: the preference centre's map (the codes of the `notifications.*` contracts).
+  ['marketplace-app/src/lib/notification-errors.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 
@@ -182,7 +184,9 @@ describe('error contract / every client key is producible', () => {
     // viewing_slot_not_offered, viewing_slot_passed, viewing_not_over, viewing_not_confirmed, invalid_viewing, cannot_view_own_listing).
     // 92 → 97 in S5.4: `src/lib/chat-errors.ts`, the five codes of the contact and analytics contracts that no other map names
     // (cannot_reveal_own_listing, lister_phone_unavailable, reveal_limit_reached, analytics_not_in_plan, too_many_events).
-    expect(clientKeys.size).toBe(97);
+    // 97 → 100 in S5.5: `src/lib/notification-errors.ts`, the three new codes of the preference centre (notification_locked,
+    // invalid_notification_preference, invalid_notification_locale); the other three it names were already in another map.
+    expect(clientKeys.size).toBe(100);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

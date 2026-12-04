@@ -20,7 +20,8 @@ import { renderInvoiceJob } from './render-invoice.ts';
 import { reviewListingJob } from './review-listing.ts';
 import { sendNotificationJob } from './send-notification.ts';
 
-export type JobHandler = (payload: Record<string, unknown>) => Promise<void>;
+/** `jobId` lets a handler make its side effects idempotent: a job that is released and retried is the same job. */
+export type JobHandler = (payload: Record<string, unknown>, ctx?: { jobId: string }) => Promise<void>;
 
 export const MAX_ATTEMPTS = 5;
 

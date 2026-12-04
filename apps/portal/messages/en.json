@@ -332,6 +332,7 @@
     "navOffers": "My offers",
     "navViewings": "My viewings",
     "navNotifications": "Notifications",
+    "navNotificationSettings": "Notification settings",
     "navSavedHomes": "Saved Homes",
     "navSavedSearches": "Saved Searches",
     "navProfile": "Profile",
@@ -2010,5 +2011,73 @@
     "upsellTitle": "See the trend and how you compare",
     "upsellBody": "Plans with analytics add a 30 or 90 day trend, where your views come from, and a comparison with similar listings.",
     "upsellCta": "See plans"
+  },
+  "notificationPrefs": {
+    "metaTitle": "Notification settings",
+    "title": "Notification settings",
+    "subtitle": "Choose what reaches you, where, and in which language.",
+    "loading": "Loading your settings.",
+    "languageTitle": "Language of your notices",
+    "languageHint": "Notices, push messages and emails are written in this language.",
+    "locales": {
+      "en": "English",
+      "am": "አማርኛ"
+    },
+    "matrixTitle": "What you receive",
+    "lockedRule": "Billing and security notices are always on. They tell you about payments and about your account, so they cannot be switched off.",
+    "categoryHeading": "Notice",
+    "channels": {
+      "in_app": "In the app",
+      "push": "Push",
+      "email": "Email"
+    },
+    "alwaysOn": "Always on",
+    "offByDefault": "Off until you turn it on.",
+    "notApplicable": "Not available for this notice",
+    "switchLabel": "{category}, {channel}",
+    "saved": "Saved.",
+    "categories": {
+      "messages": {
+        "title": "Messages",
+        "hint": "A new message in one of your conversations. Unread messages are also emailed after 12 hours."
+      },
+      "offers": {
+        "title": "Offers",
+        "hint": "An offer on your listing, a counter-offer, and what happens to an offer you made."
+      },
+      "viewings": {
+        "title": "Viewings",
+        "hint": "Viewing requests, confirmations and reminders."
+      },
+      "listing_status": {
+        "title": "Listing status",
+        "hint": "A listing was approved or needs changes, is about to end, or has a boost starting or ending."
+      },
+      "billing": {
+        "title": "Billing",
+        "hint": "Payments, receipts, refunds and your plan."
+      },
+      "security": {
+        "title": "Security and verification",
+        "hint": "Your identity check and your Verified badges."
+      },
+      "saved_search_alerts": {
+        "title": "Saved search alerts",
+        "hint": "New properties that match a search you saved."
+      },
+      "marketing": {
+        "title": "News and offers",
+        "hint": "Tips and news from Gezalink."
+      }
+    },
+    "errors": {
+      "generic": "We could not save that. Check your connection and try again.",
+      "unauthenticated": "Sign in to change your notification settings.",
+      "forbidden": "You cannot change these settings.",
+      "account_suspended": "Your account is suspended, so you can read these settings but not change them.",
+      "notification_locked": "Billing and security notices cannot be switched off.",
+      "invalid_notification_preference": "That setting does not exist. Reload the page and try again.",
+      "invalid_notification_locale": "That language is not available."
+    }
   }
 }

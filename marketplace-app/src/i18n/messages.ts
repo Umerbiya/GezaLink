@@ -1,6 +1,7 @@
 import { chatAm, chatEn } from './chat-messages';
 import { contactAm, contactEn } from './contact-messages';
 import { listerAm, listerEn } from './lister-messages';
+import { notificationAm, notificationEn } from './notification-messages';
 import { offerAm, offerEn } from './offer-messages';
 import { viewingAm, viewingEn } from './viewing-messages';
 
@@ -517,6 +518,7 @@ export const messages = {
     ...contactEn,
     ...offerEn,
     ...viewingEn,
+    ...notificationEn,
   },
   am: {
     'tabs.explore': 'አስስ',
@@ -1018,6 +1020,7 @@ export const messages = {
     ...contactAm,
     ...offerAm,
     ...viewingAm,
+    ...notificationAm,
   },
 } as const;
 

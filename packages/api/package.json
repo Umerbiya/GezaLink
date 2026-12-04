@@ -13,6 +13,7 @@
     "./modules/identity/actions": "./src/modules/identity/actions.ts",
     "./modules/billing/actions": "./src/modules/billing/actions.ts",
     "./modules/engagement/actions": "./src/modules/engagement/actions.ts",
+    "./modules/notifications/actions": "./src/modules/notifications/actions.ts",
     "./modules/billing/invoice-pdf": "./src/modules/billing/invoice-pdf.ts",
     "./modules/*": "./src/modules/*/index.ts",
     "./domain": "./src/domain/index.ts",
@@ -43,6 +44,7 @@
     "./public/tenant-account": "./src/public/tenant-account.ts",
     "./public/pricing": "./src/public/pricing.ts",
     "./push": "./src/push.ts",
+    "./notify-core": "./src/notify-core.ts",
     "./sms": "./src/sms.ts",
     "./email": "./src/email.ts",
     "./sanitize": "./src/sanitize.ts",
@@ -72,7 +74,8 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "generate:notification-seed": "tsx scripts/generate-notification-seed.ts"
   },
   "devDependencies": {
     "@types/pg": "^8.20.0",
