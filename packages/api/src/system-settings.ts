@@ -11,7 +11,7 @@
  *
  * The table is append-only: the current row is the newest. A 60 s in-process cache keeps the
  * hourly crons and the hot verify path from querying it per call; `invalidateSystemSettings()`
- * is called by `updateSystemConfig` so an edit is visible to this process at once (other
+ * is called by the settings save (`modules/admin/settings.ts`) so an edit is visible to this process at once (other
  * processes see it within the cache window).
  */
 import { prisma } from '@Gezalink/database';
@@ -75,35 +75,4 @@ export async function getSystemSettings(db?: ConfigReader, now: number = Date.no
   }
   if (!db) cached = { at: now, value };
   return value;
-}
-
-/** Inclusive bounds, mirroring the `ck_sysconfig_*` CHECK constraints. */
-export const SYSTEM_SETTING_BOUNDS: Readonly<Record<keyof SystemSettings, { min: number; max: number; integer: boolean; label: string }>> = {
-  offer_counter_cap: { min: 1, max: 50, integer: true, label: 'Counter-offers per side' },
-  offer_response_hours: { min: 1, max: 720, integer: true, label: 'Offer response time (hours)' },
-  spot_check_rate: { min: 0, max: 1, integer: false, label: 'Spot-check rate' },
-  vat_rate: { min: 0, max: 1, integer: false, label: 'VAT rate' },
-  free_window_duration_days: { min: 1, max: 365, integer: true, label: 'Free-window listing duration (days)' },
-  premium_slots_per_page: { min: 1, max: 10, integer: true, label: 'Premium places per search page' },
-  featured_slots_per_city: { min: 1, max: 20, integer: true, label: 'Featured places per city' },
-  reveal_daily_limit: { min: 1, max: 1000, integer: true, label: 'Phone reveals per member per day' },
-};
-
-/** Validates a partial update against the bounds. */
-export function validateSettingsPatch(
-  patch: Partial<SystemSettings>,
-  _current?: Partial<Record<keyof SystemSettings, unknown>>,
-): { data: Partial<SystemSettings> } | { error: string } {
-  void _current;
-  const out: Partial<SystemSettings> = {};
-  for (const key of SYSTEM_SETTING_KEYS) {
-    const v = patch[key];
-    if (v === undefined) continue;
-    const b = SYSTEM_SETTING_BOUNDS[key];
-    if (typeof v !== 'number' || !Number.isFinite(v) || (b.integer && !Number.isInteger(v)) || v < b.min || v > b.max) {
-      return { error: `${b.label} must be ${b.integer ? 'a whole number' : 'a number'} between ${b.min} and ${b.max}.` };
-    }
-    out[key] = v;
-  }
-  return { data: out };
 }

@@ -14,3 +14,10 @@ export {
   FLAG_CACHE_TTL_MS,
 } from './flags';
 export type { FlagActor } from './flags';
+export { getAdminDashboard } from './dashboard';
+export type { AdminDashboard, ModerationTiles, MonetizationTiles, PaymentTiles, PlatformTiles } from './dashboard';
+export { getFlagHistory, listFlagsAdmin, setFlag } from './flag-admin';
+export type { FlagAdminRow, FlagAudienceValue, FlagHistoryRow } from './flag-admin';
+export { getSettings, getSettingsHistory, saveSettings } from './settings';
+export type { SaveSettingsInput, SaveSettingsResult, SettingsVersion, SettingsView } from './settings';
+export { FUNNEL_DAYS, MODERATION_SLA_HOURS, PAYMENT_SLA_HOURS, VERIFICATION_SLA_HOURS } from './rules';

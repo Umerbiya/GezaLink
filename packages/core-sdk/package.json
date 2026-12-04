@@ -60,6 +60,10 @@
     "./contact": {
       "types": "./src/contact/index.ts",
       "default": "./src/contact/index.ts"
+    },
+    "./settings": {
+      "types": "./src/settings/index.ts",
+      "default": "./src/settings/index.ts"
     }
   },
   "scripts": {

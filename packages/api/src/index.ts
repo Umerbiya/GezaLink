@@ -7,13 +7,11 @@ export * from './users';
 export * from './listings';
 export * from './media';
 // NOT re-exported here: ./system-config-core imports prisma and this barrel is imported by client components.
-// Callers inside packages/api import it by relative path.
-export * from './system-config';
+// Callers inside packages/api import it by relative path. (The settings editor is `modules/admin/settings.ts`, S6.1.)
 export * from './session-security';
 export * from './role-assignment';
 export * from './listing-reports';
 export * from './audit';
-export * from './dashboard';
 export * from './notifications';
 // NOT re-exported here: ./notify-core reaches ./cron/notification-retry, which imports 'server-only'.
 // This barrel is imported by client components (NotificationBell), so re-exporting it breaks `next build`.

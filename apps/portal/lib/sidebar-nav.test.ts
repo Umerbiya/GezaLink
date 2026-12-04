@@ -11,6 +11,7 @@ const KEPT_HREFS = new Set([
   '/admin/geography',
   '/admin/users/administrative',
   '/admin/users/tenants',
+  '/admin/flags',
   '/admin/listings',
   '/admin/moderation/listings',
   '/admin/moderation/reports',
@@ -24,7 +25,6 @@ const KEPT_HREFS = new Set([
   '/admin/bank-accounts',
   '/admin/audit',
   '/admin/notifications',
-  '/admin/system-config',
   '/admin/settings',
 ]);
 
@@ -77,13 +77,15 @@ describe('sidebar navigation', () => {
     }
   });
 
-  it('every role keeps the dashboard and notifications; only admin is shown settings, system config and audit', () => {
+  it('every role keeps the dashboard and notifications; only admin is shown settings, flags, audit, locations and staff', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
       expect(hrefs, role).toEqual(expect.arrayContaining(['/admin', '/admin/notifications']));
-      for (const href of ['/admin/settings', '/admin/system-config', '/admin/audit', '/admin/geography']) {
+      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/geography', '/admin/users/administrative']) {
         expect(hrefs.includes(href), `${role} / ${href}`).toBe(role === 'admin');
       }
+      // the v1 name of settings is a redirect now, never a link
+      expect(hrefs.includes('/admin/system-config'), role).toBe(false);
     }
   });
 
@@ -101,10 +103,49 @@ describe('sidebar navigation', () => {
     }
   });
 
-  it('the users pages are shown to all three (finance read-only)', () => {
+  it('the members page is shown to all three (finance read-only)', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
-      expect(hrefs, role).toEqual(expect.arrayContaining(['/admin/users/administrative', '/admin/users/tenants']));
+      expect(hrefs.includes('/admin/users/tenants'), role).toBe(true);
     }
+  });
+});
+
+// S6.1: the navigation, role by role, written out in full from spec/roles-and-permissions.md §4 and the stage plan's IA.
+describe('the information architecture, per role (spec §4)', () => {
+  const labels = (role: string) => visibleNavSections(role).map((s) => `${s.label}: ${s.items.map((i) => i.name).join(', ')}`);
+
+  it('admin sees every section', () => {
+    expect(labels('admin')).toEqual([
+      'Overview: Dashboard',
+      'Moderation: Listings, Reports, Verifications, All listings',
+      'Payments: Queue, Orders, Invoices, Revenue',
+      'Catalog: Prices, Plans, Bank accounts',
+      'People: Users, Staff',
+      'Platform: Locations, Settings, Flags, Audit, Notifications',
+    ]);
+  });
+
+  it('moderator sees moderation and members, and no money, no catalog, no platform settings', () => {
+    expect(labels('moderator')).toEqual([
+      'Overview: Dashboard',
+      'Moderation: Listings, Reports, Verifications, All listings',
+      'People: Users',
+      'Platform: Notifications',
+    ]);
+  });
+
+  it('finance sees payments, the catalog to read, and members to read', () => {
+    expect(labels('finance')).toEqual([
+      'Overview: Dashboard',
+      'Payments: Queue, Orders, Invoices, Revenue',
+      'Catalog: Prices, Plans, Bank accounts',
+      'People: Users',
+      'Platform: Notifications',
+    ]);
+  });
+
+  it('a section header never appears with nothing under it', () => {
+    for (const role of ROLES) for (const section of visibleNavSections(role)) expect(section.items.length, `${role} ${section.label}`).toBeGreaterThan(0);
   });
 });

@@ -2,6 +2,8 @@
 
 Staff console services, audit trail, feature flags (`flags.ts`, S0.2: `isEnabled`, 30 s cache, audience = roles | profile_ids | percent, OR-ed), system configuration and the city / sub-city reference data.
 
+S6.1 adds the console's three services: `dashboard.ts` (role-aware counts), `flag-admin.ts` (list, toggle, history of flags) and `settings.ts` (the grouped configuration editor with version history), their constants in `rules.ts` and their wrappers in `actions.ts`. All go through Admin-only or staff-only SQL doors (`_flags_admin_list`, `_set_feature_flag`, `_settings_save`, `_dash_*`, ...); see `docs/ops/admin-console.md`.
+
 | | |
 |---|---|
 | **Owns (tables)** | `audit_logs`, `feature_flags`, `system_configuration`, `cities`, `sub_cities` |

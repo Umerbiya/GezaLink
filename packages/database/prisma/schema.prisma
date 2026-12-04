@@ -1347,7 +1347,7 @@ model SystemConfiguration {
   spot_check_rate Decimal @default(0.200) @db.Decimal(4, 3)
 
   /// S3.2: the text-policy lists. A hit on a banned word FAILS the check, a flagged word WARNS. English matches on word
-  /// boundaries, Amharic anywhere in the word. Carried into every new version by `updateSystemConfig`.
+  /// boundaries, Amharic anywhere in the word. Carried into every new version by the SQL door `_settings_save`, which copies the whole row.
   banned_words_en  String[] @default(["western union", "moneygram", "wire transfer", "advance payment", "pay before viewing", "deposit before viewing", "send me money", "send money", "gift card", "bitcoin", "crypto", "guaranteed returns", "investment opportunity"])
   banned_words_am  String[] @default(["ዌስተርን ዩኒየን", "ቅድሚያ ክፍያ", "ገንዘብ ላኩ", "ቢትኮይን"])
   flagged_words_en String[] @default(["commission", "broker fee", "agent fee", "brokerage"])
@@ -1364,7 +1364,7 @@ model SystemConfiguration {
 
   /// S4.3 (spec monetization §6, decision D19): the free-launch-window switch. false until Stage 7: a listing submit that finds no
   /// slot mints a `grant` slot of `free_window_duration_days` instead of asking for payment. Read through `_cfg('billing_enforce')`
-  /// (1 or 0) in SQL and `isBillingEnforced()` in TypeScript. Carried into every new version by `updateSystemConfig`.
+  /// (1 or 0) in SQL and `isBillingEnforced()` in TypeScript. Carried into every new version by the SQL door `_settings_save`, which copies the whole row.
   billing_enforce           Boolean @default(false)
   free_window_duration_days Int     @default(30)
 

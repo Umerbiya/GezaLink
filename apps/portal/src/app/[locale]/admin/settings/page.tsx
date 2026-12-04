@@ -1,99 +1,30 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { getMyProfile } from '@Gezalink/api';
-import {
-  Card, CardContent, CardHeader, CardTitle, CardDescription,
-} from '@/components/ui/card';
-import {
-  User, SlidersHorizontal, CreditCard, ChevronRight,
-} from 'lucide-react';
+import { getSettingsAction, getSettingsHistoryAction } from '@Gezalink/api/modules/admin/actions';
 
-export const metadata = {
-  title: 'Settings | Gezalink Portal',
-};
+import { BillingPage, BillingUnavailable } from '@/components/billing/BillingPage';
+import { SettingsEditor } from '@/components/settings/SettingsEditor';
+import { SettingsHistory } from '@/components/settings/SettingsHistory';
+
+export const metadata = { title: 'Settings | Gezalink Portal' };
 
 /**
- * Settings hub — role-aware entry point (Settings §).
- *
- * Every portal role lands here. It surfaces (a) the Account section common to
- * everyone, and (b) the *operational* settings relevant to the caller's role:
- * a SubCity Admin's contact-routing + payout bank details, a Super Admin's platform
- * financial config / commission / payment accounts, etc. Operational settings
- * keep living in their own RBAC-protected routes — this hub just routes each
- * role to the ones they own instead of dead-ending non-subcity roles.
+ * `/admin/settings` (Admin only, S6.1): the operating settings of `system_configuration`, grouped, with the version history under them.
+ * Every staff role keeps their own account page at `/admin/settings/account` (the header menu), which the route rules admit on its own.
  */
-type HubEntry = {
-  title: string;
-  description: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  roles: string[] | 'all';
-};
-
-const HUB_ENTRIES: HubEntry[] = [
-  {
-    title: 'Account',
-    description: 'Your name, contact phone, notification preferences, and password.',
-    href: '/admin/settings/account',
-    icon: User,
-    roles: 'all',
-  },
-  {
-    title: 'Platform & Financial Config',
-    description: 'Operating settings: VAT, the free listing window, the Premium and Featured places, and the company contact details.',
-    href: '/admin/system-config',
-    icon: SlidersHorizontal,
-    roles: ['super_admin'],
-  },
-  {
-    title: 'Payment Accounts',
-    description: 'Company payout accounts (bank & wallet) used for settlements.',
-    href: '/admin/system-config/payment-accounts',
-    icon: CreditCard,
-    roles: ['super_admin'],
-  },
-];
-
-export default async function SettingsHubPage() {
-  const { data: actor } = await getMyProfile();
-  if (!actor) redirect('/auth/login');
-
-  const entries = HUB_ENTRIES.filter(
-    (e) => e.roles === 'all' || e.roles.includes(actor.role),
-  );
+export default async function SettingsPage() {
+  const [current, history] = await Promise.all([getSettingsAction(), getSettingsHistoryAction({ limit: 15 })]);
+  if (current.error) return <BillingUnavailable what="The settings" code={current.error.code} />;
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage your account and the settings for your role.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {entries.map((entry) => {
-          const Icon = entry.icon;
-          return (
-            <Link key={entry.href} href={entry.href} className="group">
-              <Card className="h-full bg-card border-border shadow-none transition-colors group-hover:border-indigo-500/40">
-                <CardHeader>
-                  <CardTitle className="text-base text-foreground flex items-center gap-2">
-                    <Icon className="h-4 w-4 text-indigo-400" />
-                    {entry.title}
-                    <ChevronRight className="h-4 w-4 text-muted-foreground/50 ml-auto transition-transform group-hover:translate-x-0.5" />
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CardDescription className="text-muted-foreground">
-                    {entry.description}
-                  </CardDescription>
-                </CardContent>
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
-    </div>
+    <BillingPage title="Settings" subtitle="Platform-wide limits and switches. Each save is a new version, kept below with who made it and why.">
+      <p className="text-sm text-muted-foreground">
+        Your own name, phone and password are on <Link className="underline" href="/admin/settings/account">your account page</Link>.
+      </p>
+      <SettingsEditor values={current.data.values} />
+      <section className="space-y-3" aria-label="Version history">
+        <h2 className="text-base font-semibold text-foreground">Version history</h2>
+        {history.error ? <p className="text-sm text-muted-foreground">The history could not be loaded.</p> : <SettingsHistory versions={history.data} />}
+      </section>
+    </BillingPage>
   );
 }

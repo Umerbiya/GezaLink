@@ -17,6 +17,7 @@ import {
   ReceiptText,
   FileSpreadsheet,
   ShoppingCart,
+  ToggleRight,
   type LucideIcon,
 } from 'lucide-react';
 import { parseRole } from '@Gezalink/core-sdk/roles';
@@ -33,6 +34,10 @@ import { parseRole } from '@Gezalink/core-sdk/roles';
  * `route-rules.ts` is the coarse gate and the actions are the real one.
  *
  * S1.6: the roles are the v2 ones (admin, moderator, finance); `visibleNavSections` maps the session's role first.
+ *
+ * v2 S6.1: the sections are the spec's information architecture (`implementation_plan/stage-6-admin-and-experience.md`): Dashboard,
+ * Moderation, Payments, Catalog, People, Platform. What each role is shown is `spec/roles-and-permissions.md` §4, row for row (the test
+ * pins it), and the Staff entry waits for S6.2's own page.
  *
  * v2 S1.1: only the surfaces v2 keeps are listed (`docs/nov_30/spec/removal-inventory.md` §2).
  * The operations, brokerage-workflow and finance entries are gone, and their routes answer 404
@@ -53,8 +58,6 @@ export interface NavSection {
 
 const MODERATION = ['admin', 'moderator'];
 const ADMIN = ['admin'];
-/** Admin and moderator work the users page; finance reads it (route table §4). */
-const USERS = ['admin', 'moderator', 'finance'];
 const ALL_STAFF = ['admin', 'moderator', 'finance'];
 /** Admin edits the catalog, the plans and the bank accounts; Finance reads them (route table §4). */
 const MONEY = ['admin', 'finance'];
@@ -68,41 +71,47 @@ export function buildNavSections(): NavSection[] {
       ],
     },
     {
-      label: 'Organization',
+      label: 'Moderation',
       items: [
-        { name: 'Geography', href: '/admin/geography', icon: Map, allowedRoles: ADMIN },
-        { name: 'Administrators', href: '/admin/users/administrative', icon: Shield, allowedRoles: USERS },
-        { name: 'Tenants', href: '/admin/users/tenants', icon: Users, allowedRoles: USERS },
-      ],
-    },
-    {
-      label: 'Marketplace',
-      items: [
-        { name: 'Moderation', href: '/admin/moderation/listings', icon: ClipboardCheck, allowedRoles: MODERATION },
-        { name: 'Verifications', href: '/admin/verifications', icon: FileCheck2, allowedRoles: MODERATION },
+        { name: 'Listings', href: '/admin/moderation/listings', icon: ClipboardCheck, allowedRoles: MODERATION },
         { name: 'Reports', href: '/admin/moderation/reports', icon: Flag, allowedRoles: MODERATION },
+        { name: 'Verifications', href: '/admin/verifications', icon: FileCheck2, allowedRoles: MODERATION },
         { name: 'All listings', href: '/admin/listings', icon: Building2, allowedRoles: MODERATION },
       ],
     },
     {
-      label: 'Billing',
+      label: 'Payments',
       items: [
-        { name: 'Payments', href: '/admin/payments', icon: CreditCard, allowedRoles: MONEY },
+        { name: 'Queue', href: '/admin/payments', icon: CreditCard, allowedRoles: MONEY },
         { name: 'Orders', href: '/admin/orders', icon: ShoppingCart, allowedRoles: MONEY },
         { name: 'Invoices', href: '/admin/invoices', icon: ReceiptText, allowedRoles: MONEY },
         { name: 'Revenue', href: '/admin/revenue', icon: FileSpreadsheet, allowedRoles: MONEY },
-        { name: 'Catalog', href: '/admin/catalog', icon: Tags, allowedRoles: MONEY },
+      ],
+    },
+    {
+      label: 'Catalog',
+      items: [
+        { name: 'Prices', href: '/admin/catalog', icon: Tags, allowedRoles: MONEY },
         { name: 'Plans', href: '/admin/plans', icon: Layers, allowedRoles: MONEY },
         { name: 'Bank accounts', href: '/admin/bank-accounts', icon: Landmark, allowedRoles: MONEY },
       ],
     },
     {
-      label: 'System',
+      label: 'People',
       items: [
-        { name: 'Audit Logs', href: '/admin/audit', icon: FileText, allowedRoles: ADMIN },
-        { name: 'Notifications', href: '/admin/notifications', icon: Bell, allowedRoles: ALL_STAFF },
-        { name: 'System Config', href: '/admin/system-config', icon: Settings, allowedRoles: ADMIN },
+        { name: 'Users', href: '/admin/users/tenants', icon: Users, allowedRoles: ALL_STAFF },
+        // The staff list lives at its v1 URL until S6.2 builds `/admin/staff` (route rules §4: Admin only).
+        { name: 'Staff', href: '/admin/users/administrative', icon: Shield, allowedRoles: ADMIN },
+      ],
+    },
+    {
+      label: 'Platform',
+      items: [
+        { name: 'Locations', href: '/admin/geography', icon: Map, allowedRoles: ADMIN },
         { name: 'Settings', href: '/admin/settings', icon: Settings, allowedRoles: ADMIN },
+        { name: 'Flags', href: '/admin/flags', icon: ToggleRight, allowedRoles: ADMIN },
+        { name: 'Audit', href: '/admin/audit', icon: FileText, allowedRoles: ADMIN },
+        { name: 'Notifications', href: '/admin/notifications', icon: Bell, allowedRoles: ALL_STAFF },
       ],
     },
   ];

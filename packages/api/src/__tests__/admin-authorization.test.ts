@@ -21,7 +21,7 @@ const SRC = join(__dirname, '..');
 /** Modules whose mutating exports are fully on the matrix. */
 const MIGRATED = [
   'users.ts', 'role-assignment.ts', 'listing-reports.ts',
-  'system-config.ts', 'geography.ts', 'listings.ts', 'media.ts',
+  'geography.ts', 'listings.ts', 'media.ts',
 ];
 
 /**
@@ -84,7 +84,9 @@ const ROLES = ['admin', 'moderator', 'finance', 'user'];
  */
 const ROLE_ONLY: { site: string; action: Action; allowed: string[] }[] = [
   { site: 'geography.ts: cities and sub-cities', action: 'location.manage', allowed: ['admin'] },
-  { site: 'system-config.ts', action: 'settings.manage', allowed: ['admin'] },
+  // S6.1: the settings editor and the flag console (`modules/admin/{settings,flag-admin}.ts`); their service tests are `console.db.test.ts`.
+  { site: 'modules/admin/settings.ts: the settings editor', action: 'settings.manage', allowed: ['admin'] },
+  { site: 'modules/admin/flag-admin.ts: the flag console', action: 'feature_flag.manage', allowed: ['admin'] },
   { site: 'listing-reports.ts: updateListingReportStatus', action: 'report.resolve', allowed: ['admin', 'moderator'] },
   { site: 'users.ts: create, re-role, edit and delete accounts', action: 'staff.manage', allowed: ['admin'] },
 ];

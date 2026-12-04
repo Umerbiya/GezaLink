@@ -134,6 +134,10 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   invalid_evidence_count: 'VALIDATION_ERROR',
   unsupported_format: 'VALIDATION_ERROR',
   file_too_large: 'VALIDATION_ERROR',
+  // S6.1: the admin console's flags and settings.
+  flag_not_found: 'NOT_FOUND',
+  invalid_audience: 'VALIDATION_ERROR',
+  unknown_setting: 'VALIDATION_ERROR',
 
   // Authorization raised in SQL rather than by the matrix.
   unauthenticated: 'UNAUTHENTICATED',

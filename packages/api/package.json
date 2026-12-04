@@ -14,6 +14,7 @@
     "./modules/billing/actions": "./src/modules/billing/actions.ts",
     "./modules/engagement/actions": "./src/modules/engagement/actions.ts",
     "./modules/notifications/actions": "./src/modules/notifications/actions.ts",
+    "./modules/admin/actions": "./src/modules/admin/actions.ts",
     "./modules/billing/invoice-pdf": "./src/modules/billing/invoice-pdf.ts",
     "./modules/*": "./src/modules/*/index.ts",
     "./domain": "./src/domain/index.ts",
