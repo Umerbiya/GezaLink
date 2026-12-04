@@ -274,7 +274,10 @@ function Payments({ data, fmt }: { data: MyPlan; fmt: (iso: string) => string })
           ))}
         </ul>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">{t('payments.note')}</p>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {t('payments.note')}{' '}
+        <Link href="/dashboard/invoices" className="font-medium text-brand-text underline underline-offset-4">{t('payments.invoicesLink')}</Link>
+      </p>
     </section>
   );
 }

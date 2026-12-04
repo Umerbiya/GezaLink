@@ -88,6 +88,9 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   link_rate_limited: 'RATE_LIMITED',
   shortlist_entry_not_found: 'NOT_FOUND',
   verification_not_found: 'NOT_FOUND',
+  // v2 S4.7
+  order_not_found: 'NOT_FOUND',
+  invoice_not_found: 'NOT_FOUND',
 
   // Malformed input — a field is wrong, not the state.
   invalid_input: 'VALIDATION_ERROR',

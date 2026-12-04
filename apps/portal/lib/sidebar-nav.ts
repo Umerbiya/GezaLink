@@ -13,6 +13,10 @@ import {
   Tags,
   Layers,
   Landmark,
+  CreditCard,
+  ReceiptText,
+  FileSpreadsheet,
+  ShoppingCart,
   type LucideIcon,
 } from 'lucide-react';
 import { parseRole } from '@Gezalink/core-sdk/roles';
@@ -83,6 +87,10 @@ export function buildNavSections(): NavSection[] {
     {
       label: 'Billing',
       items: [
+        { name: 'Payments', href: '/admin/payments', icon: CreditCard, allowedRoles: MONEY },
+        { name: 'Orders', href: '/admin/orders', icon: ShoppingCart, allowedRoles: MONEY },
+        { name: 'Invoices', href: '/admin/invoices', icon: ReceiptText, allowedRoles: MONEY },
+        { name: 'Revenue', href: '/admin/revenue', icon: FileSpreadsheet, allowedRoles: MONEY },
         { name: 'Catalog', href: '/admin/catalog', icon: Tags, allowedRoles: MONEY },
         { name: 'Plans', href: '/admin/plans', icon: Layers, allowedRoles: MONEY },
         { name: 'Bank accounts', href: '/admin/bank-accounts', icon: Landmark, allowedRoles: MONEY },

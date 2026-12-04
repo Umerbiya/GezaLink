@@ -30,6 +30,7 @@ import { storageObjectExists } from '../../storage';
 import { quote, type CatalogKind, type QuoteItemInput } from './catalog';
 import { fromMinor, toMinor } from './money';
 import { generateOrderReference, isUniqueViolation, REFERENCE_PATTERN } from './reference';
+import { slaState, type SlaState } from './rules';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Shapes
@@ -413,7 +414,7 @@ interface FinanceItemRow {
  * not the buyer reads through the two staff-only SECURITY DEFINER functions rather than a plain SELECT (the same
  * shape `verification_subject` uses so a moderator can see a lister's evidence).
  */
-async function staffOrderView(tx: Tx, orderId: string): Promise<OrderView> {
+export async function staffOrderView(tx: Tx, orderId: string): Promise<OrderView> {
   const d = await financeDetail(tx, orderId);
   const itemRows = await tx.$queryRaw<FinanceItemRow[]>`SELECT * FROM public._finance_order_items(${orderId}::uuid)`;
   const items: OrderItemView[] = itemRows.map((r) => ({
@@ -503,7 +504,7 @@ export async function refundOrder(tx: Tx, actor: Actor, input: { order_id: strin
   return staffOrderView(tx, input.order_id);
 }
 
-/** Finance queue: `payment_submitted` orders oldest first (spec §8). */
+/** Finance queue: `payment_submitted` orders, the longest-waiting receipt first (spec §8). */
 export interface FinanceQueueRow {
   order_id: string;
   reference: string;
@@ -515,14 +516,25 @@ export interface FinanceQueueRow {
   created_at: string;
   latest_receipt_id: string | null;
   latest_receipt_flagged: boolean;
+  /** Minutes since the newest receipt arrived (since the order was opened, for an order with none). */
   waiting_minutes: number;
+  /** When the newest receipt arrived (S4.7). */
+  submitted_at: string;
+  /** What the order buys, in words (S4.7): "Posting fee · Rent · Residential · 30 days, Premium boost · 7 days x2". */
+  items_summary: string | null;
+  sla: SlaState;
 }
 
-export async function listFinanceQueue(
+export interface FinanceQueuePage {
+  rows: FinanceQueueRow[];
+  total: number;
+}
+
+export async function listFinanceQueuePage(
   tx: Tx,
   actor: Actor,
   input: { status?: OrderStatusValue; limit?: number; offset?: number } = {},
-): Promise<FinanceQueueRow[]> {
+): Promise<FinanceQueuePage> {
   assertCouldAct(actor, 'payment.confirm', 'read the finance queue');
   const rows = await tx.$queryRaw<
     {
@@ -538,21 +550,37 @@ export async function listFinanceQueue(
       latest_receipt_flagged: boolean | null;
       waiting_minutes: number;
       total_count: bigint;
+      submitted_at: Date;
+      items_summary: string | null;
     }[]
   >`SELECT * FROM public._finance_orders_queue(${input.status ?? 'payment_submitted'}, ${input.limit ?? 25}::int, ${input.offset ?? 0}::int)`;
-  return rows.map((r) => ({
-    order_id: r.order_id,
-    reference: r.reference,
-    status: r.status,
-    user_id: r.user_id,
-    user_name: r.user_name,
-    total: r.total,
-    currency: r.currency,
-    created_at: r.created_at.toISOString(),
-    latest_receipt_id: r.latest_receipt_id,
-    latest_receipt_flagged: r.latest_receipt_flagged ?? false,
-    waiting_minutes: r.waiting_minutes,
-  }));
+  return {
+    total: rows[0] ? Number(rows[0].total_count) : 0,
+    rows: rows.map((r) => ({
+      order_id: r.order_id,
+      reference: r.reference,
+      status: r.status,
+      user_id: r.user_id,
+      user_name: r.user_name,
+      total: r.total,
+      currency: r.currency,
+      created_at: r.created_at.toISOString(),
+      latest_receipt_id: r.latest_receipt_id,
+      latest_receipt_flagged: r.latest_receipt_flagged ?? false,
+      waiting_minutes: r.waiting_minutes,
+      submitted_at: r.submitted_at.toISOString(),
+      items_summary: r.items_summary,
+      sla: slaState(r.waiting_minutes),
+    })),
+  };
+}
+
+export async function listFinanceQueue(
+  tx: Tx,
+  actor: Actor,
+  input: { status?: OrderStatusValue; limit?: number; offset?: number } = {},
+): Promise<FinanceQueueRow[]> {
+  return (await listFinanceQueuePage(tx, actor, input)).rows;
 }
 
 export { REFERENCE_PATTERN, fromMinor, toMinor };

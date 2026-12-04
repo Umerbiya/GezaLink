@@ -19,9 +19,22 @@ import { runAsSessionActor } from '../../session-actor';
 import { deleteStorageObjects, putStorageObject } from '../../storage';
 import { createBankAccount, listBankAccounts, updateBankAccount, type BankAccountInput } from './bank-accounts';
 import { getCatalogAdmin, setPrice, setProductActive } from './catalog';
+import { exportInvoicesCsv, exportRevenueCsv, getPaymentDetail, getRevenueReport, listOrders, type OrdersListInput, type RevenueInput } from './finance';
+import {
+  getBillingDetails,
+  getCompanyProfile,
+  getInvoiceDownload,
+  listInvoices,
+  listMyInvoices,
+  saveBillingDetails,
+  updateCompanyProfile,
+  type BillingDetailsInput,
+  type CompanyProfileInput,
+  type InvoiceListInput,
+} from './invoices';
 import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
 import { applyBoost, cancelBoost, getBoostPlan, openBoostOrder, type BoostKindValue } from './boosts';
-import { cancelOrder, confirmPayment, getOrder, listFinanceQueue, refundOrder, rejectPayment, submitReceipt, type OrderStatusValue } from './orders';
+import { cancelOrder, confirmPayment, getOrder, listFinanceQueue, listFinanceQueuePage, refundOrder, rejectPayment, submitReceipt, type OrderStatusValue } from './orders';
 import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
 import {
@@ -88,13 +101,18 @@ export async function updateBankAccountAction(input: { id: string; values: BankA
 // `getCatalogAdminAction` shipped ahead of `/admin/catalog`.
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** The console's pages: a mutation on one order can change the queue, the orders table, the invoices and the revenue. */
+function revalidateFinance(): void {
+  for (const p of ['/admin/payments', '/admin/orders', '/admin/invoices', '/admin/revenue']) revalidatePath(p);
+}
+
 export async function listFinanceQueueAction(input: { status?: OrderStatusValue; limit?: number; offset?: number } = {}) {
   return runAsSessionActor('listFinanceQueue', (tx, actor) => listFinanceQueue(tx, actor, input));
 }
 
 export async function confirmPaymentAction(input: { orderId: string }) {
   const result = await runAsSessionActor('confirmPayment', (tx, actor) => confirmPayment(tx, actor, { order_id: input.orderId }));
-  if (!result.error) revalidatePath('/admin/payments');
+  if (!result.error) revalidateFinance();
   return result;
 }
 
@@ -102,13 +120,13 @@ export async function rejectPaymentAction(input: { orderId: string; reasonCode: 
   const result = await runAsSessionActor('rejectPayment', (tx, actor) =>
     rejectPayment(tx, actor, { order_id: input.orderId, reason_code: input.reasonCode, note: input.note }),
   );
-  if (!result.error) revalidatePath('/admin/payments');
+  if (!result.error) revalidateFinance();
   return result;
 }
 
 export async function refundOrderAction(input: { orderId: string; note?: string }) {
   const result = await runAsSessionActor('refundOrder', (tx, actor) => refundOrder(tx, actor, { order_id: input.orderId, note: input.note }));
-  if (!result.error) revalidatePath('/admin/payments');
+  if (!result.error) revalidateFinance();
   return result;
 }
 
@@ -266,5 +284,68 @@ export async function downgradeSubscriptionAction(input: { planId: string | null
 export async function cancelSubscriptionAction(input: { cancel: boolean }) {
   const result = await runAsSessionActor('cancelSubscription', (tx, actor) => cancelSubscription(tx, actor, input));
   if (!result.error) revalidatePath('/dashboard/plan');
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4.7: the Finance console (payments, orders, invoices, revenue) and the buyer's invoices. Reads as Admin or Finance
+// (`payment.confirm`, `report.revenue`); the buyer's own (`invoice.read`, `own`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function getPaymentsQueueAction(input: { limit?: number; offset?: number } = {}) {
+  return runAsSessionActor('getPaymentsQueue', (tx, actor) => listFinanceQueuePage(tx, actor, { ...input, status: 'payment_submitted' }));
+}
+
+export async function getPaymentDetailAction(orderId: string) {
+  return runAsSessionActor('getPaymentDetail', (tx, actor) => getPaymentDetail(tx, actor, { order_id: orderId }));
+}
+
+export async function listOrdersAction(input: OrdersListInput = {}) {
+  return runAsSessionActor('listOrders', (tx, actor) => listOrders(tx, actor, input));
+}
+
+export async function listInvoicesAction(input: InvoiceListInput = {}) {
+  return runAsSessionActor('listInvoices', (tx, actor) => listInvoices(tx, actor, input));
+}
+
+export async function getRevenueReportAction(input: RevenueInput = {}) {
+  return runAsSessionActor('getRevenueReport', (tx, actor) => getRevenueReport(tx, actor, input));
+}
+
+export async function exportRevenueCsvAction(input: RevenueInput = {}) {
+  return runAsSessionActor('exportRevenueCsv', (tx, actor) => exportRevenueCsv(tx, actor, input));
+}
+
+export async function exportInvoicesCsvAction(input: { from?: string; to?: string; q?: string } = {}) {
+  return runAsSessionActor('exportInvoicesCsv', (tx, actor) => exportInvoicesCsv(tx, actor, input));
+}
+
+export async function getCompanyProfileAction() {
+  return runAsSessionActor('getCompanyProfile', (tx, actor) => getCompanyProfile(tx, actor));
+}
+
+export async function updateCompanyProfileAction(input: CompanyProfileInput) {
+  const result = await runAsSessionActor('updateCompanyProfile', (tx, actor) => updateCompanyProfile(tx, actor, input));
+  if (!result.error) revalidatePath('/admin/invoices');
+  return result;
+}
+
+/** The buyer's invoices (their own rows). */
+export async function listMyInvoicesAction() {
+  return runAsSessionActor('listMyInvoices', (tx, actor) => listMyInvoices(tx, actor));
+}
+
+/** A five-minute link to an invoice's PDF: the buyer's own, or any invoice for Admin and Finance. */
+export async function getInvoiceDownloadAction(input: { id: string; locale: string }) {
+  return runAsSessionActor('getInvoiceDownload', (tx, actor) => getInvoiceDownload(tx, actor, input));
+}
+
+export async function getBillingDetailsAction() {
+  return runAsSessionActor('getBillingDetails', (tx, actor) => getBillingDetails(tx, actor));
+}
+
+export async function saveBillingDetailsAction(input: BillingDetailsInput) {
+  const result = await runAsSessionActor('saveBillingDetails', (tx, actor) => saveBillingDetails(tx, actor, input));
+  if (!result.error) revalidatePath('/dashboard/invoices');
   return result;
 }

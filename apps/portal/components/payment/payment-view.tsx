@@ -105,6 +105,9 @@ export function PaymentView({ data }: { data: PaymentData }) {
             <p className="mt-1 font-medium">{t.has(rejectionKey as never) ? t(rejectionKey as never) : t('rejectedReason.other')}</p>
           )}
           {order.status === 'awaiting_payment' && <p className="mt-1">{t('payBefore', { date: fmt(order.expires_at) })}</p>}
+          {order.status === 'confirmed' && (
+            <p className="mt-1"><Link href="/dashboard/invoices" className="font-medium underline underline-offset-4">{t('invoiceLink')}</Link></p>
+          )}
         </AlertDescription>
       </Alert>
 

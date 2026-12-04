@@ -135,3 +135,52 @@ export type {
   SubscriptionTickResult,
   SubscriptionView,
 } from './subscriptions';
+
+// S4.7: invoices, the Finance console's reads, the revenue report and its CSV.
+export {
+  getBillingDetails,
+  getCompanyProfile,
+  getInvoice,
+  getInvoiceDownload,
+  INVOICE_LOCALES,
+  INVOICE_PDF_TTL_SECONDS,
+  listInvoices,
+  listMyInvoices,
+  saveBillingDetails,
+  TIN_PATTERN,
+  updateCompanyProfile,
+} from './invoices';
+export type {
+  BillingDetails,
+  BillingDetailsInput,
+  CompanyProfileInput,
+  InvoiceDownload,
+  InvoiceLine,
+  InvoiceListInput,
+  InvoiceLocale,
+  InvoicePage,
+  InvoiceSeller,
+  InvoiceSummary,
+  InvoiceView,
+} from './invoices';
+export { exportInvoicesCsv, exportRevenueCsv, getPaymentDetail, getRevenueReport, listOrders, RECEIPT_VIEW_TTL_SECONDS } from './finance';
+export type {
+  CsvExport,
+  DuplicateOrder,
+  OrderListRow,
+  OrdersListInput,
+  PaymentDetail,
+  PaymentLine,
+  ReceiptView,
+  RevenueBucket,
+  RevenueInput,
+  RevenueReport,
+  RevenueRow,
+  RevenueSummary,
+  UserOrderRow,
+} from './finance';
+export { csvCell, toCsv } from './csv';
+export { ORDER_REJECTION_REASONS, PAYMENT_SLA_HOURS, slaState } from './rules';
+export type { OrderRejectionReason, SlaState } from './rules';
+export { listFinanceQueuePage } from './orders';
+export type { FinanceQueuePage } from './orders';

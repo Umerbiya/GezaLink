@@ -357,7 +357,8 @@
     "phoneLabel": "ስልክ",
     "emailLabel": "ኢሜል",
     "navMyListings": "የእኔ ዝርዝሮች",
-    "navMyPlan": "ዕቅዴ"
+    "navMyPlan": "ዕቅዴ",
+    "navInvoices": "የታክስ ደረሰኞች"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -1459,7 +1460,8 @@
       "forbidden": "ይህን ማድረግ አይችሉም።",
       "account_suspended": "መለያዎ ስለታገደ ለውጦች ተቋርጠዋል።"
     },
-    "forPlan": "ለዕቅድዎ ይክፈሉ"
+    "forPlan": "ለዕቅድዎ ይክፈሉ",
+    "invoiceLink": "የታክስ ደረሰኝዎን ያውርዱ"
   },
   "boost": {
     "title": "ይህን ዝርዝር ያስተዋውቁ",
@@ -1680,7 +1682,8 @@
         "expired": "ጊዜው አልፏል",
         "refunded": "ተመልሷል"
       },
-      "note": "ደረሰኞች እንደወጡ እዚህ ይጨመራሉ።"
+      "note": "የታክስ ደረሰኞችዎ በመለያዎ «የታክስ ደረሰኞች» ገጽ ላይ ናቸው።",
+      "invoicesLink": "ደረሰኞቼን ክፈት"
     },
     "errors": {
       "subscription_already_active": "አስቀድመው ዕቅድ አለዎት። ከ«ዕቅዴ» ያስተዳድሩት።",
@@ -1695,6 +1698,54 @@
       "plan_not_allowed_for_account": "ያ ዕቅድ ለሌላ የመለያ ዓይነት ነው። የኤጀንሲ ዕቅዶች የኤጀንሲ መገለጫ ይፈልጋሉ።",
       "product_not_available": "ያ ዕቅድ ለዚያ ጊዜ አሁን መግዛት አይቻልም። ሌላውን ጊዜ ይሞክሩ ወይም በኋላ ይመለሱ።",
       "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ዕቅድዎን መቀየር አይችሉም።",
+      "forbidden": "ይህን ማድረግ አይችሉም።",
+      "UNAUTHENTICATED": "ለመቀጠል ይግቡ።",
+      "generic": "የሆነ ችግር ተፈጥሯል። ከትንሽ ቆይታ በኋላ እንደገና ይሞክሩ።"
+    }
+  },
+  "invoices": {
+    "metaTitle": "የታክስ ደረሰኞች",
+    "title": "የታክስ ደረሰኞች",
+    "subtitle": "የታክስ ደረሰኞችዎ፣ እና በላያቸው የምናትማቸው ዝርዝሮች።",
+    "empty": {
+      "title": "እስካሁን ደረሰኝ የለም",
+      "body": "ክፍያ እንደተረጋገጠ ደረሰኝ እንሰጣለን። እዚህ ይታያል።"
+    },
+    "list": {
+      "title": "ደረሰኞችዎ",
+      "number": "ደረሰኝ",
+      "issued": "የተሰጠው {date}",
+      "order": "ትዕዛዝ {reference}",
+      "total": "{amount} ብር",
+      "refunded": "ተመላሽ ተደርጓል",
+      "preparing": "ፒዲኤፉ እየተዘጋጀ ነው። ከአንድ ደቂቃ በኋላ እንደገና ይሞክሩ።",
+      "downloadLabel": "ደረሰኝ {number} በ{language} ያውርዱ",
+      "language": {
+        "en": "እንግሊዝኛ",
+        "am": "አማርኛ"
+      }
+    },
+    "details": {
+      "title": "ደንበኛ",
+      "intro": "እነዚህ ዝርዝሮች ከአሁን በኋላ በምንሰጣቸው ደረሰኞች ላይ ይታተማሉ። ቀደም ብሎ የተሰጠ ደረሰኝ አይለወጥም።",
+      "name": "ስም ወይም ድርጅት",
+      "nameHelp": "ባዶ ከተዉት በመለያዎ ላይ ያለው ስም ይጠቀማል።",
+      "tin": "TIN (አማራጭ)",
+      "tinHelp": "በደረሰኙ ላይ እንዲኖር ከፈለጉ የግብር ከፋይ መለያ ቁጥርዎ።",
+      "address": "አድራሻ (አማራጭ)",
+      "save": "ዝርዝሮችን ያስቀምጡ",
+      "saving": "በማስቀመጥ ላይ…",
+      "saved": "ተቀምጧል።"
+    },
+    "errors": {
+      "invalid_tin": "TIN ከ5 እስከ 20 ፊደላት፣ አሃዞች ወይም ሰረዞች ይኖሩታል።",
+      "invalid_billing_name": "ለስሙ ከ160 ፊደላት አይበልጡ።",
+      "invalid_address": "ለአድራሻው ከ300 ፊደላት አይበልጡ።",
+      "invoice_pdf_pending": "ፒዲኤፉ አሁንም እየተዘጋጀ ነው። ከአንድ ደቂቃ በኋላ እንደገና ይሞክሩ።",
+      "invoice_pdf_unavailable": "ፒዲኤፉን አሁን መክፈት አልቻልንም። ከአንድ ደቂቃ በኋላ እንደገና ይሞክሩ።",
+      "invoice_not_found": "ያንን ደረሰኝ ማግኘት አልቻልንም።",
+      "invalid_locale": "English ወይም አማርኛ ይምረጡ።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ እነዚህን ዝርዝሮች መቀየር አይችሉም።",
       "forbidden": "ይህን ማድረግ አይችሉም።",
       "UNAUTHENTICATED": "ለመቀጠል ይግቡ።",
       "generic": "የሆነ ችግር ተፈጥሯል። ከትንሽ ቆይታ በኋላ እንደገና ይሞክሩ።"

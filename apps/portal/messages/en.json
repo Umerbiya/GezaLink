@@ -357,7 +357,8 @@
     "phoneLabel": "Phone",
     "emailLabel": "Email",
     "navMyListings": "My listings",
-    "navMyPlan": "My plan"
+    "navMyPlan": "My plan",
+    "navInvoices": "Invoices"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -1459,7 +1460,8 @@
       "forbidden": "You cannot do that.",
       "account_suspended": "Your account is suspended, so changes are paused."
     },
-    "forPlan": "Pay for your plan"
+    "forPlan": "Pay for your plan",
+    "invoiceLink": "Download your invoice"
   },
   "boost": {
     "title": "Boost this listing",
@@ -1680,7 +1682,8 @@
         "expired": "Expired",
         "refunded": "Refunded"
       },
-      "note": "Invoices will be added here as soon as they are issued."
+      "note": "Your tax invoices are on the Invoices page of your account.",
+      "invoicesLink": "Open my invoices"
     },
     "errors": {
       "subscription_already_active": "You already have a plan. Manage it from My plan.",
@@ -1695,6 +1698,54 @@
       "plan_not_allowed_for_account": "That plan is for a different kind of account. Agency plans need an agency profile.",
       "product_not_available": "That plan cannot be bought for that period right now. Try the other period or come back later.",
       "account_suspended": "Your account is suspended, so you cannot change your plan.",
+      "forbidden": "You cannot do that.",
+      "UNAUTHENTICATED": "Sign in to continue.",
+      "generic": "Something went wrong. Try again in a moment."
+    }
+  },
+  "invoices": {
+    "metaTitle": "Invoices",
+    "title": "Invoices",
+    "subtitle": "Your tax invoices, and the details we print on them.",
+    "empty": {
+      "title": "No invoices yet",
+      "body": "We issue an invoice as soon as a payment is confirmed. It will appear here."
+    },
+    "list": {
+      "title": "Your invoices",
+      "number": "Invoice",
+      "issued": "Issued {date}",
+      "order": "Order {reference}",
+      "total": "{amount} ETB",
+      "refunded": "Refunded",
+      "preparing": "The PDF is being prepared. Check again in a minute.",
+      "downloadLabel": "Download invoice {number} in {language}",
+      "language": {
+        "en": "English",
+        "am": "አማርኛ"
+      }
+    },
+    "details": {
+      "title": "Billed to",
+      "intro": "These details are printed on the invoices we issue from now on. An invoice already issued does not change.",
+      "name": "Name or company",
+      "nameHelp": "Leave it empty to use the name on your account.",
+      "tin": "TIN (optional)",
+      "tinHelp": "Your taxpayer identification number, if you want it on the invoice.",
+      "address": "Address (optional)",
+      "save": "Save details",
+      "saving": "Saving…",
+      "saved": "Saved."
+    },
+    "errors": {
+      "invalid_tin": "A TIN has 5 to 20 letters, digits or dashes.",
+      "invalid_billing_name": "Use at most 160 characters for the name.",
+      "invalid_address": "Use at most 300 characters for the address.",
+      "invoice_pdf_pending": "The PDF is still being prepared. Try again in a minute.",
+      "invoice_pdf_unavailable": "We could not open the PDF right now. Try again in a minute.",
+      "invoice_not_found": "We could not find that invoice.",
+      "invalid_locale": "Choose English or Amharic.",
+      "account_suspended": "Your account is suspended, so you cannot change these details.",
       "forbidden": "You cannot do that.",
       "UNAUTHENTICATED": "Sign in to continue.",
       "generic": "Something went wrong. Try again in a moment."

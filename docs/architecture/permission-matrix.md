@@ -77,6 +77,8 @@ Each is a narrowing, never a widening, except where marked.
 
 9. **Staff reads of a member's entitlements (S4.3).** The grant card on the admin user page reads the member's stock and ledger. The matrix has no read key for it, so the service asks `entitlement.grant` (`assertCan` with the member as the row): Admin and Finance, never for their own row, and a moderator is refused although they reach the user page. The two SQL read functions repeat the check (`_require_staff(admin, finance)`).
 
+10. **Invoices and the Finance console (S4.7), no new keys.** A buyer reads their own invoices and downloads their PDF as `invoice.read` (`own`; a suspended buyer keeps it, it is a read key); Admin and Finance read every invoice the same way. The console's other reads (payment detail with receipts, the orders table, the invoices table, the company profile) ask `payment.confirm` (`assertCouldAct`, as note 8), the revenue report and both CSV exports ask `report.revenue`, and the SQL functions behind them repeat `_require_staff(admin, finance)`. A buyer's "billed to" details are a write of their own row, asked as `order.create` (a member who can buy; staff and a suspended member are refused). The seller's company profile is edited as `bank_account.manage` (Admin only): it is the company's own payment identity.
+
 ## Route rules and 2FA
 
 - Admin routes: `apps/portal/lib/route-rules.ts` (`ROUTE_RULES`, spec §4). The route table is UX plus a coarse first gate; this matrix is the authorization.
