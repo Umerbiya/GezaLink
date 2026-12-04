@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { CHAT_ERROR_CODES, chatErrorKey } from './chat-errors';
 
 const msgs = (l: string) => JSON.parse(readFileSync(join(__dirname, '..', 'messages', `${l}.json`), 'utf8'));
-const ENGAGEMENT = CONTRACT_NAMES.filter((n) => n.startsWith('engagement.'));
+const ENGAGEMENT = CONTRACT_NAMES.filter((n) => n.startsWith('engagement.') && !/Offers?$/.test(n));
 const GENERIC = new Set(['invalid_input', 'internal_error']);
 
 describe('chatErrorKey', () => {

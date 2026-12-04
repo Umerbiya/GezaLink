@@ -171,6 +171,18 @@ describe('registry / live catalog parity', () => {
       'owner_submit_listing',
       'owner_update_listing',
       'request_boost',
+      // S5.2 replaced the v1 offer screens and repository in marketplace-app with the v2 ones, so no current app calls these. They are
+      // `gone_upgrade_required` stubs that installed builds still reach; they go with the compatibility window (S7.3, after the owner has
+      // read `infra/scripts/v1-endpoint-usage.sh --route-like offer` on production).
+      'confirm_offer_draft',
+      'get_my_offers',
+      'get_offer_contact',
+      'get_offer_thread',
+      'owner_list_offers',
+      'report_fall_through',
+      'respond_offer',
+      'submit_offer',
+      'withdraw_offer',
     ];
     // Stage 5.3 dropped the routes only pre-Stage-4 builds called (the forced-update floor is up), so
     // every route is called by a current app.

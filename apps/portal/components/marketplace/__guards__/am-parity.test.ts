@@ -42,7 +42,6 @@ const ALLOW_LATIN = new Set([
   'auth.emailPlaceholder',
   'auth.otpPlaceholder',
   'profileForm.emailPlaceholder',
-  'offers.thread.occupantsWithType',
   'appointments.detail.whatsapp',
   'appointments.detail.telegram',
 ]);

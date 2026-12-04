@@ -236,6 +236,10 @@ model Profile {
   message_hides          MessageHide[]
   message_reports_made   MessageReport[]           @relation("MessageReporter")
   message_reports_closed MessageReport[]           @relation("MessageReportResolver")
+  offers_made            Offer[]                   @relation("OfferSeeker")
+  offers_received        Offer[]                   @relation("OfferLister")
+  offers_last_moved      Offer[]                   @relation("OfferLastActor")
+  offer_events           OfferEvent[]
 
   user_favorites  UserFavorite[]
   recently_viewed RecentlyViewed[]
@@ -502,6 +506,7 @@ model Listing {
   entitlements_consumed Entitlement[]
   boosts                ListingBoost[]
   conversations         Conversation[]
+  offers                Offer[]
 
   media ListingMedia[]
 
@@ -1276,7 +1281,11 @@ model SystemConfiguration {
 
   /// Operating constant, read through `_cfg(key)` in SQL and `getSystemSettings()` in TypeScript (60 s cache).
   /// Counter-offer rounds before an offer can no longer be countered.
-  offer_counter_cap Int @default(10)
+  /// S5.2: how many times EACH side may counter one offer (the default moved from 10 to 3; a saved row keeps its value).
+  offer_counter_cap Int @default(3)
+
+  /// S5.2 (spec engagement §2): hours an open offer waits for the other side's move before the `offer-expiry` cron expires it.
+  offer_response_hours Int @default(72)
 
   /// Support-line working hours. Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
@@ -1894,6 +1903,7 @@ model Conversation {
   messages     Message[]
   participants ConversationParticipant[]
   reports      MessageReport[]
+  offers       Offer[]
 
   @@unique([listing_id, seeker_id])
   @@index([seeker_id, last_message_at(sort: Desc)])
@@ -1917,6 +1927,7 @@ model Message {
   /// Keys in the PRIVATE bucket, under `messages/<conversation>/`.
   attachment_keys String[]     @default([])
   ref_offer_id    String?      @db.Uuid
+  offer           Offer?       @relation(fields: [ref_offer_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
   ref_viewing_id  String?      @db.Uuid
   system_code     String?
   system_vars     Json         @default("{}")
@@ -1931,6 +1942,7 @@ model Message {
 
   @@index([conversation_id, seq(sort: Desc)])
   @@index([sender_id])
+  @@index([ref_offer_id])
   @@map("messages")
   @@schema("public")
 }
@@ -2003,5 +2015,92 @@ model MessageReport {
   @@index([status, created_at])
   @@index([conversation_id, status])
   @@map("message_reports")
+  @@schema("public")
+}
+
+enum OfferStatus {
+  pending
+  countered
+  accepted
+  declined
+  withdrawn
+  expired
+  rescinded
+
+  @@schema("public")
+}
+
+enum OfferEventKind {
+  submitted
+  countered
+  accepted
+  declined
+  withdrawn
+  expired
+  rescinded
+
+  @@schema("public")
+}
+
+/// An offer on a listing (S5.2, spec engagement §2). Written only by the SQL doors (`_submit_offer`, `_counter_offer`, `_accept_offer`,
+/// `_decline_offer`, `_withdraw_offer`, `_rescind_offer`, the cron's `_expire_offers`, the listing trigger); the status moves under the guard
+/// entity `offer`. One OPEN (pending or countered) offer per seeker per listing, by a partial unique index.
+model Offer {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id        String         @db.Uuid
+  listing           Listing        @relation(fields: [listing_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  conversation_id   String         @db.Uuid
+  conversation      Conversation   @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  seeker_id         String         @db.Uuid
+  seeker            Profile        @relation("OfferSeeker", fields: [seeker_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  lister_id         String         @db.Uuid
+  lister            Profile        @relation("OfferLister", fields: [lister_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status            OfferStatus    @default(pending)
+  /// Monthly rent for a rent offer, the price for a sale offer. ETB.
+  amount            Decimal        @db.Decimal(15, 2)
+  currency          String         @default("ETB")
+  purpose           ListingPurpose
+  /// The listing's price when the offer was made.
+  asking_price      Decimal        @db.Decimal(15, 2)
+  move_in_date      DateTime?      @db.Date
+  lease_term_months Int?
+  financing_note    String?
+  message           String?
+  /// Counters of both sides together; the cap is per side and is counted from `offer_events`.
+  counter_count     Int            @default(0)
+  /// Who made the last move: the other side is the one whose turn it is.
+  last_actor_id     String         @db.Uuid
+  last_actor        Profile        @relation("OfferLastActor", fields: [last_actor_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  decline_reason    String?
+  expires_at        DateTime       @db.Timestamptz(6)
+  created_at        DateTime       @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at        DateTime       @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  events   OfferEvent[]
+  messages Message[]
+
+  @@index([seeker_id, updated_at(sort: Desc)])
+  @@index([lister_id, updated_at(sort: Desc)])
+  @@index([listing_id, status])
+  @@index([conversation_id])
+  @@map("offers")
+  @@schema("public")
+}
+
+/// The history of an offer. `actor_id` is NULL for the system (a rival declined by an acceptance, an expiry, a listing that closed).
+model OfferEvent {
+  id       String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  offer_id String         @db.Uuid
+  offer    Offer          @relation(fields: [offer_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  actor_id String?        @db.Uuid
+  actor    Profile?       @relation(fields: [actor_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  event    OfferEventKind
+  amount   Decimal?       @db.Decimal(15, 2)
+  note     String?
+  at       DateTime       @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([offer_id, at])
+  @@index([offer_id, actor_id, event])
+  @@map("offer_events")
   @@schema("public")
 }

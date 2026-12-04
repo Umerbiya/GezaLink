@@ -14,7 +14,8 @@ import {
 describe('system settings defaults (P4.5, reduced to one key in S2.3, plus the spot-check rate in S3.2 and the VAT rate in S4.1)', () => {
   it('is the counter-offer cap, the spot-check rate and the VAT rate, equal to the SQL defaults of _cfg()', () => {
     expect(SYSTEM_SETTING_DEFAULTS).toEqual({
-      offer_counter_cap: 10, // _cfg('offer_counter_cap')
+      offer_counter_cap: 3, // _cfg('offer_counter_cap'), each side (S5.2 moved it from 10 to 3)
+      offer_response_hours: 72, // _cfg('offer_response_hours'), how long an open offer waits (S5.2)
       spot_check_rate: 0.2, // _cfg('spot_check_rate')
       vat_rate: 0.15, // _cfg('vat_rate'), Ethiopian VAT (decision Q2)
       free_window_duration_days: 30, // _cfg('free_window_duration_days'), the free launch window's slot (S4.3)
@@ -85,13 +86,18 @@ describe('validateSettingsPatch', () => {
   it('reads the spot-check rate from a Decimal column', async () => {
     const decimal = { toString: () => '0.350' }; // what Prisma returns for numeric(4,3)
     const s = await getSystemSettings({ systemConfiguration: { findFirst: async () => ({ offer_counter_cap: 4, spot_check_rate: decimal }) } } as never);
-    expect(s).toEqual({ offer_counter_cap: 4, spot_check_rate: 0.35, vat_rate: 0.15, free_window_duration_days: 30, premium_slots_per_page: 3, featured_slots_per_city: 4 });
+    expect(s).toEqual({ offer_counter_cap: 4, offer_response_hours: 72, spot_check_rate: 0.35, vat_rate: 0.15, free_window_duration_days: 30, premium_slots_per_page: 3, featured_slots_per_city: 4 });
   });
   it('the Premium and Featured places are whole numbers inside the CHECK constraints (1 to 10, 1 to 20)', () => {
     for (const ok of [1, 3, 10]) expect(validateSettingsPatch({ premium_slots_per_page: ok })).toEqual({ data: { premium_slots_per_page: ok } });
     for (const bad of [0, 11, 2.5, NaN]) expect('error' in validateSettingsPatch({ premium_slots_per_page: bad }), String(bad)).toBe(true);
     for (const ok of [1, 4, 20]) expect(validateSettingsPatch({ featured_slots_per_city: ok })).toEqual({ data: { featured_slots_per_city: ok } });
     for (const bad of [0, 21, 1.5, NaN]) expect('error' in validateSettingsPatch({ featured_slots_per_city: bad }), String(bad)).toBe(true);
+  });
+
+  it('offer_response_hours is a whole number of hours from 1 to 720 (a month)', () => {
+    for (const ok of [1, 72, 720]) expect(validateSettingsPatch({ offer_response_hours: ok })).toEqual({ data: { offer_response_hours: ok } });
+    for (const bad of [0, 721, 1.5, NaN]) expect('error' in validateSettingsPatch({ offer_response_hours: bad }), String(bad)).toBe(true);
   });
 
   it('free_window_duration_days is a whole number of days from 1 to 365', () => {

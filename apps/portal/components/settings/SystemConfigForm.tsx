@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react';
 export interface SystemConfigFormProps {
   initialConfig: {
     offer_counter_cap: number;
+    offer_response_hours: number;
     spot_check_rate: number;
     vat_rate: number;
     free_window_duration_days: number;
@@ -22,10 +23,11 @@ export interface SystemConfigFormProps {
   role: string;
 }
 
-type SettingKey = 'offer_counter_cap' | 'spot_check_rate' | 'vat_rate' | 'free_window_duration_days' | 'premium_slots_per_page' | 'featured_slots_per_city';
+type SettingKey = 'offer_counter_cap' | 'offer_response_hours' | 'spot_check_rate' | 'vat_rate' | 'free_window_duration_days' | 'premium_slots_per_page' | 'featured_slots_per_city';
 
 const SETTING_FIELDS: Array<{ key: SettingKey; label: string; help: string; step?: string }> = [
-  { key: 'offer_counter_cap', label: 'Counter-offer rounds', help: 'Maximum counters on one offer before it must be accepted or declined.' },
+  { key: 'offer_counter_cap', label: 'Counter-offers per side (1 to 50)', help: 'How many times the seeker, and separately the lister, may counter one offer before it must be accepted, declined or left to expire.' },
+  { key: 'offer_response_hours', label: 'Offer response time, hours (1 to 720)', help: 'How long an open offer waits for the other side\'s move. After this the offer expires and both sides are told in the thread.' },
   { key: 'spot_check_rate', label: 'Spot-check rate (0 to 1)', help: 'The share of auto-published listings that a moderator reviews afterwards. 0.2 is one in five; 0 turns the sampling off.', step: '0.05' },
   { key: 'vat_rate', label: 'VAT rate (0 to 1)', help: 'Catalog prices include VAT; this is the rate a quote takes out of them. 0.15 is 15%. Each invoice keeps the rate it was issued at.', step: '0.01' },
   { key: 'free_window_duration_days', label: 'Free-window listing duration (days)', help: 'While listing fees are not charged, every listing submitted is given a free slot this long, and goes live for this many days once approved. It has no effect once fees are charged.' },

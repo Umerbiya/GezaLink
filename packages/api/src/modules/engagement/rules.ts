@@ -106,3 +106,51 @@ export function validateImage(contentType: string, sizeBytes: number): 'unsuppor
 }
 
 export { MESSAGE_MAX_ATTACHMENTS as MAX_ATTACHMENTS };
+
+// ---------------------------------------------------------------------------------------------
+// Offers (S5.2, spec `engagement.md` §2)
+// ---------------------------------------------------------------------------------------------
+
+export {
+  OFFER_DEFAULT_COUNTER_CAP,
+  OFFER_DEFAULT_RESPONSE_HOURS,
+  OFFER_LIMITS,
+  isOfferAmountInBand,
+  isOfferOpen,
+  offerAmountBand,
+  validateOfferDraft,
+} from '@Gezalink/core-sdk/offers';
+export type { OfferDraft, OfferDraftError, OfferEventKind, OfferPurpose, OfferStatus } from '@Gezalink/core-sdk/offers';
+
+export interface OfferActions {
+  accept: boolean;
+  decline: boolean;
+  counter: boolean;
+  withdraw: boolean;
+  rescind: boolean;
+}
+
+/**
+ * What a person may do with an offer right now. The doors in SQL are the authority (each re-checks all of it); this is what a card shows.
+ * Accept, decline and counter belong to the side that did NOT make the last move; a counter also needs the listing `active` and a counter
+ * left under the cap; the seeker may take an open offer back at any time; an accepted offer may be rescinded while its listing is still
+ * `under_offer` (the lister reopens the listing, the seeker withdraws).
+ */
+export function offerActionsFor(o: {
+  status: string;
+  myRole: 'seeker' | 'lister';
+  awaitingMe: boolean;
+  myCounters: number;
+  counterCap: number;
+  listingStatus: string;
+}): OfferActions {
+  const open = o.status === 'pending' || o.status === 'countered';
+  const live = o.listingStatus === 'active';
+  return {
+    accept: open && o.awaitingMe && live,
+    decline: open && o.awaitingMe,
+    counter: open && o.awaitingMe && live && o.myCounters < o.counterCap,
+    withdraw: open && o.myRole === 'seeker',
+    rescind: o.status === 'accepted' && o.listingStatus === 'under_offer',
+  };
+}

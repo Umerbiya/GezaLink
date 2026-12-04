@@ -41,14 +41,15 @@ const repoRoot = resolve(import.meta.dirname, '../../../..');
  * the apps rather than a snapshot of them.
  */
 const CLIENT_MAPS = [
-  // Phase 8 moved these three from `src/services/supabase/` to `src/services/api/`
-  // (the transport swap off Supabase) — same const name, new home.
-  ['marketplace-app/src/services/api/offers-repo.ts', 'ERROR_MESSAGES'],
+  // Phase 8 moved the maps from `src/services/supabase/` to `src/services/api/`. The v1 `offers-repo.ts` map went in S5.2, when the
+  // v1 offers screens were replaced by the v2 ones (the offer contracts have their own map, below).
   // S3.6: the lister screens' map (listing doors, media, verification) moved out of `owner-listings-repo`, which was deleted with the
   // owner screens; the boost map went with `boost-repo` (boosts return in Stage 4 on the v2 module).
   ['marketplace-app/src/lib/listing-errors.ts', 'ERROR_MESSAGES'],
   // S5.1: the chat screens' map (the codes of the `engagement.*` contracts).
   ['marketplace-app/src/lib/chat-errors.ts', 'ERROR_MESSAGES'],
+  // S5.2: the offer screens' map (the codes of the offer contracts).
+  ['marketplace-app/src/lib/offer-errors.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 
@@ -145,19 +146,15 @@ function raisedCodes(): Set<string> {
 // money, so it is producible again (the v1 offer RPC that used to raise it is archived; the copy in `offers-repo` was always for that).
 // S3.4: `profile_not_found` left this list. The verification service raises it (`new DomainError('profile_not_found')`) when the
 // caller's account facts cannot be read, so it is producible again.
-const DEAD_CLIENT_KEYS: string[] = [
-  'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered',
-  'invalid_move_in_date', 'invalid_occupants', 'listing_not_available', 'not_a_customer', 'not_accepted',
-  'not_high_value', 'not_your_turn', 'offer_closed', 'offer_draft_not_found', 'offer_exists', 'offer_not_found',
-  'offer_too_low', 'own_listing', 'requirement_not_active', 'requirement_not_found',
-  'showing_not_cancellable',
-];
+// S5.2: the v1 offers screens and their map are gone, and with them nineteen of these keys; `offer_not_found` is raised again by the offer doors.
+// What is left is the one dead key of `contact.ts`.
+const DEAD_CLIENT_KEYS: string[] = ['not_high_value'];
 
 describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 90 codes', () => {
+  it('the client maps between them hold 79 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -175,7 +172,10 @@ describe('error contract / every client key is producible', () => {
     // 68 → 72 in S4.5: the four codes of the Boost sheet (listing_not_boostable, boost_already_applied, refresh_too_soon, boost_unavailable).
     // 72 → 90 in S5.1: `src/lib/chat-errors.ts`, the eighteen codes of the `engagement.*` contracts that no other map already named (a code two maps share
     // counts once). `rate_limited` is raised by the message limiter now (`new DomainError('rate_limited')`), so it leaves the dead keys below.
-    expect(clientKeys.size).toBe(90);
+    // 90 → 79 in S5.2: the v1 offers map (`offers-repo.ts`) went with the v1 offers screens, taking eighteen keys no other map names (nineteen
+    // dead ones, `offer_not_found` among them, which the offers doors raise again), and the new `src/lib/offer-errors.ts` added the nine
+    // codes of the offer contracts that no other map names.
+    expect(clientKeys.size).toBe(79);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

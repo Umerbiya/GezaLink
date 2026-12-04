@@ -28,6 +28,8 @@ export interface PushCandidate {
   sender_name: string;
   kind: string;
   body: string | null;
+  /** An `offer` card carries the step it records here (`event`, `amount`): S5.2. */
+  system_vars?: Record<string, unknown> | null;
   deleted: boolean;
   conversation_status: string;
   recipient_active: boolean;
@@ -48,15 +50,15 @@ export const defaultMessagePushDeps: MessagePushDeps = {
     const rows = await prisma.$queryRaw<
       Array<Omit<PushCandidate, 'recipient_locale'> & { locale: string | null }>
     >`
-      SELECT c.id AS conversation_id, l.title AS listing_title, coalesce(ag.business_name, sp.full_name) AS sender_name,
-             m.kind::text AS kind, m.body, m.deleted_at IS NOT NULL AS deleted, c.status::text AS conversation_status,
+      SELECT c.id AS conversation_id, l.title AS listing_title, coalesce(ag.business_name, sp.full_name, 'Gezalink') AS sender_name,
+             m.kind::text AS kind, m.body, m.system_vars, m.deleted_at IS NOT NULL AS deleted, c.status::text AS conversation_status,
              (rp.status = 'active' AND rp.deleted_at IS NULL) AS recipient_active, rp.notification_prefs ->> 'locale' AS locale,
              coalesce(
                (SELECT rm.seq FROM public.messages rm WHERE rm.id = me.last_read_message_id) >= m.seq, false) AS already_read
         FROM public.messages m
         JOIN public.conversations c ON c.id = m.conversation_id
         JOIN public.listings l ON l.id = c.listing_id
-        JOIN public.profiles sp ON sp.id = m.sender_id
+        LEFT JOIN public.profiles sp ON sp.id = m.sender_id
         LEFT JOIN public.agency_profiles ag ON ag.profile_id = sp.id
         JOIN public.profiles rp ON rp.id = ${recipientId}::uuid
         JOIN public.conversation_participants me ON me.conversation_id = c.id AND me.profile_id = rp.id
@@ -83,8 +85,44 @@ export const defaultMessagePushDeps: MessagePushDeps = {
 
 const PREVIEW_CHARS = 120;
 
+/** `12000` -> `12,000` (ETB, no decimals unless there are some). */
+function formatBirr(amount: unknown): string | null {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return null;
+  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+/**
+ * The line of an offer card (S5.2): what happened, then the amount where there is one. Sentence case, no exclamation mark, no emoji
+ * (spec §5). The Amharic lines are drafts for the native-speaker review sheet.
+ */
+export function offerPushBody(vars: Record<string, unknown> | null | undefined, locale: 'en' | 'am'): string {
+  const event = typeof vars?.event === 'string' ? vars.event : 'submitted';
+  const birr = formatBirr(vars?.amount);
+  const en: Record<string, string> = {
+    submitted: birr ? `New offer of ETB ${birr}` : 'New offer',
+    countered: birr ? `Counter-offer of ETB ${birr}` : 'Counter-offer',
+    accepted: birr ? `Offer of ETB ${birr} accepted` : 'Offer accepted',
+    declined: 'Offer declined',
+    withdrawn: 'Offer withdrawn',
+    expired: 'Offer expired',
+    rescinded: 'Accepted offer withdrawn',
+  };
+  const am: Record<string, string> = {
+    submitted: birr ? `አዲስ ቅናሽ፦ ብር ${birr}` : 'አዲስ ቅናሽ',
+    countered: birr ? `ተቃራኒ ቅናሽ፦ ብር ${birr}` : 'ተቃራኒ ቅናሽ',
+    accepted: birr ? `ቅናሽ ተቀባይነት አግኝቷል፦ ብር ${birr}` : 'ቅናሽ ተቀባይነት አግኝቷል',
+    declined: 'ቅናሹ ውድቅ ተደርጓል',
+    withdrawn: 'ቅናሹ ተመልሷል',
+    expired: 'የቅናሹ ጊዜ አልፏል',
+    rescinded: 'ተቀባይነት ያገኘው ቅናሽ ተሰርዟል',
+  };
+  return (locale === 'am' ? am : en)[event] ?? (locale === 'am' ? am : en).submitted!;
+}
+
 /** The push text: the sender's name over a short preview, or "sent a photo". Sentence case, no emoji, no exclamation mark (spec §5). */
 export function pushCopy(c: PushCandidate): { title: string; body: string } {
+  if (c.kind === 'offer') return { title: `${c.sender_name} · ${c.listing_title}`, body: offerPushBody(c.system_vars, c.recipient_locale) };
   const text = c.body?.replace(/\s+/g, ' ').trim() ?? '';
   const preview = text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS - 1).trimEnd()}…` : text;
   const photo = c.recipient_locale === 'am' ? 'ፎቶ ልከዋል' : 'Sent a photo';

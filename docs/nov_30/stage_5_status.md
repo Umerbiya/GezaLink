@@ -56,8 +56,65 @@ Updated as each phase lands. Plan: `implementation_plan/stage-5-engagement.md`. 
 - The Amharic strings are drafts (`amharic_review.md`).
 - The `message.push` and `message-digest` paths were exercised with fakes for the Expo and email providers.
 - `stage_5` exit gate items (two devices, real-time between web and mobile, digests delivered) need S5.2 to S5.6 and a staging environment.
-- Next: **S5.2 Offers**. It posts `offer` cards into a thread (`messages.ref_offer_id`, no foreign key until `offers` exists) and asks `_pair_blocked`.
+- Next: **S5.2 Offers**, done below.
 
 ### Scratch databases (port 55432, `gezalink:devpassword`)
 
 `gezalink_s51_dev` (the S4.7 dev database plus the S5.1 migration, applied by hand), `gezalink_s51_fresh` (`roles.sql` + `migrate deploy`, 13 migrations). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s51_fresh`.
+
+## S5.2 Offers
+
+**Built on the S5.1 messaging core and the S3.1 listing doors, not on production.** The migration `20261207100000_v2_offers` applies on a database built the way CI builds one (`roles.sql` + `migrate deploy`, 14 migrations) and on the S5.1 dev database. The flag `v2_offers` stays off in production: it gates the screens (the web pages answer 404, the web composer and the mobile entries are hidden), never the API. Decisions Q6 and Q7 are still open in `decisions.md`, so their defaults are built: one open offer per seeker per listing and any number across listings; rent and sale both carry offers, with the fields of each.
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | Enums `OfferStatus`, `OfferEventKind`; tables `offers` (one open offer per `(listing, seeker)` by a partial unique index, a CHECK that a rent offer has a move-in date and a lease term and a sale offer neither) and `offer_events`; the foreign key `messages.ref_offer_id -> offers`; guard entity `offer` (ten edges, `enforce`). Row security: a participant reads, nobody writes (`authenticated` has no write grant). The doors `_submit_offer`, `_counter_offer`, `_accept_offer`, `_decline_offer`, `_withdraw_offer`, `_rescind_offer`; `_offer_log` (the event and the card, in one place); `_offer_set_status` (the only writer of the status); the trigger `fn_offers_follow_listing`; the reads `_my_offers`, `_my_offer`, `_my_offers_by_ids` (they cross `listings` and `profiles`); the cron's `_expire_offers`. `system_configuration` gains `offer_response_hours` (72) and `offer_counter_cap` now defaults to 3; `_cfg` knows both. |
+| Contracts | `engagement.{submitOffer, listOffers, getOffer, counterOffer, acceptOffer, declineOffer, withdrawOffer, rescindOffer}` (`POST /listings/:id/offers`, `GET /me/offers`, `GET /offers/:id`, `POST /offers/:id/{counter,accept,decline,retract,rescind}`), and `messageView.offer` (the live offer behind a card). `pnpm generate:api` regenerated the client, the contracts and `openapi.json`. |
+| Shared rules | `@Gezalink/core-sdk/offers` (the band, the draft validation, the limits), copied to `packages/api-client/src/shared/offers.ts` and held equal by `__fixtures__/offers.json` (both suites run it). |
+| Service | `modules/engagement/offers.ts` (the eight functions, the live card loader), `rules.ts` (`offerActionsFor`), `transitions.ts` (the offer graph), `plumbing.ts` (`door()` and the injectable dependencies, moved out of `conversations.ts`), the portal's Server Actions in `actions.ts`. |
+| Cron | `cron/offer-expiry.ts`, lock 2022, every 15 minutes (`apps/scheduler`); it rewrites the retired v1 job (2011). |
+| apps/api | The eight handlers; statuses for the new codes (409 for `offer_not_open`, `offer_not_your_turn`, `offer_already_open`, `offer_counter_cap_reached`, `listing_under_offer`); `message.push` now handles an offer card and a system sender (`offerPushBody`, en and am). |
+| Portal | `components/offers/{offer-card,offer-composer,offers-view}.tsx`, the pages `/offers` and `/offers/received` in the member area, "Make an offer" on the listing page, the account nav entries, `lib/offers.ts` (error copy and formatting), `offers.*` in both message files. The settings form gains the two knobs. |
+| Mobile | `src/services/api/offers-repo.ts` (contracts), `src/components/offers/*` (card, composer sheet, day calendar), `src/app/offers/index.tsx` (Made / Received tabs with a status filter, received offers grouped by listing) and `[id].tsx` (the card and its history), the "Make an offer" action on the listing screen, the account entry, `src/i18n/offer-messages.ts`, `src/lib/{offers,offer-errors}.ts`. The v1 offers repository, types, status helpers, screens and sheet are deleted. |
+| Docs | `CLAUDE.md`, `docs/architecture/marketplace.md` (§2, §3.4, §8, the cron list), `docs/architecture/permission-matrix.md` (note 12), the module README, `amharic_review.md`. |
+
+### Skipped layers
+
+- **Portal admin.** Staff read no offer (the matrix gives them no cell, and row security hides it); a moderator sees a reported thread only. Nothing to build.
+- **The inbox screens** (S5.6). The card component and the live-offer payload are in place for the thread; S5.6 puts them there.
+
+### Deviations from the plan and the spec
+
+1. **A seeker answering a counter asks `offer.counter`.** The matrix has `offer.accept` and `offer.decline` for the lister only, yet spec §2's own table lets the seeker accept or decline a counter. No key was added: the service asks `offer.counter` (the seeker side) for that act, and `offer.accept` / `offer.decline` when the actor is the lister; whose turn it is lives in SQL (`offer_not_your_turn`). `permission-matrix.md` note 12.
+2. **Reads ask `conversation.read`.** "My offers", one offer and a card in a thread are reads of a participant's own thread, so they reuse the S5.1 read key (a suspended user keeps it; staff get `offer_not_found` from row security, never `forbidden`).
+3. **Accept moves the listing in SQL, not through `markUnderOffer`.** The plan has `acceptOffer` call `listings.transitions.markUnderOffer`, but `markUnderOffer` goes through `_move_listing`, the lister's door, and the seeker may accept the lister's counter. `_accept_offer` moves the listing with `_transition_listing` (the guard still checks the edge), inside the same transaction as the offer and the rivals. `markUnderOffer` stays for a system caller; its comment says so.
+4. **Rescind is a trigger, not a second statement.** The plan says "rescind through `reopenListing`". `reopenListing` still is the lister's door, but the offer follows the listing in `fn_offers_follow_listing`, so reopening from the dashboard rescinds the accepted offer too, with no way to forget it. The seeker's backing out is `_rescind_offer`, which moves the listing and lets the same trigger finish.
+5. **A closing listing declines its open offers** (rented, sold, expired, removed, archived), with the reason `listing_unavailable` and a card. The spec leaves that case open; an offer that waits on a listing that is gone would only expire later. A paused listing keeps its offers (it may resume).
+6. **The counter cap is per side.** The spec says "3 each way" and the table has one `counter_count`; the column counts both sides together and the cap is read from `offer_events` per actor. `offer_counter_cap` was 10 in the column default; it is 3 now, and **a saved configuration row keeps its value** (production may still hold 10 until an admin saves the form).
+7. **`last_actor_id` and `asking_price` on `offers`**: who moves next is `last_actor_id <> me`, and the card keeps the price the offer was made against after the lister edits the price. `decline_reason` carries the lister's words, or `another_offer_accepted` / `listing_unavailable` for a system decline.
+8. **The offer paths avoid the v1 stubs.** `POST /offers`, `GET /offers` and `POST /offers/:id/withdraw` are the v1 RPC stubs (they answer 410 until S7.3), so submit is `POST /listings/:id/offers`, the lists are `GET /me/offers`, and the seeker's take-back is `POST /offers/:id/retract`. When S7.3 deletes the stubs these can move to the plainer names with the generated client.
+9. **No separate "offer accepted" system line.** The spec §1 lists it among the system messages; the accepted card says the same thing, so no extra `system_code` joins the vocabulary each client must render.
+10. **A new offer opens the thread** with the same limits as "message the lister" (10 new threads an hour, 50 a day); a seeker who already has a thread is not counted.
+11. **The v1 offer vocabulary left the portal's message files.** The old `offers` namespace (the v1 negotiation screens, unused since Stage 1) was replaced by the v2 one; the `am-parity` allowlist still names a key of it, which is harmless.
+12. **The v1 offer RPCs were NOT removed** (see Open).
+13. **Mobile offer screens are a new design, not a port**: the v1 screens carried occupants, pets and an advisor card, all gone with the brokerage workflow.
+
+### Tests
+
+- `packages/api/src/modules/engagement/__tests__/offers.db.test.ts` (52 tests, as the real roles): a rent and a sale offer and their fields; the band at both ends and just outside; the refusals (own listing, staff, unverified phone, blocked pair, unknown listing, a paused listing, `under_offer`); one open offer per pair and any number across listings; counter (turns, the cap per side and as a setting, the band, a stranger gets `offer_not_found`, a paused listing); **accept is atomic** (a trigger that fails while the system declines a rival leaves the offer pending, the listing active and every rival open) and declines every rival with its card; the seeker accepts a counter; `under_offer` blocks a new offer but not chat; decline, withdraw and the cron (a fresh offer is not expired, a counter restarts the clock, a system card pushes both sides); rescind through `reopenListing`, through the dashboard door and through the seeker; a rented listing keeps its accepted offer, a closing listing declines the open ones; the lists, the history, row security; the guard graph (ten edges with `assertTransitionGuarded`, terminal states, a bare write refused) and the partial unique index.
+- `packages/core-sdk` `offers.test.ts` (33) and the parity cases in `packages/api-client` `shared.test.ts` (one fixture, both suites); `apps/portal` `lib/offers.test.ts`; `marketplace-app` `offers.test.ts` and `offer-errors.test.ts`; `apps/api` `route-surface.test.ts` (eleven crons, lock 2022) and `error-contract.test.ts` (79 client codes; the v1 offer keys left with the v1 map).
+
+### Open
+
+- **Remove the v1 offer RPCs** (the stubs for `submit_offer`, `get_my_offers`, `respond_offer`, `withdraw_offer`, `get_offer_thread`, `get_offer_contact`, the fall-through, the draft confirmation, `get_public_offer_counts` and the owner list): not done. The rule is that a shipped build's endpoints go only after `min_supported_version` is above that build for 14 days. `infra/scripts/v1-endpoint-usage.sh --route-like offer` needs the production API log, which this session cannot read (it printed "no events" here); the decision is the owner's, with that output. S7.3 is the phase that deletes the stubs in any case.
+- No browser or device was run; the web and mobile screens are type-checked, linted and unit-tested only. The device pass needs two accounts and a listing.
+- Redis was never in the loop (the thread limiter is injected, as in S5.1); the push for an offer card was exercised through the existing job with fakes.
+- The Amharic strings are drafts (`amharic_review.md`).
+- The inbox thread (S5.6) renders `messageView.offer` with `OfferCard`; both apps' card components are ready for it.
+- Production's `offer_counter_cap` may still be 10 (a saved row keeps its value): set it to 3 in System Config when the flag goes on.
+
+### Scratch databases (port 55432, `gezalink:devpassword`)
+
+`gezalink_s52_dev` (the S5.1 dev database plus the S5.2 migration, applied by hand), `gezalink_s52_fresh` (`roles.sql` + `migrate deploy`). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s52_fresh`.

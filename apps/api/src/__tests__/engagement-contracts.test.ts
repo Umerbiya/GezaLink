@@ -65,7 +65,7 @@ const call = async (as: string | null, method: 'GET' | 'POST' | 'PATCH' | 'DELET
 };
 
 describe('engagement contracts (no database)', () => {
-  it('declares the seventeen endpoints of the spec', () => {
+  it('declares the seventeen messaging endpoints of S5.1 and the eight offer endpoints of S5.2', () => {
     expect(ENGAGEMENT.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
       'DELETE /messages/:id',
       'DELETE /users/:id/block',
@@ -74,6 +74,8 @@ describe('engagement contracts (no database)', () => {
       'GET /conversations/:id/messages',
       'GET /me/blocks',
       'GET /me/inbox/unread',
+      'GET /me/offers',
+      'GET /offers/:id',
       'PATCH /messages/:id',
       'POST /conversations',
       'POST /conversations/:id/archive',
@@ -81,8 +83,14 @@ describe('engagement contracts (no database)', () => {
       'POST /conversations/:id/messages',
       'POST /conversations/:id/mute',
       'POST /conversations/:id/read',
+      'POST /listings/:id/offers',
       'POST /messages/:id/hide',
       'POST /messages/:id/report',
+      'POST /offers/:id/accept',
+      'POST /offers/:id/counter',
+      'POST /offers/:id/decline',
+      'POST /offers/:id/rescind',
+      'POST /offers/:id/retract',
       'POST /users/:id/block',
     ]);
   });

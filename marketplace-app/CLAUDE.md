@@ -54,7 +54,7 @@ only redirects).
 ## Contact details
 
 The platform takes no part in the deal and no commission. How a seeker reaches a lister (chat, offers, viewings, phone reveal) is
-Stage 5 (`docs/nov_30/spec/engagement.md`) and is not built yet; do not render a lister's raw phone number or external links where
+Stage 5 (`docs/nov_30/spec/engagement.md`): offers are built (S5.2, flag `v2_offers`: `src/components/offers/*`, `src/app/offers/*`, `src/services/api/offers-repo.ts`, copy in `src/i18n/offer-messages.ts` and `src/lib/offer-errors.ts`; the card's buttons are the server's `offer.can`), chat and the inbox (S5.6), viewings and the phone reveal are not. Do not render a lister's raw phone number or external links where
 the spec says it is revealed on request.
 
 ## Listing lifecycle

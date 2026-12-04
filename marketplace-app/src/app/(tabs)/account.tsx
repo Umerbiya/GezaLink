@@ -93,6 +93,7 @@ export default function AccountScreen() {
   const { t, locale, setLocale } = useTranslation();
   // Submitting an ID or a licence waits for the moderators' queue (`v2_verification`); the phone gate does not.
   const verificationOn = useFlag('v2_verification');
+  const offersOn = useFlag('v2_offers');
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
   const tabBarHeight = useTabBarHeight();
@@ -133,12 +134,16 @@ export default function AccountScreen() {
           } as MenuItem,
         ]
       : []),
-    {
-      icon: CircleDollarSign,
-      label: 'My offers',
-      hint: 'Track and negotiate your offers',
-      onPress: () => router.push('/offers'),
-    },
+    ...(offersOn
+      ? [
+          {
+            icon: CircleDollarSign,
+            label: t('offer.title'),
+            hint: t('offer.subtitle.made'),
+            onPress: () => router.push('/offers'),
+          } as MenuItem,
+        ]
+      : []),
     {
       icon: Bookmark,
       label: 'Saved searches',

@@ -9,11 +9,26 @@
  * the SQL function behind a read repeats the check and writes the audit row.
  *
  * A refusal is `FORBIDDEN` (matrix), or `CONFLICT` with the bare code in `message` (`forbidden` once no report is open, `not_found`).
+ *
+ * S5.2 adds the offer actions of the portal's member screens (the composer on a listing, "My offers", "Offers received"). They are the same
+ * services the Expo app reaches through the REST contracts, run as the signed-in member; a refusal carries the bare code in `message`.
  */
 
 import { revalidatePath } from 'next/cache';
 
 import { runAsSessionActor } from '../../session-actor';
+import {
+  acceptOffer,
+  counterOffer,
+  declineOffer,
+  getOffer,
+  listOffers,
+  rescindOffer,
+  submitOffer,
+  withdrawOffer,
+  type ListOffersInput,
+  type SubmitOfferInput,
+} from './offers';
 import { listReportedConversations, readReportedConversation, resolveReportedConversation } from './moderation';
 
 const refresh = () => revalidatePath('/admin/moderation/reports');
@@ -29,5 +44,64 @@ export async function readReportedConversationAction(input: { conversation_id: s
 export async function resolveReportedConversationAction(input: { conversation_id: string; outcome: 'resolved' | 'dismissed'; note?: string | null }) {
   const result = await runAsSessionActor('resolveReportedConversation', (tx, actor) => resolveReportedConversation(tx, actor, input));
   if (!result.error) refresh();
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offers (S5.2): the member's screens
+// ---------------------------------------------------------------------------------------------
+
+const refreshOffers = () => {
+  revalidatePath('/dashboard/offers');
+  revalidatePath('/dashboard/offers/received');
+};
+
+export async function submitOfferAction(input: SubmitOfferInput) {
+  const result = await runAsSessionActor('submitOffer', (tx, actor) => submitOffer(tx, actor, input));
+  if (!result.error) refreshOffers();
+  return result;
+}
+
+export async function listOffersAction(input: ListOffersInput) {
+  return runAsSessionActor('listOffers', (tx, actor) => listOffers(tx, actor, input));
+}
+
+export async function getOfferAction(input: { id: string }) {
+  return runAsSessionActor('getOffer', (tx, actor) => getOffer(tx, actor, input));
+}
+
+export async function counterOfferAction(input: { id: string; amount: number; note?: string | null }) {
+  const result = await runAsSessionActor('counterOffer', (tx, actor) => counterOffer(tx, actor, input));
+  if (!result.error) refreshOffers();
+  return result;
+}
+
+export async function acceptOfferAction(input: { id: string }) {
+  const result = await runAsSessionActor('acceptOffer', (tx, actor) => acceptOffer(tx, actor, input));
+  if (!result.error) {
+    refreshOffers();
+    revalidatePath('/dashboard');
+  }
+  return result;
+}
+
+export async function declineOfferAction(input: { id: string; reason?: string | null }) {
+  const result = await runAsSessionActor('declineOffer', (tx, actor) => declineOffer(tx, actor, input));
+  if (!result.error) refreshOffers();
+  return result;
+}
+
+export async function withdrawOfferAction(input: { id: string; note?: string | null }) {
+  const result = await runAsSessionActor('withdrawOffer', (tx, actor) => withdrawOffer(tx, actor, input));
+  if (!result.error) refreshOffers();
+  return result;
+}
+
+export async function rescindOfferAction(input: { id: string; note?: string | null }) {
+  const result = await runAsSessionActor('rescindOffer', (tx, actor) => rescindOffer(tx, actor, input));
+  if (!result.error) {
+    refreshOffers();
+    revalidatePath('/dashboard');
+  }
   return result;
 }

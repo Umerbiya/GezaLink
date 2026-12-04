@@ -1,0 +1,38 @@
+{
+  "band": [
+    { "price": 10000, "min": 5000, "max": 12000 },
+    { "price": 25000.5, "min": 12500.25, "max": 30000.6 },
+    { "price": 1234.55, "min": 617.28, "max": 1481.46 },
+    { "price": 999.99, "min": 500, "max": 1199.99 },
+    { "price": 0.01, "min": 0.01, "max": 0.01 },
+    { "price": 4500000, "min": 2250000, "max": 5400000 }
+  ],
+  "inBand": [
+    { "price": 10000, "amount": 5000, "ok": true },
+    { "price": 10000, "amount": 4999.99, "ok": false },
+    { "price": 10000, "amount": 12000, "ok": true },
+    { "price": 10000, "amount": 12000.01, "ok": false },
+    { "price": 10000, "amount": 0, "ok": false },
+    { "price": 10000, "amount": -5, "ok": false },
+    { "price": 1234.55, "amount": 617.27, "ok": false },
+    { "price": 1234.55, "amount": 617.28, "ok": true }
+  ],
+  "draft": [
+    { "name": "a good rent offer", "draft": { "purpose": "rent", "price": 20000, "amount": 18000, "moveInDate": "2026-12-20", "leaseTermMonths": 12, "today": "2026-12-04" }, "error": null },
+    { "name": "rent: move-in today is fine", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2026-12-04", "leaseTermMonths": 6, "today": "2026-12-04" }, "error": null },
+    { "name": "rent: move-in yesterday", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2026-12-03", "leaseTermMonths": 6, "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: move-in more than a year ahead", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2027-12-06", "leaseTermMonths": 6, "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: 366 days ahead is the last day", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2027-12-05", "leaseTermMonths": 6, "today": "2026-12-04" }, "error": null },
+    { "name": "rent: no move-in date", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "leaseTermMonths": 6, "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: no lease term", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2026-12-20", "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: lease of 0 months", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2026-12-20", "leaseTermMonths": 0, "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: lease of 121 months", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2026-12-20", "leaseTermMonths": 121, "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: half a month of lease", "draft": { "purpose": "rent", "price": 20000, "amount": 20000, "moveInDate": "2026-12-20", "leaseTermMonths": 6.5, "today": "2026-12-04" }, "error": "invalid_offer" },
+    { "name": "rent: too low", "draft": { "purpose": "rent", "price": 20000, "amount": 9999, "moveInDate": "2026-12-20", "leaseTermMonths": 12, "today": "2026-12-04" }, "error": "offer_amount_out_of_range" },
+    { "name": "rent: too high", "draft": { "purpose": "rent", "price": 20000, "amount": 24001, "moveInDate": "2026-12-20", "leaseTermMonths": 12, "today": "2026-12-04" }, "error": "offer_amount_out_of_range" },
+    { "name": "sale: no date or term needed", "draft": { "purpose": "sale", "price": 4000000, "amount": 3600000, "financingNote": "Mortgage pre-approved", "today": "2026-12-04" }, "error": null },
+    { "name": "sale: the financing note is optional", "draft": { "purpose": "sale", "price": 4000000, "amount": 3600000, "today": "2026-12-04" }, "error": null },
+    { "name": "sale: below the band", "draft": { "purpose": "sale", "price": 4000000, "amount": 1999999, "today": "2026-12-04" }, "error": "offer_amount_out_of_range" },
+    { "name": "no amount", "draft": { "purpose": "sale", "price": 4000000, "amount": 0, "today": "2026-12-04" }, "error": "invalid_offer" }
+  ]
+}

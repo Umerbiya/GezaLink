@@ -4,7 +4,7 @@ Chat, offers, viewings and phone reveal.
 
 | | |
 |---|---|
-| **Owns (tables)** | `conversations`, `conversation_participants`, `messages`, `user_blocks`, `message_hides`, `message_reports` (S5.1); `offers`, `offer_events`, `viewings`, `contact_reveals` (S5.2 to S5.4) |
+| **Owns (tables)** | `conversations`, `conversation_participants`, `messages`, `user_blocks`, `message_hides`, `message_reports` (S5.1); `offers`, `offer_events` (S5.2); `viewings`, `contact_reveals` (S5.3, S5.4) |
 | **Depends on** | identity, listings |
 
 Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain services) and R7 (contract-first endpoints).
@@ -18,9 +18,9 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 - **Error codes are API**: stable snake_case, listed on the contract in `packages/core-sdk/src/contracts/` and added to both apps' copy maps in the same PR.
 - Import the kernel from `../../core`, not from `../../domain/*` (retired in Stage 1).
 
-## What is built (S5.1)
+## What is built (S5.1, S5.2)
 
-`conversations.ts` (the seeker's and lister's side: open, inbox, thread, send, edit, delete, hide, read, archive, mute, block, report, the image upload slot), `moderation.ts` (a reported thread, audited), `rules.ts` (text cleaning, attachment keys, limits, Redis keys). The status of a conversation has no TypeScript writer (`transitions.ts` says why). Offers and viewings (S5.2, S5.3) post their cards into a thread through this module and ask `_pair_blocked(a, b)` before they act.
+`conversations.ts` (the seeker's and lister's side: open, inbox, thread, send, edit, delete, hide, read, archive, mute, block, report, the image upload slot), `moderation.ts` (a reported thread, audited), `rules.ts` (text cleaning, attachment keys, limits, Redis keys). The status of a conversation has no TypeScript writer (`transitions.ts` says why). `offers.ts` (S5.2: submit, counter, accept, decline, withdraw, rescind, the two lists and one offer's history) calls the SQL doors, which post the `offer` card into the thread and ask `_pair_blocked(a, b)`; viewings (S5.3) will do the same. `plumbing.ts` holds the savepoint wrapper `door()` and the injectable dependencies both files use.
 
 ## Files
 
@@ -28,7 +28,9 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 |---|---|
 | `service.ts` | Authorization (`assertCan`) and orchestration. `(tx, actor, input) => output`. What a Fastify contract handler and a Server Action both call. |
 | `queries.ts` | Read models. No authorization of its own; called from `service.ts`. |
-| `transitions.ts` | The status state machine for the entities this module owns. |
+| `transitions.ts` | The status state machines for the entities this module owns (conversation, offer). |
+| `offers.ts` | Offers: the doors, the lists and the live offer behind a card. |
+| `plumbing.ts` | `door()` (a refusal becomes a `DomainError` and leaves the transaction usable) and the injectable dependencies. |
 | `actions.ts` | `'use server'` wrappers for the portal. Thin: resolve the actor, open `withUser`, call the service. |
 | `index.ts` | The module's public surface. |
 | `__tests__/` | Allow and deny tests, service tests. `*.db.test.ts` for anything that needs Postgres. |

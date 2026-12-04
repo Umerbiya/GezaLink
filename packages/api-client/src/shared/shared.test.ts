@@ -12,6 +12,7 @@ import {
   listingWizard as w,
   messageSafety,
   normalizeEthiopianPhone,
+  offers,
   parseMoneyCents,
   premiumStrip,
   resolveListingMediaUrlWith,
@@ -195,5 +196,23 @@ describe('message safety hint: parity with core-sdk', () => {
 
   it.each(fixture.cases)('$input → $expected', ({ input, expected }) => {
     expect(messageSafety.detectSafetyHint(input)).toBe(expected);
+  });
+});
+
+describe('offer rules: parity with core-sdk', () => {
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/offers.json'), 'utf8')) as {
+    band: Array<{ price: number; min: number; max: number }>;
+    inBand: Array<{ price: number; amount: number; ok: boolean }>;
+    draft: Array<{ name: string; draft: Parameters<typeof offers.validateOfferDraft>[0]; error: string | null }>;
+  };
+
+  it.each(fixture.band)('band of $price', ({ price, min, max }) => {
+    expect(offers.offerAmountBand(price)).toEqual({ min, max });
+  });
+  it.each(fixture.inBand)('$amount on $price → $ok', ({ price, amount, ok }) => {
+    expect(offers.isOfferAmountInBand(price, amount)).toBe(ok);
+  });
+  it.each(fixture.draft.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    expect(offers.validateOfferDraft(c.draft)).toBe(c.error);
   });
 });

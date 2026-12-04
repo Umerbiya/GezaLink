@@ -10,7 +10,11 @@
  * to a participant. Realtime is the SSE topics `conversation:<id>` and `inbox:<profile_id>` on `GET /v1/events`: a client that hears one
  * refetches.
  *
- * Times are ISO 8601, ids are UUIDs.
+ * Offers (S5.2, spec `engagement.md` §2): a seeker offers on a listing, the two counter each other up to a cap, and accepting puts the
+ * listing `under_offer` and declines every rival in one transaction. Every step posts an `offer` card into the thread; a card is rendered
+ * from the LIVE offer (`messageView.offer`), so it always shows the current state and the buttons that apply to the person looking.
+ *
+ * Times are ISO 8601, ids are UUIDs, money is ETB. An amount goes in as a number and comes out as a decimal string.
  */
 
 import { defineEndpoint, z } from './define';
@@ -59,6 +63,76 @@ export const conversationHeader = conversationView.extend({
   counterpart_read_seq: z.number().int(),
 });
 
+export const offerStatus = z.enum(['pending', 'countered', 'accepted', 'declined', 'withdrawn', 'expired', 'rescinded']);
+export const offerEventKind = z.enum(['submitted', 'countered', 'accepted', 'declined', 'withdrawn', 'expired', 'rescinded']);
+export const offerBox = z.enum(['made', 'received']);
+export const offerFilter = z.enum(['open', 'accepted', 'closed']);
+
+/** What the caller may do with an offer right now (the server decides; a client never re-derives it). */
+export const offerActions = z.object({
+  accept: z.boolean(),
+  decline: z.boolean(),
+  counter: z.boolean(),
+  withdraw: z.boolean(),
+  rescind: z.boolean(),
+});
+
+/** The offer itself: what a card in a thread shows. */
+export const offerCore = z.object({
+  id,
+  conversation_id: id,
+  status: offerStatus,
+  purpose: z.enum(['rent', 'sale']),
+  /** The amount on the table now (the last counter, or the first offer). Monthly rent for a rent offer. */
+  amount: z.string(),
+  currency: z.literal('ETB'),
+  /** The listing's price when the offer was made. */
+  asking_price: z.string(),
+  move_in_date: z.string().nullable(),
+  lease_term_months: z.number().int().nullable(),
+  financing_note: z.string().nullable(),
+  message: z.string().nullable(),
+  decline_reason: z.string().nullable(),
+  counter_count: z.number().int(),
+  /** How many counters the caller has used, and how many each side may make. */
+  my_counters: z.number().int(),
+  counter_cap: z.number().int(),
+  my_role: z.enum(['seeker', 'lister']),
+  /** The other side made the last move, so accept, decline and counter are the caller's. */
+  awaiting_me: z.boolean(),
+  can: offerActions,
+  last_actor_id: id,
+  expires_at: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+/** An offer with the listing and the other person: a row of "My offers" and "Offers received". */
+export const offerView = offerCore.extend({
+  listing: z.object({
+    id,
+    title: z.string(),
+    price: z.string(),
+    purpose: z.string(),
+    status: z.string(),
+    photo: z.string().nullable(),
+  }),
+  counterpart,
+});
+
+export const offerEvent = z.object({
+  id,
+  event: offerEventKind,
+  actor_id: id.nullable(),
+  /** `mine` is false for the system. */
+  mine: z.boolean(),
+  amount: z.string().nullable(),
+  note: z.string().nullable(),
+  at: z.string(),
+});
+
+export const offerDetail = offerView.extend({ events: z.array(offerEvent) });
+
 export const messageView = z.object({
   id,
   conversation_id: id,
@@ -70,6 +144,8 @@ export const messageView = z.object({
   attachments: z.array(z.object({ key: z.string(), url: z.string().nullable() })),
   ref_offer_id: id.nullable(),
   ref_viewing_id: id.nullable(),
+  /** For an `offer` card: the live offer. `null` for every other kind. */
+  offer: offerCore.nullable(),
   system_code: z.string().nullable(),
   system_vars: z.record(z.string(), z.unknown()),
   client_id: id.nullable(),
@@ -288,4 +364,124 @@ export const listBlockedUsers = defineEndpoint({
   }),
   errors: ['forbidden', 'account_suspended'],
   summary: 'The people the caller has blocked, newest first.',
+});
+
+// ---------------------------------------------------------------------------------------------
+// Offers (S5.2)
+// ---------------------------------------------------------------------------------------------
+
+const OFFER_ERRORS = ['forbidden', 'account_suspended', 'offer_not_found'] as const;
+const OFFER_MOVE_ERRORS = [...OFFER_ERRORS, 'offer_not_open', 'offer_not_your_turn', 'conversation_blocked', 'phone_not_verified', 'invalid_offer'] as const;
+const amount = z.number().positive().max(1_000_000_000_000);
+
+// The paths avoid the v1 compatibility routes that still answer 410 (`POST /offers`, `GET /offers`, `POST /offers/:id/withdraw`; the retired
+// RPCs `submit_offer`, `get_my_offers`, `withdraw_offer` in `apps/api/src/rpc/http-map.ts`): a submit hangs off its listing, the lists hang off
+// `/me`, and the seeker's take-back is `retract` until S7.3 deletes the stubs.
+export const submitOffer = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/offers',
+  auth: 'required',
+  input: z.object({
+    /** The listing the offer is on. */
+    id,
+    amount,
+    /** Rent only, `YYYY-MM-DD`: today or later, at most a year ahead. */
+    move_in_date: z.string().max(10).nullable().optional(),
+    /** Rent only, 1 to 120. */
+    lease_term_months: z.number().int().nullable().optional(),
+    /** Sale only, up to 300 characters. */
+    financing_note: z.string().max(400).nullable().optional(),
+    message: z.string().max(600).nullable().optional(),
+  }),
+  output: z.object({ offer: offerView, conversation_id: id }),
+  errors: [
+    'forbidden',
+    'account_suspended',
+    'listing_not_found',
+    'listing_unavailable',
+    'listing_under_offer',
+    'cannot_offer_own_listing',
+    'phone_not_verified',
+    'conversation_blocked',
+    'conversation_limit_reached',
+    'offer_amount_out_of_range',
+    'offer_already_open',
+    'invalid_offer',
+  ],
+  summary: 'Make an offer on an `active` listing: monthly rent, move-in date and lease term for a rent listing; a price and an optional financing note for a sale. The amount must be within -50% to +20% of the price. One open offer per listing. Opens the thread if there is none, and posts an offer card.',
+});
+
+export const listOffers = defineEndpoint({
+  method: 'GET',
+  path: '/me/offers',
+  auth: 'required',
+  input: z.object({
+    box: offerBox,
+    status: offerFilter.optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    before: z.string().max(40).optional(),
+  }),
+  output: z.object({ items: z.array(offerView), next_before: z.string().nullable() }),
+  errors: ['forbidden', 'account_suspended'],
+  summary: '"My offers" (`box=made`, the seeker\'s) or "Offers received" (`box=received`, the lister\'s), most recently moved first. `status` narrows to open, accepted or closed.',
+});
+
+export const getOffer = defineEndpoint({
+  method: 'GET',
+  path: '/offers/:id',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ offer: offerDetail }),
+  errors: [...OFFER_ERRORS],
+  summary: 'One offer with its history. A person who is not one of its two sides gets `offer_not_found`.',
+});
+
+export const counterOffer = defineEndpoint({
+  method: 'POST',
+  path: '/offers/:id/counter',
+  auth: 'required',
+  input: z.object({ id, amount, note: z.string().max(600).nullable().optional() }),
+  output: z.object({ offer: offerView }),
+  errors: [...OFFER_MOVE_ERRORS, 'listing_unavailable', 'offer_amount_out_of_range', 'offer_counter_cap_reached'],
+  summary: 'Counter with a new amount when it is your turn (the other side made the last move). Each side may counter a limited number of times (default 3). The same -50% to +20% band applies.',
+});
+
+export const acceptOffer = defineEndpoint({
+  method: 'POST',
+  path: '/offers/:id/accept',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ offer: offerView, declined_rivals: z.number().int() }),
+  errors: [...OFFER_MOVE_ERRORS, 'listing_under_offer', 'listing_unavailable'],
+  summary: 'Accept the offer on the table (the side that did not make the last move). In one transaction the listing becomes `under_offer` and every other open offer on it is declined. No phone number is revealed.',
+});
+
+export const declineOffer = defineEndpoint({
+  method: 'POST',
+  path: '/offers/:id/decline',
+  auth: 'required',
+  input: z.object({ id, reason: z.string().max(400).nullable().optional() }),
+  output: z.object({ offer: offerView }),
+  errors: [...OFFER_MOVE_ERRORS],
+  summary: 'Decline the offer on the table (the side that did not make the last move), with an optional reason.',
+});
+
+export const withdrawOffer = defineEndpoint({
+  method: 'POST',
+  path: '/offers/:id/retract',
+  auth: 'required',
+  input: z.object({ id, note: z.string().max(600).nullable().optional() }),
+  output: z.object({ offer: offerView }),
+  errors: [...OFFER_MOVE_ERRORS],
+  summary: 'The seeker takes an open offer back, whoever\'s turn it is.',
+});
+
+export const rescindOffer = defineEndpoint({
+  method: 'POST',
+  path: '/offers/:id/rescind',
+  auth: 'required',
+  input: z.object({ id, note: z.string().max(600).nullable().optional() }),
+  output: z.object({ offer: offerView }),
+  errors: [...OFFER_MOVE_ERRORS, 'invalid_status'],
+  summary: 'Back out of an accepted offer: the lister reopens the listing, or the seeker withdraws. The offer becomes `rescinded` and the listing `active` again.',
 });

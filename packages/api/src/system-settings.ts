@@ -2,7 +2,7 @@
  * Typed, cached read of the operating settings in `system_configuration` (P4.5, audit F4).
  *
  * Operating constants that live in the table rather than in code. Since S2.3 only the counter-offer
- * cap is left (S4.1 added `vat_rate`, S4.3 `free_window_duration_days`, S4.5 `premium_slots_per_page` and `featured_slots_per_city`; `billing_enforce` is a boolean and is read through `_cfg` / `isBillingEnforced`, not here): the v1 brokerage knobs (offer ghosting, reserve window, lease lead, budget band, variance
+ * cap is left (S4.1 added `vat_rate`, S4.3 `free_window_duration_days`, S4.5 `premium_slots_per_page` and `featured_slots_per_city`, S5.2 `offer_response_hours`; `billing_enforce` is a boolean and is read through `_cfg` / `isBillingEnforced`, not here): the v1 brokerage knobs (offer ghosting, reserve window, lease lead, budget band, variance
  * tolerance) went with their workflow, S3.2 added `spot_check_rate`, and the other v2 keys arrive with their stages. SQL reads the same row
  * through `_cfg(key)`; the two sides default to the same value.
  *
@@ -17,7 +17,10 @@
 import { prisma } from '@Gezalink/database';
 
 export interface SystemSettings {
+  /** How many times EACH side may counter one offer (S5.2, spec engagement §2; default 3). */
   offer_counter_cap: number;
+  /** Hours an open offer waits for the other side's move before the `offer-expiry` cron expires it (S5.2; default 72). */
+  offer_response_hours: number;
   /** The share (0..1) of auto-published listings sampled into the moderators' spot-check queue (spec listing-lifecycle §2). */
   spot_check_rate: number;
   /** The VAT rate as a fraction (0.15 = 15 %), which a quote extracts from a VAT-inclusive price (S4.1, decision Q2). */
@@ -30,11 +33,12 @@ export interface SystemSettings {
   featured_slots_per_city: number;
 }
 
-export const SYSTEM_SETTING_KEYS = ['offer_counter_cap', 'spot_check_rate', 'vat_rate', 'free_window_duration_days', 'premium_slots_per_page', 'featured_slots_per_city'] as const satisfies ReadonlyArray<keyof SystemSettings>;
+export const SYSTEM_SETTING_KEYS = ['offer_counter_cap', 'offer_response_hours', 'spot_check_rate', 'vat_rate', 'free_window_duration_days', 'premium_slots_per_page', 'featured_slots_per_city'] as const satisfies ReadonlyArray<keyof SystemSettings>;
 
 /** The code default, and the fallback when no row exists. Mirrors SQL `_cfg('offer_counter_cap')`. */
 export const SYSTEM_SETTING_DEFAULTS: Readonly<SystemSettings> = Object.freeze({
-  offer_counter_cap: 10,
+  offer_counter_cap: 3,
+  offer_response_hours: 72,
   spot_check_rate: 0.2,
   vat_rate: 0.15,
   free_window_duration_days: 30,
@@ -72,7 +76,8 @@ export async function getSystemSettings(db?: ConfigReader, now: number = Date.no
 
 /** Inclusive bounds, mirroring the `ck_sysconfig_*` CHECK constraints. */
 export const SYSTEM_SETTING_BOUNDS: Readonly<Record<keyof SystemSettings, { min: number; max: number; integer: boolean; label: string }>> = {
-  offer_counter_cap: { min: 1, max: 50, integer: true, label: 'Counter-offer rounds' },
+  offer_counter_cap: { min: 1, max: 50, integer: true, label: 'Counter-offers per side' },
+  offer_response_hours: { min: 1, max: 720, integer: true, label: 'Offer response time (hours)' },
   spot_check_rate: { min: 0, max: 1, integer: false, label: 'Spot-check rate' },
   vat_rate: { min: 0, max: 1, integer: false, label: 'VAT rate' },
   free_window_duration_days: { min: 1, max: 365, integer: true, label: 'Free-window listing duration (days)' },

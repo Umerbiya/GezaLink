@@ -19,7 +19,6 @@ import {
   Flame,
   GraduationCap,
   HardHat,
-  Handshake,
   Heart,
   Home,
   Hospital,
@@ -55,7 +54,7 @@ import { trackEvent } from '@/lib/telemetry';
 import { ContactSheet, type ContactSheetAction } from '@/components/contact-sheet';
 import { ErrorView } from '@/components/errors/error-view';
 import { ListingMapView } from '@/components/listing-map-view';
-import { OfferSheet } from '@/components/offer-sheet';
+import { OfferComposerSheet } from '@/components/offers/offer-composer-sheet';
 import { ReportSheet } from '@/components/report-sheet';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
@@ -74,8 +73,8 @@ import { useFavorites } from '@/providers/favorites-provider';
 import { useListings } from '@/providers/listings-provider';
 import { TrustBadges } from '@/components/badges/TrustBadges';
 import { useTranslation } from '@/providers/locale-provider';
+import { useFlag } from '@/providers/remote-config-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
-import { fetchActiveOfferCounts } from '@/services/api/deals-repo';
 import { fetchSupabaseListingById } from '@/services/api/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { ConstructionStatus, Property } from '@/types/property';
@@ -222,6 +221,7 @@ export default function ListingDetailScreen() {
   const colors = useThemeColors();
   const { colorScheme } = useColorScheme();
   const { t } = useTranslation();
+  const offersOn = useFlag('v2_offers');
   const [showOffer, setShowOffer] = useState(false);
   const [showContact, setShowContact] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -240,24 +240,6 @@ export default function ListingDetailScreen() {
   useEffect(() => {
     if (viewedId) trackEvent({ name: 'listing_viewed', listingId: viewedId });
   }, [viewedId]);
-
-  // Live negotiation-activity signal — only worth a round trip for negotiable listings.
-  const [activeOfferCount, setActiveOfferCount] = useState<number | undefined>();
-  useEffect(() => {
-    if (!viewedId || !listing?.isNegotiable) return;
-    let active = true;
-    void (async () => {
-      try {
-        const counts = await fetchActiveOfferCounts([viewedId]);
-        if (active) setActiveOfferCount(counts.get(viewedId));
-      } catch {
-        /* best-effort signal only — never blocks the listing from rendering */
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [viewedId, listing?.isNegotiable]);
 
   useEffect(() => {
     if (!hydrated || providerListing || typeof id !== 'string') return;
@@ -380,9 +362,11 @@ export default function ListingDetailScreen() {
     });
   };
 
+  // S5.2: an offer is open to every listing that is `active`; one that is already under offer takes none (the lister can still be messaged).
+  const underOffer = listing.listingBadges?.includes('under_offer') === true;
   const handleSendOffer = () => {
     if (!user) {
-      Alert.alert('Sign in required', 'Please sign in to send an offer.');
+      Alert.alert(t('offer.composer.signIn'), t('offerError.unauthenticated'));
       return;
     }
     setShowOffer(true);
@@ -478,14 +462,6 @@ export default function ListingDetailScreen() {
             ) : (
               <Heading level="h2">{formatPriceCompact(listing.price, listing.priceUnit)}</Heading>
             )}
-            {activeOfferCount != null && activeOfferCount > 0 ? (
-              <View className="flex-row items-center gap-1.5">
-                <Handshake size={14} color={colors.brand.primary} strokeWidth={2} />
-                <Caption className="font-semibold text-brand-primary">
-                  {activeOfferCount} {activeOfferCount === 1 ? 'person is' : 'people are'} negotiating right now
-                </Caption>
-              </View>
-            ) : null}
             <Body className="text-[16px] font-semibold">{listing.title}</Body>
             <View className="flex-row items-center gap-1.5">
               <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
@@ -674,41 +650,43 @@ export default function ListingDetailScreen() {
         </View>
       </View>
 
-      {/* Sticky footer — a docked action bar (not a floating card) with a single clear
-          hierarchy: the primary offer CTA dominates, and every communication channel is
-          consolidated behind one "Talk to GezaLink" secondary action that opens the sheet. */}
+      {/* Sticky footer — a docked action bar (not a floating card). With the offers release on (`v2_offers`, S5.2) the primary action is
+          "Make an offer" and the direct-contact channels, where the lister exposes them, are the secondary one. */}
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 12) }}
         className="absolute inset-x-0 bottom-0 border-t border-card-border bg-neutral-bg px-5 pt-3"
       >
-        {gated ? (
-          // The "Talk to GezaLink" inquiry entry point is hidden (v2 S1.1); the offer stays until Stage 5.
-          <Button
-            label={t('listing.sendOffer')}
-            variant="primary"
-            size="lg"
-            fullWidth
-            leftIcon={<Tag size={18} color={colors.white} strokeWidth={2} />}
-            onPress={handleSendOffer}
-          />
-        ) : (
-          // Direct-lister case (below the anti-leakage threshold): no managed offer, so a
-          // single full-width primary opens the direct-contact channels.
-          <Button
-            label={t('listing.contact')}
-            variant="primary"
-            size="lg"
-            fullWidth
-            leftIcon={<Phone size={18} color={colors.white} strokeWidth={2} />}
-            onPress={() => setShowContact(true)}
-          />
-        )}
+        {offersOn && underOffer ? <Caption className="mb-2 text-center text-ink-muted">{t('offer.composer.underOffer')}</Caption> : null}
+        <View className="gap-2">
+          {offersOn ? (
+            <Button
+              label={t('offer.composer.cta')}
+              variant="primary"
+              size="lg"
+              fullWidth
+              disabled={underOffer}
+              leftIcon={<Tag size={18} color={colors.white} strokeWidth={2} />}
+              onPress={handleSendOffer}
+            />
+          ) : null}
+          {!gated ? (
+            // Direct-lister case (below the anti-leakage threshold): the direct-contact channels stay an action (secondary beside an offer).
+            <Button
+              label={t('listing.contact')}
+              variant={offersOn ? 'secondary' : 'primary'}
+              size="lg"
+              fullWidth
+              leftIcon={<Phone size={18} color={offersOn ? colors.brand.primary : colors.white} strokeWidth={2} />}
+              onPress={() => setShowContact(true)}
+            />
+          ) : null}
+        </View>
       </View>
 
-      {showOffer ? (
-        <OfferSheet
+      {offersOn && showOffer ? (
+        <OfferComposerSheet
           listingId={listing.id}
-          listingPrice={listing.price}
+          price={listing.price}
           isRent={listing.priceUnit !== 'sale'}
           onClose={() => setShowOffer(false)}
           onSubmitted={(offerId) => {

@@ -44,6 +44,10 @@
     "./messaging": {
       "types": "./src/messaging/index.ts",
       "default": "./src/messaging/index.ts"
+    },
+    "./offers": {
+      "types": "./src/offers/index.ts",
+      "default": "./src/offers/index.ts"
     }
   },
   "scripts": {

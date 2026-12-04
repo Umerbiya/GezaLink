@@ -11,3 +11,5 @@ export * as listingWizard from './listing-wizard';
 export * as premiumStrip from './premium-strip';
 // Namespaced: `MESSAGE_*` and the hint detectors are messaging-only.
 export * as messageSafety from './message-safety';
+// Namespaced: `OFFER_*` and the band functions are offer-only.
+export * as offers from './offers';

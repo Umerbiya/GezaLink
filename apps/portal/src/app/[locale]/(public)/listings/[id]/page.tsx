@@ -22,6 +22,7 @@ import { ListingHeader } from '@/components/marketplace/listing-header';
 import { ListingFacts } from '@/components/marketplace/listing-facts';
 import { ListingSectionNav, type SectionNavItem } from '@/components/marketplace/listing-section-nav';
 import { ListingContact } from '@/components/marketplace/listing-contact';
+import { OfferComposer } from '@/components/offers/offer-composer';
 import { ListingDescription } from '@/components/marketplace/listing-description';
 import { AmenitiesGrid } from '@/components/marketplace/amenities-grid';
 import { LocationCard } from '@/components/marketplace/location-card';
@@ -377,6 +378,13 @@ export default async function ListingDetailPage({
               whatsappLink={listing.whatsapp_link}
               telegramLink={listing.telegram_link}
               directPhone={listing.direct_phone}
+            />
+            <OfferComposer
+              className="mt-3"
+              listingId={listing.id}
+              price={String(listing.price)}
+              purpose={listing.purpose === 'sale' ? 'sale' : 'rent'}
+              status={listing.status}
             />
           </div>
         </div>

@@ -185,6 +185,12 @@ const CONFLICT = new Set([
   'edit_window_closed',
   'delete_window_closed',
   'listing_unavailable',
+  // v2 S5.2: an offer that is no longer open, the other side's turn, a second open offer on one listing, the counter cap, an accepted rival.
+  'offer_not_open',
+  'offer_not_your_turn',
+  'offer_already_open',
+  'offer_counter_cap_reached',
+  'listing_under_offer',
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',

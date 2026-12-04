@@ -20,7 +20,7 @@
  * | pending_review | rejected | moderator | `rejectListing` | listing.reject |
  * | active | paused | lister | `pauseListing` | listing.pause |
  * | paused | active | lister | `resumeListing` | listing.resume |
- * | active | under_offer | system | `markUnderOffer` (the door S5.2's `acceptOffer` calls) | (the offer's own key) |
+ * | active | under_offer | system | `markUnderOffer`; in production the SQL `_accept_offer` makes the same move inside the accepting transaction (S5.2) | (the offer's own key) |
  * | under_offer | active | lister | `reopenListing` | listing.reopen |
  * | active, under_offer | rented, sold | lister | `markClosed` | listing.mark_rented_sold |
  * | active, paused, under_offer | expired | cron | `transitionListings` in `listing-transition.ts` (service role) | — |
@@ -28,7 +28,7 @@
  * | any non-terminal | removed | moderator | `removeListing` | listing.remove |
  * | any non-terminal | archived | lister | `archiveListing` | listing.archive |
  *
- * Side effects owned by later phases are marked `SEAM` below (offers S5.2; the moderator notices are S3.3 and the posting fee S4.4, both
+ * Side effects owned by later phases are marked `SEAM` below (the moderator notices are S3.3, the posting fee S4.4 and the offers S5.2, all
  * done): the door is where they will be called, so they do not have to be found again.
  */
 
@@ -298,7 +298,8 @@ export async function resumeListing(tx: Tx, actor: Actor, input: { id: string })
 /**
  * active | under_offer -> rented | sold. A rent listing closes as `rented` and a sale listing as `sold`.
  *
- * SEAM (S5.2): open offers are declined and the chats are closed for new offers (they stay readable).
+ * Open offers are declined by the trigger `fn_offers_follow_listing` in the same transaction (S5.2); the accepted offer stays as the record, and
+ * the threads close for new messages (they stay readable) through `_conversation_sync`.
  */
 export async function markClosed(
   tx: Tx,
@@ -317,7 +318,7 @@ export async function markClosed(
 /**
  * under_offer -> active (the accepted offer fell through).
  *
- * SEAM (S5.2): the accepted offer becomes `rescinded`.
+ * The accepted offer becomes `rescinded` in the same transaction (trigger `fn_offers_follow_listing`, S5.2).
  */
 export async function reopenListing(tx: Tx, actor: Actor, input: { id: string }): Promise<DoorResult> {
   const rec = await load(tx, input.id);
@@ -477,7 +478,9 @@ export async function onOrderConfirmed(
 }
 
 /**
- * active -> under_offer, in the same transaction that accepts the offer (S5.2's `acceptOffer`), which also declines the rivals.
+ * active -> under_offer. The accepting transaction (S5.2's SQL `_accept_offer`) makes this move itself through `_transition_listing`: the
+ * SEEKER may accept a counter, and `_move_listing` is the lister's door, so the move cannot go through here. This door stays for a system
+ * caller that has authorized the offer elsewhere.
  */
 export async function markUnderOffer(tx: Tx, input: { id: string }): Promise<DoorResult> {
   // permissions: n/a — system door; engagement authorizes offer.accept before it gets here.

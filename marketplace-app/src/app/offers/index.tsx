@@ -1,174 +1,128 @@
-import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { CircleAlert, Headset, Home, RotateCw, Tag } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Tag } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { OfferCard } from '@/components/offers/offer-card';
+import { AnimatedItem } from '@/components/ui/animated-item';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { FilterTabBar } from '@/components/ui/filter-tab-bar';
+import { ListScreenHeader } from '@/components/ui/list-screen-header';
 import { Body, Caption } from '@/components/ui/typography';
-import { cn } from '@/lib/cn';
-import { formatRelativeTime } from '@/lib/date';
-import { formatAmount } from '@/lib/format';
-import { offerStatusMeta, splitStatusClasses } from '@/lib/offer-status';
-import { fetchMyOffers, type OffersCursor } from '@/services/api/offers-repo';
+import { offerErrorMessage } from '@/lib/offer-errors';
+import { groupByListing } from '@/lib/offers';
+import type { MessageKey } from '@/i18n/messages';
+import { useTranslation } from '@/providers/locale-provider';
+import { fetchOffers, type OfferBox, type OfferFilter, type OfferView } from '@/services/api/offers-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
-import type { MyOffer } from '@/types/offer';
 
-function OfferRow({ offer, onPress }: { offer: MyOffer; onPress: () => void }) {
+const BOXES: OfferBox[] = ['made', 'received'];
+const FILTERS: ('all' | OfferFilter)[] = ['all', 'open', 'accepted', 'closed'];
+
+/**
+ * "My offers" and "Offers received" (S5.2): the offers the signed-in person made (newest move first), and the offers on their listings,
+ * grouped by listing so the offers that compete for one listing sit together. Each card carries the buttons that apply to that person.
+ */
+export default function OffersScreen() {
   const colors = useThemeColors();
-  const meta = offerStatusMeta(offer.state, offer.ghost, offer.closeReason, 'customer');
-  const classes = splitStatusClasses(meta.className);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className="flex-row gap-3 rounded-card border border-card-border bg-card-bg p-3"
-      style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-    >
-      {offer.coverUrl ? (
-        <Image
-          source={{ uri: offer.coverUrl }}
-          style={{ width: 72, height: 72, borderRadius: 12 }}
-          contentFit="cover"
-          alt={`Photo of ${offer.listingTitle}`}
-        />
-      ) : (
-        <View className="h-[72px] w-[72px] items-center justify-center rounded-[12px] bg-brand-tint">
-          <Home size={24} color={colors.brand.primary} strokeWidth={2} />
-        </View>
-      )}
-      <View className="flex-1 justify-between py-0.5">
-        <Body className="font-semibold" numberOfLines={1}>
-          {offer.listingTitle}
-        </Body>
-        <Body className="text-[14px] font-bold text-brand-dark">
-          {formatAmount(offer.currentAmount)} ETB
-        </Body>
-        <View className="flex-row items-center gap-2">
-          <View className={cn('self-start rounded-pill px-2.5 py-1', classes.pill)}>
-            <Caption className={cn('font-semibold', classes.text)}>{meta.label}</Caption>
-          </View>
-          <Caption className="text-ink-muted">{formatRelativeTime(Date.parse(offer.updatedAt))}</Caption>
-        </View>
-        {offer.advisorName ? (
-          <View className="flex-row items-center gap-1">
-            <Headset size={12} color={colors.brand.primary} strokeWidth={2} />
-            <Caption className="text-brand-primary" numberOfLines={1}>
-              Advisor · {offer.advisorName.trim().split(/\s+/)[0]}
-            </Caption>
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
-
-export default function MyOffersScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const colors = useThemeColors();
-  const [offers, setOffers] = useState<MyOffer[]>([]);
-  const [cursor, setCursor] = useState<OffersCursor | null>(null);
+  const { t } = useTranslation();
+  const [box, setBox] = useState<OfferBox>('made');
+  const [filter, setFilter] = useState<'all' | OfferFilter>('all');
+  const [items, setItems] = useState<OfferView[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Distinguishes a genuinely empty list from a failed fetch — without it, a
-  // broken RPC silently renders the "No offers yet" empty state (see the offer
-  // list RPC signature drift bug).
-  const [error, setError] = useState(false);
-  // Guards against overlapping page fetches (rapid onEndReached firings).
-  const loadingMoreRef = useRef(false);
+  const [error, setError] = useState<string | undefined>();
 
-  const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
-    if (mode === 'refresh') setRefreshing(true);
-    try {
-      const page = await fetchMyOffers();
-      setOffers(page.items);
-      setCursor(page.nextCursor);
-      setError(false);
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const load = useCallback(
+    async (mode: 'initial' | 'refresh' = 'initial') => {
+      if (mode === 'refresh') setRefreshing(true);
+      try {
+        setItems(await fetchOffers(box, filter === 'all' ? undefined : filter));
+        setError(undefined);
+      } catch (err) {
+        setError(offerErrorMessage(err, t));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [box, filter, t],
+  );
 
-  const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current || !cursor) return;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    try {
-      const page = await fetchMyOffers(cursor);
-      setOffers((prev) => [...prev, ...page.items]);
-      setCursor(page.nextCursor);
-    } catch {
-      /* keep whatever we had; the cursor is unchanged so a retry is possible */
-    } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [cursor]);
-
+  // Back from an offer's screen or a listing: read it all again, so a counter or an acceptance shows.
   useFocusEffect(
     useCallback(() => {
+      setLoading(true);
       void load('initial');
     }, [load]),
   );
 
+  const groups = useMemo(() => (box === 'received' ? groupByListing(items) : null), [box, items]);
+  const open = (id: string) => router.push({ pathname: '/offers/[id]', params: { id } });
+
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <ScreenHeader title="My offers" onBack={() => router.back()} />
+      <View className="bg-card-bg">
+        <ListScreenHeader title={t('offer.title')} onBack={() => router.back()} />
+        <FilterTabBar
+          items={BOXES.map((b) => ({ key: b, label: t(`offer.tab.${b}` as MessageKey), count: 0 }))}
+          activeKey={box}
+          onChange={setBox}
+        />
+        <FilterTabBar
+          items={FILTERS.map((f) => ({ key: f, label: t(`offer.filter.${f}` as MessageKey), count: 0 }))}
+          activeKey={filter}
+          onChange={setFilter}
+        />
+      </View>
 
       {loading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={colors.brand.primary} />
         </View>
-      ) : error && offers.length === 0 ? (
-        <EmptyState
-          icon={CircleAlert}
-          title="Couldn't load your offers"
-          description="Something went wrong reaching Gezalink. Check your connection and try again."
-          action={{
-            label: 'Try again',
-            onPress: () => {
-              setLoading(true);
-              void load('initial');
-            },
-            leftIcon: <RotateCw size={17} color={colors.white} strokeWidth={2.4} />,
-          }}
-        />
-      ) : offers.length === 0 ? (
-        <EmptyState
-          icon={Tag}
-          title="No offers yet"
-          description="Offers you send to owners — and offers your advisor drafts for you to confirm — show up here."
-        />
       ) : (
-        <FlatList
-          data={offers}
-          keyExtractor={(o) => o.id}
-          contentContainerStyle={{ padding: 16, gap: 12 }}
-          renderItem={({ item }) => (
-            <OfferRow
-              offer={item}
-              onPress={() => router.push({ pathname: '/offers/[id]', params: { id: item.id } })}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 20) + 24, gap: 12, flexGrow: 1 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} tintColor={colors.brand.primary} />}
+        >
+          <Caption className="text-ink-muted">{t(`offer.subtitle.${box}` as MessageKey)}</Caption>
+          {error ? <Caption className="text-danger">{error}</Caption> : null}
+
+          {!error && items.length === 0 ? (
+            <EmptyState
+              icon={Tag}
+              title={t(`offer.empty.${box}.title` as MessageKey)}
+              description={t(`offer.empty.${box}.body` as MessageKey)}
+              action={box === 'made' ? { label: t('offer.empty.made.cta'), onPress: () => router.push('/') } : undefined}
             />
-          )}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void load('refresh')} tintColor={colors.brand.primary} />
-          }
-          onEndReached={() => void loadMore()}
-          onEndReachedThreshold={0.4}
-          ListFooterComponent={
-            loadingMore ? (
-              <View className="py-4">
-                <ActivityIndicator color={colors.brand.primary} />
+          ) : groups ? (
+            groups.map((g) => (
+              <View key={g.listing.id} className="gap-2">
+                <View className="flex-row items-baseline justify-between gap-2">
+                  <Body className="flex-1 font-semibold" numberOfLines={1}>
+                    {g.listing.title}
+                  </Body>
+                  <Caption className="text-ink-muted">{t('offer.group.count', { count: g.offers.length })}</Caption>
+                </View>
+                {g.offers.map((o, i) => (
+                  <AnimatedItem key={o.id} index={i}>
+                    <OfferCard offer={o} showListing={false} onPress={() => open(o.id)} />
+                  </AnimatedItem>
+                ))}
               </View>
-            ) : null
-          }
-        />
+            ))
+          ) : (
+            items.map((o, i) => (
+              <AnimatedItem key={o.id} index={i}>
+                <OfferCard offer={o} onPress={() => open(o.id)} />
+              </AnimatedItem>
+            ))
+          )}
+        </ScrollView>
       )}
     </SafeAreaView>
   );
