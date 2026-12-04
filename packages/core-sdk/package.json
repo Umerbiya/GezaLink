@@ -52,6 +52,10 @@
     "./viewings": {
       "types": "./src/viewings/index.ts",
       "default": "./src/viewings/index.ts"
+    },
+    "./contact": {
+      "types": "./src/contact/index.ts",
+      "default": "./src/contact/index.ts"
     }
   },
   "scripts": {

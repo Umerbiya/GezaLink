@@ -2,7 +2,7 @@
  * Typed, cached read of the operating settings in `system_configuration` (P4.5, audit F4).
  *
  * Operating constants that live in the table rather than in code. Since S2.3 only the counter-offer
- * cap is left (S4.1 added `vat_rate`, S4.3 `free_window_duration_days`, S4.5 `premium_slots_per_page` and `featured_slots_per_city`, S5.2 `offer_response_hours`; `billing_enforce` is a boolean and is read through `_cfg` / `isBillingEnforced`, not here): the v1 brokerage knobs (offer ghosting, reserve window, lease lead, budget band, variance
+ * cap is left (S4.1 added `vat_rate`, S4.3 `free_window_duration_days`, S4.5 `premium_slots_per_page` and `featured_slots_per_city`, S5.2 `offer_response_hours`, S5.4 `reveal_daily_limit`; `billing_enforce` is a boolean and is read through `_cfg` / `isBillingEnforced`, not here): the v1 brokerage knobs (offer ghosting, reserve window, lease lead, budget band, variance
  * tolerance) went with their workflow, S3.2 added `spot_check_rate`, and the other v2 keys arrive with their stages. SQL reads the same row
  * through `_cfg(key)`; the two sides default to the same value.
  *
@@ -31,9 +31,11 @@ export interface SystemSettings {
   premium_slots_per_page: number;
   /** How many Featured listings a city's carousel shows at a time; the city's inventory is three times this (S4.5). */
   featured_slots_per_city: number;
+  /** How many DISTINCT listings one member may reveal the phone number of in 24 hours (S5.4, spec engagement §4; default 20). */
+  reveal_daily_limit: number;
 }
 
-export const SYSTEM_SETTING_KEYS = ['offer_counter_cap', 'offer_response_hours', 'spot_check_rate', 'vat_rate', 'free_window_duration_days', 'premium_slots_per_page', 'featured_slots_per_city'] as const satisfies ReadonlyArray<keyof SystemSettings>;
+export const SYSTEM_SETTING_KEYS = ['offer_counter_cap', 'offer_response_hours', 'spot_check_rate', 'vat_rate', 'free_window_duration_days', 'premium_slots_per_page', 'featured_slots_per_city', 'reveal_daily_limit'] as const satisfies ReadonlyArray<keyof SystemSettings>;
 
 /** The code default, and the fallback when no row exists. Mirrors SQL `_cfg('offer_counter_cap')`. */
 export const SYSTEM_SETTING_DEFAULTS: Readonly<SystemSettings> = Object.freeze({
@@ -44,6 +46,7 @@ export const SYSTEM_SETTING_DEFAULTS: Readonly<SystemSettings> = Object.freeze({
   free_window_duration_days: 30,
   premium_slots_per_page: 3,
   featured_slots_per_city: 4,
+  reveal_daily_limit: 20,
 });
 
 const TTL_MS = 60_000;
@@ -83,6 +86,7 @@ export const SYSTEM_SETTING_BOUNDS: Readonly<Record<keyof SystemSettings, { min:
   free_window_duration_days: { min: 1, max: 365, integer: true, label: 'Free-window listing duration (days)' },
   premium_slots_per_page: { min: 1, max: 10, integer: true, label: 'Premium places per search page' },
   featured_slots_per_city: { min: 1, max: 20, integer: true, label: 'Featured places per city' },
+  reveal_daily_limit: { min: 1, max: 1000, integer: true, label: 'Phone reveals per member per day' },
 };
 
 /** Validates a partial update against the bounds. */

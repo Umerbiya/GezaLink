@@ -15,3 +15,5 @@ export * as messageSafety from './message-safety';
 export * as offers from './offers';
 // Namespaced: `VIEWING_*` and the slot helpers are viewing-only.
 export * as viewings from './viewings';
+// Namespaced: `phoneDigits`, `formatPhone` and `COUNTER_KEYS` are generic.
+export * as contact from './contact';

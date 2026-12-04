@@ -21,6 +21,7 @@ describe('system settings defaults (P4.5, reduced to one key in S2.3, plus the s
       free_window_duration_days: 30, // _cfg('free_window_duration_days'), the free launch window's slot (S4.3)
       premium_slots_per_page: 3, // _cfg('premium_slots_per_page'), the Premium strip (S4.5)
       featured_slots_per_city: 4, // _cfg('featured_slots_per_city'), a city's Featured carousel (S4.5)
+      reveal_daily_limit: 20, // _cfg('reveal_daily_limit'), phone reveals per member per day (S5.4)
     });
     expect(Object.keys(SYSTEM_SETTING_DEFAULTS).sort()).toEqual([...SYSTEM_SETTING_KEYS].sort());
     expect(Object.keys(SYSTEM_SETTING_BOUNDS).sort()).toEqual([...SYSTEM_SETTING_KEYS].sort());
@@ -86,7 +87,11 @@ describe('validateSettingsPatch', () => {
   it('reads the spot-check rate from a Decimal column', async () => {
     const decimal = { toString: () => '0.350' }; // what Prisma returns for numeric(4,3)
     const s = await getSystemSettings({ systemConfiguration: { findFirst: async () => ({ offer_counter_cap: 4, spot_check_rate: decimal }) } } as never);
-    expect(s).toEqual({ offer_counter_cap: 4, offer_response_hours: 72, spot_check_rate: 0.35, vat_rate: 0.15, free_window_duration_days: 30, premium_slots_per_page: 3, featured_slots_per_city: 4 });
+    expect(s).toEqual({ offer_counter_cap: 4, offer_response_hours: 72, spot_check_rate: 0.35, vat_rate: 0.15, free_window_duration_days: 30, premium_slots_per_page: 3, featured_slots_per_city: 4, reveal_daily_limit: 20 });
+  });
+  it('reveal_daily_limit is a whole number from 1 to 1000', () => {
+    for (const ok of [1, 20, 1000]) expect(validateSettingsPatch({ reveal_daily_limit: ok })).toEqual({ data: { reveal_daily_limit: ok } });
+    for (const bad of [0, 1001, 2.5, NaN]) expect('error' in validateSettingsPatch({ reveal_daily_limit: bad }), String(bad)).toBe(true);
   });
   it('the Premium and Featured places are whole numbers inside the CHECK constraints (1 to 10, 1 to 20)', () => {
     for (const ok of [1, 3, 10]) expect(validateSettingsPatch({ premium_slots_per_page: ok })).toEqual({ data: { premium_slots_per_page: ok } });

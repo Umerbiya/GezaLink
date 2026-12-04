@@ -89,6 +89,21 @@ export type {
   ViewingView,
 } from './viewings';
 
+export { revealPhone } from './contact';
+export type { ContactChannelValue, RevealPhoneInput, RevealedPhone } from './contact';
+
+export { getListingAnalytics, listMyListingStats, recordListingEvents } from './analytics';
+export type {
+  BenchmarkNumbers,
+  CounterWindows,
+  EventSourceValue,
+  ListingAnalytics,
+  ListingEventInput,
+  ListingStatsRow,
+  ListingTrend,
+  TrendPoint,
+} from './analytics';
+
 export { listReportedConversations, readReportedConversation, resolveReportedConversation } from './moderation';
 export type { ReportedConversation, ReportedMessage } from './moderation';
 

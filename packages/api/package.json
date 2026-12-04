@@ -32,6 +32,7 @@
     "./public/images": "./src/public/images.ts",
     "./public/notifications": "./src/public/notifications.ts",
     "./public/listing-detail": "./src/public/listing-detail.ts",
+    "./public/listing-events": "./src/public/listing-events.ts",
     "./public/lister-profile": "./src/public/lister-profile.ts",
     "./public/map": "./src/public/map.ts",
     "./public/auth": "./src/public/auth.ts",
@@ -65,6 +66,7 @@
     "./cron/subscription-cycle": "./src/cron/subscription-cycle.ts",
     "./cron/message-digest": "./src/cron/message-digest.ts",
     "./cron/viewing-reminder": "./src/cron/viewing-reminder.ts",
+    "./cron/stats-rollup": "./src/cron/stats-rollup.ts",
     "./cron/offer-expiry": "./src/cron/offer-expiry.ts"
   },
   "scripts": {

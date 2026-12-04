@@ -202,22 +202,23 @@
   "listingContact": {
     "forSale": "For sale",
     "forRent": "For rent",
-    "sendOffer": "Send Offer",
-    "onPlatformNote": "GezaLink arranges the viewing and represents you through the deal. Keep the conversation on-platform — off-platform deals aren’t protected.",
-    "talkToGezalink": "Talk to GezaLink",
-    "connecting": "Connecting…",
-    "routedNote": "Contact routed through GezaLink’s verified channel.",
     "call": "Call",
     "whatsapp": "WhatsApp",
-    "telegram": "Telegram",
-    "signInOffer": "Sign in to send an offer",
-    "signInTalk": "Sign in to talk to GezaLink",
-    "waPrefill": "I'm interested in: {title}",
     "contactCta": "Contact",
     "contactOptions": "Contact options",
-    "connectError": "We couldn’t connect you. Check your connection and try again.",
-    "retry": "Try again",
-    "connectedAnnounce": "Contact options are now available."
+    "showPhone": "Show phone",
+    "signInShowPhone": "Sign in to view phone",
+    "revealing": "Showing…",
+    "phoneLabel": "Phone number",
+    "phoneShownAnnounce": "The phone number is now shown.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "revealsLeft": "{count, plural, =0 {You can’t show more numbers today.} one {You can show # more number today.} other {You can show # more numbers today.}}",
+    "revealNote": "Free for signed-in members with a verified phone. Showing a number is logged.",
+    "safetyNote": "Never pay before you have seen the property.",
+    "verifyPhoneTitle": "Verify your phone first",
+    "verifyPhoneBody": "To see a lister’s number, verify your own phone number in the Gezalink app.",
+    "telegram": "Telegram"
   },
   "card": {
     "forSale": "For Sale",
@@ -360,7 +361,8 @@
     "navMyPlan": "My plan",
     "navInvoices": "Invoices",
     "navOffersReceived": "Offers received",
-    "navViewingsReceived": "Viewing requests"
+    "navViewingsReceived": "Viewing requests",
+    "navAnalytics": "Analytics"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -1931,7 +1933,82 @@
       "file_too_large": "A photo can be up to 10 MB.",
       "network_error": "We could not reach the server. Check your connection and try again.",
       "generic": "Something went wrong. Please try again.",
-      "unauthenticated": "Please sign in again to continue."
+      "unauthenticated": "Please sign in again to continue.",
+      "cannot_reveal_own_listing": "This is your own listing, so there is no number to show.",
+      "lister_phone_unavailable": "This lister has no phone number on file. Send a message instead.",
+      "reveal_limit_reached": "You have reached today’s limit for showing phone numbers. Try again tomorrow, or message the lister.",
+      "analytics_not_in_plan": "Trends and comparisons come with a plan that includes analytics.",
+      "too_many_events": "Too many events in one request."
     }
+  },
+  "analytics": {
+    "metaTitle": "Analytics",
+    "title": "Analytics",
+    "subtitle": "How your listings are doing. Counts only: you never see who looked. Numbers can be up to an hour behind.",
+    "empty": "You have no listings yet. Once a listing is live, its numbers appear here.",
+    "summaryTitle": "Your listings, last 30 days",
+    "summaryCaption": "Counters per listing for the last 30 days",
+    "summaryNote": "Select a listing to see 7-day, 30-day and all-time numbers.",
+    "listing": "Listing",
+    "untitled": "Untitled listing",
+    "pickOne": "Select a listing above to see its details.",
+    "counters": {
+      "impressions": "Shown in search",
+      "views": "Page views",
+      "favorites": "Saves",
+      "reveals": "Phone reveals",
+      "conversations": "Chats started",
+      "offers": "Offers",
+      "viewings": "Viewing requests"
+    },
+    "status": {
+      "draft": "Draft",
+      "pending_payment": "Waiting for payment",
+      "pending_review": "In review",
+      "rejected": "Rejected",
+      "active": "Live",
+      "under_offer": "Under offer",
+      "rented": "Rented",
+      "sold": "Sold",
+      "paused": "Paused",
+      "expired": "Expired",
+      "removed": "Removed",
+      "archived": "Archived"
+    },
+    "windows": {
+      "d7": "Last 7 days",
+      "d30": "Last 30 days",
+      "lifetime": "All time"
+    },
+    "conversion": "In the last 30 days, {percent}% of the times your listing was shown led to a page view.",
+    "trendTitle": "Last {days} days",
+    "trendLocked": "The daily trend, the split by source and the comparison with similar listings come with a plan that includes analytics.",
+    "rangeLabel": "Time range",
+    "rangeDays": "{days} days",
+    "day": "Day",
+    "sourcesTitle": "Where the views came from",
+    "source": "Source",
+    "sources": {
+      "organic": "Search and browsing",
+      "premium": "Premium strip",
+      "featured": "Featured"
+    },
+    "benchmarkTitle": "Compared with similar listings",
+    "benchmarkNote": "The median of {sample} similar listings (same city, type and purpose) over {days} days.",
+    "benchmarkNone": "There are not enough similar listings yet to compare with.",
+    "metric": "Measure",
+    "yours": "Yours",
+    "median": "Median",
+    "verdictLabel": "Against the median",
+    "verdict": {
+      "above": "Above",
+      "similar": "Similar",
+      "below": "Below"
+    },
+    "contacts": "Contacts",
+    "contactsNote": "Contacts are phone reveals ({reveals}) plus chats started ({chats}), in the last 30 days: {total} in all.",
+    "upsellTitle": "See the trend and how you compare",
+    "upsellBody": "Plans with analytics add a 30 or 90 day trend, where your views come from, and a comparison with similar listings.",
+    "upsellCta": "See plans"
   }
 }

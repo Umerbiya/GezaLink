@@ -513,6 +513,7 @@ model Listing {
   conversations         Conversation[]
   offers                Offer[]
   viewings              Viewing[]
+  daily_stats           ListingDailyStats[]
 
   media ListingMedia[]
 
@@ -1292,6 +1293,9 @@ model SystemConfiguration {
 
   /// S5.2 (spec engagement §2): hours an open offer waits for the other side's move before the `offer-expiry` cron expires it.
   offer_response_hours Int @default(72)
+
+  /// S5.4 (spec engagement §4, D13): how many DISTINCT listings one member may reveal the phone number of in 24 hours. Past it `_reveal_phone` raises `reveal_limit_reached`.
+  reveal_daily_limit Int @default(20)
 
   /// Support-line working hours. Shape:
   /// { timezone: string, start: "HH:MM", end: "HH:MM", days: number[] (0=Sun..6=Sat) }.
@@ -2200,5 +2204,93 @@ model ViewingEvent {
 
   @@index([viewing_id, at])
   @@map("viewing_events")
+  @@schema("public")
+}
+
+// ============================================================================
+// S5.4: contact reveal and lister analytics (spec engagement §4 and §6)
+// ============================================================================
+
+enum ContactChannel {
+  phone
+  whatsapp
+
+  @@schema("public")
+}
+
+enum ListingEventKind {
+  impression
+  view
+  favorite
+  reveal
+  conversation
+  offer
+  viewing
+
+  @@schema("public")
+}
+
+enum ListingEventSource {
+  organic
+  premium
+  featured
+
+  @@schema("public")
+}
+
+/// The log of "Show phone". Written only by `_reveal_phone`; no application role reads it (a lister sees counts, never who revealed).
+/// One row per (viewer, listing, channel) per 24 hours. UPDATE is refused by a trigger.
+model ContactReveal {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String         @db.Uuid
+  viewer_id  String         @db.Uuid
+  lister_id  String         @db.Uuid
+  channel    ContactChannel
+  at         DateTime       @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([viewer_id, at(sort: Desc)])
+  @@index([listing_id, at(sort: Desc)])
+  @@index([lister_id, at(sort: Desc)])
+  @@map("contact_reveals")
+  @@schema("public")
+}
+
+/// The append-only event log behind the analytics. PARTITIONED BY MONTH on `at` in SQL (one partition per UTC month plus a default one,
+/// made by `_ensure_listing_event_partitions`); Prisma sees the parent only and nothing here writes it (the writers are SQL functions and
+/// triggers), so the model exists for reads in tests. No foreign keys, on purpose (see the migration).
+model ListingEvent {
+  id         String             @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id String             @db.Uuid
+  kind       ListingEventKind
+  source     ListingEventSource @default(organic)
+  actor_id   String?            @db.Uuid
+  session_id String?            @db.Uuid
+  at         DateTime           @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@id([id, at])
+  @@index([listing_id, at])
+  @@index([at])
+  @@map("listing_events")
+  @@schema("public")
+}
+
+/// Per listing, per Addis Ababa day and source. Rebuilt for the last days by `_stats_rollup` (cron `stats-rollup`).
+model ListingDailyStats {
+  listing_id    String             @db.Uuid
+  listing       Listing            @relation(fields: [listing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  day           DateTime           @db.Date
+  source        ListingEventSource @default(organic)
+  impressions   Int                @default(0)
+  views         Int                @default(0)
+  favorites     Int                @default(0)
+  reveals       Int                @default(0)
+  conversations Int                @default(0)
+  offers        Int                @default(0)
+  viewings      Int                @default(0)
+  computed_at   DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@id([listing_id, day, source])
+  @@index([day])
+  @@map("listing_daily_stats")
   @@schema("public")
 }

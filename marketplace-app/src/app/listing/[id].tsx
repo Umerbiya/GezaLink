@@ -30,7 +30,7 @@ import {
   Navigation,
   Percent,
   Phone,
-  Send,
+  Copy,
   Share2,
   ShieldCheck,
   Snowflake,
@@ -66,8 +66,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { appConfig } from '@/config/app-config';
 import type { MessageKey } from '@/i18n/messages';
+import { buildTelUrl, buildWhatsappUrl, formatPhone, phoneDigits } from '@/lib/contact';
+import { chatErrorMessage } from '@/lib/chat-errors';
 import { daysAgoAddis } from '@/lib/date';
 import { formatFloor, formatPrice, formatPriceCompact } from '@/lib/format';
 import { useAuth } from '@/providers/auth-provider';
@@ -77,6 +78,8 @@ import { TrustBadges } from '@/components/badges/TrustBadges';
 import { useTranslation } from '@/providers/locale-provider';
 import { useFlag } from '@/providers/remote-config-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
+import { revealPhone, type RevealedPhone } from '@/services/api/contact-repo';
+import { trackView } from '@/lib/listing-events';
 import { fetchSupabaseListingById } from '@/services/api/listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { ConstructionStatus, Property } from '@/types/property';
@@ -185,31 +188,6 @@ function Stat({ icon: Icon, value, label }: { icon: IconComponent; value: string
 const openUrl = (url: string, errorTitle: string, errorBody: string) =>
   Linking.openURL(url).catch(() => Alert.alert(errorTitle, errorBody));
 
-/**
- * Open Telegram directly in the app using the native tg:// deep link scheme.
- * - Phone numbers (e.g. "+251979172625") → tg://resolve?phone=251979172625
- * - Usernames (e.g. "@handle" or "handle") → tg://resolve?domain=handle
- * Falls back to https://t.me/ if the app is not installed.
- */
-const openTelegram = async (target: string, errorTitle: string, errorBody: string) => {
-  const cleaned = target.replace(/^@/, '').replace(/^\+/, '');
-  // Phone numbers are all digits (after stripping +)
-  const isPhone = /^\d+$/.test(cleaned);
-  const deepLink = isPhone
-    ? `tg://resolve?phone=${cleaned}`
-    : `tg://resolve?domain=${cleaned}`;
-  const webLink = isPhone
-    ? `https://t.me/+${cleaned}`
-    : `https://t.me/${cleaned}`;
-
-  const canOpen = await Linking.canOpenURL(deepLink).catch(() => false);
-  if (canOpen) {
-    await Linking.openURL(deepLink).catch(() => openUrl(webLink, errorTitle, errorBody));
-  } else {
-    openUrl(webLink, errorTitle, errorBody);
-  }
-};
-
 /** Height of the gallery header. */
 const GALLERY_HEIGHT = 320;
 
@@ -226,11 +204,13 @@ export default function ListingDetailScreen() {
   const offersOn = useFlag('v2_offers');
   const [showOffer, setShowOffer] = useState(false);
   const viewingsOn = useFlag('v2_viewings');
+  const revealOn = useFlag('v2_phone_reveal');
   const [showViewing, setShowViewing] = useState(false);
   const [showContact, setShowContact] = useState(false);
+  const [revealed, setRevealed] = useState<RevealedPhone | null>(null);
+  const [revealing, setRevealing] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const linkErrorTitle = t('about.linkError');
-  const linkErrorBody = t('about.linkErrorBody');
 
   const providerListing = typeof id === 'string' ? getById(id) : undefined;
   // Fallback: when a listing isn't in the in-memory feed (e.g. opened from
@@ -242,7 +222,10 @@ export default function ListingDetailScreen() {
   const viewedId = listing?.id;
 
   useEffect(() => {
-    if (viewedId) trackEvent({ name: 'listing_viewed', listingId: viewedId });
+    if (viewedId) {
+      trackEvent({ name: 'listing_viewed', listingId: viewedId });
+      trackView(viewedId); // the lister's analytics (S5.4)
+    }
   }, [viewedId]);
 
   useEffect(() => {
@@ -292,11 +275,8 @@ export default function ListingDetailScreen() {
       : listedDays === 1
         ? t('listing.listedYesterday')
         : t('listing.listedDaysAgo', { days: listedDays });
-  const gated = listing.price >= appConfig.antiLeakageThresholdEtb;
   const fav = isFavorite(listing.id);
   const agent = listing.listedBy;
-  const waNumber = agent?.whatsapp ?? agent?.phone.replace(/^0/, '251');
-  const tgHandle = agent?.telegram ?? agent?.phone.replace(/^0/, '+251');
   const initials = agent
     ? agent.name
       .split(' ')
@@ -385,43 +365,75 @@ export default function ListingDetailScreen() {
     setShowViewing(true);
   };
 
-  // Below the anti-leakage threshold the lister is contacted directly (no GezaLink
-  // mediation), so the sheet surfaces whichever direct channels the lister exposes.
-  const directContactActions: ContactSheetAction[] = [
-    ...(waNumber
-      ? [
-          {
-            key: 'whatsapp',
-            icon: MessageCircle,
-            label: t('listing.whatsapp'),
-            hint: t('listing.whatsappHint'),
-            tone: colors.whatsapp,
-            toneBg: `${colors.whatsapp}1A`,
-            onPress: () =>
-              openUrl(`https://wa.me/${waNumber.replace(/\D/g, '')}`, linkErrorTitle, linkErrorBody),
-          } satisfies ContactSheetAction,
-        ]
-      : []),
-    {
-      key: 'call',
-      icon: Phone,
-      label: t('listing.call'),
-      onPress: () => openUrl(`tel:${agent?.phone ?? ''}`, linkErrorTitle, linkErrorBody),
-    },
-    ...(tgHandle
-      ? [
-          {
-            key: 'telegram',
-            icon: Send,
-            label: t('listing.telegram'),
-            hint: t('listing.telegramHint'),
-            tone: colors.telegram,
-            toneBg: `${colors.telegram}1A`,
-            onPress: () => openTelegram(tgHandle, linkErrorTitle, linkErrorBody),
-          } satisfies ContactSheetAction,
-        ]
-      : []),
-  ];
+  // "Show phone" (S5.4, spec `engagement.md` §4): the lister's number is in no listing the app loads. It comes from `revealPhone` only, for a
+  // signed-in member with a verified phone, and the sheet then offers Call, WhatsApp (a message naming the listing, in English and Amharic)
+  // and Copy. Each reveal is logged and limited per day by the server.
+  const handleShowPhone = async () => {
+    if (!user) {
+      Alert.alert(t('contact.signIn'), t('contact.signInBody'));
+      return;
+    }
+    if (revealed) {
+      setShowContact(true);
+      return;
+    }
+    setRevealing(true);
+    try {
+      setRevealed(await revealPhone(listing.id, 'phone'));
+      setShowContact(true);
+    } catch (err) {
+      const code = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message).trim() : '';
+      if (code === 'phone_not_verified') {
+        Alert.alert(t('contact.verifyTitle'), t('contact.verifyBody'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('contact.verifyCta'), onPress: () => router.push('/verify-phone') },
+        ]);
+      } else {
+        Alert.alert(t('contact.show'), chatErrorMessage(err, t));
+      }
+    } finally {
+      setRevealing(false);
+    }
+  };
+
+  const contactActions: ContactSheetAction[] = revealed
+    ? [
+        {
+          key: 'call',
+          icon: Phone,
+          label: t('contact.call', { phone: formatPhone(revealed.phone) }),
+          hint: t('contact.callHint'),
+          onPress: () => {
+            const tel = buildTelUrl(revealed.phone);
+            if (tel) openUrl(tel, linkErrorTitle, t('contact.linkError', { phone: formatPhone(revealed.phone) }));
+          },
+        },
+        {
+          key: 'whatsapp',
+          icon: MessageCircle,
+          label: t('contact.whatsapp'),
+          hint: t('contact.whatsappHint'),
+          tone: colors.whatsapp,
+          toneBg: `${colors.whatsapp}1A`,
+          onPress: () => {
+            const wa = buildWhatsappUrl(revealed.phone, listing.title);
+            if (!wa) return;
+            // The same number on another channel: logged, free, and a failure must not stop the chat from opening.
+            void revealPhone(listing.id, 'whatsapp').catch(() => {});
+            openUrl(wa, linkErrorTitle, t('contact.linkError', { phone: formatPhone(revealed.phone) }));
+          },
+        },
+        {
+          key: 'copy',
+          icon: Copy,
+          label: t('contact.copy'),
+          hint: t('contact.copyHint'),
+          onPress: () => {
+            void Share.share({ message: `+${phoneDigits(revealed.phone) ?? revealed.phone}` }).catch(() => {});
+          },
+        },
+      ]
+    : [];
 
   return (
     <View className="flex-1 bg-neutral-bg">
@@ -692,16 +704,16 @@ export default function ListingDetailScreen() {
               onPress={handleRequestViewing}
             />
           ) : null}
-          {!gated ? (
-            // Direct-lister case (below the anti-leakage threshold): the direct-contact channels stay an action (secondary beside an offer).
-            <Button
-              label={t('listing.contact')}
-              variant={offersOn ? 'secondary' : 'primary'}
-              size="lg"
-              fullWidth
-              leftIcon={<Phone size={18} color={offersOn ? colors.brand.primary : colors.white} strokeWidth={2} />}
-              onPress={() => setShowContact(true)}
-            />
+          {revealOn ? (
+          <Button
+            label={revealing ? t('contact.revealing') : user ? t('contact.show') : t('contact.signIn')}
+            variant={offersOn ? 'secondary' : 'primary'}
+            size="lg"
+            fullWidth
+            disabled={revealing}
+            leftIcon={<Phone size={18} color={offersOn ? colors.brand.primary : colors.white} strokeWidth={2} />}
+            onPress={() => void handleShowPhone()}
+          />
           ) : null}
         </View>
       </View>
@@ -730,11 +742,11 @@ export default function ListingDetailScreen() {
         />
       ) : null}
 
-      {showContact && !gated ? (
+      {showContact && revealed ? (
         <ContactSheet
-          title={t('listing.contactDirectTitle')}
-          subtitle={t('listing.contactDirectSubtitle')}
-          actions={directContactActions}
+          title={t('contact.sheetTitle')}
+          subtitle={revealed.reveals_left <= 5 ? `${t('contact.sheetSubtitle')} ${revealed.reveals_left > 0 ? t('contact.left', { count: revealed.reveals_left }) : t('contact.leftNone')}` : t('contact.sheetSubtitle')}
+          actions={contactActions}
           onClose={() => setShowContact(false)}
         />
       ) : null}

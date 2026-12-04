@@ -14,6 +14,7 @@ import {
   Store,
   Trees,
 } from 'lucide-react-native';
+import { useEffect } from 'react';
 import { Pressable, type PressableProps, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -24,6 +25,7 @@ import { cn } from '@/lib/cn';
 import { formatPriceCompact } from '@/lib/format';
 import { discountPercent, isDiscountActive } from '@/services/listings';
 import { isFeatured, isPremium } from '@/lib/boost';
+import { IMPRESSION_DWELL_MS, trackImpression } from '@/lib/listing-events';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
@@ -81,6 +83,13 @@ export function PropertyCard({
   const TypeIcon = typeIcon[property.type];
   const discountActive = isDiscountActive(property);
   const discountPct = discountPercent(property);
+
+  // S5.4: a card that stays mounted (the list draws only what is near the screen) for a moment is an impression for the lister's analytics.
+  const boostSource = isFeatured(property) ? 'featured' : isPremium(property) ? 'premium' : 'organic';
+  useEffect(() => {
+    const t = setTimeout(() => trackImpression(property.id, boostSource), IMPRESSION_DWELL_MS);
+    return () => clearTimeout(t);
+  }, [property.id, boostSource]);
 
   return (
     <Animated.View entering={FadeInDown.springify().damping(18).delay(Math.min(index, 8) * 45)}>

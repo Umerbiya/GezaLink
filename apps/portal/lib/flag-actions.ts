@@ -15,3 +15,12 @@ export async function offersEnabledAction(): Promise<boolean> {
 export async function viewingsEnabledAction(): Promise<boolean> {
   return isFlagEnabled('v2_viewings');
 }
+
+/**
+ * Is the phone reveal release (`v2_phone_reveal`, S5.4) on for the caller? The listing page is cached, so the contact panel asks after it
+ * has loaded. Off, the page carries no phone control at all (the number is in no listing read either way); the action still authorizes on
+ * its own.
+ */
+export async function phoneRevealEnabledAction(): Promise<boolean> {
+  return isFlagEnabled('v2_phone_reveal');
+}

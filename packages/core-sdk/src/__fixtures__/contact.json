@@ -1,0 +1,135 @@
+{
+  "phones": [
+    {
+      "input": "+251911223344",
+      "digits": "251911223344",
+      "tel": "tel:+251911223344",
+      "formatted": "+251 911 22 33 44"
+    },
+    {
+      "input": "0911223344",
+      "digits": "251911223344",
+      "tel": "tel:+251911223344",
+      "formatted": "+251 911 22 33 44"
+    },
+    {
+      "input": "911223344",
+      "digits": "251911223344",
+      "tel": "tel:+251911223344",
+      "formatted": "+251 911 22 33 44"
+    },
+    {
+      "input": "251 911 223 344",
+      "digits": "251911223344",
+      "tel": "tel:+251911223344",
+      "formatted": "+251 911 22 33 44"
+    },
+    {
+      "input": "+1 415 555 0100",
+      "digits": "14155550100",
+      "tel": "tel:+14155550100",
+      "formatted": "+1 415 555 0100"
+    },
+    {
+      "input": "12345",
+      "digits": null,
+      "tel": null,
+      "formatted": "12345"
+    },
+    {
+      "input": "",
+      "digits": null,
+      "tel": null,
+      "formatted": ""
+    },
+    {
+      "input": "0711223344",
+      "digits": "251711223344",
+      "tel": "tel:+251711223344",
+      "formatted": "+251 711 22 33 44"
+    },
+    {
+      "input": "abc",
+      "digits": null,
+      "tel": null,
+      "formatted": "abc"
+    }
+  ],
+  "whatsapp": [
+    {
+      "phone": "+251911223344",
+      "title": "2-bed apartment, Bole",
+      "url": null,
+      "message": "Hello, I am interested in your listing \"2-bed apartment, Bole\" on Gezalink.\nሰላም፣ በGezalink ላይ ያወጡትን \"2-bed apartment, Bole\" ማስታወቂያ በተመለከተ ማነጋገር እፈልጋለሁ።",
+      "link": "https://wa.me/251911223344?text=Hello%2C%20I%20am%20interested%20in%20your%20listing%20%222-bed%20apartment%2C%20Bole%22%20on%20Gezalink.%0A%E1%88%B0%E1%88%8B%E1%88%9D%E1%8D%A3%20%E1%89%A0Gezalink%20%E1%88%8B%E1%8B%AD%20%E1%8B%AB%E1%8B%88%E1%8C%A1%E1%89%B5%E1%8A%95%20%222-bed%20apartment%2C%20Bole%22%20%E1%88%9B%E1%88%B5%E1%89%B3%E1%8B%88%E1%89%82%E1%8B%AB%20%E1%89%A0%E1%89%B0%E1%88%98%E1%88%88%E1%8A%A8%E1%89%B0%20%E1%88%9B%E1%8A%90%E1%8C%8B%E1%8C%88%E1%88%AD%20%E1%8A%A5%E1%8D%88%E1%88%8D%E1%8C%8B%E1%88%88%E1%88%81%E1%8D%A2"
+    },
+    {
+      "phone": "0911223344",
+      "title": "Villa \"Sunrise\"\nBole",
+      "url": "https://gezalink.com/listings/abc",
+      "message": "Hello, I am interested in your listing \"Villa Sunrise Bole\" on Gezalink.\nሰላም፣ በGezalink ላይ ያወጡትን \"Villa Sunrise Bole\" ማስታወቂያ በተመለከተ ማነጋገር እፈልጋለሁ።\nhttps://gezalink.com/listings/abc",
+      "link": "https://wa.me/251911223344?text=Hello%2C%20I%20am%20interested%20in%20your%20listing%20%22Villa%20Sunrise%20Bole%22%20on%20Gezalink.%0A%E1%88%B0%E1%88%8B%E1%88%9D%E1%8D%A3%20%E1%89%A0Gezalink%20%E1%88%8B%E1%8B%AD%20%E1%8B%AB%E1%8B%88%E1%8C%A1%E1%89%B5%E1%8A%95%20%22Villa%20Sunrise%20Bole%22%20%E1%88%9B%E1%88%B5%E1%89%B3%E1%8B%88%E1%89%82%E1%8B%AB%20%E1%89%A0%E1%89%B0%E1%88%98%E1%88%88%E1%8A%A8%E1%89%B0%20%E1%88%9B%E1%8A%90%E1%8C%8B%E1%8C%88%E1%88%AD%20%E1%8A%A5%E1%8D%88%E1%88%8D%E1%8C%8B%E1%88%88%E1%88%81%E1%8D%A2%0Ahttps%3A%2F%2Fgezalink.com%2Flistings%2Fabc"
+    },
+    {
+      "phone": "12345",
+      "title": "x",
+      "url": null,
+      "message": "Hello, I am interested in your listing \"x\" on Gezalink.\nሰላም፣ በGezalink ላይ ያወጡትን \"x\" ማስታወቂያ በተመለከተ ማነጋገር እፈልጋለሁ።",
+      "link": null
+    },
+    {
+      "phone": "+251911223344",
+      "title": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "url": null,
+      "message": "Hello, I am interested in your listing \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…\" on Gezalink.\nሰላም፣ በGezalink ላይ ያወጡትን \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…\" ማስታወቂያ በተመለከተ ማነጋገር እፈልጋለሁ።",
+      "link": "https://wa.me/251911223344?text=Hello%2C%20I%20am%20interested%20in%20your%20listing%20%22AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%E2%80%A6%22%20on%20Gezalink.%0A%E1%88%B0%E1%88%8B%E1%88%9D%E1%8D%A3%20%E1%89%A0Gezalink%20%E1%88%8B%E1%8B%AD%20%E1%8B%AB%E1%8B%88%E1%8C%A1%E1%89%B5%E1%8A%95%20%22AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%E2%80%A6%22%20%E1%88%9B%E1%88%B5%E1%89%B3%E1%8B%88%E1%89%82%E1%8B%AB%20%E1%89%A0%E1%89%B0%E1%88%98%E1%88%88%E1%8A%A8%E1%89%B0%20%E1%88%9B%E1%8A%90%E1%8C%8B%E1%8C%88%E1%88%AD%20%E1%8A%A5%E1%8D%88%E1%88%8D%E1%8C%8B%E1%88%88%E1%88%81%E1%8D%A2"
+    }
+  ],
+  "verdicts": [
+    {
+      "mine": 0,
+      "median": 0,
+      "verdict": "similar"
+    },
+    {
+      "mine": 5,
+      "median": 0,
+      "verdict": "above"
+    },
+    {
+      "mine": 11,
+      "median": 10,
+      "verdict": "above"
+    },
+    {
+      "mine": 10,
+      "median": 10,
+      "verdict": "similar"
+    },
+    {
+      "mine": 9,
+      "median": 10,
+      "verdict": "below"
+    },
+    {
+      "mine": 8,
+      "median": 10,
+      "verdict": "below"
+    },
+    {
+      "mine": 20,
+      "median": 10,
+      "verdict": "above"
+    },
+    {
+      "mine": 10,
+      "median": 9,
+      "verdict": "above"
+    },
+    {
+      "mine": 19,
+      "median": 18,
+      "verdict": "similar"
+    }
+  ]
+}

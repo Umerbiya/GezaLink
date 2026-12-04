@@ -18,7 +18,6 @@
 11 apps/api/src/__tests__/route-surface.test.ts
 8 apps/portal/components/audit/AuditLogTable.tsx
 4 apps/portal/components/geography/SubCityManager.tsx
-2 apps/portal/components/marketplace/listing-contact.tsx
 5 apps/portal/components/notifications/NotificationBell.tsx
 4 apps/portal/components/settings/AccountSettings.tsx
 5 apps/portal/components/users/UserDetail.tsx

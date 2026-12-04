@@ -156,7 +156,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 92 codes', () => {
+  it('the client maps between them hold 97 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -180,7 +180,9 @@ describe('error contract / every client key is producible', () => {
     // 79 → 92 in S5.3: `src/lib/viewing-errors.ts`, the thirteen codes of the viewing contracts that no other map names (viewing_not_found,
     // viewing_not_open, viewing_not_your_turn, viewing_already_open, viewing_slots_invalid, viewing_slot_too_soon, viewing_slot_too_far,
     // viewing_slot_not_offered, viewing_slot_passed, viewing_not_over, viewing_not_confirmed, invalid_viewing, cannot_view_own_listing).
-    expect(clientKeys.size).toBe(92);
+    // 92 → 97 in S5.4: `src/lib/chat-errors.ts`, the five codes of the contact and analytics contracts that no other map names
+    // (cannot_reveal_own_listing, lister_phone_unavailable, reveal_limit_reached, analytics_not_in_plan, too_many_events).
+    expect(clientKeys.size).toBe(97);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

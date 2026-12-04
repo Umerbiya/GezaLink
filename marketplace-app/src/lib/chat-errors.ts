@@ -32,6 +32,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   profile_not_found: 'That person no longer exists.',
   unsupported_format: 'Use a JPG, PNG or WebP photo.',
   file_too_large: 'A photo can be up to 10 MB.',
+  cannot_reveal_own_listing: 'This is your own listing, so there is no number to show.',
+  lister_phone_unavailable: 'This lister has no phone number on file. Send a message instead.',
+  reveal_limit_reached: "You have reached today's limit for showing phone numbers. Try again tomorrow, or message the lister.",
+  analytics_not_in_plan: 'Trends and comparisons come with a plan that includes analytics.',
+  too_many_events: 'Too many events in one request.',
   unauthenticated: 'Please sign in again to continue.',
 };
 

@@ -18,9 +18,9 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 - **Error codes are API**: stable snake_case, listed on the contract in `packages/core-sdk/src/contracts/` and added to both apps' copy maps in the same PR.
 - Import the kernel from `../../core`, not from `../../domain/*` (retired in Stage 1).
 
-## What is built (S5.1, S5.2, S5.3)
+## What is built (S5.1, S5.2, S5.3, S5.4)
 
-`conversations.ts` (the seeker's and lister's side: open, inbox, thread, send, edit, delete, hide, read, archive, mute, block, report, the image upload slot), `moderation.ts` (a reported thread, audited), `rules.ts` (text cleaning, attachment keys, limits, Redis keys). The status of a conversation has no TypeScript writer (`transitions.ts` says why). `offers.ts` (S5.2: submit, counter, accept, decline, withdraw, rescind, the two lists and one offer's history) calls the SQL doors, which post the `offer` card into the thread and ask `_pair_blocked(a, b)`; `viewings.ts` (S5.3: request, confirm, decline, reschedule, cancel, complete, no-show, the two lists, one viewing's history and the `.ics` of a confirmed one) does the same with `_viewing_log`; the exact pin and the lister's meeting note leave SQL only for a confirmed or completed viewing (`_viewing_rows`). `plumbing.ts` holds the savepoint wrapper `door()` and the injectable dependencies both files use.
+`conversations.ts` (the seeker's and lister's side: open, inbox, thread, send, edit, delete, hide, read, archive, mute, block, report, the image upload slot), `moderation.ts` (a reported thread, audited), `rules.ts` (text cleaning, attachment keys, limits, Redis keys). The status of a conversation has no TypeScript writer (`transitions.ts` says why). `offers.ts` (S5.2: submit, counter, accept, decline, withdraw, rescind, the two lists and one offer's history) calls the SQL doors, which post the `offer` card into the thread and ask `_pair_blocked(a, b)`; `viewings.ts` (S5.3: request, confirm, decline, reschedule, cancel, complete, no-show, the two lists, one viewing's history and the `.ics` of a confirmed one) does the same with `_viewing_log`; the exact pin and the lister's meeting note leave SQL only for a confirmed or completed viewing (`_viewing_rows`). `contact.ts` (S5.4: `revealPhone`, the one way to a lister's number, over `_reveal_phone`) and `analytics.ts` (S5.4: `recordListingEvents`, `listMyListingStats`, `getListingAnalytics`; the event log, the hourly rollup and the plan gate are SQL) complete the module. `plumbing.ts` holds the savepoint wrapper `door()` and the injectable dependencies the files use.
 
 ## Files
 
@@ -31,6 +31,8 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 | `transitions.ts` | The status state machines for the entities this module owns (conversation, offer, viewing). |
 | `offers.ts` | Offers: the doors, the lists and the live offer behind a card. |
 | `viewings.ts` | Viewings: the doors, the lists, the live viewing behind a card (the location gate) and the calendar file. |
+| `contact.ts` | The phone reveal: matrix check, then the SQL door that gates, limits and logs it. |
+| `analytics.ts` | Event capture (impressions, views) and the lister's counters, trend, sources and benchmark. |
 | `plumbing.ts` | `door()` (a refusal becomes a `DomainError` and leaves the transaction usable) and the injectable dependencies. |
 | `actions.ts` | `'use server'` wrappers for the portal. Thin: resolve the actor, open `withUser`, call the service. |
 | `index.ts` | The module's public surface. |

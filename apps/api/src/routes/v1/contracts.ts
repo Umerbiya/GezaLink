@@ -108,6 +108,7 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'engagement.getOffer': ({ tx, actor, input }) => engagement.getOffer(tx, need(actor), { id: input.id }).then((offer) => ({ offer })),
   'engagement.listOffers': ({ tx, actor, input }) => engagement.listOffers(tx, need(actor), input),
   'engagement.rescindOffer': ({ tx, actor, input }) => engagement.rescindOffer(tx, need(actor), { id: input.id, note: input.note }),
+  'engagement.revealPhone': ({ tx, actor, input }) => engagement.revealPhone(tx, need(actor), { listing_id: input.id, channel: input.channel }),
   'engagement.submitOffer': ({ tx, actor, input }) =>
     engagement.submitOffer(tx, need(actor), {
       listing_id: input.id,
@@ -135,14 +136,17 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'engagement.deleteMessage': ({ tx, actor, input }) => engagement.deleteMessage(tx, need(actor), { message_id: input.id }),
   'engagement.editMessage': ({ tx, actor, input }) => engagement.editMessage(tx, need(actor), { message_id: input.id, body: input.body }),
   'engagement.getConversation': ({ tx, actor, input }) => engagement.getConversation(tx, need(actor), { id: input.id }),
+  'engagement.getListingAnalytics': ({ tx, actor, input }) => engagement.getListingAnalytics(tx, need(actor), { listing_id: input.id, days: input.days }),
   'engagement.getUnreadCount': ({ tx, actor }) => engagement.getUnreadCount(tx, need(actor)),
   'engagement.hideMessage': ({ tx, actor, input }) => engagement.hideMessage(tx, need(actor), { message_id: input.id }),
   'engagement.listBlockedUsers': ({ tx, actor }) => engagement.listBlockedUsers(tx, need(actor)),
   'engagement.listConversations': ({ tx, actor, input }) => engagement.listConversations(tx, need(actor), input),
   'engagement.listMessages': ({ tx, actor, input }) =>
     engagement.listMessages(tx, need(actor), { conversation_id: input.id, before: input.before, limit: input.limit }),
+  'engagement.listMyListingStats': ({ tx, actor }) => engagement.listMyListingStats(tx, need(actor)),
   'engagement.markRead': ({ tx, actor, input }) => engagement.markRead(tx, need(actor), { conversation_id: input.id, message_id: input.message_id }),
   'engagement.openConversation': ({ tx, actor, input }) => engagement.openConversation(tx, need(actor), input),
+  'engagement.recordListingEvents': ({ tx, input }) => engagement.recordListingEvents(tx, input.events),
   'engagement.reportMessage': ({ tx, actor, input }) =>
     engagement.reportMessage(tx, need(actor), { message_id: input.id, reason: input.reason, note: input.note }),
   'engagement.requestAttachmentUpload': ({ tx, actor, input }) =>

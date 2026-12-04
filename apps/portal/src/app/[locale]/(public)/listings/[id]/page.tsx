@@ -29,6 +29,7 @@ import { AmenitiesGrid } from '@/components/marketplace/amenities-grid';
 import { LocationCard } from '@/components/marketplace/location-card';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { RecordView } from '@/components/marketplace/record-view';
+import { ListingViewBeacon } from '@/components/marketplace/listing-events';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { PageContainer } from '@/components/marketplace/page-shell';
 import { SITE_URL, localeAlternates } from '@/lib/seo';
@@ -169,6 +170,7 @@ export default async function ListingDetailPage({
     <>
     <PageContainer className="pb-24 pt-4 sm:pt-6 lg:pb-12">
       <RecordView listingId={id} />
+      <ListingViewBeacon listingId={id} />
 
       <JsonLd
         data={{
@@ -375,10 +377,6 @@ export default async function ListingDetailPage({
               title={listing.title}
               price={listing.price}
               purpose={listing.purpose}
-              showDirectContact={listing.show_direct_contact}
-              whatsappLink={listing.whatsapp_link}
-              telegramLink={listing.telegram_link}
-              directPhone={listing.direct_phone}
             />
             <OfferComposer
               className="mt-3"

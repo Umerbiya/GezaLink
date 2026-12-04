@@ -714,3 +714,129 @@ export const getViewingCalendar = defineEndpoint({
   errors: [...VIEWING_ERRORS, 'viewing_not_confirmed'],
   summary: 'The `.ics` file of a confirmed viewing, for "Add to calendar": the slot, the area, the exact pin and the meeting note. Any other status is `viewing_not_confirmed`.',
 });
+
+// ---------------------------------------------------------------------------------------------
+// Contact reveal and lister analytics (S5.4, spec `engagement.md` §4 and §6, decision D13)
+// ---------------------------------------------------------------------------------------------
+//
+// The lister's phone number is in no listing read. `revealPhone` is the only way to it: a signed-in, phone-verified member, a listing that is
+// live now, and at most `reveal_daily_limit` (20) different listings in 24 hours; every reveal is logged and counts as an contact in the lister's
+// analytics (the lister sees counts, never who). `recordListingEvents` is how a client reports the two things only it can see (a card shown,
+// a detail page opened); the server writes every other event itself.
+
+export const contactChannel = z.enum(['phone', 'whatsapp']);
+export const listingEventSource = z.enum(['organic', 'premium', 'featured']);
+
+export const listingCounters = z.object({
+  impressions: z.number().int(),
+  views: z.number().int(),
+  favorites: z.number().int(),
+  reveals: z.number().int(),
+  conversations: z.number().int(),
+  offers: z.number().int(),
+  viewings: z.number().int(),
+});
+
+export const revealPhone = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/reveal-phone',
+  auth: 'required',
+  input: z.object({
+    id,
+    /** Which button asked: Call and Copy use `phone`, WhatsApp uses `whatsapp`. The number is the same. */
+    channel: contactChannel.optional(),
+  }),
+  output: z.object({
+    phone: z.string(),
+    channel: contactChannel,
+    /** How many more listings the member can reveal in the next 24 hours. */
+    reveals_left: z.number().int(),
+  }),
+  errors: [
+    'forbidden',
+    'account_suspended',
+    'unauthenticated',
+    'listing_not_found',
+    'listing_unavailable',
+    'cannot_reveal_own_listing',
+    'phone_not_verified',
+    'lister_phone_unavailable',
+    'reveal_limit_reached',
+  ],
+  summary: 'Show the lister\'s phone number: a signed-in member with a verified phone, on a live listing that is not their own. Logged; 20 different listings a day.',
+});
+
+export const recordListingEvents = defineEndpoint({
+  method: 'POST',
+  path: '/listing-events',
+  auth: 'required',
+  input: z.object({
+    events: z
+      .array(
+        z.object({
+          listing_id: id,
+          kind: z.enum(['impression', 'view']),
+          /** What the card was shown under; a `premium` or `featured` claim counts only while the listing has that boost live. */
+          source: listingEventSource.optional(),
+          /** A random id the client keeps per install or browser, so a page seen five times is one view. */
+          session_id: id.optional(),
+        }),
+      )
+      .min(1)
+      .max(50),
+  }),
+  output: z.object({ recorded: z.number().int() }),
+  errors: ['too_many_events'],
+  summary: 'Report impressions (a card shown in a search, a carousel or the Premium strip) and detail views, up to 50 at a time. The lister\'s own views and listings nobody can see are ignored.',
+});
+
+const analyticsWindow = z.object({ lifetime: listingCounters, d7: listingCounters, d30: listingCounters });
+
+export const listMyListingStats = defineEndpoint({
+  method: 'GET',
+  path: '/me/listing-stats',
+  auth: 'required',
+  input: z.object({}),
+  output: z.object({
+    plan_analytics: z.boolean(),
+    items: z.array(z.object({ listing_id: id, title: z.string(), status: z.string() }).extend(analyticsWindow.shape)),
+  }),
+  errors: ['forbidden', 'account_suspended'],
+  summary: 'The caller\'s own listings with their counters (impressions, views, favorites, phone reveals, conversations, offers, viewings): all time, the last 7 and the last 30 days. For everyone.',
+});
+
+export const getListingAnalytics = defineEndpoint({
+  method: 'GET',
+  path: '/listings/:id/analytics',
+  auth: 'required',
+  input: z.object({
+    id,
+    /** 30 or 90; only a plan with analytics gets the trend. */
+    days: z.coerce.number().int().optional(),
+  }),
+  output: z.object({
+    listing_id: id,
+    title: z.string(),
+    status: z.string(),
+    plan_analytics: z.boolean(),
+    totals: analyticsWindow,
+    /** `null` unless the lister's plan includes analytics. */
+    trend: z
+      .object({
+        days: z.number().int(),
+        series: z.array(z.object({ day: z.string() }).extend(listingCounters.shape)),
+        sources: z.array(z.object({ source: listingEventSource, impressions: z.number().int(), views: z.number().int() })),
+        /** `null` below five similar listings. */
+        benchmark: z
+          .object({
+            sample: z.number().int(),
+            median: z.object({ impressions: z.number(), views: z.number(), favorites: z.number(), contacts: z.number() }),
+            mine: z.object({ impressions: z.number(), views: z.number(), favorites: z.number(), contacts: z.number() }),
+          })
+          .nullable(),
+      })
+      .nullable(),
+  }),
+  errors: ['forbidden', 'account_suspended', 'listing_not_found', 'analytics_not_in_plan'],
+  summary: 'One listing\'s analytics. Counters for everyone; the 30 or 90 day trend, the split by source (organic, Premium, Featured) and the comparison with similar listings for plans with analytics.',
+});

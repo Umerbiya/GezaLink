@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, User, Crown, ReceiptText, Inbox, CalendarCheck, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, User, Crown, ReceiptText, Inbox, CalendarCheck, BarChart3, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
@@ -9,7 +9,8 @@ import { cn } from '@/lib/utils';
 
 const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean; excludes?: string[] }[] = [
   { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
-  { href: '/dashboard', labelKey: 'navMyListings', icon: Home, excludes: ['/dashboard/plan', '/dashboard/invoices'] },
+  { href: '/dashboard', labelKey: 'navMyListings', icon: Home, excludes: ['/dashboard/plan', '/dashboard/invoices', '/dashboard/analytics'] },
+  { href: '/dashboard/analytics', labelKey: 'navAnalytics', icon: BarChart3 },
   { href: '/dashboard/plan', labelKey: 'navMyPlan', icon: Crown },
   { href: '/dashboard/invoices', labelKey: 'navInvoices', icon: ReceiptText },
   { href: '/offers', labelKey: 'navOffers', icon: Tag, excludes: ['/offers/received'] },

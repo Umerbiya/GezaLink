@@ -1,107 +1,64 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
-import { CircleAlert, MessageCircle, Phone, Send, Lock } from 'lucide-react';
-import { getContactChannels } from '@Gezalink/api/public/contact-channels';
+import { Check, CircleAlert, Copy, Loader2, MessageCircle, Phone, Lock } from 'lucide-react';
+import { revealPhoneAction } from '@Gezalink/api/modules/engagement/actions';
+import { buildTelUrl, buildWhatsappUrl, formatPhone, phoneDigits } from '@Gezalink/core-sdk/contact';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
-import { tgLink, waLink } from '@/lib/contact-links';
+import { chatErrorKey } from '@/lib/chat-errors';
+import { phoneRevealEnabledAction } from '@/lib/flag-actions';
 import { useGatedAction } from '@/hooks/use-gated-action';
+import { useAuthStore } from '@/stores/auth';
+import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
 
 /**
- * Listing contact surface (managed marketplace, pr.md Stage 1–2): a sticky desktop rail card and a
- * one-row mobile bar, in one of two modes:
+ * Listing contact surface (S5.4, spec `engagement.md` §4, decision D13): a sticky desktop rail card and a one-row mobile bar.
  *
- *  • DIRECT (`showDirectContact` — below-threshold listing): the owner's WhatsApp /
- *    Call / Telegram affordances are shown immediately. No inquiry, no gating.
- *  • MANAGED (high-value listing): contact routes through GezaLink. "Send offer" is the primary
- *    action; "Talk to GezaLink" signs the customer in, then reveals the company channels
- *    (`getContactChannels`). Nothing is recorded: the inquiry flow was removed in v2.
- *    This protects owners from bypass.
+ * The lister's phone number is NOT in the page. "Show phone" asks the server for it (`revealPhoneAction`): a guest sees "Sign in to view
+ * phone" and the sign-in modal replays the tap; a signed-in member with an unverified phone is told to verify it; otherwise the number
+ * appears with Call, WhatsApp (a message naming the listing, in English and Amharic) and Copy. Every reveal is logged and limited to 20
+ * different listings a day. The cached listing page asks the release flag (`v2_phone_reveal`) once it has loaded; off, only the price
+ * shows. Messaging, offers and viewings are their own controls under this card.
  *
- * Only conversion actions live here. Save, share and report are the header's action cluster
- * (`ListingActions`), not repeated in the rail or the bar. On a phone the bar carries the price and
- * one primary action; the secondary contact path opens in a bottom sheet.
+ * Only conversion actions live here. Save, share and report are the header's action cluster (`ListingActions`). On a phone the bar carries
+ * the price and one primary action; the number opens in a bottom sheet.
  */
-
-interface Channels {
-  wa: string | null;
-  tg: string | null;
-  tel: string | null;
-}
 
 type ContactProps = {
   listingId: string;
   title: string;
   price: string;
   purpose: string;
-  showDirectContact: boolean;
-  whatsappLink: string | null;
-  telegramLink: string | null;
-  directPhone: string | null;
 };
 
-export function ListingContact({
-  listingId,
-  title,
-  price,
-  purpose,
-  showDirectContact,
-  whatsappLink,
-  telegramLink,
-  directPhone,
-}: ContactProps) {
+export function ListingContact({ listingId, title, price, purpose }: ContactProps) {
   const t = useTranslations('listingContact');
   const tCommon = useTranslations('common');
-  const gated = useGatedAction();
-  const [connected, setConnected] = useState<Channels | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const [connectFailed, setConnectFailed] = useState(false);
+  const [enabled, setEnabled] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void phoneRevealEnabledAction()
+      .then((on) => {
+        if (alive) setEnabled(on);
+      })
+      .catch(() => {
+        /* the price stays; nothing to reveal */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const unit = priceUnitForPurpose(purpose);
   const purposeLabel = purpose === 'sale' ? t('forSale') : t('forRent');
-
-  const channels: Channels | null = showDirectContact
-    ? { wa: whatsappLink, tg: telegramLink, tel: directPhone }
-    : connected;
-  const unlocked = showDirectContact || connected !== null;
-
-  const connect = () =>
-    gated(
-      async () => {
-        setConnecting(true);
-        setConnectFailed(false);
-        try {
-          const res = await getContactChannels(listingId);
-          setConnected({
-            wa: res.companyWhatsapp ? waLink(res.companyWhatsapp, t('waPrefill', { title })) : null,
-            tg: res.companyTelegram ? tgLink(res.companyTelegram) : null,
-            tel: res.callCenterPhone ?? null,
-          });
-        } catch {
-          setConnectFailed(true);
-        } finally {
-          setConnecting(false);
-        }
-      },
-      { reason: t('signInTalk') },
-    );
-
-  const contactPanel = (
-    <ContactPanel
-      channels={channels}
-      unlocked={unlocked}
-      managed={!showDirectContact}
-      connecting={connecting}
-      failed={connectFailed}
-      onConnect={connect}
-    />
-  );
+  const panel = <RevealPanel listingId={listingId} title={title} />;
 
   return (
     <>
@@ -109,7 +66,7 @@ export function ListingContact({
       <Card className="hidden gap-4 rounded-2xl py-5 shadow-sm lg:flex">
         <CardContent className="space-y-4 px-5">
           <Price price={price} unit={unit} label={purposeLabel} variant="rail" />
-          {contactPanel}
+          {enabled ? panel : null}
         </CardContent>
       </Card>
 
@@ -118,24 +75,27 @@ export function ListingContact({
         <div className="min-w-0 flex-1">
           <Price price={price} unit={unit} label={purposeLabel} variant="bar" />
         </div>
-        <Button size="touch" shape="pill" onClick={() => setSheetOpen(true)}>
-          <Phone aria-hidden /> {t('contactCta')}
-        </Button>
+        {enabled ? (
+          <Button size="touch" shape="pill" onClick={() => setSheetOpen(true)}>
+            <Phone aria-hidden /> {t('contactCta')}
+          </Button>
+        ) : null}
       </MobileBar>
 
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent
-          side="bottom"
-          closeLabel={tCommon('close')}
-          className="mx-auto max-h-[92dvh] w-full gap-0 overflow-y-auto rounded-t-2xl p-0 sm:max-w-lg"
-        >
-          <SheetHeader className="border-b border-border px-5 py-4">
-            <SheetTitle className="text-lg">{t('contactOptions')}</SheetTitle>
-          </SheetHeader>
-          <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">{contactPanel}</div>
-        </SheetContent>
-      </Sheet>
-
+      {enabled ? (
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <SheetContent
+            side="bottom"
+            closeLabel={tCommon('close')}
+            className="mx-auto max-h-[92dvh] w-full gap-0 overflow-y-auto rounded-t-2xl p-0 sm:max-w-lg"
+          >
+            <SheetHeader className="border-b border-border px-5 py-4">
+              <SheetTitle className="text-lg">{t('contactOptions')}</SheetTitle>
+            </SheetHeader>
+            <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">{panel}</div>
+          </SheetContent>
+        </Sheet>
+      ) : null}
     </>
   );
 }
@@ -193,96 +153,119 @@ function Price({
 }
 
 /**
- * The contact path below the primary action, shared by the rail and the bottom sheet:
- * the company/owner channels once unlocked, otherwise "Talk to GezaLink" with its trust line.
- * A failed unlock is an inline, retryable alert; a successful one is announced politely.
+ * "Show phone" and what it turns into. The number is held in state only: it is never in the server HTML, a URL or storage.
  */
-function ContactPanel({
-  channels,
-  unlocked,
-  managed,
-  connecting,
-  failed,
-  onConnect,
-}: {
-  channels: Channels | null;
-  unlocked: boolean;
-  managed: boolean;
-  connecting: boolean;
-  failed: boolean;
-  onConnect: () => void;
-}) {
+function RevealPanel({ listingId, title }: { listingId: string; title: string }) {
   const t = useTranslations('listingContact');
+  const tAll = useTranslations();
+  const gated = useGatedAction();
+  const signedIn = useAuthStore((s) => Boolean(s.userId));
+  const [pending, start] = useTransition();
+  const [shown, setShown] = useState<{ phone: string; left: number } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [needsPhone, setNeedsPhone] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const say = (key: string) => (tAll.has(key as never) ? tAll(key as never) : tAll('inbox.errors.generic' as never));
+
+  const reveal = () =>
+    gated(
+      () => {
+        setProblem(null);
+        setNeedsPhone(false);
+        start(async () => {
+          const res = await revealPhoneAction({ listing_id: listingId, channel: 'phone' });
+          if (res.error || !res.data) {
+            if (res.error?.message === 'phone_not_verified') return setNeedsPhone(true);
+            return setProblem(say(chatErrorKey(res.error)));
+          }
+          setShown({ phone: res.data.phone, left: res.data.reveals_left });
+        });
+      },
+      { reason: t('signInShowPhone') },
+    );
+
+  // The same number on another channel: logged (free), and the person is already on their way to WhatsApp, so a failure here is silent.
+  const logWhatsapp = () => {
+    void revealPhoneAction({ listing_id: listingId, channel: 'whatsapp' }).catch(() => {});
+  };
+
+  const copy = async () => {
+    if (!shown) return;
+    try {
+      await navigator.clipboard.writeText(`+${phoneDigits(shown.phone) ?? shown.phone.replace(/[^0-9]/g, '')}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setProblem(say('inbox.errors.generic'));
+    }
+  };
+
+  if (shown) {
+    const tel = buildTelUrl(shown.phone);
+    const wa = buildWhatsappUrl(shown.phone, title, typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : null);
+    return (
+      <div className="space-y-3">
+        <p role="status" className="sr-only">{t('phoneShownAnnounce')}</p>
+        <div>
+          <p className="text-xs text-muted-foreground">{t('phoneLabel')}</p>
+          <p className="text-xl font-bold tabular-nums" dir="ltr">{formatPhone(shown.phone)}</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          {tel ? (
+            <a href={tel} className={cn(buttonVariants({ size: 'touch', shape: 'pill' }), 'w-full')}>
+              <Phone aria-hidden /> {t('call')}
+            </a>
+          ) : null}
+          {wa ? (
+            <a
+              href={wa}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={logWhatsapp}
+              className={cn(buttonVariants({ variant: 'whatsapp', size: 'touch', shape: 'pill' }), 'w-full')}
+            >
+              <MessageCircle aria-hidden /> {t('whatsapp')}
+            </a>
+          ) : null}
+          <Button type="button" variant="outline" size="touch" shape="pill" className="w-full" onClick={copy}>
+            {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t('copied') : t('copy')}
+          </Button>
+        </div>
+        {shown.left <= 5 ? <p className="text-xs text-muted-foreground">{t('revealsLeft', { count: shown.left })}</p> : null}
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Lock className="size-3 shrink-0" aria-hidden /> {t('safetyNote')}
+        </p>
+        {problem ? <p role="alert" className="text-xs text-destructive">{problem}</p> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
-      {/* Always mounted so the announcement is read when its text appears. */}
-      <p role="status" className="sr-only">
-        {unlocked && managed ? t('connectedAnnounce') : ''}
+      {needsPhone ? (
+        <Alert>
+          <CircleAlert aria-hidden />
+          <AlertTitle>{t('verifyPhoneTitle')}</AlertTitle>
+          <AlertDescription>
+            <p>{t('verifyPhoneBody')}</p>
+            <div className="mt-2"><OwnerAppCta /></div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {problem ? (
+        <Alert variant="destructive" role="alert">
+          <CircleAlert aria-hidden />
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      ) : null}
+      <Button type="button" size="touch" shape="pill" className="w-full" disabled={pending} onClick={reveal}>
+        {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Phone aria-hidden />}{' '}
+        {pending ? t('revealing') : signedIn ? t('showPhone') : t('signInShowPhone')}
+      </Button>
+      <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+        <Lock className="size-3 shrink-0" aria-hidden /> {t('revealNote')}
       </p>
-
-      {unlocked ? (
-        <>
-          <ChannelButtons channels={channels} />
-          {managed && <p className="text-xs text-muted-foreground">{t('onPlatformNote')}</p>}
-        </>
-      ) : (
-        <>
-          {failed && (
-            <Alert variant="destructive">
-              <CircleAlert aria-hidden />
-              <AlertTitle>{t('connectError')}</AlertTitle>
-              <AlertDescription>
-                <Button type="button" variant="outline" size="sm" onClick={onConnect} disabled={connecting}>
-                  {t('retry')}
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          <Button type="button" variant="outline" size="touch" shape="pill" className="w-full" disabled={connecting} onClick={onConnect}>
-            <MessageCircle aria-hidden /> {connecting ? t('connecting') : t('talkToGezalink')}
-          </Button>
-          <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
-            <Lock className="size-3 shrink-0" aria-hidden /> {t('routedNote')}
-          </p>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Call / WhatsApp / Telegram links, each styled by the `Button` variants (contrast-checked tokens). */
-function ChannelButtons({ channels }: { channels: Channels | null }) {
-  const t = useTranslations('listingContact');
-  if (!channels) return null;
-  const link = 'w-full';
-  return (
-    <div className="flex flex-col gap-2">
-      {channels.tel && (
-        <a href={`tel:${channels.tel}`} className={cn(buttonVariants({ size: 'touch', shape: 'pill' }), link)}>
-          <Phone aria-hidden /> {t('call')}
-        </a>
-      )}
-      {channels.wa && (
-        <a
-          href={channels.wa}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(buttonVariants({ variant: 'whatsapp', size: 'touch', shape: 'pill' }), link)}
-        >
-          <MessageCircle aria-hidden /> {t('whatsapp')}
-        </a>
-      )}
-      {channels.tg && (
-        <a
-          href={channels.tg}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(buttonVariants({ variant: 'telegram', size: 'touch', shape: 'pill' }), link)}
-        >
-          <Send aria-hidden /> {t('telegram')}
-        </a>
-      )}
     </div>
   );
 }

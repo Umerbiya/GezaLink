@@ -17,4 +17,6 @@ export const CHAT_ERROR_CODES: readonly string[] = [
   'listing_not_found', 'listing_unavailable', 'conversation_limit_reached', 'rate_limited', 'edit_window_closed', 'delete_window_closed',
   'invalid_reason', 'invalid_note', 'cannot_report_own_message', 'cannot_block_self', 'profile_not_found', 'unsupported_format',
   'file_too_large', 'network_error', 'unauthenticated',
+  // S5.4: contact reveal and analytics.
+  'cannot_reveal_own_listing', 'lister_phone_unavailable', 'reveal_limit_reached', 'analytics_not_in_plan', 'too_many_events',
 ];

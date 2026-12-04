@@ -14,6 +14,7 @@ import {
   normalizeEthiopianPhone,
   offers,
   viewings,
+  contact,
   parseMoneyCents,
   premiumStrip,
   resolveListingMediaUrlWith,
@@ -231,5 +232,29 @@ describe('viewing rules: parity with core-sdk', () => {
   it('writes the same calendar file', () => {
     const input = fixture.ics.input;
     expect(viewings.buildViewingIcs({ ...input, now: new Date(input.now) })).toBe(fixture.ics.expected);
+  });
+});
+
+describe('contact helpers, held equal to core-sdk by the fixture (S5.4)', () => {
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/contact.json'), 'utf8')) as {
+    phones: Array<{ input: string; digits: string | null; tel: string | null; formatted: string }>;
+    whatsapp: Array<{ phone: string; title: string; url: string | null; message: string; link: string | null }>;
+    verdicts: Array<{ mine: number; median: number; verdict: string }>;
+  };
+  it('phones: digits, tel link and display', () => {
+    for (const c of fixture.phones) {
+      expect(contact.phoneDigits(c.input), c.input).toBe(c.digits);
+      expect(contact.buildTelUrl(c.input), c.input).toBe(c.tel);
+      expect(contact.formatPhone(c.input), c.input).toBe(c.formatted);
+    }
+  });
+  it('whatsapp: the bilingual prefill and the link', () => {
+    for (const c of fixture.whatsapp) {
+      expect(contact.buildWhatsappMessage(c.title, c.url)).toBe(c.message);
+      expect(contact.buildWhatsappUrl(c.phone, c.title, c.url)).toBe(c.link);
+    }
+  });
+  it('benchmark verdicts', () => {
+    for (const c of fixture.verdicts) expect(contact.benchmarkVerdict(c.mine, c.median)).toBe(c.verdict);
   });
 });

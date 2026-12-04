@@ -73,12 +73,8 @@ export interface PublicListingDetail {
   // ISO upload timestamp of that video, for VideoObject structured data.
   video_uploaded_at: string | null;
 
-  show_direct_contact: boolean;
-  whatsapp_link: string | null;
-  telegram_link: string | null;
-  // Raw owner phone (E.164/local) for a `tel:` dial link on below-threshold
-  // listings. Null when direct contact is gated or the owner has no phone.
-  direct_phone: string | null;
+  // No phone number, no WhatsApp or Telegram link: the lister's number is in no listing read (S5.4, decision D13). The page asks
+  // `revealPhone` for it, which needs a signed-in, phone-verified member and is logged and limited.
   has_active_showing: boolean;
 }
 
@@ -134,14 +130,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             show_map: true,
             activated_at: true,
             sub_city_id: true,
-            // Owner phone powers the below-threshold direct-contact affordances
-            // (C5): the tenant reaches the owner directly when the listing is not
-            // routed through the managed marketplace.
-            owner: {
-              select: {
-                phone_number: true,
-              },
-            },
             sub_city: {
               select: {
                 id: true,
@@ -194,22 +182,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
 
       if (!listing || !['active', 'under_offer', 'rented', 'sold'].includes(listing.status) || listing.deleted_at !== null) {
         return null;
-      }
-
-      // Direct contact: the managed-marketplace gate (anti-leakage, high-value routing) is gone, so every listing shows the
-      // lister's phone until S5.4 replaces it with the gated per-listing reveal (D13).
-      const show_direct_contact = true;
-
-      let whatsapp_link: string | null = null;
-      let telegram_link: string | null = null;
-      let direct_phone: string | null = null;
-
-      if (show_direct_contact && listing.owner?.phone_number) {
-        direct_phone = listing.owner.phone_number;
-        const cleanPhone = listing.owner.phone_number.replace(/[^0-9]/g, '');
-        const encodedTitle = encodeURIComponent(`I'm interested in: ${listing.title}`);
-        whatsapp_link = `https://wa.me/${cleanPhone}?text=${encodedTitle}`;
-        telegram_link = `https://t.me/${cleanPhone}`;
       }
 
       // The Karta ID is always masked: there are no listing tiers in v2.
@@ -283,10 +255,6 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         video_url: resolveMediaUrl(videoMedia?.storage_url),
         video_uploaded_at: videoMedia?.created_at?.toISOString() ?? null,
 
-        show_direct_contact,
-        whatsapp_link,
-        telegram_link,
-        direct_phone,
         has_active_showing: false, // v1 showings are archived; viewings return in S5.3
       };
     } catch (err: unknown) {

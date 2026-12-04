@@ -20,6 +20,7 @@ import { cn, formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { TrustBadges } from '@/components/badges/trust-badges';
 import { FavoriteButton } from '@/components/marketplace/favorite-button';
+import { ImpressionMark } from '@/components/marketplace/listing-events';
 import { CardImageCarousel } from '@/components/marketplace/card-image-carousel';
 import { SafeImage } from '@/components/marketplace/safe-image';
 import { isNewListing } from '@/lib/listing-age';
@@ -138,6 +139,7 @@ export function PropertyCard({
       )}
       data-boost={isFeatured ? 'featured' : isPremium ? 'premium' : undefined}
     >
+      <ImpressionMark listingId={data.id} source={isFeatured ? 'featured' : isPremium ? 'premium' : 'organic'} />
       <div className="absolute right-3 top-3 z-20">
         <FavoriteButton listingId={data.id} />
       </div>

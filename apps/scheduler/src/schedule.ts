@@ -53,6 +53,8 @@ export const SCHEDULE: ScheduleEntry[] = [
   { cron: '5,20,35,50 * * * *', targets: [job('offer-expiry')] },
   // v2 S5.3. The T-1h reminder must not arrive later than the hour, and a lister should be asked for the outcome soon after the slot: every 5 minutes, offset by four (distinct from the drain's and boost-expiry's).
   { cron: '4-59/5 * * * *', targets: [job('viewing-reminder')] },
+  // v2 S5.4. The lister analytics may lag their events by an hour, so hourly at minute 12 (its own slot, between subscription-cycle at 7 and the digest at 17).
+  { cron: '12 * * * *', targets: [job('stats-rollup')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

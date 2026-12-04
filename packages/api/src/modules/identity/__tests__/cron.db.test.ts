@@ -276,7 +276,23 @@ d('profile activity and "Responds quickly" (_refresh_profile_activity_stats)', (
   const stat = (w: World, p: string) =>
     w.one<{ responds_quickly: boolean; threads_30d: number }>(`SELECT responds_quickly, threads_30d FROM profile_activity_stats WHERE profile_id = $1::uuid`, p);
 
-  it('makes a row for every lister, and nobody responds quickly until messaging measures something', () =>
+  /**
+   * S5.4 measures the two columns from real threads (`contact.db.test.ts` proves the measurement itself, the unanswered and the too-young ones
+   * included): here a thread is a seeker's first message and, `replyAfter` minutes later, the lister's answer. `null` is never answered.
+   */
+  async function threads(w: World, lister: string, listing: string, count: number, replyAfter: number | null): Promise<void> {
+    for (let i = 0; i < count; i++) {
+      await w.asService();
+      const seeker = await w.lister();
+      const c = await w.one<{ id: string }>(`INSERT INTO conversations (listing_id, seeker_id, lister_id) VALUES ($1::uuid, $2::uuid, $3::uuid) RETURNING id`, listing, seeker, lister);
+      await w.rows(`INSERT INTO messages (conversation_id, sender_id, kind, body, created_at) VALUES ($1::uuid, $2::uuid, 'text', 'Hello', now() - interval '10 days')`, c.id, seeker);
+      if (replyAfter !== null) {
+        await w.rows(`INSERT INTO messages (conversation_id, sender_id, kind, body, created_at) VALUES ($1::uuid, $2::uuid, 'text', 'Hi', now() - interval '10 days' + make_interval(mins => $3::int))`, c.id, lister, replyAfter);
+      }
+    }
+  }
+
+  it('makes a row for every lister, and nobody responds quickly while nothing is measured', () =>
     inWorld(async (w) => {
       const lister = await individual(w);
       await w.listing(lister, { status: 'active' });
@@ -287,7 +303,7 @@ d('profile activity and "Responds quickly" (_refresh_profile_activity_stats)', (
       expect(await w.rows(`SELECT 1 FROM profile_activity_stats WHERE profile_id = $1::uuid`, bystander)).toHaveLength(0);
     }));
 
-  it('applies the two thresholds of system_configuration to the measured columns', () =>
+  it('applies the two thresholds of system_configuration to the measured threads', () =>
     inWorld(async (w) => {
       // the defaults: median first reply within 4 hours over at least 5 conversations
       const cases: Array<[string, number | null, number, boolean]> = [
@@ -297,11 +313,11 @@ d('profile activity and "Responds quickly" (_refresh_profile_activity_stats)', (
         ['too few conversations', 10, 4, false],
         ['never replied', null, 9, false],
       ];
-      for (const [name, median, threads, expected] of cases) {
+      for (const [name, replyAfter, count, expected] of cases) {
         await w.asService();
         const p = await individual(w);
-        await w.listing(p, { status: 'active' });
-        await w.rows(`INSERT INTO profile_activity_stats (profile_id, median_first_reply_minutes, threads_30d) VALUES ($1::uuid, $2, $3)`, p, median, threads);
+        const listing = await w.listing(p, { status: 'active' });
+        await threads(w, p, listing, count, replyAfter);
         await processBadgeRefreshCron(new Date(), w.tx as never);
         expect((await stat(w, p)).responds_quickly, name).toBe(expected);
       }
@@ -311,11 +327,11 @@ d('profile activity and "Responds quickly" (_refresh_profile_activity_stats)', (
     inWorld(async (w) => {
       await w.rows(`INSERT INTO system_configuration (id, badge_fast_reply_hours, badge_fast_reply_min_threads) VALUES (gen_random_uuid()::text, 1, 2)`);
       const p = await individual(w);
-      await w.listing(p, { status: 'active' });
-      await w.rows(`INSERT INTO profile_activity_stats (profile_id, median_first_reply_minutes, threads_30d) VALUES ($1::uuid, 59, 2)`, p);
+      const pl = await w.listing(p, { status: 'active' });
+      await threads(w, p, pl, 2, 59);
       const q = await individual(w);
-      await w.listing(q, { status: 'active' });
-      await w.rows(`INSERT INTO profile_activity_stats (profile_id, median_first_reply_minutes, threads_30d) VALUES ($1::uuid, 61, 2)`, q);
+      const ql = await w.listing(q, { status: 'active' });
+      await threads(w, q, ql, 2, 61);
       await processBadgeRefreshCron(new Date(), w.tx as never);
       expect((await stat(w, p)).responds_quickly).toBe(true);
       expect((await stat(w, q)).responds_quickly).toBe(false);
@@ -325,11 +341,12 @@ d('profile activity and "Responds quickly" (_refresh_profile_activity_stats)', (
   it('drops the flag again when the numbers fall', () =>
     inWorld(async (w) => {
       const p = await individual(w);
-      await w.listing(p, { status: 'active' });
-      await w.rows(`INSERT INTO profile_activity_stats (profile_id, median_first_reply_minutes, threads_30d) VALUES ($1::uuid, 30, 9)`, p);
+      const listing = await w.listing(p, { status: 'active' });
+      await threads(w, p, listing, 9, 30);
       await processBadgeRefreshCron(new Date(), w.tx as never);
       expect((await stat(w, p)).responds_quickly).toBe(true);
-      await w.rows(`UPDATE profile_activity_stats SET median_first_reply_minutes = 600 WHERE profile_id = $1::uuid`, p);
+      // nine more threads the lister never answered: the median climbs past the limit
+      await threads(w, p, listing, 10, null);
       await processBadgeRefreshCron(new Date(), w.tx as never);
       expect((await stat(w, p)).responds_quickly).toBe(false);
     }));

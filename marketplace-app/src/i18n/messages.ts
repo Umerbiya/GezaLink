@@ -1,4 +1,5 @@
 import { chatAm, chatEn } from './chat-messages';
+import { contactAm, contactEn } from './contact-messages';
 import { listerAm, listerEn } from './lister-messages';
 import { offerAm, offerEn } from './offer-messages';
 import { viewingAm, viewingEn } from './viewing-messages';
@@ -513,6 +514,7 @@ export const messages = {
     // S3.6: the lister screens (My listings, the wizard, verification, the phone gate)
     ...listerEn,
     ...chatEn,
+    ...contactEn,
     ...offerEn,
     ...viewingEn,
   },
@@ -1013,6 +1015,7 @@ export const messages = {
 
     ...listerAm,
     ...chatAm,
+    ...contactAm,
     ...offerAm,
     ...viewingAm,
   },

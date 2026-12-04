@@ -202,22 +202,23 @@
   "listingContact": {
     "forSale": "ለሽያጭ",
     "forRent": "ለኪራይ",
-    "sendOffer": "ቅናሽ ላክ",
-    "onPlatformNote": "GezaLink ጉብኝቱን ያዘጋጃል እና በስምምነቱ ውስጥ ይወክልዎታል። ውይይቱን በመድረኩ ላይ ያቆዩ — ከመድረክ ውጭ የሚደረጉ ስምምነቶች ጥበቃ የላቸውም።",
-    "talkToGezalink": "ከGezaLink ጋር ተነጋገር",
-    "connecting": "በመገናኘት ላይ…",
-    "routedNote": "ግንኙነት በGezaLink የተረጋገጠ መስመር በኩል ይመራል።",
     "call": "ደውል",
     "whatsapp": "ዋትስአፕ",
-    "telegram": "ቴሌግራም",
-    "signInOffer": "ቅናሽ ለመላክ ይግቡ",
-    "signInTalk": "ከGezaLink ጋር ለመነጋገር ይግቡ",
-    "waPrefill": "ፍላጎት አለኝ፦ {title}",
     "contactCta": "ያግኙ",
     "contactOptions": "የመገናኛ አማራጮች",
-    "connectError": "ማገናኘት አልተቻለም። ግንኙነትዎን አረጋግጠው እንደገና ይሞክሩ።",
-    "retry": "እንደገና ሞክር",
-    "connectedAnnounce": "የመገናኛ አማራጮች አሁን ይገኛሉ።"
+    "showPhone": "ስልክ አሳይ",
+    "signInShowPhone": "ስልኩን ለማየት ይግቡ",
+    "revealing": "በማሳየት ላይ…",
+    "phoneLabel": "ስልክ ቁጥር",
+    "phoneShownAnnounce": "ስልክ ቁጥሩ አሁን ይታያል።",
+    "copy": "ቅዳ",
+    "copied": "ተቀድቷል",
+    "revealsLeft": "{count, plural, =0 {ዛሬ ተጨማሪ ቁጥር ማሳየት አይችሉም።} one {ዛሬ # ተጨማሪ ቁጥር ማሳየት ይችላሉ።} other {ዛሬ # ተጨማሪ ቁጥሮች ማሳየት ይችላሉ።}}",
+    "revealNote": "ስልካቸውን ላረጋገጡ የገቡ አባላት ነጻ ነው። ቁጥር ማሳየት ይመዘገባል።",
+    "safetyNote": "ንብረቱን ሳያዩ ፈጽሞ አይክፈሉ።",
+    "verifyPhoneTitle": "መጀመሪያ ስልክዎን ያረጋግጡ",
+    "verifyPhoneBody": "የአስተዋዋቂውን ቁጥር ለማየት የራስዎን ስልክ ቁጥር በGezalink መተግበሪያ ያረጋግጡ።",
+    "telegram": "ቴሌግራም"
   },
   "card": {
     "forSale": "ለሽያጭ",
@@ -360,7 +361,8 @@
     "navMyPlan": "ዕቅዴ",
     "navInvoices": "የታክስ ደረሰኞች",
     "navOffersReceived": "የተቀበልኳቸው ቅናሾች",
-    "navViewingsReceived": "የጉብኝት ጥያቄዎች"
+    "navViewingsReceived": "የጉብኝት ጥያቄዎች",
+    "navAnalytics": "ትንታኔ"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -1931,7 +1933,82 @@
       "file_too_large": "አንድ ፎቶ እስከ 10 ሜባ ሊሆን ይችላል።",
       "network_error": "አገልጋዩን ማግኘት አልቻልንም። ግንኙነትዎን ይፈትሹ እና እንደገና ይሞክሩ።",
       "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
-      "unauthenticated": "ለመቀጠል እባክዎ እንደገና ይግቡ።"
+      "unauthenticated": "ለመቀጠል እባክዎ እንደገና ይግቡ።",
+      "cannot_reveal_own_listing": "ይህ የእርስዎ ዝርዝር ነው፤ ስለዚህ የሚታይ ቁጥር የለም።",
+      "lister_phone_unavailable": "ይህ አስተዋዋቂ የተመዘገበ ስልክ ቁጥር የለውም። በምትኩ መልእክት ይላኩ።",
+      "reveal_limit_reached": "ዛሬ ስልክ ቁጥር ለማሳየት የተፈቀደውን ገደብ ደርሰዋል። ነገ ይሞክሩ፤ ወይም ለአስተዋዋቂው መልእክት ይላኩ።",
+      "analytics_not_in_plan": "አዝማሚያዎች እና ንጽጽሮች ትንታኔን በሚያካትት ዕቅድ ይገኛሉ።",
+      "too_many_events": "በአንድ ጥያቄ ብዙ ክስተቶች ተልከዋል።"
     }
+  },
+  "analytics": {
+    "metaTitle": "ትንታኔ",
+    "title": "ትንታኔ",
+    "subtitle": "ዝርዝሮችዎ እንዴት እየሄዱ እንደሆነ። ቁጥሮች ብቻ ናቸው፤ ማን እንዳየ ፈጽሞ አያዩም። ቁጥሮች እስከ አንድ ሰዓት ሊዘገዩ ይችላሉ።",
+    "empty": "እስካሁን ምንም ዝርዝር የለዎትም። ዝርዝር ሲነቃ ቁጥሮቹ እዚህ ይታያሉ።",
+    "summaryTitle": "ዝርዝሮችዎ፣ ያለፉት 30 ቀናት",
+    "summaryCaption": "በያንዳንዱ ዝርዝር ያለፉት 30 ቀናት ቆጣሪዎች",
+    "summaryNote": "የ7 ቀን፣ የ30 ቀን እና የሁልጊዜ ቁጥሮችን ለማየት ዝርዝር ይምረጡ።",
+    "listing": "ዝርዝር",
+    "untitled": "ርዕስ የሌለው ዝርዝር",
+    "pickOne": "ዝርዝሮቹን ለማየት ከላይ ዝርዝር ይምረጡ።",
+    "counters": {
+      "impressions": "በፍለጋ የታየበት",
+      "views": "የገጽ እይታዎች",
+      "favorites": "የተቀመጠ",
+      "reveals": "የስልክ ማሳያዎች",
+      "conversations": "የተጀመሩ ውይይቶች",
+      "offers": "ቅናሾች",
+      "viewings": "የጉብኝት ጥያቄዎች"
+    },
+    "status": {
+      "draft": "ረቂቅ",
+      "pending_payment": "ክፍያ በመጠባበቅ ላይ",
+      "pending_review": "በግምገማ ላይ",
+      "rejected": "ውድቅ የተደረገ",
+      "active": "ንቁ",
+      "under_offer": "ቅናሽ ተቀብሏል",
+      "rented": "ተከራይቷል",
+      "sold": "ተሽጧል",
+      "paused": "ቆሟል",
+      "expired": "ጊዜው አልፏል",
+      "removed": "ተወግዷል",
+      "archived": "ተቀምጧል"
+    },
+    "windows": {
+      "d7": "ያለፉት 7 ቀናት",
+      "d30": "ያለፉት 30 ቀናት",
+      "lifetime": "ሁልጊዜ"
+    },
+    "conversion": "ባለፉት 30 ቀናት ዝርዝርዎ ከታየባቸው ጊዜያት {percent}% ወደ ገጽ እይታ አምርተዋል።",
+    "trendTitle": "ያለፉት {days} ቀናት",
+    "trendLocked": "ዕለታዊ አዝማሚያ፣ በምንጭ የተከፋፈለው እና ከተመሳሳይ ዝርዝሮች ጋር ያለው ንጽጽር ትንታኔን በሚያካትት ዕቅድ ይገኛሉ።",
+    "rangeLabel": "የጊዜ ክልል",
+    "rangeDays": "{days} ቀናት",
+    "day": "ቀን",
+    "sourcesTitle": "እይታዎቹ ከየት መጡ",
+    "source": "ምንጭ",
+    "sources": {
+      "organic": "ፍለጋ እና ማሰስ",
+      "premium": "የፕሪሚየም ክፍል",
+      "featured": "ተለይተው የቀረቡ"
+    },
+    "benchmarkTitle": "ከተመሳሳይ ዝርዝሮች ጋር ሲነጻጸር",
+    "benchmarkNote": "በ{days} ቀናት ውስጥ የ{sample} ተመሳሳይ ዝርዝሮች (ተመሳሳይ ከተማ፣ ዓይነት እና ዓላማ) መካከለኛ ዋጋ።",
+    "benchmarkNone": "ለማነጻጸር በቂ ተመሳሳይ ዝርዝሮች እስካሁን የሉም።",
+    "metric": "መለኪያ",
+    "yours": "የእርስዎ",
+    "median": "መካከለኛ",
+    "verdictLabel": "ከመካከለኛው አንጻር",
+    "verdict": {
+      "above": "ከፍ ያለ",
+      "similar": "ተመሳሳይ",
+      "below": "ዝቅ ያለ"
+    },
+    "contacts": "ግንኙነቶች",
+    "contactsNote": "ግንኙነቶች ማለት ባለፉት 30 ቀናት የስልክ ማሳያዎች ({reveals}) እና የተጀመሩ ውይይቶች ({chats}) ድምር ነው፤ በአጠቃላይ {total}።",
+    "upsellTitle": "አዝማሚያውን እና ከሌሎች ጋር ያለዎትን ንጽጽር ይመልከቱ",
+    "upsellBody": "ትንታኔን የሚያካትቱ ዕቅዶች የ30 ወይም የ90 ቀን አዝማሚያ፣ እይታዎችዎ ከየት እንደመጡ እና ከተመሳሳይ ዝርዝሮች ጋር ንጽጽር ይጨምራሉ።",
+    "upsellCta": "ዕቅዶችን ይመልከቱ"
   }
 }

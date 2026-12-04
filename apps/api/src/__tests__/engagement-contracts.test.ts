@@ -65,15 +65,17 @@ const call = async (as: string | null, method: 'GET' | 'POST' | 'PATCH' | 'DELET
 };
 
 describe('engagement contracts (no database)', () => {
-  it('declares the seventeen messaging endpoints of S5.1, the eight offer endpoints of S5.2 and the ten viewing endpoints of S5.3', () => {
+  it('declares the seventeen messaging endpoints of S5.1, the eight offer endpoints of S5.2, the ten viewing endpoints of S5.3 and the four contact and analytics endpoints of S5.4', () => {
     expect(ENGAGEMENT.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
       'DELETE /messages/:id',
       'DELETE /users/:id/block',
       'GET /conversations',
       'GET /conversations/:id',
       'GET /conversations/:id/messages',
+      'GET /listings/:id/analytics',
       'GET /me/blocks',
       'GET /me/inbox/unread',
+      'GET /me/listing-stats',
       'GET /me/offers',
       'GET /me/viewings',
       'GET /offers/:id',
@@ -86,7 +88,9 @@ describe('engagement contracts (no database)', () => {
       'POST /conversations/:id/messages',
       'POST /conversations/:id/mute',
       'POST /conversations/:id/read',
+      'POST /listing-events',
       'POST /listings/:id/offers',
+      'POST /listings/:id/reveal-phone',
       'POST /listings/:id/viewings',
       'POST /messages/:id/hide',
       'POST /messages/:id/report',
@@ -145,6 +149,15 @@ describe('engagement contracts (no database)', () => {
       ['GET', '/me/viewings', undefined],
       ['GET', '/me/viewings?box=sideways', undefined],
       ['GET', '/viewings/not-a-uuid', undefined],
+      // S5.4: contact reveal and analytics
+      ['POST', `/listings/${ZERO}/reveal-phone`, { channel: 'telegram' }],
+      ['POST', `/listings/${ZERO}/reveal-phone`, { extra: 1 }],
+      ['POST', '/listing-events', {}],
+      ['POST', '/listing-events', { events: [] }],
+      ['POST', '/listing-events', { events: [{ listing_id: ZERO, kind: 'reveal' }] }],
+      ['POST', '/listing-events', { events: Array.from({ length: 51 }, () => ({ listing_id: ZERO, kind: 'view' })) }],
+      ['GET', '/listings/not-a-uuid/analytics', undefined],
+      ['GET', `/listings/${ZERO}/analytics?days=abc`, undefined],
     ] as const) {
       const res = await call(ZERO, method, url, payload as object | undefined);
       expect(res.status, `${method} ${url} ${JSON.stringify(payload)}`).toBe(422);
@@ -431,5 +444,96 @@ describe.skipIf(!hasDatabase)('viewings over HTTP (database)', () => {
     expect(cards.map((c: { system_vars: { event: string } }) => c.system_vars.event)).toEqual(['requested', 'rescheduled']);
     expect(cards.every((c: { viewing: { status: string } }) => c.viewing.status === 'rescheduled')).toBe(true);
     expect(cards[0].viewing).toMatchObject({ my_role: 'seeker', awaiting_me: true, location: null });
+  });
+});
+
+describe.skipIf(!hasDatabase)('contact reveal and analytics over HTTP (database)', () => {
+  const made = { profiles: [] as string[], listings: [] as string[], plans: [] as string[] };
+  let lister: string;
+  let seeker: string;
+  let unverified: string;
+  let moderator: string;
+  let listing: string;
+  // a number no other run (or row) holds: `profiles.phone_number` is unique
+  const PHONE = `+2519${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+
+  beforeAll(async () => {
+    const mk = async (role: 'user' | 'moderator', name: string, phone = true) => {
+      const p = await prisma.profile.create({ data: { id: crypto.randomUUID(), full_name: name, role } });
+      made.profiles.push(p.id);
+      if (role === 'user' && phone) await prisma.verification.create({ data: { profile_id: p.id, kind: 'phone', status: 'approved' } });
+      return p.id;
+    };
+    lister = await mk('user', 'Reveal Lister');
+    seeker = await mk('user', 'Reveal Seeker');
+    unverified = await mk('user', 'Reveal Unverified', false);
+    moderator = await mk('moderator', 'Reveal Moderator');
+    await prisma.$executeRaw`UPDATE public.profiles SET phone_number = ${PHONE} WHERE id = ${lister}::uuid`;
+    const city = await prisma.city.create({ data: { name: `Reveal city ${crypto.randomUUID()}` } });
+    const sub = (await prisma.subCity.create({ data: { city_id: city.id, name: 'Reveal sub' } })).id;
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+      INSERT INTO public.listings (title, price, property_type, purpose, sub_city_id, owner_id, status, updated_at, published_at, ranked_at, expires_at)
+      VALUES ('Reveal two bedroom in Bole', 20000, 'apartment', 'rent', ${sub}::uuid, ${lister}::uuid, 'active', now(), now(), now(), now() + interval '20 days')
+      RETURNING id`;
+    listing = rows[0]!.id;
+    made.listings.push(listing);
+  });
+
+  afterAll(async () => {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`DELETE FROM public.listing_daily_stats WHERE listing_id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.contact_reveals WHERE listing_id = ANY(${made.listings}::uuid[])`;
+      // `listing_events` is append only (no role may delete a row) and has no foreign key, so this run's few events stay as orphans.
+      await tx.$executeRaw`DELETE FROM public.audit_logs WHERE actor_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.listings WHERE id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.verifications WHERE profile_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.profiles WHERE id = ANY(${made.profiles}::uuid[])`;
+    });
+  });
+
+  it('the number is in no listing read; only revealPhone gives it, to a signed-in verified member, and it is logged', async () => {
+    // the public mobile feed carries no number, even for a 20,000 ETB listing (the v1 rule gave it to everything under 40,000)
+    const rows = await prisma.$queryRaw<Array<{ owner_phone: string | null }>>`SELECT owner_phone FROM public.mobile_listings WHERE id = ${listing}::uuid`;
+    expect(rows).toEqual([{ owner_phone: null }]);
+
+    const shown = await call(seeker, 'POST', `/listings/${listing}/reveal-phone`, {});
+    expect(shown.status).toBe(200);
+    expect(shown.body.data).toEqual({ phone: PHONE, channel: 'phone', reveals_left: 19 });
+    const again = await call(seeker, 'POST', `/listings/${listing}/reveal-phone`, { channel: 'whatsapp' });
+    expect(again.body.data).toMatchObject({ channel: 'whatsapp', reveals_left: 19 });
+
+    expect((await call(unverified, 'POST', `/listings/${listing}/reveal-phone`, {})).body.error).toBe('phone_not_verified');
+    expect((await call(lister, 'POST', `/listings/${listing}/reveal-phone`, {})).body.error).toBe('forbidden');
+    expect((await call(moderator, 'POST', `/listings/${listing}/reveal-phone`, {})).body.error).toBe('forbidden');
+    expect((await call(seeker, 'POST', `/listings/${ZERO}/reveal-phone`, {})).body.error).toBe('listing_not_found');
+    const guest = await call(null, 'POST', `/listings/${listing}/reveal-phone`, {});
+    expect(guest.status).toBe(401);
+    expect(await prisma.$queryRaw`SELECT 1 FROM public.contact_reveals WHERE listing_id = ${listing}::uuid`).toHaveLength(2);
+  });
+
+  it('events in, counters out: the lister sees counts only, a seeker cannot read them', async () => {
+    const sent = await call(seeker, 'POST', '/listing-events', {
+      events: [
+        { listing_id: listing, kind: 'impression', session_id: crypto.randomUUID() },
+        { listing_id: listing, kind: 'view', session_id: crypto.randomUUID() },
+      ],
+    });
+    expect(sent.body.data).toEqual({ recorded: 2 });
+    // the lister's own view is ignored
+    expect((await call(lister, 'POST', '/listing-events', { events: [{ listing_id: listing, kind: 'view' }] })).body.data).toEqual({ recorded: 0 });
+
+    await prisma.$queryRaw`SELECT * FROM public._stats_rollup(2)`;
+    const stats = await call(lister, 'GET', '/me/listing-stats');
+    expect(stats.status).toBe(200);
+    expect(stats.body.data.plan_analytics).toBe(false);
+    const mine = stats.body.data.items.find((i: { listing_id: string }) => i.listing_id === listing);
+    expect(mine.d30).toMatchObject({ impressions: 1, views: 1, reveals: 1 });
+
+    const detail = await call(lister, 'GET', `/listings/${listing}/analytics`);
+    expect(detail.body.data).toMatchObject({ plan_analytics: false, trend: null });
+    expect(detail.body.data.totals.lifetime).toMatchObject({ impressions: 1, views: 1, reveals: 1 });
+    expect((await call(seeker, 'GET', `/listings/${listing}/analytics`)).body.error).toBe('forbidden');
+    expect((await call(moderator, 'GET', '/me/listing-stats')).body.error).toBe('forbidden');
+    expect((await call(lister, 'GET', `/listings/${listing}/analytics?days=45`)).status).toBe(422);
   });
 });

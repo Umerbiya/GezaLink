@@ -100,6 +100,8 @@ const FORBIDDEN = new Set([
   'phone_not_verified',
   // v2 S3.4: an identity check is for an individual, a business licence for an agency.
   'wrong_account_type',
+  // v2 S5.4: the 30 / 90 day trend, the sources and the benchmark are for plans with analytics.
+  'analytics_not_in_plan',
   // Stage 2 (workflow rewrite): role/ownership gates of the requirement model.
   'not_a_customer',
   'not_executor',
@@ -201,6 +203,9 @@ const CONFLICT = new Set([
   'viewing_slot_passed',
   'viewing_not_over',
   'viewing_not_confirmed',
+  // v2 S5.4: the lister's own listing has no number to reveal to its lister; a lister with no number on file.
+  'cannot_reveal_own_listing',
+  'lister_phone_unavailable',
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',
@@ -223,8 +228,8 @@ const CONFLICT = new Set([
   'payout_not_disputable',
 ]);
 
-// v2 S5.1: ten new threads an hour, fifty a day.
-const RATE_LIMITED = new Set(['rate_limited', 'conversation_limit_reached']);
+// v2 S5.1: ten new threads an hour, fifty a day. v2 S5.4: twenty different phone numbers a day.
+const RATE_LIMITED = new Set(['rate_limited', 'conversation_limit_reached', 'reveal_limit_reached']);
 
 /** 410 — the feature is retired for good; the client must upgrade (partner-app sunset, S1.2; Stage 2 answers the compatibility-window RPCs with it). */
 const GONE = new Set(['gone_upgrade_required']);

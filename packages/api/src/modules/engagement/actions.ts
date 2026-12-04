@@ -17,6 +17,8 @@
 import { revalidatePath } from 'next/cache';
 
 import { runAsSessionActor } from '../../session-actor';
+import { getListingAnalytics, listMyListingStats } from './analytics';
+import { revealPhone, type RevealPhoneInput } from './contact';
 import {
   acceptOffer,
   counterOffer,
@@ -182,4 +184,21 @@ export async function markViewingNoShowAction(input: { id: string }) {
 /** The `.ics` text of a confirmed viewing, for the portal's download route (`/api/viewings/<id>/calendar`). */
 export async function getViewingCalendarAction(input: { id: string }) {
   return runAsSessionActor('getViewingCalendar', (tx, actor) => getViewingCalendar(tx, actor, input));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Contact reveal and lister analytics (S5.4)
+// ---------------------------------------------------------------------------------------------
+
+/** "Show phone" on the listing page: the one way to the lister's number (the cached page carries none). */
+export async function revealPhoneAction(input: RevealPhoneInput) {
+  return runAsSessionActor('revealPhone', (tx, actor) => revealPhone(tx, actor, input));
+}
+
+export async function listMyListingStatsAction() {
+  return runAsSessionActor('listMyListingStats', (tx, actor) => listMyListingStats(tx, actor));
+}
+
+export async function getListingAnalyticsAction(input: { listing_id: string; days?: number }) {
+  return runAsSessionActor('getListingAnalytics', (tx, actor) => getListingAnalytics(tx, actor, input));
 }

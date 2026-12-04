@@ -2,15 +2,17 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertTriangle, CheckCircle2, CircleAlert, Eye } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/lister/listing-card';
 import { RejectionNote } from '@/components/lister/review-step';
+import { ListingAnalyticsCard } from '@/components/lister/listing-analytics';
 import { ListingStatusChip } from '@/components/lister/status-chip';
 import { Button } from '@/components/ui/button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
+import { appConfig } from '@/config/app-config';
 import { useListingActions } from '@/hooks/use-listing-actions';
 import { checkMessage, type CheckRow } from '@/lib/check-messages';
 import { formatAmount } from '@/lib/format';
@@ -129,6 +131,10 @@ export default function MyListingScreen() {
             <Fact label={t('lister.detail.endsAt')} value={left < 0 ? t('lister.ended') : left === 0 ? t('lister.endsToday') : t('lister.endsOn', { count: left })} />
           ) : null}
         </View>
+
+        {isPubliclyViewable(listing.status) || listing.status === 'rented' || listing.status === 'sold' || listing.status === 'expired' ? (
+          <ListingAnalyticsCard listingId={listing.id} onSeePlans={() => void Linking.openURL(`${appConfig.supportWebsite}/pricing`).catch(() => {})} />
+        ) : null}
 
         <View className="gap-3 rounded-card border border-card-border bg-card-bg p-4">
           <Body className="font-semibold">{t('lister.detail.checks')}</Body>

@@ -15,6 +15,7 @@ export interface SystemConfigFormProps {
     free_window_duration_days: number;
     premium_slots_per_page: number;
     featured_slots_per_city: number;
+    reveal_daily_limit: number;
     call_center_phone: string | null;
     company_whatsapp: string | null;
     company_telegram: string | null;
@@ -23,7 +24,7 @@ export interface SystemConfigFormProps {
   role: string;
 }
 
-type SettingKey = 'offer_counter_cap' | 'offer_response_hours' | 'spot_check_rate' | 'vat_rate' | 'free_window_duration_days' | 'premium_slots_per_page' | 'featured_slots_per_city';
+type SettingKey = 'offer_counter_cap' | 'offer_response_hours' | 'spot_check_rate' | 'vat_rate' | 'free_window_duration_days' | 'premium_slots_per_page' | 'featured_slots_per_city' | 'reveal_daily_limit';
 
 const SETTING_FIELDS: Array<{ key: SettingKey; label: string; help: string; step?: string }> = [
   { key: 'offer_counter_cap', label: 'Counter-offers per side (1 to 50)', help: 'How many times the seeker, and separately the lister, may counter one offer before it must be accepted, declined or left to expire.' },
@@ -33,6 +34,7 @@ const SETTING_FIELDS: Array<{ key: SettingKey; label: string; help: string; step
   { key: 'free_window_duration_days', label: 'Free-window listing duration (days)', help: 'While listing fees are not charged, every listing submitted is given a free slot this long, and goes live for this many days once approved. It has no effect once fees are charged.' },
   { key: 'premium_slots_per_page', label: 'Premium places per search (1 to 10)', help: 'How many listings with a live Premium boost fill the labelled strip at the top of a search. They are chosen from the ones that match the search and rotate every hour.' },
   { key: 'featured_slots_per_city', label: 'Featured places per city (1 to 20)', help: 'How many Featured listings a city carousel shows at a time. A city can run three times this many Featured boosts at once; a boost bought when it is full starts on the first date with room.' },
+  { key: 'reveal_daily_limit', label: 'Phone reveals per member per day (1 to 1000)', help: 'How many different listings one signed-in, phone-verified member may "Show phone" on in 24 hours. Asking again for a number already shown today is free. Past the limit they are told to try tomorrow.' },
 ];
 
 export function SystemConfigForm({ initialConfig, role }: SystemConfigFormProps) {

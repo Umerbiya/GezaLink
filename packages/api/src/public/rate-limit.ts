@@ -77,6 +77,8 @@ export const getInquirySubmitLimit = (): Limit | null => limit('inquiry-submit',
 
 /** Max 5 listing reports per user (or per IP, for a guest) per hour (P3.7). */
 export const getListingReportLimit = (): Limit | null => limit('listing-report', 5, HOUR);
+/** S5.4: a browser's or a device's impression and detail-view batches (`recordListingEvents`), each up to 50 events. */
+export const getListingEventsLimit = (): Limit | null => limit('listing-events', 120, MINUTE);
 
 /**
  * The caller's IP, for limits that are not keyed by user.
