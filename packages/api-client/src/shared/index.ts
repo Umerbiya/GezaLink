@@ -9,3 +9,5 @@ export * from './sha256';
 export * as listingWizard from './listing-wizard';
 // Namespaced: `rotate`, `searchKey` and `hourBucket` are generic names.
 export * as premiumStrip from './premium-strip';
+// Namespaced: `MESSAGE_*` and the hint detectors are messaging-only.
+export * as messageSafety from './message-safety';

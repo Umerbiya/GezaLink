@@ -256,6 +256,9 @@ const MATRIX = {
   'message.send':
     row('message.send', 'write',
       [note(OWN, 'own thread'),                            note(OWN, 'own thread'), NO,      NO,       NO]),
+  'conversation.read':
+    row('conversation.read', 'read',
+      [note(OWN, 'own thread'),                            note(OWN, 'own thread'), NO,      NO,       NO]),
   'conversation.read_reported':
     row('conversation.read_reported', 'read',
       [NO,                                                 NO,           note(OPEN_REPORT, 'only threads with an open report'), NO, YES]),

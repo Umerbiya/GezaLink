@@ -12,6 +12,7 @@
     "./modules/listings/actions": "./src/modules/listings/actions.ts",
     "./modules/identity/actions": "./src/modules/identity/actions.ts",
     "./modules/billing/actions": "./src/modules/billing/actions.ts",
+    "./modules/engagement/actions": "./src/modules/engagement/actions.ts",
     "./modules/billing/invoice-pdf": "./src/modules/billing/invoice-pdf.ts",
     "./modules/*": "./src/modules/*/index.ts",
     "./domain": "./src/domain/index.ts",
@@ -61,7 +62,8 @@
     "./cron/verification-expiry": "./src/cron/verification-expiry.ts",
     "./cron/order-expiry": "./src/cron/order-expiry.ts",
     "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
-    "./cron/subscription-cycle": "./src/cron/subscription-cycle.ts"
+    "./cron/subscription-cycle": "./src/cron/subscription-cycle.ts",
+    "./cron/message-digest": "./src/cron/message-digest.ts"
   },
   "scripts": {
     "test": "vitest run",

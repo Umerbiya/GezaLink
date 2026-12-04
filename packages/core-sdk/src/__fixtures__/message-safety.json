@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "input": "Is this still available?",
+      "expected": null
+    },
+    {
+      "input": "Can I schedule a viewing on Saturday?",
+      "expected": null
+    },
+    {
+      "input": "The rent is 25000 birr per month",
+      "expected": null
+    },
+    {
+      "input": "Call me on 0911639555",
+      "expected": "phone"
+    },
+    {
+      "input": "my number is 0911 63 95 55 thanks",
+      "expected": "phone"
+    },
+    {
+      "input": "+251-911-639-555",
+      "expected": "phone"
+    },
+    {
+      "input": "251911639555 whatsapp",
+      "expected": "phone"
+    },
+    {
+      "input": "reach me at 911639555",
+      "expected": "phone"
+    },
+    {
+      "input": "+44 7700 900123 is my uk line",
+      "expected": "phone"
+    },
+    {
+      "input": "The listing id is 12345678",
+      "expected": null
+    },
+    {
+      "input": "Floor 3, 120 sqm, built 2019",
+      "expected": null
+    },
+    {
+      "input": "Please send money to hold the room",
+      "expected": "payment"
+    },
+    {
+      "input": "transfer the advance payment today",
+      "expected": "payment"
+    },
+    {
+      "input": "pay first and I will send the keys",
+      "expected": "payment"
+    },
+    {
+      "input": "Send it by telebirr",
+      "expected": "payment"
+    },
+    {
+      "input": "account number 1000123456789",
+      "expected": "payment"
+    },
+    {
+      "input": "1000123456789",
+      "expected": "payment"
+    },
+    {
+      "input": "What is your account number?",
+      "expected": "payment"
+    },
+    {
+      "input": "ቅድመ ክፍያ ላኩ",
+      "expected": "payment"
+    },
+    {
+      "input": "ገንዘብ ላክ እና ቁልፉን ውሰድ",
+      "expected": "payment"
+    },
+    {
+      "input": "እባክዎ በቴሌብር ይክፈሉ",
+      "expected": "payment"
+    },
+    {
+      "input": "send money and call 0911639555",
+      "expected": "payment"
+    },
+    {
+      "input": "",
+      "expected": null
+    }
+  ]
+}

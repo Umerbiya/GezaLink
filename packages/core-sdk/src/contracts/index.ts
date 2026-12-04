@@ -8,6 +8,7 @@
  */
 
 import * as billing from './billing';
+import * as engagement from './engagement';
 import * as identity from './identity';
 import * as listings from './listings';
 import * as locations from './locations';
@@ -35,6 +36,23 @@ export const contracts = {
   'billing.listMyOrders': billing.listMyOrders,
   'billing.requestReceiptUpload': billing.requestReceiptUpload,
   'billing.submitReceipt': billing.submitReceipt,
+  'engagement.blockUser': engagement.blockUser,
+  'engagement.deleteMessage': engagement.deleteMessage,
+  'engagement.editMessage': engagement.editMessage,
+  'engagement.getConversation': engagement.getConversation,
+  'engagement.getUnreadCount': engagement.getUnreadCount,
+  'engagement.hideMessage': engagement.hideMessage,
+  'engagement.listBlockedUsers': engagement.listBlockedUsers,
+  'engagement.listConversations': engagement.listConversations,
+  'engagement.listMessages': engagement.listMessages,
+  'engagement.markRead': engagement.markRead,
+  'engagement.openConversation': engagement.openConversation,
+  'engagement.reportMessage': engagement.reportMessage,
+  'engagement.requestAttachmentUpload': engagement.requestAttachmentUpload,
+  'engagement.sendMessage': engagement.sendMessage,
+  'engagement.setArchived': engagement.setArchived,
+  'engagement.setMuted': engagement.setMuted,
+  'engagement.unblockUser': engagement.unblockUser,
   'identity.getProfileBadges': identity.getProfileBadges,
   'identity.listMyVerifications': identity.listMyVerifications,
   'identity.requestEvidenceUpload': identity.requestEvidenceUpload,

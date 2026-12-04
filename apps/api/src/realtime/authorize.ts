@@ -18,13 +18,37 @@
  * good ones still gets the good ones.
  */
 
+import { withUser } from '@Gezalink/api/rpc-core';
+
 /** Only `id` is ever read — narrower than `RequestIdentity` on purpose, so a
  * caller (or a test) never has to fabricate an email/phone to authorize a topic. */
 export type TopicIdentity = { id: string } | null;
 
+export type TopicDeps = {
+  /** Is the caller in this conversation? Asked as the caller (`withUser`), so row security answers, not this file. */
+  isParticipant(identity: { id: string }, conversationId: string): Promise<boolean>;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const defaultTopicDeps: TopicDeps = {
+  async isParticipant(identity, conversationId) {
+    try {
+      return await withUser({ id: identity.id }, async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM public.conversations WHERE id = ${conversationId}::uuid`;
+        return rows.length > 0;
+      });
+    } catch {
+      // Deny by default: a failed lookup must never read as "yes".
+      return false;
+    }
+  },
+};
+
 export async function authorizeTopics(
   identity: TopicIdentity,
   requestedTopics: string[],
+  deps: TopicDeps = defaultTopicDeps,
 ): Promise<string[]> {
   if (!identity) return [];
 
@@ -34,6 +58,19 @@ export async function authorizeTopics(
     // Per-recipient: NotificationBell.tsx. Only ever your own topic.
     if (topic === `notifications:${identity.id}`) {
       allowed.push(topic);
+      continue;
+    }
+
+    // v2 S5.1: your own inbox (the list and the unread badge).
+    if (topic === `inbox:${identity.id}`) {
+      allowed.push(topic);
+      continue;
+    }
+
+    // v2 S5.1: one thread, for its two participants only. The check is the same row security that guards the table.
+    if (topic.startsWith('conversation:')) {
+      const conversationId = topic.slice('conversation:'.length);
+      if (UUID.test(conversationId) && (await deps.isParticipant(identity, conversationId))) allowed.push(topic);
       continue;
     }
 

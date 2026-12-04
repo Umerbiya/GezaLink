@@ -104,17 +104,22 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2020,
     load: async () => (await import('@Gezalink/api/cron/subscription-cycle')).processSubscriptionCycleCron,
   },
+  // v2 S5.1: the email digest of chat messages unread for 12 hours, and the 90-day purge of a deleted account's messages (decision Q8).
+  'message-digest': {
+    lockId: 2021,
+    load: async () => (await import('@Gezalink/api/cron/message-digest')).processMessageDigestCron,
+  },
   /**
    * Lock registry — ids in use: 1001 notifications; 2001 listing-lifecycle;
    * 2006 notify-saved-searches; 2008 media-reconcile; 2015 badge-refresh; 2016 verification-expiry;
-   * 2017 order-expiry; 2019 boost-expiry; 2020 subscription-cycle.
+   * 2017 order-expiry; 2019 boost-expiry; 2020 subscription-cycle; 2021 message-digest.
    * Retired, do not reuse: 2002 (the v1 boost-expiry), 2018 (entitlement-expiry, folded into boost-expiry in S4.5), 2003 (lease-renewal),
    * 2004 (fomo-closeout), 2005 (sla-breach), 2007 (mirror-to-r2),
    * 2009 (inquiry-expiry), 2010 (showing-reminder), 2011 (offer-expiry),
    * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill).
    * 2002, 2010 and 2011 were removed in v2 S2.2: they ran only against tables
    * that moved to archive_v1 (boost-expiry returned in S4.5 under 2019, offer-expiry in
-   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2021.
+   * S5.2, showing-reminder as viewing-reminder in S5.3). Next free: 2022.
    */
   /**
    * `notifications` — the notification-retry pass, portal lock 1001 — was
@@ -137,15 +142,17 @@ const CRON_JOBS: Record<string, CronJob> = {
 
 /** The Postgres side of the drain. `job_outbox` is service_role-only, so this is plain Prisma. */
 const prismaDrainStore: DrainStore = {
-  async claim(limit) {
+  async claim(limit, kinds) {
     return prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe<Array<{ id: bigint; kind: string; payload: Record<string, unknown>; attempts: number }>>(
         `SELECT id, kind, payload, attempts FROM public.job_outbox
            WHERE done_at IS NULL AND claimed_at IS NULL AND deferred_at IS NULL
+             AND ($2::text[] IS NULL OR kind = ANY($2::text[]))
            ORDER BY created_at
            LIMIT $1
            FOR UPDATE SKIP LOCKED`,
         limit,
+        kinds ?? null,
       );
       if (rows.length === 0) return [];
       await tx.$executeRawUnsafe(
@@ -303,9 +310,12 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
 
     const body = (req.body ?? {}) as { limit?: number };
     const limit = Math.min(Math.max(Number(body.limit ?? 50), 1), 500);
+    // `?kinds=message.push` drains only those kinds (S5.1: chat pushes run every minute, the rest every five).
+    const rawKinds = (req.query as { kinds?: unknown } | undefined)?.kinds;
+    const kinds = typeof rawKinds === 'string' && rawKinds ? rawKinds.split(',').map((k) => k.trim()).filter(Boolean) : undefined;
 
     try {
-      const result = await drain(prismaDrainStore, JOB_HANDLERS, limit);
+      const result = await drain(prismaDrainStore, JOB_HANDLERS, limit, kinds);
       return reply.send({ data: result, error: null });
     } catch (error) {
       req.log.error({ err: error }, 'job_outbox drain failed');

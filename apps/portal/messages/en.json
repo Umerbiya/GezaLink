@@ -1750,5 +1750,37 @@
       "UNAUTHENTICATED": "Sign in to continue.",
       "generic": "Something went wrong. Try again in a moment."
     }
+  },
+  "inbox": {
+    "errors": {
+      "forbidden": "You cannot do that in this conversation.",
+      "account_suspended": "Your account is suspended, so you can read your messages but not send new ones. Contact support.",
+      "conversation_not_found": "This conversation does not exist, or it is not yours.",
+      "message_not_found": "That message no longer exists.",
+      "conversation_closed": "This listing is no longer available, so you can read this conversation but not reply.",
+      "conversation_blocked": "You can't reply to this conversation.",
+      "phone_not_verified": "Verify your phone number to message other people.",
+      "invalid_message": "Write a message or add a photo.",
+      "message_too_long": "A message can have up to 2,000 characters.",
+      "too_many_attachments": "You can send up to 5 photos in one message.",
+      "invalid_attachment_key": "That photo could not be attached. Please upload it again.",
+      "attachment_not_uploaded": "A photo did not finish uploading. Please try again.",
+      "listing_not_found": "This listing no longer exists.",
+      "listing_unavailable": "This listing is not available, so you cannot start a conversation about it.",
+      "conversation_limit_reached": "You have started many conversations. Try again later.",
+      "rate_limited": "You are sending messages too fast. Wait a moment and try again.",
+      "edit_window_closed": "A message can be edited for 5 minutes after you send it.",
+      "delete_window_closed": "A message can be deleted for everyone for 5 minutes after you send it. You can still hide it for yourself.",
+      "invalid_reason": "Choose a reason for the report.",
+      "invalid_note": "A note can have up to 500 characters.",
+      "cannot_report_own_message": "You cannot report your own message.",
+      "cannot_block_self": "You cannot block yourself.",
+      "profile_not_found": "That person no longer exists.",
+      "unsupported_format": "Use a JPG, PNG or WebP photo.",
+      "file_too_large": "A photo can be up to 10 MB.",
+      "network_error": "We could not reach the server. Check your connection and try again.",
+      "generic": "Something went wrong. Please try again.",
+      "unauthenticated": "Please sign in again to continue."
+    }
   }
 }

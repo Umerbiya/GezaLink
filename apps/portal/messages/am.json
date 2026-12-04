@@ -1750,5 +1750,37 @@
       "UNAUTHENTICATED": "ለመቀጠል ይግቡ።",
       "generic": "የሆነ ችግር ተፈጥሯል። ከትንሽ ቆይታ በኋላ እንደገና ይሞክሩ።"
     }
+  },
+  "inbox": {
+    "errors": {
+      "forbidden": "በዚህ ውይይት ይህን ማድረግ አይችሉም።",
+      "account_suspended": "መለያዎ ታግዷል፤ መልእክቶችዎን ማንበብ ይችላሉ እንጂ አዲስ መላክ አይችሉም። ድጋፍን ያነጋግሩ።",
+      "conversation_not_found": "ይህ ውይይት የለም፣ ወይም የእርስዎ አይደለም።",
+      "message_not_found": "ያ መልእክት የለም።",
+      "conversation_closed": "ይህ ዝርዝር ከአሁን በኋላ የለም፤ ይህን ውይይት ማንበብ ይችላሉ እንጂ መመለስ አይችሉም።",
+      "conversation_blocked": "ለዚህ ውይይት መመለስ አይችሉም።",
+      "phone_not_verified": "ለሌሎች መልእክት ለመላክ ስልክ ቁጥርዎን ያረጋግጡ።",
+      "invalid_message": "መልእክት ይጻፉ ወይም ፎቶ ያክሉ።",
+      "message_too_long": "አንድ መልእክት እስከ 2,000 ቁምፊዎች ሊኖረው ይችላል።",
+      "too_many_attachments": "በአንድ መልእክት እስከ 5 ፎቶዎች መላክ ይችላሉ።",
+      "invalid_attachment_key": "ያ ፎቶ ሊያያዝ አልቻለም። እባክዎ እንደገና ይስቀሉት።",
+      "attachment_not_uploaded": "አንድ ፎቶ መስቀል አልጨረሰም። እባክዎ እንደገና ይሞክሩ።",
+      "listing_not_found": "ይህ ዝርዝር የለም።",
+      "listing_unavailable": "ይህ ዝርዝር አይገኝም፤ ስለዚህ ስለ እሱ ውይይት መጀመር አይችሉም።",
+      "conversation_limit_reached": "ብዙ ውይይቶችን ጀምረዋል። ቆይተው እንደገና ይሞክሩ።",
+      "rate_limited": "መልእክቶችን በጣም በፍጥነት እየላኩ ነው። ትንሽ ቆይተው እንደገና ይሞክሩ።",
+      "edit_window_closed": "መልእክት ከላኩ በኋላ ለ5 ደቂቃ ማስተካከል ይቻላል።",
+      "delete_window_closed": "መልእክት ከላኩ በኋላ ለ5 ደቂቃ ለሁሉም መሰረዝ ይቻላል። አሁንም ለራስዎ መደበቅ ይችላሉ።",
+      "invalid_reason": "ለሪፖርቱ ምክንያት ይምረጡ።",
+      "invalid_note": "ማስታወሻ እስከ 500 ቁምፊዎች ሊኖረው ይችላል።",
+      "cannot_report_own_message": "የራስዎን መልእክት ሪፖርት ማድረግ አይችሉም።",
+      "cannot_block_self": "ራስዎን ማገድ አይችሉም።",
+      "profile_not_found": "ያ ሰው የለም።",
+      "unsupported_format": "JPG፣ PNG ወይም WebP ፎቶ ይጠቀሙ።",
+      "file_too_large": "አንድ ፎቶ እስከ 10 ሜባ ሊሆን ይችላል።",
+      "network_error": "አገልጋዩን ማግኘት አልቻልንም። ግንኙነትዎን ይፈትሹ እና እንደገና ይሞክሩ።",
+      "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
+      "unauthenticated": "ለመቀጠል እባክዎ እንደገና ይግቡ።"
+    }
   }
 }

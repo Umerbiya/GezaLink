@@ -47,6 +47,8 @@ const CLIENT_MAPS = [
   // S3.6: the lister screens' map (listing doors, media, verification) moved out of `owner-listings-repo`, which was deleted with the
   // owner screens; the boost map went with `boost-repo` (boosts return in Stage 4 on the v2 module).
   ['marketplace-app/src/lib/listing-errors.ts', 'ERROR_MESSAGES'],
+  // S5.1: the chat screens' map (the codes of the `engagement.*` contracts).
+  ['marketplace-app/src/lib/chat-errors.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 
@@ -147,7 +149,7 @@ const DEAD_CLIENT_KEYS: string[] = [
   'contact_required', 'counter_limit_reached', 'customer_name_required', 'customer_not_registered',
   'invalid_move_in_date', 'invalid_occupants', 'listing_not_available', 'not_a_customer', 'not_accepted',
   'not_high_value', 'not_your_turn', 'offer_closed', 'offer_draft_not_found', 'offer_exists', 'offer_not_found',
-  'offer_too_low', 'own_listing', 'rate_limited', 'requirement_not_active', 'requirement_not_found',
+  'offer_too_low', 'own_listing', 'requirement_not_active', 'requirement_not_found',
   'showing_not_cancellable',
 ];
 
@@ -155,7 +157,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 68 codes', () => {
+  it('the client maps between them hold 90 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -171,7 +173,9 @@ describe('error contract / every client key is producible', () => {
     // payment_under_review, product_not_found, product_not_available, price_not_set, reference_exhausted, order_not_found,
     // receipt_key_mismatch, invalid_sha256, invalid_payer_name, invalid_paid_at, receipt_not_uploaded), added to `listing-errors.ts`.
     // 68 → 72 in S4.5: the four codes of the Boost sheet (listing_not_boostable, boost_already_applied, refresh_too_soon, boost_unavailable).
-    expect(clientKeys.size).toBe(72);
+    // 72 → 90 in S5.1: `src/lib/chat-errors.ts`, the eighteen codes of the `engagement.*` contracts that no other map already named (a code two maps share
+    // counts once). `rate_limited` is raised by the message limiter now (`new DomainError('rate_limited')`), so it leaves the dead keys below.
+    expect(clientKeys.size).toBe(90);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

@@ -15,7 +15,8 @@ export interface ClaimedJob {
 }
 
 export interface DrainStore {
-  claim(limit: number): Promise<ClaimedJob[]>;
+  /** `kinds` limits the claim to those job kinds (NULL / undefined: every kind). */
+  claim(limit: number, kinds?: string[]): Promise<ClaimedJob[]>;
   markDone(id: bigint): Promise<void>;
   /** Park the row: `deferred_at = now()`, never claimed again until replayed. */
   markDeferred(id: bigint, reason: string): Promise<void>;
@@ -37,8 +38,9 @@ export async function drain(
   store: DrainStore,
   handlers: Record<string, JobHandler>,
   limit: number,
+  kinds?: string[],
 ): Promise<DrainResult> {
-  const jobs = await store.claim(limit);
+  const jobs = await store.claim(limit, kinds);
   const out: DrainResult = { claimed: jobs.length, handled: 0, failed: 0, deferred: 0, unhandled: 0, byKind: {} };
 
   for (const job of jobs) {

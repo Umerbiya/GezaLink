@@ -10,6 +10,7 @@ import {
   formatPhoneLocal,
   isValidEthiopianMobile,
   listingWizard as w,
+  messageSafety,
   normalizeEthiopianPhone,
   parseMoneyCents,
   premiumStrip,
@@ -184,5 +185,15 @@ describe('premium strip: parity with core-sdk (packages/core-sdk/src/ranking)', 
     expect(strip).toHaveLength(3);
     expect(strip.every((s) => s.premium)).toBe(true);
     expect([...strip, ...organic].map((r) => r.id).sort()).toEqual(results.map((r) => r.id).sort());
+  });
+});
+
+describe('message safety hint: parity with core-sdk', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/message-safety.json'), 'utf8'),
+  ) as { cases: Array<{ input: string; expected: 'phone' | 'payment' | null }> };
+
+  it.each(fixture.cases)('$input → $expected', ({ input, expected }) => {
+    expect(messageSafety.detectSafetyHint(input)).toBe(expected);
   });
 });

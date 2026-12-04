@@ -81,7 +81,7 @@
 
 | Phase | Title | Status | Updated | Commits |
 |---|---|---|---|---|
-| S5.1 | Messaging core (§1) | ⬜ Not started |  |  |
+| S5.1 | Messaging core (§1) | 🟡 In progress | 2026-12-04 | `5b84954` |
 | S5.2 | Offers (§2) | ⬜ Not started |  |  |
 | S5.3 | Viewings (§3) | ⬜ Not started |  |  |
 | S5.4 | Contact reveal and lister analytics (§4, §6) | ⬜ Not started |  |  |

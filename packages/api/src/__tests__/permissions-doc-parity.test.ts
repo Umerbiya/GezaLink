@@ -52,6 +52,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'verification.review / verification.revoke': ['verification.review', 'verification.revoke'],
   'conversation.start': ['conversation.start'],
   'message.send': ['message.send'],
+  'conversation.read': ['conversation.read'],
   'conversation.read_reported': ['conversation.read_reported'],
   'user.block': ['user.block'],
   'offer.submit / offer.withdraw': ['offer.submit', 'offer.withdraw'],

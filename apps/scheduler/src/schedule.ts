@@ -13,7 +13,7 @@
 
 export type ScheduleTarget =
   | { kind: 'job'; job: string; path: `/cron/${string}` }
-  | { kind: 'drain'; path: '/jobs/drain' };
+  | { kind: 'drain'; path: '/jobs/drain' | `/jobs/drain?kinds=${string}` };
 
 export type ScheduleEntry = {
   cron: string;
@@ -25,6 +25,8 @@ function job(name: string): ScheduleTarget {
 }
 
 const drain: ScheduleTarget = { kind: 'drain', path: '/jobs/drain' };
+// v2 S5.1: chat pushes are drained on their own, every minute, so "unread after a minute" is the push's first grace period.
+const drainPushes: ScheduleTarget = { kind: 'drain', path: '/jobs/drain?kinds=message.push' };
 
 export const SCHEDULE: ScheduleEntry[] = [
   { cron: '*/5 * * * *', targets: [drain] },
@@ -44,6 +46,9 @@ export const SCHEDULE: ScheduleEntry[] = [
   // v2 S4.6. Hourly, at minute 7: a period that ended becomes past_due within the hour, and the T-7 / T-1 renewal orders and the month's
   // credits do not need finer granularity. After order-expiry (minute 0), so an expired renewal order is replaced in the same hour.
   { cron: '7 * * * *', targets: [job('subscription-cycle')] },
+  // v2 S5.1. A push for a chat message is claimed within a minute of the send; the digest email for messages unread 12 hours is hourly.
+  { cron: '* * * * *', targets: [drainPushes] },
+  { cron: '17 * * * *', targets: [job('message-digest')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 39 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 56 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -36,6 +36,23 @@ export const CONTRACTS = {
   'billing.listMyOrders': { method: 'GET', path: '/me/orders', auth: 'required', source: 'query', pathParams: [], errors: [] },
   'billing.requestReceiptUpload': { method: 'POST', path: '/orders/:id/receipt-upload', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status', 'unsupported_format', 'file_too_large'] },
   'billing.submitReceipt': { method: 'POST', path: '/orders/:id/receipt', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'order_not_found', 'invalid_status', 'receipt_key_mismatch', 'invalid_sha256', 'invalid_payer_name', 'invalid_paid_at', 'receipt_not_uploaded'] },
+  'engagement.blockUser': { method: 'POST', path: '/users/:id/block', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'cannot_block_self', 'profile_not_found'] },
+  'engagement.deleteMessage': { method: 'DELETE', path: '/messages/:id', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'message_not_found', 'delete_window_closed'] },
+  'engagement.editMessage': { method: 'PATCH', path: '/messages/:id', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'message_not_found', 'edit_window_closed', 'conversation_closed', 'conversation_blocked', 'invalid_message', 'message_too_long'] },
+  'engagement.getConversation': { method: 'GET', path: '/conversations/:id', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found'] },
+  'engagement.getUnreadCount': { method: 'GET', path: '/me/inbox/unread', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden'] },
+  'engagement.hideMessage': { method: 'POST', path: '/messages/:id/hide', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'message_not_found'] },
+  'engagement.listBlockedUsers': { method: 'GET', path: '/me/blocks', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden', 'account_suspended'] },
+  'engagement.listConversations': { method: 'GET', path: '/conversations', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden'] },
+  'engagement.listMessages': { method: 'GET', path: '/conversations/:id/messages', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found'] },
+  'engagement.markRead': { method: 'POST', path: '/conversations/:id/read', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found', 'message_not_found'] },
+  'engagement.openConversation': { method: 'POST', path: '/conversations', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'listing_not_found', 'listing_unavailable', 'phone_not_verified', 'conversation_blocked', 'conversation_limit_reached'] },
+  'engagement.reportMessage': { method: 'POST', path: '/messages/:id/report', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'message_not_found', 'invalid_reason', 'invalid_note', 'cannot_report_own_message', 'invalid_message'] },
+  'engagement.requestAttachmentUpload': { method: 'POST', path: '/conversations/:id/attachment-upload', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found', 'conversation_closed', 'conversation_blocked', 'unsupported_format', 'file_too_large'] },
+  'engagement.sendMessage': { method: 'POST', path: '/conversations/:id/messages', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found', 'conversation_closed', 'conversation_blocked', 'phone_not_verified', 'invalid_message', 'message_too_long', 'too_many_attachments', 'invalid_attachment_key', 'attachment_not_uploaded'] },
+  'engagement.setArchived': { method: 'POST', path: '/conversations/:id/archive', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found'] },
+  'engagement.setMuted': { method: 'POST', path: '/conversations/:id/mute', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'conversation_not_found'] },
+  'engagement.unblockUser': { method: 'DELETE', path: '/users/:id/block', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'account_suspended'] },
   'identity.getProfileBadges': { method: 'GET', path: '/profiles/:id/badges', auth: 'public', source: 'query', pathParams: ['id'], errors: [] },
   'identity.listMyVerifications': { method: 'GET', path: '/me/verifications', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden'] },
   'identity.requestEvidenceUpload': { method: 'POST', path: '/me/verifications/uploads', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'unsupported_format', 'file_too_large'] },
@@ -81,6 +98,23 @@ export type ContractInputs = {
   'billing.listMyOrders': Record<string, never>;
   'billing.requestReceiptUpload': { id: string; content_type: string; size_bytes: number };
   'billing.submitReceipt': { id: string; storage_key: string; sha256: string; payer_name: string; payer_bank?: string | null; paid_at: string; bank_reference?: string | null };
+  'engagement.blockUser': { id: string };
+  'engagement.deleteMessage': { id: string };
+  'engagement.editMessage': { id: string; body: string };
+  'engagement.getConversation': { id: string };
+  'engagement.getUnreadCount': Record<string, never>;
+  'engagement.hideMessage': { id: string };
+  'engagement.listBlockedUsers': Record<string, never>;
+  'engagement.listConversations': { box?: "all" | "buying" | "listings" | "archived"; q?: string; limit?: number; before?: string };
+  'engagement.listMessages': { id: string; before?: string; limit?: number };
+  'engagement.markRead': { id: string; message_id?: string | null };
+  'engagement.openConversation': { listing_id: string };
+  'engagement.reportMessage': { id: string; reason: "spam" | "harassment" | "scam" | "inappropriate" | "other"; note?: string | null };
+  'engagement.requestAttachmentUpload': { id: string; content_type: string; size_bytes: number };
+  'engagement.sendMessage': { id: string; body?: string | null; attachment_keys?: Array<string>; client_id?: string | null };
+  'engagement.setArchived': { id: string; archived: boolean };
+  'engagement.setMuted': { id: string; muted: boolean };
+  'engagement.unblockUser': { id: string };
   'identity.getProfileBadges': { id: string };
   'identity.listMyVerifications': Record<string, never>;
   'identity.requestEvidenceUpload': { content_type: string; size_bytes: number };
@@ -124,6 +158,23 @@ export type ContractOutputs = {
   'billing.listMyOrders': { items: Array<{ id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> }> };
   'billing.requestReceiptUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
   'billing.submitReceipt': { id: string; reference: string; status: "awaiting_payment" | "payment_submitted" | "confirmed" | "rejected" | "expired" | "cancelled" | "refunded"; subtotal: string; vat_amount: string; total: string; currency: string; provider: string; expires_at: string; confirmed_at: string | null; rejected_at: string | null; rejection_reason: string | null; cancelled_at: string | null; refunded_at: string | null; created_at: string; items: Array<{ id: string; price_id: string; product_kind: "posting_fee" | "boost_premium" | "boost_featured" | "boost_refresh" | "subscription"; quantity: number; unit_amount: string; target_listing_id: string | null; target_plan_id: string | null; meta: Record<string, unknown> }> };
+  'engagement.blockUser': { ok: true };
+  'engagement.deleteMessage': { message: { id: string; conversation_id: string; seq: number; sender_id: string | null; mine: boolean; kind: "text" | "image" | "offer" | "viewing" | "system"; body: string | null; attachments: Array<{ key: string; url: string | null }>; ref_offer_id: string | null; ref_viewing_id: string | null; system_code: string | null; system_vars: Record<string, unknown>; client_id: string | null; created_at: string; edited_at: string | null; deleted: boolean } };
+  'engagement.editMessage': { message: { id: string; conversation_id: string; seq: number; sender_id: string | null; mine: boolean; kind: "text" | "image" | "offer" | "viewing" | "system"; body: string | null; attachments: Array<{ key: string; url: string | null }>; ref_offer_id: string | null; ref_viewing_id: string | null; system_code: string | null; system_vars: Record<string, unknown>; client_id: string | null; created_at: string; edited_at: string | null; deleted: boolean }; hint: "phone" | "payment" | null };
+  'engagement.getConversation': { id: string; listing: { id: string; title: string; price: string; purpose: string; status: string; photo: string | null }; my_role: "seeker" | "lister"; status: "open" | "closed" | "blocked"; closed_reason: string | null; can_send: boolean; counterpart: { id: string; name: string; avatar: string | null; trust_badges: Array<string>; status_badges: Array<string> }; last_message: { kind: "text" | "image" | "offer" | "viewing" | "system"; body: string | null; sender_id: string | null; deleted: boolean; at: string } | null; unread_count: number; muted: boolean; archived: boolean; read_seq: number; counterpart_read_seq: number };
+  'engagement.getUnreadCount': { count: number };
+  'engagement.hideMessage': { ok: true };
+  'engagement.listBlockedUsers': { items: Array<{ profile_id: string; name: string; avatar: string | null; blocked_at: string }> };
+  'engagement.listConversations': { items: Array<{ id: string; listing: { id: string; title: string; price: string; purpose: string; status: string; photo: string | null }; my_role: "seeker" | "lister"; status: "open" | "closed" | "blocked"; closed_reason: string | null; can_send: boolean; counterpart: { id: string; name: string; avatar: string | null; trust_badges: Array<string>; status_badges: Array<string> }; last_message: { kind: "text" | "image" | "offer" | "viewing" | "system"; body: string | null; sender_id: string | null; deleted: boolean; at: string } | null; unread_count: number; muted: boolean; archived: boolean }>; next_before: string | null };
+  'engagement.listMessages': { items: Array<{ id: string; conversation_id: string; seq: number; sender_id: string | null; mine: boolean; kind: "text" | "image" | "offer" | "viewing" | "system"; body: string | null; attachments: Array<{ key: string; url: string | null }>; ref_offer_id: string | null; ref_viewing_id: string | null; system_code: string | null; system_vars: Record<string, unknown>; client_id: string | null; created_at: string; edited_at: string | null; deleted: boolean }>; has_more: boolean };
+  'engagement.markRead': { last_read_message_id: string | null };
+  'engagement.openConversation': { conversation_id: string; created: boolean };
+  'engagement.reportMessage': { report_id: string };
+  'engagement.requestAttachmentUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
+  'engagement.sendMessage': { message: { id: string; conversation_id: string; seq: number; sender_id: string | null; mine: boolean; kind: "text" | "image" | "offer" | "viewing" | "system"; body: string | null; attachments: Array<{ key: string; url: string | null }>; ref_offer_id: string | null; ref_viewing_id: string | null; system_code: string | null; system_vars: Record<string, unknown>; client_id: string | null; created_at: string; edited_at: string | null; deleted: boolean }; created: boolean; hint: "phone" | "payment" | null };
+  'engagement.setArchived': { archived: boolean; muted: boolean };
+  'engagement.setMuted': { archived: boolean; muted: boolean };
+  'engagement.unblockUser': { ok: true };
   'identity.getProfileBadges': { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null };
   'identity.listMyVerifications': { account_type: string | null; phone_verified: boolean; items: Array<{ id: string; kind: "phone" | "identity" | "business_license"; status: "submitted" | "approved" | "rejected" | "revoked"; document_type: string | null; document_no: string | null; name_on_document: string | null; expires_on: string | null; evidence_count: number; submitted_at: string; decided_at: string | null; reason_code: string | null; note: string | null }>; badges: { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null } };
   'identity.requestEvidenceUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
@@ -167,6 +218,23 @@ export type ContractErrors = {
   'billing.listMyOrders': never;
   'billing.requestReceiptUpload': 'forbidden' | 'account_suspended' | 'order_not_found' | 'invalid_status' | 'unsupported_format' | 'file_too_large';
   'billing.submitReceipt': 'forbidden' | 'account_suspended' | 'order_not_found' | 'invalid_status' | 'receipt_key_mismatch' | 'invalid_sha256' | 'invalid_payer_name' | 'invalid_paid_at' | 'receipt_not_uploaded';
+  'engagement.blockUser': 'forbidden' | 'account_suspended' | 'cannot_block_self' | 'profile_not_found';
+  'engagement.deleteMessage': 'forbidden' | 'account_suspended' | 'message_not_found' | 'delete_window_closed';
+  'engagement.editMessage': 'forbidden' | 'account_suspended' | 'message_not_found' | 'edit_window_closed' | 'conversation_closed' | 'conversation_blocked' | 'invalid_message' | 'message_too_long';
+  'engagement.getConversation': 'forbidden' | 'account_suspended' | 'conversation_not_found';
+  'engagement.getUnreadCount': 'forbidden';
+  'engagement.hideMessage': 'forbidden' | 'account_suspended' | 'message_not_found';
+  'engagement.listBlockedUsers': 'forbidden' | 'account_suspended';
+  'engagement.listConversations': 'forbidden';
+  'engagement.listMessages': 'forbidden' | 'account_suspended' | 'conversation_not_found';
+  'engagement.markRead': 'forbidden' | 'account_suspended' | 'conversation_not_found' | 'message_not_found';
+  'engagement.openConversation': 'forbidden' | 'account_suspended' | 'listing_not_found' | 'listing_unavailable' | 'phone_not_verified' | 'conversation_blocked' | 'conversation_limit_reached';
+  'engagement.reportMessage': 'forbidden' | 'account_suspended' | 'message_not_found' | 'invalid_reason' | 'invalid_note' | 'cannot_report_own_message' | 'invalid_message';
+  'engagement.requestAttachmentUpload': 'forbidden' | 'account_suspended' | 'conversation_not_found' | 'conversation_closed' | 'conversation_blocked' | 'unsupported_format' | 'file_too_large';
+  'engagement.sendMessage': 'forbidden' | 'account_suspended' | 'conversation_not_found' | 'conversation_closed' | 'conversation_blocked' | 'phone_not_verified' | 'invalid_message' | 'message_too_long' | 'too_many_attachments' | 'invalid_attachment_key' | 'attachment_not_uploaded';
+  'engagement.setArchived': 'forbidden' | 'account_suspended' | 'conversation_not_found';
+  'engagement.setMuted': 'forbidden' | 'account_suspended' | 'conversation_not_found';
+  'engagement.unblockUser': 'forbidden' | 'account_suspended';
   'identity.getProfileBadges': never;
   'identity.listMyVerifications': 'forbidden';
   'identity.requestEvidenceUpload': 'forbidden' | 'account_suspended' | 'unsupported_format' | 'file_too_large';

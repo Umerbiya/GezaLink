@@ -1,3 +1,4 @@
+import { chatAm, chatEn } from './chat-messages';
 import { listerAm, listerEn } from './lister-messages';
 
 export type Locale = 'en' | 'am';
@@ -509,6 +510,7 @@ export const messages = {
 
     // S3.6: the lister screens (My listings, the wizard, verification, the phone gate)
     ...listerEn,
+    ...chatEn,
   },
   am: {
     'tabs.explore': 'አስስ',
@@ -1006,6 +1008,7 @@ export const messages = {
     'error.goBack': 'ተመለስ',
 
     ...listerAm,
+    ...chatAm,
   },
 } as const;
 

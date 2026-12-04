@@ -70,8 +70,16 @@ describe('outbox drain', () => {
     expect(calls.done).toEqual([8n]);
   });
 
-  it('registers only the photo-analysis, notification, listing-review and invoice-render handlers until S5.x, and treats only erpnext.* as deferred', () => {
-    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['invoice.render', 'listing.review', 'listing_media.analyze', 'notification.send']);
+  it('passes the kinds filter to the claim, so the chat pushes can be drained on their own (S5.1)', async () => {
+    const seen: Array<string[] | undefined> = [];
+    const { store } = fakeStore([]);
+    await drain({ ...store, claim: async (_limit, kinds) => (seen.push(kinds), []) }, {}, 50, ['message.push']);
+    await drain({ ...store, claim: async (_limit, kinds) => (seen.push(kinds), []) }, {}, 50);
+    expect(seen).toEqual([['message.push'], undefined]);
+  });
+
+  it('registers only the photo-analysis, notification, listing-review, invoice-render and message-push handlers until S5.2, and treats only erpnext.* as deferred', () => {
+    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['invoice.render', 'listing.review', 'listing_media.analyze', 'message.push', 'notification.send']);
     expect(isDeferredKind('erpnext.invoice')).toBe(true);
     expect(isDeferredKind('push.offer')).toBe(false);
   });

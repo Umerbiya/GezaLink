@@ -4,7 +4,7 @@ Chat, offers, viewings and phone reveal.
 
 | | |
 |---|---|
-| **Owns (tables)** | `conversations`, `conversation_participants`, `messages`, `offers`, `offer_events`, `viewings`, `contact_reveals` |
+| **Owns (tables)** | `conversations`, `conversation_participants`, `messages`, `user_blocks`, `message_hides`, `message_reports` (S5.1); `offers`, `offer_events`, `viewings`, `contact_reveals` (S5.2 to S5.4) |
 | **Depends on** | identity, listings |
 
 Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain services) and R7 (contract-first endpoints).
@@ -17,6 +17,10 @@ Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain service
 - **Status changes only through `transitions.ts`**, the TS door to the SQL transition guard. Never a bare `UPDATE … SET status`.
 - **Error codes are API**: stable snake_case, listed on the contract in `packages/core-sdk/src/contracts/` and added to both apps' copy maps in the same PR.
 - Import the kernel from `../../core`, not from `../../domain/*` (retired in Stage 1).
+
+## What is built (S5.1)
+
+`conversations.ts` (the seeker's and lister's side: open, inbox, thread, send, edit, delete, hide, read, archive, mute, block, report, the image upload slot), `moderation.ts` (a reported thread, audited), `rules.ts` (text cleaning, attachment keys, limits, Redis keys). The status of a conversation has no TypeScript writer (`transitions.ts` says why). Offers and viewings (S5.2, S5.3) post their cards into a thread through this module and ask `_pair_blocked(a, b)` before they act.
 
 ## Files
 

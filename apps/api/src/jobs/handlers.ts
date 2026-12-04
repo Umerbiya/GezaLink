@@ -11,10 +11,11 @@
  *                        picks it up. It is counted in `/internal/jobs/stats`.
  *
  * Registered kinds: `listing_media.analyze` (S3.2, the pHash job), `notification.send` (S3.3, a moderator's decision told to
- * the lister; S4.4 adds the order and expiry notices) `listing.review` (S4.4, the automated checks of a listing whose fee was confirmed) and `invoice.render` (S4.7, the PDF of an invoice issued in the confirming transaction). The v2 chat, offer and viewing pushes arrive with S5.x.
+ * the lister; S4.4 adds the order and expiry notices) `listing.review` (S4.4, the automated checks of a listing whose fee was confirmed) and `invoice.render` (S4.7, the PDF of an invoice issued in the confirming transaction). `message.push` (S5.1, a chat message's push). The offer and viewing pushes arrive with S5.2 and S5.3.
  */
 
 import { analyzeMediaJob } from './analyze-media.ts';
+import { messagePushJob } from './message-push.ts';
 import { renderInvoiceJob } from './render-invoice.ts';
 import { reviewListingJob } from './review-listing.ts';
 import { sendNotificationJob } from './send-notification.ts';
@@ -34,4 +35,6 @@ export const JOB_HANDLERS: Record<string, JobHandler> = {
   'notification.send': sendNotificationJob,
   'listing.review': reviewListingJob,
   'invoice.render': renderInvoiceJob,
+  // v2 S5.1: the push for a chat message, if the recipient has not read it, has not got the thread open, and was not pushed in the last two minutes.
+  'message.push': messagePushJob,
 };

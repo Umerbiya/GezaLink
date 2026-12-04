@@ -26,10 +26,10 @@ type PushMessage = {
 };
 
 /** The per-user switches in `profiles.notification_prefs`; absent keys mean enabled. */
-type NotificationPrefs = { push_enabled?: boolean } & Partial<Record<'listings' | 'deals' | 'showings' | 'account', boolean>>;
+type NotificationPrefs = { push_enabled?: boolean } & Partial<Record<'listings' | 'deals' | 'showings' | 'account' | 'messages', boolean>>;
 
 /** Notification category a message belongs to, for per-user preference gating. */
-export type PushCategory = 'listings' | 'deals' | 'showings' | 'account';
+export type PushCategory = 'listings' | 'deals' | 'showings' | 'account' | 'messages';
 
 type PushOptions = {
   /** When set, recipients who disabled this category (or push entirely) are skipped. */

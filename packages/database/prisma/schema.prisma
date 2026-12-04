@@ -213,20 +213,29 @@ model Profile {
 
   owned_listings         Listing[]
   agency_profile         AgencyProfile?
-  verifications          Verification[]        @relation("VerificationSubject")
-  verifications_reviewed Verification[]        @relation("VerificationReviewer")
-  verifications_revoked  Verification[]        @relation("VerificationRevoker")
+  verifications          Verification[]            @relation("VerificationSubject")
+  verifications_reviewed Verification[]            @relation("VerificationReviewer")
+  verifications_revoked  Verification[]            @relation("VerificationRevoker")
   activity_stats         ProfileActivityStats?
   price_changes          ListingPriceHistory[]
-  listing_revisions      ListingRevision[]     @relation("RevisionRequester")
-  revisions_reviewed     ListingRevision[]     @relation("RevisionReviewer")
-  orders                 Order[]               @relation("OrderBuyer")
+  listing_revisions      ListingRevision[]         @relation("RevisionRequester")
+  revisions_reviewed     ListingRevision[]         @relation("RevisionReviewer")
+  orders                 Order[]                   @relation("OrderBuyer")
   invoices               Invoice[]
   billing_details        BillingDetails?
-  orders_confirmed       Order[]               @relation("OrderConfirmer")
+  orders_confirmed       Order[]                   @relation("OrderConfirmer")
   entitlements           Entitlement[]
   subscriptions          Subscription[]
   spot_checks_reviewed   ListingSpotCheck[]
+  conversations_seeking  Conversation[]            @relation("ConversationSeeker")
+  conversations_listing  Conversation[]            @relation("ConversationLister")
+  chat_participations    ConversationParticipant[]
+  messages_sent          Message[]
+  blocks_made            UserBlock[]               @relation("BlockMaker")
+  blocks_received        UserBlock[]               @relation("BlockTarget")
+  message_hides          MessageHide[]
+  message_reports_made   MessageReport[]           @relation("MessageReporter")
+  message_reports_closed MessageReport[]           @relation("MessageReportResolver")
 
   user_favorites  UserFavorite[]
   recently_viewed RecentlyViewed[]
@@ -492,6 +501,7 @@ model Listing {
   order_items           OrderItem[]
   entitlements_consumed Entitlement[]
   boosts                ListingBoost[]
+  conversations         Conversation[]
 
   media ListingMedia[]
 
@@ -1833,5 +1843,165 @@ model Invoice {
   @@index([user_id, issued_at(sort: Desc)])
   @@index([issued_at(sort: Desc)])
   @@map("invoices")
+  @@schema("public")
+}
+
+// ============================================================================
+// S5.1 Messaging (spec engagement §1). Written only by the SQL doors of `20261206100000_v2_messaging`; a participant reads through
+// row security. `status` is derived (a block, the listing leaving the marketplace) and moves only under the guard entity `conversation`.
+// ============================================================================
+
+enum ConversationStatus {
+  open
+  closed
+  blocked
+
+  @@schema("public")
+}
+
+enum MessageKind {
+  text
+  image
+  offer
+  viewing
+  system
+
+  @@schema("public")
+}
+
+enum MessageReportStatus {
+  open
+  resolved
+  dismissed
+
+  @@schema("public")
+}
+
+model Conversation {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id      String             @db.Uuid
+  listing         Listing            @relation(fields: [listing_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  seeker_id       String             @db.Uuid
+  seeker          Profile            @relation("ConversationSeeker", fields: [seeker_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  lister_id       String             @db.Uuid
+  lister          Profile            @relation("ConversationLister", fields: [lister_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status          ConversationStatus @default(open)
+  closed_reason   String?
+  last_message_at DateTime?          @db.Timestamptz(6)
+  created_at      DateTime           @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at      DateTime           @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  messages     Message[]
+  participants ConversationParticipant[]
+  reports      MessageReport[]
+
+  @@unique([listing_id, seeker_id])
+  @@index([seeker_id, last_message_at(sort: Desc)])
+  @@index([lister_id, last_message_at(sort: Desc)])
+  @@index([listing_id])
+  @@map("conversations")
+  @@schema("public")
+}
+
+model Message {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// The total order of a thread and the read pointer's comparison.
+  seq             BigInt       @unique @default(autoincrement())
+  conversation_id String       @db.Uuid
+  conversation    Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  /// NULL for a system line.
+  sender_id       String?      @db.Uuid
+  sender          Profile?     @relation(fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  kind            MessageKind
+  body            String?
+  /// Keys in the PRIVATE bucket, under `messages/<conversation>/`.
+  attachment_keys String[]     @default([])
+  ref_offer_id    String?      @db.Uuid
+  ref_viewing_id  String?      @db.Uuid
+  system_code     String?
+  system_vars     Json         @default("{}")
+  client_id       String?      @db.Uuid
+  created_at      DateTime     @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  edited_at       DateTime?    @db.Timestamptz(6)
+  deleted_at      DateTime?    @db.Timestamptz(6)
+
+  hides   MessageHide[]
+  reports MessageReport[]
+  read_by ConversationParticipant[] @relation("LastRead")
+
+  @@index([conversation_id, seq(sort: Desc)])
+  @@index([sender_id])
+  @@map("messages")
+  @@schema("public")
+}
+
+model ConversationParticipant {
+  conversation_id      String       @db.Uuid
+  conversation         Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  profile_id           String       @db.Uuid
+  profile              Profile      @relation(fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  last_read_message_id String?      @db.Uuid
+  last_read_message    Message?     @relation("LastRead", fields: [last_read_message_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  muted                Boolean      @default(false)
+  archived             Boolean      @default(false)
+  last_push_at         DateTime?    @db.Timestamptz(6)
+  digest_through_seq   BigInt       @default(0)
+  created_at           DateTime     @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@id([conversation_id, profile_id])
+  @@index([profile_id])
+  @@map("conversation_participants")
+  @@schema("public")
+}
+
+model UserBlock {
+  blocker_id String   @db.Uuid
+  blocker    Profile  @relation("BlockMaker", fields: [blocker_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  blocked_id String   @db.Uuid
+  blocked    Profile  @relation("BlockTarget", fields: [blocked_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  created_at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@id([blocker_id, blocked_id])
+  @@index([blocked_id])
+  @@map("user_blocks")
+  @@schema("public")
+}
+
+model MessageHide {
+  message_id String   @db.Uuid
+  message    Message  @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  profile_id String   @db.Uuid
+  profile    Profile  @relation(fields: [profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  created_at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@id([message_id, profile_id])
+  @@map("message_hides")
+  @@schema("public")
+}
+
+model MessageReport {
+  id                       String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversation_id          String              @db.Uuid
+  conversation             Conversation        @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  message_id               String              @db.Uuid
+  message                  Message             @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  reporter_id              String              @db.Uuid
+  reporter                 Profile             @relation("MessageReporter", fields: [reporter_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  reason                   String
+  note                     String?
+  status                   MessageReportStatus @default(open)
+  /// The body at report time, so a later delete does not erase the evidence. Read only through the staff function.
+  body_snapshot            String?
+  attachment_keys_snapshot String[]            @default([])
+  resolved_by              String?             @db.Uuid
+  resolver                 Profile?            @relation("MessageReportResolver", fields: [resolved_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  resolved_at              DateTime?           @db.Timestamptz(6)
+  resolution_note          String?
+  created_at               DateTime            @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@unique([message_id, reporter_id])
+  @@index([status, created_at])
+  @@index([conversation_id, status])
+  @@map("message_reports")
   @@schema("public")
 }

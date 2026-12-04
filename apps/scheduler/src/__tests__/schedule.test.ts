@@ -45,6 +45,11 @@ describe('schedule', () => {
     expect(fiveMin?.targets.some((t) => t.kind === 'drain')).toBe(true);
   });
 
+  it('drains the chat pushes every minute, on their own (S5.1)', () => {
+    const everyMinute = SCHEDULE.find((e) => e.cron === '* * * * *');
+    expect(everyMinute?.targets).toEqual([{ kind: 'drain', path: '/jobs/drain?kinds=message.push' }]);
+  });
+
   it('every cron expression is a valid, distinct 5-field pattern', () => {
     const exprs = SCHEDULE.map((e) => e.cron);
     expect(new Set(exprs).size).toBe(exprs.length);

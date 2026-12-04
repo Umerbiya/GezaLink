@@ -120,6 +120,9 @@ const NOT_FOUND = new Set([
   'verification_not_found',
   // v2 S4.2: an order that is not the caller's reads back as absent
   'order_not_found',
+  // v2 S5.1: a thread or a message that is not the caller's reads back as absent
+  'conversation_not_found',
+  'message_not_found',
   'showing_not_found',
   'offer_not_found',
   'lead_not_found',
@@ -176,6 +179,12 @@ const CONFLICT = new Set([
   // v2 S3.4: one document of a kind is waiting for review at a time, and a live approval is not submitted again.
   'verification_pending',
   'already_verified',
+  // v2 S5.1: a thread the listing left (or a block closed) refuses sends and edits; the editing window shut; the message was already sent.
+  'conversation_closed',
+  'conversation_blocked',
+  'edit_window_closed',
+  'delete_window_closed',
+  'listing_unavailable',
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',
@@ -198,7 +207,8 @@ const CONFLICT = new Set([
   'payout_not_disputable',
 ]);
 
-const RATE_LIMITED = new Set(['rate_limited']);
+// v2 S5.1: ten new threads an hour, fifty a day.
+const RATE_LIMITED = new Set(['rate_limited', 'conversation_limit_reached']);
 
 /** 410 — the feature is retired for good; the client must upgrade (partner-app sunset, S1.2; Stage 2 answers the compatibility-window RPCs with it). */
 const GONE = new Set(['gone_upgrade_required']);

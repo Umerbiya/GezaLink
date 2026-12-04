@@ -40,6 +40,10 @@
     "./ranking": {
       "types": "./src/ranking/index.ts",
       "default": "./src/ranking/index.ts"
+    },
+    "./messaging": {
+      "types": "./src/messaging/index.ts",
+      "default": "./src/messaging/index.ts"
     }
   },
   "scripts": {

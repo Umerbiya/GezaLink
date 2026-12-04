@@ -21,6 +21,7 @@ import type { FastifyInstance } from 'fastify';
 import { UNAUTHENTICATED_ERROR } from '../../errors.ts';
 import { authorizeTopics } from '../../realtime/authorize.ts';
 import { realtimeBus } from '../../realtime/bus.ts';
+import { presence } from '../../realtime/presence.ts';
 
 /** Nginx buffers SSE by default; without this header, events arrive in batches. */
 const SSE_HEADERS = {
@@ -72,7 +73,15 @@ export async function registerEventsRoute(app: FastifyInstance): Promise<void> {
       }),
     );
 
-    const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
+    // A thread held open is a reader who needs no push for it (S5.1); each beat keeps the entry fresh.
+    const joined = topics
+      .filter((t) => t.startsWith('conversation:'))
+      .map((t) => presence.join(t.slice('conversation:'.length), req.identity!.id));
+
+    const heartbeat = setInterval(() => {
+      res.write(': ping\n\n');
+      for (const j of joined) j.touch();
+    }, HEARTBEAT_MS);
 
     let cleaned = false;
     const cleanup = () => {
@@ -80,6 +89,7 @@ export async function registerEventsRoute(app: FastifyInstance): Promise<void> {
       cleaned = true;
       clearInterval(heartbeat);
       for (const unsubscribe of unsubscribes) unsubscribe();
+      for (const j of joined) j.leave();
     };
     req.raw.on('close', cleanup);
     res.on('error', cleanup);

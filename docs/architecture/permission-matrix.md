@@ -37,6 +37,7 @@ Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations f
 | verification.review / verification.revoke | – | – | ✓ | – | ✓ |
 | conversation.start | ✓ | own (own thread) | – | – | – |
 | message.send | own (own thread) | own (own thread) | – | – | – |
+| conversation.read | own (own thread) | own (own thread) | – | – | – |
 | conversation.read_reported | – | – | ✓ (only threads with an open report) | – | ✓ |
 | user.block | ✓ | ✓ | – | – | – |
 | offer.submit / offer.withdraw | ✓ | – (own listing) | – | – | – |
@@ -59,7 +60,7 @@ Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations f
 | report.revenue | – | – | – | ✓ | ✓ |
 | analytics.listing (views, leads) | – | own | – | – | ✓ |
 
-`read` keys (kept by a suspended actor): `conversation.read_reported`, `invoice.read`, `audit.read`, `report.revenue`, `analytics.listing`. Every other key is a write.
+`read` keys (kept by a suspended actor): `conversation.read`, `conversation.read_reported`, `invoice.read`, `audit.read`, `report.revenue`, `analytics.listing`. Every other key is a write.
 
 ## Where the code is stricter than, or different from, the spec table
 
@@ -87,3 +88,5 @@ Each is a narrowing, never a widening, except where marked.
 ## Opting out in `public/*` and `modules/*`
 
 `public/*` Server Actions that are not on a row opt out with `// permissions: n/a — <reason>` (authentication entry points, rows confined to the signed-in user, SQL-authorized RPCs, guest endpoints). `public-actions-permissions.test.ts` requires one or the other for every export. `modules-permissions.test.ts` does the same for `modules/*/actions.ts` and the contract handlers.
+
+11. **Messaging (S5.1): one key added, `conversation.read`.** The spec has no key for reading your own threads, and a suspended user must keep that read (rule 1), so the read gets its own `read` key: `own` for a participant on either user column, a plain denial for staff (staff reach a thread only through `conversation.read_reported`, which the SQL function narrows further: **Admin too needs an open report**, a step stricter than the spec's Admin ✓). Everything else a participant does in a thread (edit and delete a message, hide one, mark read, archive, mute, report) is a write on the thread and asks `message.send` with the thread's `participantIds`; opening one asks `conversation.start`, blocking asks `user.block`, and a moderator closing a report asks `report.resolve`. No `message.*` key beyond the spec's, as notes 8 to 10 did for the console reads.

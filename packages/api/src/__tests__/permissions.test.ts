@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 56 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5) and `subscription.manage` (S4.6)), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(56);
+  it('has the 57 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6) and `conversation.read` (S5.1)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(57);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -76,9 +76,9 @@ describe('structure', () => {
     expect(columnsFor('admin')).toEqual(['admin']);
   });
 
-  it('marks the five read keys, and every other key a write', () => {
+  it('marks the six read keys, and every other key a write', () => {
     const reads = ACTIONS.filter((a) => PERMISSION_MATRIX[a].mode === 'read').sort();
-    expect(reads).toEqual(['analytics.listing', 'audit.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
+    expect(reads).toEqual(['analytics.listing', 'audit.read', 'conversation.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
   });
 
   it('denies a key that is not in the matrix', () => {
@@ -141,6 +141,10 @@ const CASES: Record<Action, Case> = {
 
   'conversation.start': { allow: seekerOnOther, deny: staffOn(M, { listingOwnerId: OTHER }) },
   'message.send': {
+    allow: { who: 'a participant', actor: U, resource: { participantIds: [ME, OTHER] } },
+    deny: { who: 'a user who is not in the thread', actor: U, resource: { participantIds: [OTHER, 'third'] } },
+  },
+  'conversation.read': {
     allow: { who: 'a participant', actor: U, resource: { participantIds: [ME, OTHER] } },
     deny: { who: 'a user who is not in the thread', actor: U, resource: { participantIds: [OTHER, 'third'] } },
   },
@@ -277,7 +281,7 @@ describe('sweeps', () => {
     const userOnly: Action[] = [
       'listing.create', 'listing.update', 'listing.submit', 'listing.pause', 'listing.resume', 'listing.archive',
       'listing.mark_rented_sold', 'listing.reopen', 'listing.renew', 'listing.report', 'verification.submit', 'agency.manage',
-      'conversation.start', 'message.send', 'user.block', 'offer.submit', 'offer.withdraw', 'offer.counter',
+      'conversation.start', 'conversation.read', 'message.send', 'user.block', 'offer.submit', 'offer.withdraw', 'offer.counter',
       'offer.accept', 'offer.decline', 'viewing.request', 'viewing.cancel', 'viewing.confirm', 'viewing.decline',
       'viewing.reschedule', 'contact.reveal_phone', 'order.create', 'order.cancel', 'subscription.manage', 'payment.submit_receipt',
     ];
@@ -307,6 +311,8 @@ describe('status (spec §1)', () => {
   it('a suspended user keeps the read keys and loses every write key', () => {
     expect(can(suspended, 'invoice.read', { ownerId: ME })).toBe(true);
     expect(can(suspended, 'analytics.listing', { listingOwnerId: ME })).toBe(true);
+    expect(can(suspended, 'conversation.read', { participantIds: [ME, OTHER] })).toBe(true);
+    expect(can(suspended, 'message.send', { participantIds: [ME, OTHER] })).toBe(false);
     for (const action of ACTIONS) {
       if (PERMISSION_MATRIX[action].mode !== 'write') continue;
       for (const facts of MAX_FACTS) expect(can(suspended, action, facts), action).toBe(false);

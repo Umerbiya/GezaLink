@@ -43,6 +43,7 @@ import { DomainError, isDomainError, isPermissionDenied, loadSessionActor, type 
 import { extractPgMessage, withUser } from '@Gezalink/api/rpc-core';
 import * as admin from '@Gezalink/api/modules/admin';
 import * as billing from '@Gezalink/api/modules/billing';
+import * as engagement from '@Gezalink/api/modules/engagement';
 import * as identity from '@Gezalink/api/modules/identity';
 import * as listings from '@Gezalink/api/modules/listings';
 import {
@@ -101,6 +102,32 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
       paid_at: input.paid_at,
       bank_reference: input.bank_reference,
     }),
+  'engagement.blockUser': ({ tx, actor, input }) => engagement.blockUser(tx, need(actor), { user_id: input.id }),
+  'engagement.deleteMessage': ({ tx, actor, input }) => engagement.deleteMessage(tx, need(actor), { message_id: input.id }),
+  'engagement.editMessage': ({ tx, actor, input }) => engagement.editMessage(tx, need(actor), { message_id: input.id, body: input.body }),
+  'engagement.getConversation': ({ tx, actor, input }) => engagement.getConversation(tx, need(actor), { id: input.id }),
+  'engagement.getUnreadCount': ({ tx, actor }) => engagement.getUnreadCount(tx, need(actor)),
+  'engagement.hideMessage': ({ tx, actor, input }) => engagement.hideMessage(tx, need(actor), { message_id: input.id }),
+  'engagement.listBlockedUsers': ({ tx, actor }) => engagement.listBlockedUsers(tx, need(actor)),
+  'engagement.listConversations': ({ tx, actor, input }) => engagement.listConversations(tx, need(actor), input),
+  'engagement.listMessages': ({ tx, actor, input }) =>
+    engagement.listMessages(tx, need(actor), { conversation_id: input.id, before: input.before, limit: input.limit }),
+  'engagement.markRead': ({ tx, actor, input }) => engagement.markRead(tx, need(actor), { conversation_id: input.id, message_id: input.message_id }),
+  'engagement.openConversation': ({ tx, actor, input }) => engagement.openConversation(tx, need(actor), input),
+  'engagement.reportMessage': ({ tx, actor, input }) =>
+    engagement.reportMessage(tx, need(actor), { message_id: input.id, reason: input.reason, note: input.note }),
+  'engagement.requestAttachmentUpload': ({ tx, actor, input }) =>
+    engagement.requestAttachmentUpload(tx, need(actor), { conversation_id: input.id, content_type: input.content_type, size_bytes: input.size_bytes }),
+  'engagement.sendMessage': ({ tx, actor, input }) =>
+    engagement.sendMessage(tx, need(actor), {
+      conversation_id: input.id,
+      body: input.body,
+      attachment_keys: input.attachment_keys,
+      client_id: input.client_id,
+    }),
+  'engagement.setArchived': ({ tx, actor, input }) => engagement.setArchived(tx, need(actor), { conversation_id: input.id, archived: input.archived }),
+  'engagement.setMuted': ({ tx, actor, input }) => engagement.setMuted(tx, need(actor), { conversation_id: input.id, muted: input.muted }),
+  'engagement.unblockUser': ({ tx, actor, input }) => engagement.unblockUser(tx, need(actor), { user_id: input.id }),
   'identity.getProfileBadges': ({ tx, input }) => identity.getProfileBadges(tx, input.id),
   'identity.listMyVerifications': ({ tx, actor }) => identity.listMyVerifications(tx, need(actor)),
   'identity.requestEvidenceUpload': ({ tx, actor, input }) => identity.requestEvidenceUpload(tx, need(actor), input),

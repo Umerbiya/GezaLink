@@ -1,0 +1,291 @@
+/**
+ * The engagement contracts (S5.1): messaging through the real server.
+ *
+ * Without a database: every endpoint turns a guest away with 401, malformed input is a 422 before the database, and the surface is what the
+ * spec lists. With one (`DATABASE_URL` of a database built through the S5.1 migration): a seeker opens a thread, writes, the lister reads and
+ * replies, edits and deletes follow their window, a listing that leaves closes the thread (409 `conversation_closed`), a block closes it
+ * both ways (409 `conversation_blocked`), a stranger gets 404 `conversation_not_found`, and the private bucket is a stub.
+ *
+ * The identity hook is replaced by one that reads `x-test-user` (as `identity-contracts.test.ts` does).
+ */
+
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { CONTRACT_NAMES, contracts } from '@Gezalink/core-sdk/contracts';
+import { prisma } from '@Gezalink/database';
+
+vi.mock('../context.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../context.ts')>();
+  return {
+    ...original,
+    resolveIdentity: async (req: { headers: Record<string, string | string[] | undefined> }) => {
+      const id = req.headers['x-test-user'];
+      return typeof id === 'string' ? { id, email: null, phone: null } : null;
+    },
+  };
+});
+
+const uploaded = new Set<string>();
+vi.mock('@Gezalink/api/storage', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@Gezalink/api/storage')>();
+  return {
+    ...original,
+    presignStoragePut: async (key: string) => {
+      uploaded.add(key);
+      return `https://r2.test/put/${key}`;
+    },
+    presignStorageGet: async (key: string) => `https://r2.test/get/${key}`,
+    storageObjectExists: async (key: string) => uploaded.has(key),
+    deleteStorageObjects: async () => undefined,
+  };
+});
+
+const hasDatabase = Boolean(process.env.DATABASE_URL);
+const ENGAGEMENT = CONTRACT_NAMES.filter((n) => n.startsWith('engagement.'));
+
+let app: FastifyInstance;
+
+beforeAll(async () => {
+  process.env.CRON_SECRET ??= 'test-cron-secret';
+  process.env.BETTER_AUTH_SECRET ??= 'test-better-auth-secret-at-least-32-chars';
+  const { build } = await import('../server.ts');
+  app = build();
+  await app.ready();
+});
+afterAll(async () => {
+  await app?.close();
+});
+
+const ZERO = '00000000-0000-4000-8000-000000000001';
+const urlOf = (path: string) => path.replace(/:[a-z_]+/g, ZERO);
+type Res = { status: number; body: { data: any; error: string | null; message?: string } };
+const call = async (as: string | null, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object): Promise<Res> => {
+  const res = await app.inject({ method, url: `/v1${url}`, headers: as ? { 'x-test-user': as } : {}, payload: method === 'GET' || method === 'DELETE' ? undefined : payload });
+  return { status: res.statusCode, body: res.json() };
+};
+
+describe('engagement contracts (no database)', () => {
+  it('declares the seventeen endpoints of the spec', () => {
+    expect(ENGAGEMENT.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
+      'DELETE /messages/:id',
+      'DELETE /users/:id/block',
+      'GET /conversations',
+      'GET /conversations/:id',
+      'GET /conversations/:id/messages',
+      'GET /me/blocks',
+      'GET /me/inbox/unread',
+      'PATCH /messages/:id',
+      'POST /conversations',
+      'POST /conversations/:id/archive',
+      'POST /conversations/:id/attachment-upload',
+      'POST /conversations/:id/messages',
+      'POST /conversations/:id/mute',
+      'POST /conversations/:id/read',
+      'POST /messages/:id/hide',
+      'POST /messages/:id/report',
+      'POST /users/:id/block',
+    ]);
+  });
+
+  it.each(ENGAGEMENT)('%s is signed-in only', (name) => {
+    expect(contracts[name].auth).toBe('required');
+  });
+
+  it.each(ENGAGEMENT)('%s turns a guest away with 401 unauthenticated', async (name) => {
+    const c = contracts[name];
+    const res = await app.inject({ method: c.method, url: `/v1${urlOf(c.path)}`, payload: c.method === 'GET' || c.method === 'DELETE' ? undefined : {} });
+    expect(res.statusCode).toBe(401);
+    expect(res.json()).toMatchObject({ data: null, error: 'unauthenticated' });
+  });
+
+  it('malformed input from a signed-in caller is 422 invalid_input, before the database', async () => {
+    for (const [method, url, payload] of [
+      ['POST', '/conversations', {}],
+      ['POST', '/conversations', { listing_id: 'nope' }],
+      ['POST', '/conversations', { listing_id: ZERO, extra: 1 }],
+      ['POST', `/conversations/${ZERO}/messages`, { body: 'x'.repeat(4001) }],
+      ['POST', `/conversations/${ZERO}/messages`, { attachment_keys: ['a', 'b', 'c', 'd', 'e', 'f'] }],
+      ['POST', `/conversations/${ZERO}/messages`, { client_id: 'not-a-uuid' }],
+      ['POST', `/conversations/${ZERO}/archive`, {}],
+      ['POST', `/conversations/${ZERO}/mute`, { muted: 'yes' }],
+      ['POST', `/messages/${ZERO}/report`, { reason: 'because' }],
+      ['POST', `/messages/${ZERO}/report`, {}],
+      ['PATCH', `/messages/${ZERO}`, {}],
+      ['GET', '/conversations/not-a-uuid', undefined],
+      ['GET', `/conversations?box=everything`, undefined],
+      ['GET', `/conversations?limit=500`, undefined],
+      ['GET', `/conversations/${ZERO}/messages?limit=0`, undefined],
+      ['POST', `/conversations/${ZERO}/attachment-upload`, { content_type: 'image/png' }],
+      ['POST', '/users/not-a-uuid/block', {}],
+    ] as const) {
+      const res = await call(ZERO, method, url, payload as object | undefined);
+      expect(res.status, `${method} ${url} ${JSON.stringify(payload)}`).toBe(422);
+      expect(res.body.error).toBe('invalid_input');
+    }
+  });
+});
+
+describe.skipIf(!hasDatabase)('engagement contracts: two people over HTTP (database)', () => {
+  const made = { profiles: [] as string[], listings: [] as string[], conversations: [] as string[] };
+  let lister: string;
+  let seeker: string;
+  let stranger: string;
+  let moderator: string;
+  let listing: string;
+  let sub: string;
+
+  beforeAll(async () => {
+    const mk = async (role: 'user' | 'moderator', name: string) => {
+      const p = await prisma.profile.create({ data: { id: crypto.randomUUID(), full_name: name, role } });
+      made.profiles.push(p.id);
+      if (role === 'user') await prisma.verification.create({ data: { profile_id: p.id, kind: 'phone', status: 'approved' } });
+      return p.id;
+    };
+    lister = await mk('user', 'HTTP Lister');
+    seeker = await mk('user', 'HTTP Seeker');
+    stranger = await mk('user', 'HTTP Stranger');
+    moderator = await mk('moderator', 'HTTP Moderator');
+    const city = await prisma.city.create({ data: { name: `HTTP city ${crypto.randomUUID()}` } });
+    sub = (await prisma.subCity.create({ data: { city_id: city.id, name: 'HTTP sub' } })).id;
+    listing = await newListing('active');
+  });
+
+  async function newListing(status: string): Promise<string> {
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+      INSERT INTO public.listings (title, price, property_type, purpose, sub_city_id, owner_id, status, updated_at, published_at, ranked_at, expires_at)
+      VALUES ('HTTP two bedroom in Bole', 100000, 'apartment', 'rent', ${sub}::uuid, ${lister}::uuid, ${status}::"ListingStatus", now(), now(), now(), now() + interval '20 days')
+      RETURNING id`;
+    made.listings.push(rows[0]!.id);
+    return rows[0]!.id;
+  }
+
+  afterAll(async () => {
+    // clean up as the service role; the thread's messages, participants and reports go with the conversation (ON DELETE CASCADE)
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`DELETE FROM public.job_outbox WHERE payload ->> 'conversation_id' = ANY(${made.conversations}::text[])`;
+      await tx.$executeRaw`DELETE FROM public.audit_logs WHERE entity_id = ANY(${made.conversations}::uuid[]) OR actor_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.conversations WHERE listing_id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.user_blocks WHERE blocker_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.listings WHERE id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.verifications WHERE profile_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.profiles WHERE id = ANY(${made.profiles}::uuid[])`;
+    });
+  });
+
+  it('open -> write -> read -> reply -> edit -> delete, over HTTP, with the unread badge and the header', async () => {
+    const opened = await call(seeker, 'POST', '/conversations', { listing_id: listing });
+    expect(opened.status).toBe(200);
+    expect(opened.body.data.created).toBe(true);
+    const id: string = opened.body.data.conversation_id;
+    made.conversations.push(id);
+    expect((await call(seeker, 'POST', '/conversations', { listing_id: listing })).body.data).toEqual({ conversation_id: id, created: false });
+    expect((await call(lister, 'POST', '/conversations', { listing_id: listing })).body.error).toBe('forbidden');
+
+    const clientId = crypto.randomUUID();
+    const sent = await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'Is it still available? Call me 0911639555', client_id: clientId });
+    expect(sent.status).toBe(200);
+    expect(sent.body.data).toMatchObject({ created: true, hint: 'phone', message: { mine: true, kind: 'text', conversation_id: id } });
+    const retry = await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'Is it still available? Call me 0911639555', client_id: clientId });
+    expect(retry.body.data).toMatchObject({ created: false });
+    expect(retry.body.data.message.id).toBe(sent.body.data.message.id);
+
+    expect((await call(lister, 'GET', '/me/inbox/unread')).body.data).toEqual({ count: 1 });
+    const inbox = await call(lister, 'GET', '/conversations?box=listings');
+    expect(inbox.body.data.items).toHaveLength(1);
+    expect(inbox.body.data.items[0]).toMatchObject({ id, my_role: 'lister', unread_count: 1, counterpart: { name: 'HTTP Seeker' } });
+    const header = await call(lister, 'GET', `/conversations/${id}`);
+    expect(header.body.data).toMatchObject({ status: 'open', can_send: true, listing: { id: listing, title: 'HTTP two bedroom in Bole' } });
+    expect(JSON.stringify(header.body.data)).not.toMatch(/phone_number|"email"/);
+
+    const page = await call(lister, 'GET', `/conversations/${id}/messages?limit=10`);
+    expect(page.body.data.items).toHaveLength(1);
+    expect(page.body.data.items[0].mine).toBe(false);
+    const read = await call(lister, 'POST', `/conversations/${id}/read`, {});
+    expect(read.body.data.last_read_message_id).toBe(sent.body.data.message.id);
+    expect((await call(lister, 'GET', '/me/inbox/unread')).body.data).toEqual({ count: 0 });
+
+    const reply = await call(lister, 'POST', `/conversations/${id}/messages`, { body: 'Yes, come on Saturday.' });
+    const edited = await call(lister, 'PATCH', `/messages/${reply.body.data.message.id}`, { body: 'Yes, come on Sunday.' });
+    expect(edited.body.data.message).toMatchObject({ body: 'Yes, come on Sunday.' });
+    expect(edited.body.data.message.edited_at).not.toBeNull();
+    expect((await call(seeker, 'PATCH', `/messages/${reply.body.data.message.id}`, { body: 'hijack' })).body.error).toBe('forbidden');
+    const gone = await call(lister, 'DELETE', `/messages/${reply.body.data.message.id}`);
+    expect(gone.body.data.message).toMatchObject({ deleted: true, body: null });
+    expect((await call(seeker, 'POST', `/messages/${sent.body.data.message.id}/hide`, {})).body.data).toEqual({ ok: true });
+  });
+
+  it('a stranger and staff get 404 conversation_not_found, never a hint that the thread exists', async () => {
+    const opened = await call(seeker, 'POST', '/conversations', { listing_id: listing });
+    const id: string = opened.body.data.conversation_id;
+    for (const as of [stranger, moderator]) {
+      for (const [method, url, payload] of [
+        ['GET', `/conversations/${id}`, undefined],
+        ['GET', `/conversations/${id}/messages`, undefined],
+        ['POST', `/conversations/${id}/messages`, { body: 'hello' }],
+        ['POST', `/conversations/${id}/read`, {}],
+        ['POST', `/conversations/${id}/mute`, { muted: true }],
+        ['POST', `/conversations/${id}/attachment-upload`, { content_type: 'image/png', size_bytes: 10 }],
+      ] as const) {
+        const res = await call(as, method, url, payload as object | undefined);
+        expect(res.status, `${as === stranger ? 'stranger' : 'moderator'} ${method} ${url}`).toBe(404);
+        expect(res.body.error).toBe('conversation_not_found');
+      }
+      expect((await call(as, 'GET', '/conversations')).body.data?.items ?? []).toEqual([]);
+    }
+  });
+
+  it('a listing that leaves closes the thread (409 conversation_closed); a block closes it both ways (409 conversation_blocked)', async () => {
+    const mine = await newListing('active');
+    const id: string = (await call(seeker, 'POST', '/conversations', { listing_id: mine })).body.data.conversation_id;
+    made.conversations.push(id);
+    expect((await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'hi' })).status).toBe(200);
+
+    await prisma.$queryRaw`SELECT public._transition_listing(${mine}::uuid, 'paused'::"ListingStatus")`;
+    const closed = await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'still there?' });
+    expect(closed.status).toBe(409);
+    expect(closed.body.error).toBe('conversation_closed');
+    expect((await call(seeker, 'GET', `/conversations/${id}`)).body.data).toMatchObject({ status: 'closed', closed_reason: 'paused', can_send: false });
+    expect((await call(seeker, 'GET', `/conversations/${id}/messages`)).body.data.items.map((m: { system_code: string | null }) => m.system_code)).toEqual([null, 'listing_unavailable']);
+    expect((await call(seeker, 'POST', '/conversations', { listing_id: mine })).body.data).toEqual({ conversation_id: id, created: false });
+
+    await prisma.$queryRaw`SELECT public._transition_listing(${mine}::uuid, 'active'::"ListingStatus")`;
+    expect((await call(lister, 'POST', `/users/${seeker}/block`, {})).body.data).toEqual({ ok: true });
+    for (const as of [seeker, lister]) {
+      const blocked = await call(as, 'POST', `/conversations/${id}/messages`, { body: 'x' });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error).toBe('conversation_blocked');
+    }
+    expect((await call(lister, 'GET', '/me/blocks')).body.data.items.map((b: { profile_id: string }) => b.profile_id)).toEqual([seeker]);
+    expect((await call(seeker, 'GET', '/me/blocks')).body.data.items).toEqual([]);
+    expect((await call(lister, 'GET', '/conversations')).body.data.items.map((c: { id: string }) => c.id)).not.toContain(id);
+    expect((await call(lister, 'POST', `/users/${lister}/block`, {})).body.error).toBe('cannot_block_self');
+    expect((await call(lister, 'DELETE', `/users/${seeker}/block`)).body.data).toEqual({ ok: true });
+    expect((await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'back' })).status).toBe(200);
+  });
+
+  it('an image goes through the private bucket: slot -> send -> read as a link', async () => {
+    const id: string = (await call(seeker, 'POST', '/conversations', { listing_id: listing })).body.data.conversation_id;
+    const slot = await call(seeker, 'POST', `/conversations/${id}/attachment-upload`, { content_type: 'image/jpeg', size_bytes: 2_000_000 });
+    expect(slot.status).toBe(200);
+    expect(slot.body.data.key).toMatch(new RegExp(`^messages/${id}/[0-9a-f-]{36}\\.jpg$`));
+    expect((await call(seeker, 'POST', `/conversations/${id}/attachment-upload`, { content_type: 'application/pdf', size_bytes: 10 })).body.error).toBe('unsupported_format');
+    expect((await call(seeker, 'POST', `/conversations/${id}/attachment-upload`, { content_type: 'image/png', size_bytes: 11 * 1024 * 1024 })).body.error).toBe('file_too_large');
+    expect((await call(seeker, 'POST', `/conversations/${id}/messages`, { attachment_keys: [`messages/${id}/${crypto.randomUUID()}.jpg`] })).body.error).toBe('attachment_not_uploaded');
+    const sent = await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'the kitchen', attachment_keys: [slot.body.data.key] });
+    expect(sent.body.data.message).toMatchObject({ kind: 'image', attachments: [{ key: slot.body.data.key, url: `https://r2.test/get/${slot.body.data.key}` }] });
+    const seen = await call(lister, 'GET', `/conversations/${id}/messages`);
+    expect(seen.body.data.items.at(-1).attachments[0].url).toBe(`https://r2.test/get/${slot.body.data.key}`);
+  });
+
+  it('a report is accepted from the other side only, once', async () => {
+    const id: string = (await call(seeker, 'POST', '/conversations', { listing_id: listing })).body.data.conversation_id;
+    const msg = await call(seeker, 'POST', `/conversations/${id}/messages`, { body: 'send money first' });
+    const mid: string = msg.body.data.message.id;
+    expect(msg.body.data.hint).toBe('payment');
+    expect((await call(seeker, 'POST', `/messages/${mid}/report`, { reason: 'scam' })).body.error).toBe('cannot_report_own_message');
+    const a = await call(lister, 'POST', `/messages/${mid}/report`, { reason: 'scam', note: 'asks for money' });
+    expect(a.status).toBe(200);
+    expect((await call(lister, 'POST', `/messages/${mid}/report`, { reason: 'scam' })).body.data.report_id).toBe(a.body.data.report_id);
+    expect((await call(stranger, 'POST', `/messages/${mid}/report`, { reason: 'spam' })).body.error).toBe('message_not_found');
+  });
+});

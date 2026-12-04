@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { authorizeTopics } from '../realtime/authorize.ts';
+import { authorizeTopics, type TopicDeps } from '../realtime/authorize.ts';
 
 describe('authorizeTopics / deny-by-default', () => {
   it('a guest (null identity) is authorized for nothing', async () => {
@@ -55,5 +55,54 @@ describe('authorizeTopics / deny-by-default', () => {
       `notifications:${me}`,
     ]);
     expect(allowed).toEqual([`notifications:${me}`]);
+  });
+});
+
+describe('authorizeTopics / v2 S5.1 chat topics', () => {
+  const inThread = (members: Record<string, string[]>): TopicDeps => ({
+    isParticipant: async (identity, conversationId) => (members[conversationId] ?? []).includes(identity.id),
+  });
+
+  it('a participant hears their conversation; anyone else is refused, silently', async () => {
+    const me = randomUUID();
+    const stranger = randomUUID();
+    const conv = randomUUID();
+    const deps = inThread({ [conv]: [me, randomUUID()] });
+    expect(await authorizeTopics({ id: me }, [`conversation:${conv}`], deps)).toEqual([`conversation:${conv}`]);
+    expect(await authorizeTopics({ id: stranger }, [`conversation:${conv}`], deps)).toEqual([]);
+    expect(await authorizeTopics(null, [`conversation:${conv}`], deps)).toEqual([]);
+  });
+
+  it('your own inbox, and only yours', async () => {
+    const me = randomUUID();
+    const other = randomUUID();
+    expect(await authorizeTopics({ id: me }, [`inbox:${me}`, `inbox:${other}`], inThread({}))).toEqual([`inbox:${me}`]);
+  });
+
+  it('a malformed conversation id never reaches the database', async () => {
+    let asked = 0;
+    const deps: TopicDeps = { isParticipant: async () => (asked++, true) };
+    const me = randomUUID();
+    expect(await authorizeTopics({ id: me }, ['conversation:', 'conversation:*', "conversation:1' OR '1'='1", 'conversation:not-a-uuid'], deps)).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it('a failed lookup is a refusal, not an answer', async () => {
+    const me = randomUUID();
+    const conv = randomUUID();
+    const { defaultTopicDeps } = await import('../realtime/authorize.ts');
+    // no database in this suite: withUser throws, and the default dependency must read that as "no"
+    expect(await defaultTopicDeps.isParticipant({ id: me }, conv).catch(() => 'threw')).toBe(false);
+  });
+
+  it('keeps the good topics when one is bad', async () => {
+    const me = randomUUID();
+    const conv = randomUUID();
+    const deps = inThread({ [conv]: [me] });
+    expect(await authorizeTopics({ id: me }, [`notifications:${me}`, `conversation:${randomUUID()}`, `conversation:${conv}`, `inbox:${me}`], deps)).toEqual([
+      `notifications:${me}`,
+      `conversation:${conv}`,
+      `inbox:${me}`,
+    ]);
   });
 });
