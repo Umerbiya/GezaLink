@@ -50,6 +50,8 @@ const CLIENT_MAPS = [
   ['marketplace-app/src/lib/chat-errors.ts', 'ERROR_MESSAGES'],
   // S5.2: the offer screens' map (the codes of the offer contracts).
   ['marketplace-app/src/lib/offer-errors.ts', 'ERROR_MESSAGES'],
+  // S5.3: the viewing screens' map (the codes of the viewing contracts).
+  ['marketplace-app/src/lib/viewing-errors.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 
@@ -154,7 +156,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 79 codes', () => {
+  it('the client maps between them hold 92 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -175,7 +177,10 @@ describe('error contract / every client key is producible', () => {
     // 90 → 79 in S5.2: the v1 offers map (`offers-repo.ts`) went with the v1 offers screens, taking eighteen keys no other map names (nineteen
     // dead ones, `offer_not_found` among them, which the offers doors raise again), and the new `src/lib/offer-errors.ts` added the nine
     // codes of the offer contracts that no other map names.
-    expect(clientKeys.size).toBe(79);
+    // 79 → 92 in S5.3: `src/lib/viewing-errors.ts`, the thirteen codes of the viewing contracts that no other map names (viewing_not_found,
+    // viewing_not_open, viewing_not_your_turn, viewing_already_open, viewing_slots_invalid, viewing_slot_too_soon, viewing_slot_too_far,
+    // viewing_slot_not_offered, viewing_slot_passed, viewing_not_over, viewing_not_confirmed, invalid_viewing, cannot_view_own_listing).
+    expect(clientKeys.size).toBe(92);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

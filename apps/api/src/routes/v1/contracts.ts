@@ -105,7 +105,7 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'engagement.acceptOffer': ({ tx, actor, input }) => engagement.acceptOffer(tx, need(actor), { id: input.id }),
   'engagement.counterOffer': ({ tx, actor, input }) => engagement.counterOffer(tx, need(actor), { id: input.id, amount: input.amount, note: input.note }),
   'engagement.declineOffer': ({ tx, actor, input }) => engagement.declineOffer(tx, need(actor), { id: input.id, reason: input.reason }),
-  'engagement.getOffer': ({ tx, actor, input }) => engagement.getOffer(tx, need(actor), { id: input.id }),
+  'engagement.getOffer': ({ tx, actor, input }) => engagement.getOffer(tx, need(actor), { id: input.id }).then((offer) => ({ offer })),
   'engagement.listOffers': ({ tx, actor, input }) => engagement.listOffers(tx, need(actor), input),
   'engagement.rescindOffer': ({ tx, actor, input }) => engagement.rescindOffer(tx, need(actor), { id: input.id, note: input.note }),
   'engagement.submitOffer': ({ tx, actor, input }) =>
@@ -118,6 +118,19 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
       message: input.message,
     }),
   'engagement.withdrawOffer': ({ tx, actor, input }) => engagement.withdrawOffer(tx, need(actor), { id: input.id, note: input.note }),
+  'engagement.cancelViewing': ({ tx, actor, input }) => engagement.cancelViewing(tx, need(actor), { id: input.id, reason: input.reason }),
+  'engagement.completeViewing': ({ tx, actor, input }) => engagement.completeViewing(tx, need(actor), { id: input.id }),
+  'engagement.confirmViewing': ({ tx, actor, input }) =>
+    engagement.confirmViewing(tx, need(actor), { id: input.id, starts_at: input.starts_at, meeting_note: input.meeting_note }),
+  'engagement.declineViewing': ({ tx, actor, input }) => engagement.declineViewing(tx, need(actor), { id: input.id, reason: input.reason }),
+  'engagement.getViewing': ({ tx, actor, input }) => engagement.getViewing(tx, need(actor), { id: input.id }).then((viewing) => ({ viewing })),
+  'engagement.getViewingCalendar': ({ tx, actor, input }) => engagement.getViewingCalendar(tx, need(actor), { id: input.id }),
+  'engagement.listViewings': ({ tx, actor, input }) => engagement.listViewings(tx, need(actor), input),
+  'engagement.markViewingNoShow': ({ tx, actor, input }) => engagement.markViewingNoShow(tx, need(actor), { id: input.id }),
+  'engagement.requestViewing': ({ tx, actor, input }) =>
+    engagement.requestViewing(tx, need(actor), { listing_id: input.id, slots: input.slots, note: input.note }),
+  'engagement.rescheduleViewing': ({ tx, actor, input }) =>
+    engagement.rescheduleViewing(tx, need(actor), { id: input.id, slots: input.slots, meeting_note: input.meeting_note, note: input.note }),
   'engagement.blockUser': ({ tx, actor, input }) => engagement.blockUser(tx, need(actor), { user_id: input.id }),
   'engagement.deleteMessage': ({ tx, actor, input }) => engagement.deleteMessage(tx, need(actor), { message_id: input.id }),
   'engagement.editMessage': ({ tx, actor, input }) => engagement.editMessage(tx, need(actor), { message_id: input.id, body: input.body }),

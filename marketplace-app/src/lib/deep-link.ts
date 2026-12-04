@@ -7,6 +7,7 @@
  *
  * `/requests`, `/appointments` and `/discounts` are deliberately absent (v2 S1.1): their screens are deleted,
  * so a push notification that still points at one is dropped instead of opening a removed surface.
+ * `/viewings` and `/viewings/<id>` are the S5.3 screens that replace the appointments (a viewing reminder opens its own).
  */
 const KNOWN_STATIC_ROUTES = new Set([
   '/',
@@ -23,13 +24,14 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/my-listings/new',
   '/verification',
   '/offers',
+  '/viewings',
   // Old notifications and shared links; each redirects into the lister area (S3.6).
   '/owner',
   '/owner/new',
 ]);
 
 // `/orders/<id>` is a posting fee's payment screen (S4.4); every order notice opens it.
-const KNOWN_DYNAMIC_PREFIXES = ['/listing/', '/my-listings/', '/verification/', '/owner/', '/offers/', '/orders/'];
+const KNOWN_DYNAMIC_PREFIXES = ['/listing/', '/my-listings/', '/verification/', '/owner/', '/offers/', '/viewings/', '/orders/'];
 
 // Deleted screens that a dynamic prefix would otherwise swallow (`/owner/offers` would open `owner/[id]`).
 const REMOVED_ROUTES = new Set(['/owner/offers', '/owner/boost']);

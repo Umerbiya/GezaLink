@@ -1,8 +1,8 @@
 /**
  * `engagement` — public surface.
  *
- * Re-export only what other modules may call. S5.2 (offers) posts its cards into a thread from SQL (`_offer_log`); S5.3 (viewings) will
- * do the same. The block question both ask before they act is `_pair_blocked` in SQL.
+ * Re-export only what other modules may call. S5.2 (offers) and S5.3 (viewings) post their cards into a thread from SQL (`_offer_log`,
+ * `_viewing_log`). The block question both ask before they act is `_pair_blocked` in SQL.
  */
 
 export {
@@ -63,11 +63,46 @@ export type {
   SubmitOfferInput,
 } from './offers';
 
+export {
+  cancelViewing,
+  completeViewing,
+  confirmViewing,
+  declineViewing,
+  getViewing,
+  getViewingCalendar,
+  listViewings,
+  loadViewingCores,
+  markViewingNoShow,
+  requestViewing,
+  rescheduleViewing,
+} from './viewings';
+export type {
+  ListViewingsInput,
+  RequestViewingInput,
+  ViewingBox,
+  ViewingCore,
+  ViewingDetail,
+  ViewingEventValue,
+  ViewingEventView,
+  ViewingFilter,
+  ViewingStatusValue,
+  ViewingView,
+} from './viewings';
+
 export { listReportedConversations, readReportedConversation, resolveReportedConversation } from './moderation';
 export type { ReportedConversation, ReportedMessage } from './moderation';
 
-export { canSendIn, CONVERSATION_STATUSES, OFFER_EDGES, OFFER_STATUSES, OFFER_TERMINAL } from './transitions';
-export type { ConversationStatus, OfferStatus } from './transitions';
+export {
+  canSendIn,
+  CONVERSATION_STATUSES,
+  OFFER_EDGES,
+  OFFER_STATUSES,
+  OFFER_TERMINAL,
+  VIEWING_EDGES,
+  VIEWING_STATUSES,
+  VIEWING_TERMINAL,
+} from './transitions';
+export type { ConversationStatus, OfferStatus, ViewingStatus } from './transitions';
 
 export {
   DIGEST_AFTER_HOURS,
@@ -82,9 +117,14 @@ export {
   OFFER_LIMITS,
   PUSH_DEBOUNCE_SECONDS,
   detectSafetyHint,
+  formatViewingWhen,
   isOfferAmountInBand,
   offerActionsFor,
   offerAmountBand,
   validateOfferDraft,
+  VIEWING_LIMITS,
+  buildViewingIcs,
+  validateViewingSlots,
+  viewingActionsFor,
 } from './rules';
-export type { InboxBox, MessageReportReason, OfferActions, OfferDraft, OfferDraftError, SafetyHint } from './rules';
+export type { InboxBox, MessageReportReason, OfferActions, OfferDraft, OfferDraftError, SafetyHint, ViewingActions, ViewingSlot, ViewingSlotError } from './rules';

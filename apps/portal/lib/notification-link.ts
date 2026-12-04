@@ -15,14 +15,15 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/saved-searches',
   '/account',
   '/account/profile',
-  '/appointments',
+  '/viewings',
+  '/viewings/received',
   '/offers',
   '/notifications',
   '/owner',
   '/dashboard',
 ]);
 
-const KNOWN_DYNAMIC_PREFIXES = ['/listings/', '/appointments/', '/offers/', '/dashboard/'];
+const KNOWN_DYNAMIC_PREFIXES = ['/listings/', '/viewings/', '/offers/', '/dashboard/'];
 
 /**
  * Map a shared `deep_link` to a public-web href, or `null` when it points somewhere
@@ -40,6 +41,9 @@ export function resolveNotificationHref(deepLink: string | null): string | null 
   // The mobile owner screens became the web dashboard (S3.5): `/owner` is the dashboard, `/owner/<id>` that listing.
   if (clean === '/owner') clean = '/dashboard';
   else if (clean.startsWith('/owner/')) clean = `/dashboard/listings/${clean.slice('/owner/'.length)}/edit`;
+
+  // The v1 appointments became the viewings (S5.3): an old notification still opens the list.
+  if (clean === '/appointments' || clean.startsWith('/appointments/')) clean = '/viewings';
 
   if (KNOWN_STATIC_ROUTES.has(clean)) return clean;
   if (KNOWN_DYNAMIC_PREFIXES.some((p) => clean.startsWith(p) && clean.length > p.length)) return clean;

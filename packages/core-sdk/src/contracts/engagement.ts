@@ -14,6 +14,10 @@
  * listing `under_offer` and declines every rival in one transaction. Every step posts an `offer` card into the thread; a card is rendered
  * from the LIVE offer (`messageView.offer`), so it always shows the current state and the buttons that apply to the person looking.
  *
+ * Viewings (S5.3, spec `engagement.md` §3): a seeker proposes one to three times, the lister confirms one (or proposes others, which the
+ * seeker confirms). Every step posts a `viewing` card; like an offer's it is rendered from the LIVE viewing (`messageView.viewing`). The exact
+ * pin and the lister's meeting note are in `location` / `meeting_note` only while the viewing is confirmed or completed.
+ *
  * Times are ISO 8601, ids are UUIDs, money is ETB. An amount goes in as a number and comes out as a decimal string.
  */
 
@@ -133,6 +137,84 @@ export const offerEvent = z.object({
 
 export const offerDetail = offerView.extend({ events: z.array(offerEvent) });
 
+// ---------------------------------------------------------------------------------------------
+// Viewings (S5.3): the shapes. A card in a thread carries `viewingCore`, a list row `viewingView`.
+// ---------------------------------------------------------------------------------------------
+
+export const viewingStatus = z.enum(['requested', 'rescheduled', 'confirmed', 'declined', 'cancelled', 'completed', 'no_show', 'expired']);
+export const viewingEventKind = viewingStatus;
+export const viewingBox = z.enum(['made', 'received']);
+export const viewingFilter = z.enum(['open', 'done', 'closed']);
+
+/** One time on the table: ISO 8601 with an offset, 15 minutes to 3 hours long. */
+export const viewingSlot = z.object({ starts_at: z.string().max(40), ends_at: z.string().max(40) });
+
+/** What the caller may do with a viewing right now (the server decides; a client never re-derives it). */
+export const viewingActions = z.object({
+  confirm: z.boolean(),
+  decline: z.boolean(),
+  reschedule: z.boolean(),
+  cancel: z.boolean(),
+  complete: z.boolean(),
+  no_show: z.boolean(),
+});
+
+/** The exact pin of the property. Present only while the viewing is confirmed or completed. */
+export const viewingLocation = z.object({ lat: z.number(), lng: z.number(), area: z.string() });
+
+/** The viewing itself: what a card in a thread shows. */
+export const viewingCore = z.object({
+  id,
+  conversation_id: id,
+  status: viewingStatus,
+  my_role: z.enum(['seeker', 'lister']),
+  /** The times on the table (one to three, sorted); the confirmed one is `confirmed_slot`. */
+  slots: z.array(viewingSlot),
+  /** Who put the times on the table: the other side confirms. */
+  proposed_by: id,
+  /** The other side put times on the table and the caller has to answer. */
+  awaiting_me: z.boolean(),
+  confirmed_slot: viewingSlot.nullable(),
+  seeker_note: z.string().nullable(),
+  /** The lister's note; the seeker reads it once the viewing is confirmed. */
+  meeting_note: z.string().nullable(),
+  decline_reason: z.string().nullable(),
+  cancel_reason: z.string().nullable(),
+  cancelled_by: id.nullable(),
+  location: viewingLocation.nullable(),
+  can: viewingActions,
+  confirmed_at: z.string().nullable(),
+  completed_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+/** A viewing with the listing and the other person: a row of "My viewings" and of the lister's list. */
+export const viewingView = viewingCore.extend({
+  listing: z.object({
+    id,
+    title: z.string(),
+    price: z.string(),
+    purpose: z.string(),
+    status: z.string(),
+    photo: z.string().nullable(),
+    /** "Bole, Addis Ababa". */
+    area: z.string(),
+  }),
+  counterpart,
+});
+
+export const viewingEvent = z.object({
+  id,
+  event: viewingEventKind,
+  actor_id: id.nullable(),
+  mine: z.boolean(),
+  note: z.string().nullable(),
+  at: z.string(),
+});
+
+export const viewingDetail = viewingView.extend({ events: z.array(viewingEvent) });
+
 export const messageView = z.object({
   id,
   conversation_id: id,
@@ -146,6 +228,8 @@ export const messageView = z.object({
   ref_viewing_id: id.nullable(),
   /** For an `offer` card: the live offer. `null` for every other kind. */
   offer: offerCore.nullable(),
+  /** For a `viewing` card: the live viewing. `null` for every other kind. */
+  viewing: viewingCore.nullable(),
   system_code: z.string().nullable(),
   system_vars: z.record(z.string(), z.unknown()),
   client_id: id.nullable(),
@@ -484,4 +568,149 @@ export const rescindOffer = defineEndpoint({
   output: z.object({ offer: offerView }),
   errors: [...OFFER_MOVE_ERRORS, 'invalid_status'],
   summary: 'Back out of an accepted offer: the lister reopens the listing, or the seeker withdraws. The offer becomes `rescinded` and the listing `active` again.',
+});
+
+// ---------------------------------------------------------------------------------------------
+// Viewings (S5.3)
+// ---------------------------------------------------------------------------------------------
+
+const VIEWING_ERRORS = ['forbidden', 'account_suspended', 'viewing_not_found'] as const;
+const VIEWING_MOVE_ERRORS = [...VIEWING_ERRORS, 'viewing_not_open', 'phone_not_verified', 'conversation_blocked', 'invalid_viewing', 'listing_unavailable'] as const;
+const VIEWING_SLOT_ERRORS = ['viewing_slots_invalid', 'viewing_slot_too_soon', 'viewing_slot_too_far'] as const;
+const viewingSlots = z.array(viewingSlot).min(1).max(3);
+
+// The paths are `/viewings` and `/me/viewings`: the v1 appointment routes (compatibility stubs that answer 410 until S7.3, in
+// `apps/api/src/rpc/http-map.ts`) live under another prefix, so nothing collides.
+export const requestViewing = defineEndpoint({
+  method: 'POST',
+  path: '/listings/:id/viewings',
+  auth: 'required',
+  input: z.object({
+    /** The listing to see. */
+    id,
+    /** One to three times, each 15 minutes to 3 hours long, none overlapping, starting 2 hours to 30 days from now. */
+    slots: viewingSlots,
+    note: z.string().max(600).nullable().optional(),
+  }),
+  output: z.object({ viewing: viewingView, conversation_id: id }),
+  errors: [
+    'forbidden',
+    'account_suspended',
+    'listing_not_found',
+    'listing_unavailable',
+    'cannot_view_own_listing',
+    'phone_not_verified',
+    'conversation_blocked',
+    'conversation_limit_reached',
+    'viewing_already_open',
+    'invalid_viewing',
+    ...VIEWING_SLOT_ERRORS,
+  ],
+  summary: 'Ask to see a listing: propose one to three times. One open viewing per listing. Opens the thread if there is none, and posts a viewing card. The exact location stays hidden until the lister confirms.',
+});
+
+export const listViewings = defineEndpoint({
+  method: 'GET',
+  path: '/me/viewings',
+  auth: 'required',
+  input: z.object({
+    box: viewingBox,
+    status: viewingFilter.optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    before: z.string().max(40).optional(),
+  }),
+  output: z.object({ items: z.array(viewingView), next_before: z.string().nullable() }),
+  errors: ['forbidden', 'account_suspended'],
+  summary: '"My viewings" (`box=made`, the seeker\'s) or the lister\'s list (`box=received`). `status=open` lists what is still to happen, soonest first; `done` is completed and no-shows; `closed` is declined, cancelled and expired.',
+});
+
+export const getViewing = defineEndpoint({
+  method: 'GET',
+  path: '/viewings/:id',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ viewing: viewingDetail }),
+  errors: [...VIEWING_ERRORS],
+  summary: 'One viewing with its history. `location` (the exact pin) and the lister\'s `meeting_note` are present only while it is confirmed or completed. A person who is not one of its two sides gets `viewing_not_found`.',
+});
+
+export const confirmViewing = defineEndpoint({
+  method: 'POST',
+  path: '/viewings/:id/confirm',
+  auth: 'required',
+  input: z.object({
+    id,
+    /** The `starts_at` of the one time that suits, as it is in `slots`. */
+    starts_at: z.string().max(40),
+    /** The lister only: "ring the bell at gate 2". Up to 300 characters. */
+    meeting_note: z.string().max(400).nullable().optional(),
+  }),
+  output: z.object({ viewing: viewingView }),
+  errors: [...VIEWING_MOVE_ERRORS, 'viewing_not_your_turn', 'viewing_slot_not_offered', 'viewing_slot_passed'],
+  summary: 'Confirm one of the times on the table. The side that did not propose them confirms: the lister a request, the seeker a reschedule. The exact location is revealed to the seeker.',
+});
+
+export const declineViewing = defineEndpoint({
+  method: 'POST',
+  path: '/viewings/:id/decline',
+  auth: 'required',
+  input: z.object({ id, reason: z.string().max(400).nullable().optional() }),
+  output: z.object({ viewing: viewingView }),
+  errors: [...VIEWING_MOVE_ERRORS],
+  summary: 'The lister turns a requested viewing down, with an optional reason.',
+});
+
+export const rescheduleViewing = defineEndpoint({
+  method: 'POST',
+  path: '/viewings/:id/reschedule',
+  auth: 'required',
+  input: z.object({
+    id,
+    slots: viewingSlots,
+    meeting_note: z.string().max(400).nullable().optional(),
+    note: z.string().max(600).nullable().optional(),
+  }),
+  output: z.object({ viewing: viewingView }),
+  errors: [...VIEWING_MOVE_ERRORS, ...VIEWING_SLOT_ERRORS],
+  summary: 'The lister proposes other times for a requested or confirmed viewing. A confirmed time is cleared; the seeker confirms one of the new ones.',
+});
+
+export const cancelViewing = defineEndpoint({
+  method: 'POST',
+  path: '/viewings/:id/cancel',
+  auth: 'required',
+  input: z.object({ id, reason: z.string().max(400).nullable().optional() }),
+  output: z.object({ viewing: viewingView }),
+  errors: [...VIEWING_MOVE_ERRORS],
+  summary: 'Either side cancels a requested, rescheduled or confirmed viewing, with an optional reason.',
+});
+
+export const completeViewing = defineEndpoint({
+  method: 'POST',
+  path: '/viewings/:id/complete',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ viewing: viewingView }),
+  errors: [...VIEWING_MOVE_ERRORS, 'viewing_not_over'],
+  summary: 'The lister records that a confirmed viewing took place. Only after its slot has ended.',
+});
+
+export const markViewingNoShow = defineEndpoint({
+  method: 'POST',
+  path: '/viewings/:id/no-show',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ viewing: viewingView }),
+  errors: [...VIEWING_MOVE_ERRORS, 'viewing_not_over'],
+  summary: 'The lister records that the seeker did not come to a confirmed viewing. Only after its slot has ended.',
+});
+
+export const getViewingCalendar = defineEndpoint({
+  method: 'GET',
+  path: '/viewings/:id/calendar',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ filename: z.string(), content_type: z.literal('text/calendar'), ics: z.string() }),
+  errors: [...VIEWING_ERRORS, 'viewing_not_confirmed'],
+  summary: 'The `.ics` file of a confirmed viewing, for "Add to calendar": the slot, the area, the exact pin and the meeting note. Any other status is `viewing_not_confirmed`.',
 });

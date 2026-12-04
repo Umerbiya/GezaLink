@@ -6,7 +6,7 @@ import { SignOutButton } from '@/components/marketplace/sign-out-button';
 import { PageContainer } from '@/components/marketplace/page-shell';
 
 /**
- * Signed-in tenant shell for /account, /offers, /appointments and
+ * Signed-in tenant shell for /account, /offers, /viewings and
  * /notifications. A route group, so URLs are unchanged; it exists so every
  * AccountNav link keeps the sidebar (audit B4) instead of half of them
  * dropping into a differently sized standalone page.
@@ -31,12 +31,14 @@ export default async function MemberLayout({
   if (!userId) redirect(`/${locale}?signin=1&redirect=/account`);
   // S5.2: the offers pages ship behind `v2_offers`; the nav shows them only while the flag is on for this person.
   const offersEnabled = await isFlagEnabled('v2_offers');
+  // S5.3: the same for the viewings pages, behind `v2_viewings`.
+  const viewingsEnabled = await isFlagEnabled('v2_viewings');
 
   return (
     <PageContainer className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10 lg:py-10">
       <aside className="lg:sticky lg:top-24 lg:self-start">
         <div className="rounded-2xl border border-border bg-card p-2 shadow-sm">
-          <AccountNav offersEnabled={offersEnabled} />
+          <AccountNav offersEnabled={offersEnabled} viewingsEnabled={viewingsEnabled} />
           <div className="mt-2 hidden border-t border-border pt-2 lg:block">
             <SignOutButton />
           </div>

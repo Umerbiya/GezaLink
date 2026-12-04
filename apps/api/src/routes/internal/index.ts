@@ -115,17 +115,23 @@ const CRON_JOBS: Record<string, CronJob> = {
     lockId: 2022,
     load: async () => (await import('@Gezalink/api/cron/offer-expiry')).processOfferExpiryCron,
   },
+  // v2 S5.3: the viewings' clock. Expires requests that can no longer be confirmed, sends the T-24h and T-1h reminders to both people and
+  // asks the lister to record the outcome. It replaces the retired v1 reminder job (2010); this one has its own lock id.
+  'viewing-reminder': {
+    lockId: 2023,
+    load: async () => (await import('@Gezalink/api/cron/viewing-reminder')).processViewingReminderCron,
+  },
   /**
    * Lock registry — ids in use: 1001 notifications; 2001 listing-lifecycle;
    * 2006 notify-saved-searches; 2008 media-reconcile; 2015 badge-refresh; 2016 verification-expiry;
-   * 2017 order-expiry; 2019 boost-expiry; 2020 subscription-cycle; 2021 message-digest; 2022 offer-expiry.
+   * 2017 order-expiry; 2019 boost-expiry; 2020 subscription-cycle; 2021 message-digest; 2022 offer-expiry; 2023 viewing-reminder.
    * Retired, do not reuse: 2002 (the v1 boost-expiry), 2018 (entitlement-expiry, folded into boost-expiry in S4.5), 2003 (lease-renewal),
    * 2004 (fomo-closeout), 2005 (sla-breach), 2007 (mirror-to-r2),
    * 2009 (inquiry-expiry), 2010 (showing-reminder), 2011 (offer-expiry),
    * 2012 (reserve-expiry), 2013 (requirement-expiry), 2014 (advisor-backfill).
    * 2002, 2010 and 2011 were removed in v2 S2.2: they ran only against tables
    * that moved to archive_v1 (boost-expiry returned in S4.5 under 2019, offer-expiry in
-   * S5.2 under 2022, showing-reminder as viewing-reminder in S5.3). Next free: 2023.
+   * S5.2 under 2022, showing-reminder as viewing-reminder in S5.3 under 2023). Next free: 2024.
    */
   /**
    * `notifications` — the notification-retry pass, portal lock 1001 — was

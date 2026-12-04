@@ -11,7 +11,9 @@
  * `_expire_offers` and the trigger `fn_offers_follow_listing`, each of which writes the event and posts the card in the same transaction.
  * What is here is the shape of the graph, which `offers.db.test.ts` pins against `workflow_transitions` row for row.
  *
- * The viewing (S5.3) door joins this file with its phase.
+ * The third is `viewings.status` (S5.3, guard entity `viewing`, `enforce`): the doors are SQL functions (`_request_viewing`, `_confirm_viewing`,
+ * `_decline_viewing`, `_reschedule_viewing`, `_cancel_viewing`, `_finish_viewing`), the cron's `_viewing_tick` and the trigger
+ * `fn_viewings_follow_listing`, each of which writes the event and posts the card in the same transaction.
  */
 
 export const CONVERSATION_STATUSES = ['open', 'closed', 'blocked'] as const;
@@ -41,3 +43,29 @@ export const OFFER_EDGES: ReadonlyArray<readonly [OfferStatus, OfferStatus]> = [
 
 /** No way out of these. An accepted offer is not terminal: it can be rescinded, and otherwise stays as the record of a rented or sold listing. */
 export const OFFER_TERMINAL: readonly OfferStatus[] = ['declined', 'withdrawn', 'expired', 'rescinded'];
+
+export const VIEWING_STATUSES = ['requested', 'rescheduled', 'confirmed', 'declined', 'cancelled', 'completed', 'no_show', 'expired'] as const;
+export type ViewingStatus = (typeof VIEWING_STATUSES)[number];
+
+/**
+ * Spec §3, with `rescheduled` (the lister's new proposal, which the seeker confirms) and the system's `expired` made explicit. A second
+ * reschedule keeps the status, so it is not an edge.
+ */
+export const VIEWING_EDGES: ReadonlyArray<readonly [ViewingStatus, ViewingStatus]> = [
+  ['requested', 'confirmed'],
+  ['requested', 'declined'],
+  ['requested', 'rescheduled'],
+  ['requested', 'cancelled'],
+  ['requested', 'expired'],
+  ['rescheduled', 'confirmed'],
+  ['rescheduled', 'cancelled'],
+  ['rescheduled', 'expired'],
+  ['confirmed', 'rescheduled'],
+  ['confirmed', 'cancelled'],
+  ['confirmed', 'completed'],
+  ['confirmed', 'no_show'],
+  ['confirmed', 'expired'],
+];
+
+/** No way out of these. */
+export const VIEWING_TERMINAL: readonly ViewingStatus[] = ['declined', 'cancelled', 'completed', 'no_show', 'expired'];

@@ -25,7 +25,7 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
 
   const cards = [
     { href: '/offers', icon: Tag, title: t('navOffers'), body: t('cardOffersBody') },
-    { href: '/appointments', icon: Calendar, title: t('navViewings'), body: t('cardViewingsBody') },
+    { href: '/viewings', icon: Calendar, title: t('navViewings'), body: t('cardViewingsBody') },
     { href: '/notifications', icon: Bell, title: t('navNotifications'), body: t('cardNotificationsBody') },
     { href: '/favorites', icon: Heart, title: t('navSavedHomes'), body: t('cardSavedHomesBody') },
     { href: '/saved-searches', icon: Search, title: t('navSavedSearches'), body: t('cardSavedSearchesBody') },

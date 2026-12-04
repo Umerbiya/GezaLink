@@ -13,3 +13,5 @@ export * as premiumStrip from './premium-strip';
 export * as messageSafety from './message-safety';
 // Namespaced: `OFFER_*` and the band functions are offer-only.
 export * as offers from './offers';
+// Namespaced: `VIEWING_*` and the slot helpers are viewing-only.
+export * as viewings from './viewings';

@@ -32,6 +32,8 @@ export type NotificationPrefs = {
   listings?: boolean;
   deals?: boolean;
   showings?: boolean;
+  /** Viewing reminders (S5.3). */
+  viewings?: boolean;
   account?: boolean;
 };
 
@@ -173,7 +175,7 @@ export async function updateMyNotificationPrefs(
     const current = (existing?.notification_prefs ?? {}) as NotificationPrefs;
 
     // Only persist known boolean keys — never let an arbitrary JSON blob through.
-    const allowed: (keyof NotificationPrefs)[] = ['push_enabled', 'listings', 'deals', 'showings', 'account'];
+    const allowed: (keyof NotificationPrefs)[] = ['push_enabled', 'listings', 'deals', 'showings', 'viewings', 'account'];
     const merged: NotificationPrefs = { ...current };
     for (const key of allowed) {
       if (typeof prefs[key] === 'boolean') merged[key] = prefs[key];

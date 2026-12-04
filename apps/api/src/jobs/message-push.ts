@@ -17,7 +17,7 @@
  */
 
 import { prisma } from '@Gezalink/database';
-import { PUSH_DEBOUNCE_SECONDS } from '@Gezalink/api/modules/engagement';
+import { formatViewingWhen, PUSH_DEBOUNCE_SECONDS } from '@Gezalink/api/modules/engagement';
 import { sendExpoPush } from '@Gezalink/api/push';
 
 import { presence } from '../realtime/presence.ts';
@@ -28,7 +28,7 @@ export interface PushCandidate {
   sender_name: string;
   kind: string;
   body: string | null;
-  /** An `offer` card carries the step it records here (`event`, `amount`): S5.2. */
+  /** An `offer` card carries the step it records here (`event`, `amount`): S5.2; a `viewing` card its `event`, `note` and `starts_at`: S5.3. */
   system_vars?: Record<string, unknown> | null;
   deleted: boolean;
   conversation_status: string;
@@ -120,9 +120,41 @@ export function offerPushBody(vars: Record<string, unknown> | null | undefined, 
   return (locale === 'am' ? am : en)[event] ?? (locale === 'am' ? am : en).submitted!;
 }
 
+/**
+ * The line of a viewing card (S5.3): what happened, with the time where there is one (the confirmed start, or the first time proposed).
+ * Sentence case, no exclamation mark, no emoji. The Amharic lines are drafts for the native-speaker review sheet.
+ */
+export function viewingPushBody(vars: Record<string, unknown> | null | undefined, locale: 'en' | 'am'): string {
+  const event = typeof vars?.event === 'string' ? vars.event : 'requested';
+  const startsAt = typeof vars?.starts_at === 'string' ? vars.starts_at : null;
+  const when = startsAt ? formatViewingWhen(startsAt, locale) : '';
+  const en: Record<string, string> = {
+    requested: when ? `Viewing requested, from ${when}` : 'Viewing requested',
+    rescheduled: when ? `New viewing times proposed, from ${when}` : 'New viewing times proposed',
+    confirmed: when ? `Viewing confirmed for ${when}` : 'Viewing confirmed',
+    declined: 'Viewing declined',
+    cancelled: 'Viewing cancelled',
+    completed: 'Viewing marked as completed',
+    no_show: 'Viewing marked as a no-show',
+    expired: 'Viewing request expired',
+  };
+  const am: Record<string, string> = {
+    requested: when ? `የቀጠሮ ጥያቄ፣ ከ${when}` : 'የቀጠሮ ጥያቄ',
+    rescheduled: when ? `አዲስ የቀጠሮ ሰዓቶች ቀርበዋል፣ ከ${when}` : 'አዲስ የቀጠሮ ሰዓቶች ቀርበዋል',
+    confirmed: when ? `ቀጠሮ ተረጋግጧል፦ ${when}` : 'ቀጠሮ ተረጋግጧል',
+    declined: 'ቀጠሮው ውድቅ ተደርጓል',
+    cancelled: 'ቀጠሮው ተሰርዟል',
+    completed: 'ቀጠሮው እንደተጠናቀቀ ተመዝግቧል',
+    no_show: 'ጎብኚው እንዳልመጣ ተመዝግቧል',
+    expired: 'የቀጠሮ ጥያቄው ጊዜ አልፏል',
+  };
+  return (locale === 'am' ? am : en)[event] ?? (locale === 'am' ? am : en).requested!;
+}
+
 /** The push text: the sender's name over a short preview, or "sent a photo". Sentence case, no emoji, no exclamation mark (spec §5). */
 export function pushCopy(c: PushCandidate): { title: string; body: string } {
   if (c.kind === 'offer') return { title: `${c.sender_name} · ${c.listing_title}`, body: offerPushBody(c.system_vars, c.recipient_locale) };
+  if (c.kind === 'viewing') return { title: `${c.sender_name} · ${c.listing_title}`, body: viewingPushBody(c.system_vars, c.recipient_locale) };
   const text = c.body?.replace(/\s+/g, ' ').trim() ?? '';
   const preview = text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS - 1).trimEnd()}…` : text;
   const photo = c.recipient_locale === 'am' ? 'ፎቶ ልከዋል' : 'Sent a photo';

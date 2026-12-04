@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, User, Crown, ReceiptText, Inbox, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, User, Crown, ReceiptText, Inbox, CalendarCheck, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
@@ -14,7 +14,8 @@ const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean
   { href: '/dashboard/invoices', labelKey: 'navInvoices', icon: ReceiptText },
   { href: '/offers', labelKey: 'navOffers', icon: Tag, excludes: ['/offers/received'] },
   { href: '/offers/received', labelKey: 'navOffersReceived', icon: Inbox },
-  { href: '/appointments', labelKey: 'navViewings', icon: Calendar },
+  { href: '/viewings', labelKey: 'navViewings', icon: Calendar, excludes: ['/viewings/received'] },
+  { href: '/viewings/received', labelKey: 'navViewingsReceived', icon: CalendarCheck },
   { href: '/notifications', labelKey: 'navNotifications', icon: Bell },
   { href: '/favorites', labelKey: 'navSavedHomes', icon: Heart },
   { href: '/saved-searches', labelKey: 'navSavedSearches', icon: Search },
@@ -28,7 +29,7 @@ const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean
  * arrow-key roving that navigation does not have). The current item is scrolled into view on
  * load so "Profile" is not hidden off the right edge.
  */
-export function AccountNav({ offersEnabled = true }: { offersEnabled?: boolean }) {
+export function AccountNav({ offersEnabled = true, viewingsEnabled = true }: { offersEnabled?: boolean; viewingsEnabled?: boolean }) {
   const t = useTranslations('account');
   const pathname = usePathname(); // locale-stripped
   const listRef = useRef<HTMLUListElement>(null);
@@ -45,7 +46,7 @@ export function AccountNav({ offersEnabled = true }: { offersEnabled?: boolean }
         ref={listRef}
         className="-mx-1 flex gap-1 overflow-x-auto px-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
       >
-        {ITEMS.filter((item) => offersEnabled || !item.href.startsWith('/offers')).map((item) => {
+        {ITEMS.filter((item) => (offersEnabled || !item.href.startsWith('/offers')) && (viewingsEnabled || !item.href.startsWith('/viewings'))).map((item) => {
           const active =
             (item.exact
               ? pathname === item.href

@@ -335,7 +335,7 @@
     "navSavedSearches": "Saved Searches",
     "navProfile": "Profile",
     "cardOffersBody": "Offers you’ve sent to owners — track and negotiate.",
-    "cardViewingsBody": "Property viewings — track, cancel, or reschedule.",
+    "cardViewingsBody": "Property viewings: see when, confirm, change or cancel.",
     "cardNotificationsBody": "Updates on your offers, viewings and enquiries.",
     "cardSavedHomesBody": "Listings you’ve saved.",
     "cardSavedSearchesBody": "Get back to your searches in one tap.",
@@ -359,7 +359,8 @@
     "navMyListings": "My listings",
     "navMyPlan": "My plan",
     "navInvoices": "Invoices",
-    "navOffersReceived": "Offers received"
+    "navOffersReceived": "Offers received",
+    "navViewingsReceived": "Viewing requests"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -668,6 +669,153 @@
       "conversation_blocked": "Offers cannot be sent between you and this person.",
       "conversation_limit_reached": "You have started many conversations today. Try again later.",
       "network_error": "The connection failed. Check your internet and try again.",
+      "unauthenticated": "Sign in to continue.",
+      "generic": "Something went wrong. Try again."
+    }
+  },
+  "viewings": {
+    "metaTitle": "My viewings",
+    "receivedMetaTitle": "Viewing requests",
+    "detailMetaTitle": "Viewing",
+    "made": {
+      "title": "My viewings",
+      "subtitle": "The viewings you asked for, soonest first. You can have one open viewing on each listing.",
+      "empty": {
+        "title": "You have not asked for a viewing yet",
+        "body": "Open a listing and choose Request a viewing. Your viewings and the replies to them appear here.",
+        "cta": "Browse listings"
+      }
+    },
+    "received": {
+      "title": "Viewing requests",
+      "subtitle": "People who want to see your listings, by day. Confirm a time, propose other times or decline.",
+      "empty": {
+        "title": "No viewings to show",
+        "body": "When someone asks to see one of your listings, it appears here and in your inbox."
+      }
+    },
+    "tabs": {
+      "label": "Viewing status",
+      "all": "All",
+      "open": "Upcoming",
+      "done": "Done",
+      "closed": "Closed"
+    },
+    "status": {
+      "requested": "Waiting for a reply",
+      "rescheduled": "New times proposed",
+      "confirmed": "Confirmed",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "completed": "Completed",
+      "no_show": "No-show",
+      "expired": "Expired"
+    },
+    "events": {
+      "requested": "Viewing requested",
+      "rescheduled": "New times proposed",
+      "confirmed": "Viewing confirmed",
+      "declined": "Viewing declined",
+      "cancelled": "Viewing cancelled",
+      "completed": "Marked as completed",
+      "no_show": "Marked as a no-show",
+      "expired": "Expired"
+    },
+    "turn": {
+      "yours": "Your reply is needed",
+      "theirs": "Waiting for {name}"
+    },
+    "card": {
+      "label": "Viewing: {status}",
+      "withName": "With {name}",
+      "proposedByThem": "Times they proposed",
+      "proposedByMe": "Times you proposed",
+      "note": "Message: {note}",
+      "reason": "Reason: {reason}",
+      "listingGone": "Cancelled because the listing is no longer available."
+    },
+    "location": {
+      "title": "Exact location",
+      "open": "Open in maps",
+      "meetingNote": "Note from the lister: {note}",
+      "hidden": "The exact address is shown once the lister confirms a time."
+    },
+    "actions": {
+      "pickOne": "Pick a time",
+      "meetingNote": "Meeting note (optional)",
+      "meetingNoteHelp": "Shown to the visitor once the viewing is confirmed, for example which gate to use.",
+      "confirm": "Confirm",
+      "confirmDecline": "Decline viewing",
+      "confirmCancel": "Cancel viewing",
+      "back": "Back",
+      "reasonOptional": "Reason (optional)",
+      "noteOptional": "Add a note (optional)",
+      "sendTimes": "Send new times",
+      "complete": "Mark as completed",
+      "noShow": "Mark as no-show",
+      "reschedule": "Propose other times",
+      "decline": "Decline",
+      "cancel": "Cancel viewing",
+      "addToCalendar": "Add to calendar"
+    },
+    "done": {
+      "confirmed": "Viewing confirmed.",
+      "declined": "Viewing declined.",
+      "rescheduled": "New times sent.",
+      "cancelled": "Viewing cancelled.",
+      "completed": "Viewing marked as completed.",
+      "noShow": "Viewing marked as a no-show."
+    },
+    "picker": {
+      "legend": "When can you come?",
+      "help": "Pick up to three times, in Addis Ababa time. Each viewing slot is {minutes} minutes.",
+      "day": "Day {n}",
+      "time": "Time",
+      "timePlaceholder": "Select",
+      "remove": "Remove time {n}",
+      "add": "Add another time"
+    },
+    "composer": {
+      "cta": "Request a viewing",
+      "title": "Request a viewing",
+      "intro": "Pick the times that suit you. The lister can confirm one, or propose other times.",
+      "sent": "Request sent. You will see the reply here and in your inbox.",
+      "note": "Message to the lister (optional)",
+      "safety": "Never pay anything before you have seen the property. The exact address is shown once the lister confirms a time.",
+      "submit": "Send request",
+      "sending": "Sending",
+      "close": "Close",
+      "viewViewings": "View my viewings",
+      "viewAll": "All my viewings",
+      "yours": "Your viewing of this listing",
+      "signIn": "Sign in to request a viewing"
+    },
+    "detail": {
+      "back": "Back to viewings",
+      "history": "History"
+    },
+    "errors": {
+      "forbidden": "You are not allowed to do this.",
+      "account_suspended": "Your account is suspended. You can read your viewings but not change them.",
+      "viewing_not_found": "This viewing was not found.",
+      "viewing_not_open": "This viewing is no longer open.",
+      "viewing_not_your_turn": "It is not your turn. Wait for the other side to reply.",
+      "viewing_already_open": "You already have an open viewing on this listing. Cancel it to ask for a new one.",
+      "viewing_slots_invalid": "Pick one to three times that do not overlap.",
+      "viewing_slot_too_soon": "A viewing must start at least 2 hours from now. Pick a later time.",
+      "viewing_slot_too_far": "A viewing can be at most 30 days ahead. Pick an earlier day.",
+      "viewing_slot_not_offered": "That time is not one of the times on offer.",
+      "viewing_slot_passed": "That time has already started. Ask for new times.",
+      "viewing_not_over": "You can record how the viewing went once its time is over.",
+      "viewing_not_confirmed": "Only a confirmed viewing can be added to a calendar.",
+      "invalid_viewing": "Check the times and the notes, then try again.",
+      "listing_not_found": "This listing was not found.",
+      "listing_unavailable": "This listing is not taking viewings right now.",
+      "cannot_view_own_listing": "You cannot ask to view your own listing.",
+      "phone_not_verified": "Verify your phone number before you ask for or answer a viewing.",
+      "conversation_blocked": "Viewings cannot be arranged between you and this person.",
+      "conversation_limit_reached": "You have started many conversations today. Try again later.",
+      "network_error": "We could not reach the server. Check your connection and try again.",
       "unauthenticated": "Sign in to continue.",
       "generic": "Something went wrong. Try again."
     }

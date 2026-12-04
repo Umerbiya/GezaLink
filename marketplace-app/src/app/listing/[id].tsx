@@ -7,6 +7,7 @@ import {
   BedDouble,
   Building,
   Building2,
+  CalendarDays,
   Camera,
   Car,
   Check,
@@ -30,8 +31,8 @@ import {
   Percent,
   Phone,
   Send,
-  ShieldCheck,
   Share2,
+  ShieldCheck,
   Snowflake,
   Sofa,
   Store,
@@ -55,6 +56,7 @@ import { ContactSheet, type ContactSheetAction } from '@/components/contact-shee
 import { ErrorView } from '@/components/errors/error-view';
 import { ListingMapView } from '@/components/listing-map-view';
 import { OfferComposerSheet } from '@/components/offers/offer-composer-sheet';
+import { ViewingRequestSheet } from '@/components/viewings/viewing-request-sheet';
 import { ReportSheet } from '@/components/report-sheet';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
@@ -223,6 +225,8 @@ export default function ListingDetailScreen() {
   const { t } = useTranslation();
   const offersOn = useFlag('v2_offers');
   const [showOffer, setShowOffer] = useState(false);
+  const viewingsOn = useFlag('v2_viewings');
+  const [showViewing, setShowViewing] = useState(false);
   const [showContact, setShowContact] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const linkErrorTitle = t('about.linkError');
@@ -370,6 +374,15 @@ export default function ListingDetailScreen() {
       return;
     }
     setShowOffer(true);
+  };
+
+  // S5.3: a viewing may be asked of any listing that is on the marketplace (`active` or under offer).
+  const handleRequestViewing = () => {
+    if (!user) {
+      Alert.alert(t('viewing.composer.signIn'), t('viewingError.unauthenticated'));
+      return;
+    }
+    setShowViewing(true);
   };
 
   // Below the anti-leakage threshold the lister is contacted directly (no GezaLink
@@ -669,6 +682,16 @@ export default function ListingDetailScreen() {
               onPress={handleSendOffer}
             />
           ) : null}
+          {viewingsOn ? (
+            <Button
+              label={t('viewing.composer.cta')}
+              variant="secondary"
+              size="lg"
+              fullWidth
+              leftIcon={<CalendarDays size={18} color={colors.brand.primary} strokeWidth={2} />}
+              onPress={handleRequestViewing}
+            />
+          ) : null}
           {!gated ? (
             // Direct-lister case (below the anti-leakage threshold): the direct-contact channels stay an action (secondary beside an offer).
             <Button
@@ -692,6 +715,17 @@ export default function ListingDetailScreen() {
           onSubmitted={(offerId) => {
             setShowOffer(false);
             router.push({ pathname: '/offers/[id]', params: { id: offerId } });
+          }}
+        />
+      ) : null}
+
+      {viewingsOn && showViewing ? (
+        <ViewingRequestSheet
+          listingId={listing.id}
+          onClose={() => setShowViewing(false)}
+          onSubmitted={(viewingId) => {
+            setShowViewing(false);
+            router.push({ pathname: '/viewings/[id]', params: { id: viewingId } });
           }}
         />
       ) : null}

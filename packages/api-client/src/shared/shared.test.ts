@@ -13,6 +13,7 @@ import {
   messageSafety,
   normalizeEthiopianPhone,
   offers,
+  viewings,
   parseMoneyCents,
   premiumStrip,
   resolveListingMediaUrlWith,
@@ -214,5 +215,21 @@ describe('offer rules: parity with core-sdk', () => {
   });
   it.each(fixture.draft.map((c) => [c.name, c] as const))('%s', (_name, c) => {
     expect(offers.validateOfferDraft(c.draft)).toBe(c.error);
+  });
+});
+
+describe('viewing rules: parity with core-sdk', () => {
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/viewings.json'), 'utf8')) as {
+    now: string;
+    slots: Array<{ name: string; slots: Parameters<typeof viewings.validateViewingSlots>[0]; error: string | null }>;
+    ics: { input: Parameters<typeof viewings.buildViewingIcs>[0] & { now: string }; expected: string };
+  };
+
+  it.each(fixture.slots.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    expect(viewings.validateViewingSlots(c.slots, new Date(fixture.now))).toBe(c.error);
+  });
+  it('writes the same calendar file', () => {
+    const input = fixture.ics.input;
+    expect(viewings.buildViewingIcs({ ...input, now: new Date(input.now) })).toBe(fixture.ics.expected);
   });
 });

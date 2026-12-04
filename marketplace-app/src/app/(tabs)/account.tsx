@@ -6,6 +6,7 @@ import {
   Bell,
   Bookmark,
   ChevronRight,
+  CalendarDays,
   CircleDollarSign,
   FileText,
   Home,
@@ -94,6 +95,7 @@ export default function AccountScreen() {
   // Submitting an ID or a licence waits for the moderators' queue (`v2_verification`); the phone gate does not.
   const verificationOn = useFlag('v2_verification');
   const offersOn = useFlag('v2_offers');
+  const viewingsOn = useFlag('v2_viewings');
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
   const tabBarHeight = useTabBarHeight();
@@ -141,6 +143,16 @@ export default function AccountScreen() {
             label: t('offer.title'),
             hint: t('offer.subtitle.made'),
             onPress: () => router.push('/offers'),
+          } as MenuItem,
+        ]
+      : []),
+    ...(viewingsOn
+      ? [
+          {
+            icon: CalendarDays,
+            label: t('viewing.title'),
+            hint: t('viewing.subtitle.made'),
+            onPress: () => router.push('/viewings'),
           } as MenuItem,
         ]
       : []),

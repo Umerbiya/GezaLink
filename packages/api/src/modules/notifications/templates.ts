@@ -23,6 +23,7 @@ import { z } from 'zod';
 
 import { ORDER_REJECTION_REASONS } from '../billing/rules';
 import { REJECTION_REASONS } from '../listings/rules';
+import { formatViewingWhen } from '../engagement/rules';
 import { REJECTION_REASONS as VERIFICATION_REJECTION_REASONS, REVOCATION_REASONS } from '../identity/rules';
 
 export const NOTIFICATION_LOCALES = ['en', 'am'] as const;
@@ -44,13 +45,16 @@ export const SUBSCRIPTION_NOTIFICATION_KEYS = [
   'subscription.lapsed',
   'subscription.cancelled',
 ] as const;
+export const VIEWING_NOTIFICATION_KEYS = ['viewing.reminder_24h', 'viewing.reminder_1h', 'viewing.outcome_due'] as const;
 export const NOTIFICATION_KEYS = [
   ...LISTING_NOTIFICATION_KEYS,
   ...VERIFICATION_NOTIFICATION_KEYS,
   ...ORDER_NOTIFICATION_KEYS,
   ...BOOST_NOTIFICATION_KEYS,
   ...SUBSCRIPTION_NOTIFICATION_KEYS,
+  ...VIEWING_NOTIFICATION_KEYS,
 ] as const;
+export type ViewingNotificationKey = (typeof VIEWING_NOTIFICATION_KEYS)[number];
 export type SubscriptionNotificationKey = (typeof SUBSCRIPTION_NOTIFICATION_KEYS)[number];
 export type BoostNotificationKey = (typeof BOOST_NOTIFICATION_KEYS)[number];
 export type ListingNotificationKey = (typeof LISTING_NOTIFICATION_KEYS)[number];
@@ -128,6 +132,14 @@ const SUBSCRIPTION_VARS = {
   'subscription.cancelled': z.object({}),
 } as const satisfies Record<SubscriptionNotificationKey, z.ZodTypeAny>;
 
+// The viewing notices (S5.3). `starts_at` is the confirmed start (ISO); the copy formats it for Addis Ababa. The state changes (requested,
+// confirmed, rescheduled, ...) are not notices: they are cards in the thread, and the card's push tells the other person.
+const VIEWING_VARS = {
+  'viewing.reminder_24h': z.object({ listing_title: title, starts_at: z.string().max(40) }),
+  'viewing.reminder_1h': z.object({ listing_title: title, starts_at: z.string().max(40) }),
+  'viewing.outcome_due': z.object({ listing_title: title, starts_at: z.string().max(40) }),
+} as const satisfies Record<ViewingNotificationKey, z.ZodTypeAny>;
+
 export type NotificationVars<K extends NotificationKey> = K extends ListingNotificationKey
   ? z.infer<(typeof VARS)[K]>
   : K extends VerificationNotificationKey
@@ -138,7 +150,9 @@ export type NotificationVars<K extends NotificationKey> = K extends ListingNotif
         ? z.infer<(typeof BOOST_VARS)[K]>
         : K extends SubscriptionNotificationKey
           ? z.infer<(typeof SUBSCRIPTION_VARS)[K]>
-          : never;
+          : K extends ViewingNotificationKey
+            ? z.infer<(typeof VIEWING_VARS)[K]>
+            : never;
 
 // ---------------------------------------------------------------------------------------------
 // Copy
@@ -253,6 +267,10 @@ function isBoostKey(value: string): value is BoostNotificationKey {
 
 function isSubscriptionKey(value: string): value is SubscriptionNotificationKey {
   return (SUBSCRIPTION_NOTIFICATION_KEYS as readonly string[]).includes(value);
+}
+
+function isViewingKey(value: string): value is ViewingNotificationKey {
+  return (VIEWING_NOTIFICATION_KEYS as readonly string[]).includes(value);
 }
 
 function isOrderKey(value: string): value is OrderNotificationKey {
@@ -440,6 +458,36 @@ function subscriptionCopy(key: SubscriptionNotificationKey, locale: Notification
 export const SUBSCRIPTION_DEEP_LINK = '/plan';
 
 // ---------------------------------------------------------------------------------------------
+// Viewing copy (S5.3)
+// ---------------------------------------------------------------------------------------------
+
+function viewingCopy(key: ViewingNotificationKey, locale: NotificationLocale, vars: Record<string, unknown>): { title: string; body: string } {
+  const listing = vars.listing_title as string;
+  const when = formatViewingWhen(vars.starts_at as string, locale);
+  if (locale === 'en') {
+    switch (key) {
+      case 'viewing.reminder_24h':
+        return { title: 'Viewing tomorrow', body: `Your viewing of ${listing} is on ${when}. Open the viewing to see the location and your notes.` };
+      case 'viewing.reminder_1h':
+        return { title: 'Viewing in one hour', body: `Your viewing of ${listing} starts at ${when}. Open the viewing to find the location.` };
+      case 'viewing.outcome_due':
+        return { title: 'Record how the viewing went', body: `The viewing of ${listing} on ${when} has ended. Mark it as completed, or as a no-show if the visitor did not come.` };
+    }
+  }
+  switch (key) {
+    case 'viewing.reminder_24h':
+      return { title: 'ነገ ቀጠሮ አለዎት', body: `የ${listing} ቀጠሮዎ ${when} ነው። ቦታውንና ማስታወሻዎችዎን ለማየት ቀጠሮውን ይክፈቱ።` };
+    case 'viewing.reminder_1h':
+      return { title: 'ቀጠሮው በአንድ ሰዓት ውስጥ ይጀምራል', body: `የ${listing} ቀጠሮዎ ${when} ይጀምራል። ቦታውን ለማግኘት ቀጠሮውን ይክፈቱ።` };
+    case 'viewing.outcome_due':
+      return { title: 'ቀጠሮው እንዴት እንደሄደ ይመዝግቡ', body: `የ${listing} ቀጠሮ በ${when} አብቅቷል። እንደተጠናቀቀ ወይም ጎብኚው ካልመጣ እንዳልመጣ ምልክት ያድርጉ።` };
+  }
+}
+
+/** A viewing notice opens the viewing's own screen (`/viewings/<id>` on mobile and on the web). */
+export const VIEWING_DEEP_LINK = (viewingId: string): string => `/viewings/${viewingId}`;
+
+// ---------------------------------------------------------------------------------------------
 // Verification copy (S3.4)
 // ---------------------------------------------------------------------------------------------
 
@@ -615,6 +663,10 @@ export function renderNotification(
   if (isSubscriptionKey(key)) {
     const parsed = SUBSCRIPTION_VARS[key].parse(vars) as Record<string, unknown>;
     return { ...subscriptionCopy(key, locale, parsed), deep_link: SUBSCRIPTION_DEEP_LINK };
+  }
+  if (isViewingKey(key)) {
+    const parsed = VIEWING_VARS[key].parse(vars) as Record<string, unknown>;
+    return { ...viewingCopy(key, locale, parsed), deep_link: VIEWING_DEEP_LINK(entityId) };
   }
   if (!isListingKey(key)) {
     const parsed = VERIFICATION_VARS[key].parse(vars) as Record<string, unknown>;

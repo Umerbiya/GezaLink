@@ -10,3 +10,8 @@ import { isFlagEnabled } from '@/lib/flags';
 export async function offersEnabledAction(): Promise<boolean> {
   return isFlagEnabled('v2_offers');
 }
+
+/** Is the viewings release (`v2_viewings`, S5.3) on for the caller? The same reason as `offersEnabledAction`: a client component on a cached page asks. */
+export async function viewingsEnabledAction(): Promise<boolean> {
+  return isFlagEnabled('v2_viewings');
+}

@@ -65,7 +65,7 @@ const call = async (as: string | null, method: 'GET' | 'POST' | 'PATCH' | 'DELET
 };
 
 describe('engagement contracts (no database)', () => {
-  it('declares the seventeen messaging endpoints of S5.1 and the eight offer endpoints of S5.2', () => {
+  it('declares the seventeen messaging endpoints of S5.1, the eight offer endpoints of S5.2 and the ten viewing endpoints of S5.3', () => {
     expect(ENGAGEMENT.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
       'DELETE /messages/:id',
       'DELETE /users/:id/block',
@@ -75,7 +75,10 @@ describe('engagement contracts (no database)', () => {
       'GET /me/blocks',
       'GET /me/inbox/unread',
       'GET /me/offers',
+      'GET /me/viewings',
       'GET /offers/:id',
+      'GET /viewings/:id',
+      'GET /viewings/:id/calendar',
       'PATCH /messages/:id',
       'POST /conversations',
       'POST /conversations/:id/archive',
@@ -84,6 +87,7 @@ describe('engagement contracts (no database)', () => {
       'POST /conversations/:id/mute',
       'POST /conversations/:id/read',
       'POST /listings/:id/offers',
+      'POST /listings/:id/viewings',
       'POST /messages/:id/hide',
       'POST /messages/:id/report',
       'POST /offers/:id/accept',
@@ -92,6 +96,12 @@ describe('engagement contracts (no database)', () => {
       'POST /offers/:id/rescind',
       'POST /offers/:id/retract',
       'POST /users/:id/block',
+      'POST /viewings/:id/cancel',
+      'POST /viewings/:id/complete',
+      'POST /viewings/:id/confirm',
+      'POST /viewings/:id/decline',
+      'POST /viewings/:id/no-show',
+      'POST /viewings/:id/reschedule',
     ]);
   });
 
@@ -125,6 +135,16 @@ describe('engagement contracts (no database)', () => {
       ['GET', `/conversations/${ZERO}/messages?limit=0`, undefined],
       ['POST', `/conversations/${ZERO}/attachment-upload`, { content_type: 'image/png' }],
       ['POST', '/users/not-a-uuid/block', {}],
+      // S5.3: viewings
+      ['POST', `/listings/${ZERO}/viewings`, {}],
+      ['POST', `/listings/${ZERO}/viewings`, { slots: [] }],
+      ['POST', `/listings/${ZERO}/viewings`, { slots: [{ starts_at: 'x', ends_at: 'y' }, { starts_at: 'x', ends_at: 'y' }, { starts_at: 'x', ends_at: 'y' }, { starts_at: 'x', ends_at: 'y' }] }],
+      ['POST', `/viewings/${ZERO}/confirm`, {}],
+      ['POST', `/viewings/${ZERO}/reschedule`, { slots: [] }],
+      ['POST', `/viewings/${ZERO}/cancel`, { extra: 1 }],
+      ['GET', '/me/viewings', undefined],
+      ['GET', '/me/viewings?box=sideways', undefined],
+      ['GET', '/viewings/not-a-uuid', undefined],
     ] as const) {
       const res = await call(ZERO, method, url, payload as object | undefined);
       expect(res.status, `${method} ${url} ${JSON.stringify(payload)}`).toBe(422);
@@ -295,5 +315,121 @@ describe.skipIf(!hasDatabase)('engagement contracts: two people over HTTP (datab
     expect(a.status).toBe(200);
     expect((await call(lister, 'POST', `/messages/${mid}/report`, { reason: 'scam' })).body.data.report_id).toBe(a.body.data.report_id);
     expect((await call(stranger, 'POST', `/messages/${mid}/report`, { reason: 'spam' })).body.error).toBe('message_not_found');
+  });
+});
+
+describe.skipIf(!hasDatabase)('viewings over HTTP (database)', () => {
+  const made = { profiles: [] as string[], listings: [] as string[] };
+  let lister: string;
+  let seeker: string;
+  let stranger: string;
+  let moderator: string;
+  let listing: string;
+
+  beforeAll(async () => {
+    const mk = async (role: 'user' | 'moderator', name: string) => {
+      const p = await prisma.profile.create({ data: { id: crypto.randomUUID(), full_name: name, role } });
+      made.profiles.push(p.id);
+      if (role === 'user') await prisma.verification.create({ data: { profile_id: p.id, kind: 'phone', status: 'approved' } });
+      return p.id;
+    };
+    lister = await mk('user', 'View Lister');
+    seeker = await mk('user', 'View Seeker');
+    stranger = await mk('user', 'View Stranger');
+    moderator = await mk('moderator', 'View Moderator');
+    const city = await prisma.city.create({ data: { name: `View city ${crypto.randomUUID()}` } });
+    const sub = (await prisma.subCity.create({ data: { city_id: city.id, name: 'View sub' } })).id;
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+      INSERT INTO public.listings (title, price, property_type, purpose, sub_city_id, owner_id, status, updated_at, published_at, ranked_at, expires_at, lat, lng)
+      VALUES ('View two bedroom in Bole', 100000, 'apartment', 'rent', ${sub}::uuid, ${lister}::uuid, 'active', now(), now(), now(), now() + interval '20 days', 9.0123456, 38.7654321)
+      RETURNING id`;
+    listing = rows[0]!.id;
+    made.listings.push(listing);
+  });
+
+  afterAll(async () => {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`DELETE FROM public.job_outbox WHERE payload ->> 'recipient_id' = ANY(${made.profiles}::text[])`;
+      await tx.$executeRaw`DELETE FROM public.audit_logs WHERE actor_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.viewings WHERE listing_id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.conversations WHERE listing_id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.listings WHERE id = ANY(${made.listings}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.verifications WHERE profile_id = ANY(${made.profiles}::uuid[])`;
+      await tx.$executeRaw`DELETE FROM public.profiles WHERE id = ANY(${made.profiles}::uuid[])`;
+    });
+  });
+
+  const slot = (hours: number) => {
+    const start = new Date(Math.floor((Date.now() + hours * 3_600_000) / 1000) * 1000);
+    return { starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 30 * 60_000).toISOString() };
+  };
+
+  it('request -> list -> confirm -> the pin and the calendar appear only now, over HTTP', async () => {
+    const a = slot(24);
+    const b = slot(48);
+    const asked = await call(seeker, 'POST', `/listings/${listing}/viewings`, { slots: [b, a], note: 'After work' });
+    expect(asked.status).toBe(200);
+    expect(asked.body.data.viewing).toMatchObject({ status: 'requested', my_role: 'seeker', location: null, meeting_note: null, seeker_note: 'After work' });
+    const id: string = asked.body.data.viewing.id;
+    expect(asked.body.data.viewing.slots.map((s: { starts_at: string }) => s.starts_at)).toEqual([a.starts_at, b.starts_at]);
+
+    // a second open viewing on the same listing, a slot that is too soon, the lister's own listing
+    expect((await call(seeker, 'POST', `/listings/${listing}/viewings`, { slots: [slot(48)] })).body.error).toBe('viewing_already_open');
+    expect((await call(stranger, 'POST', `/listings/${listing}/viewings`, { slots: [slot(1)] })).body.error).toBe('viewing_slot_too_soon');
+    expect((await call(stranger, 'POST', `/listings/${listing}/viewings`, { slots: [slot(24 * 40)] })).body.error).toBe('viewing_slot_too_far');
+    expect((await call(lister, 'POST', `/listings/${listing}/viewings`, { slots: [slot(24)] })).body.error).toBe('forbidden');
+
+    // BEFORE: no pin anywhere in what the seeker can read, and no calendar
+    const before = await call(seeker, 'GET', `/viewings/${id}`);
+    expect(before.body.data.viewing.location).toBeNull();
+    expect(JSON.stringify(before.body.data)).not.toContain('9.0123');
+    expect((await call(seeker, 'GET', `/viewings/${id}/calendar`)).body.error).toBe('viewing_not_confirmed');
+
+    const inbox = await call(lister, 'GET', '/me/viewings?box=received&status=open');
+    expect(inbox.body.data.items.map((v: { id: string }) => v.id)).toEqual([id]);
+    expect(inbox.body.data.items[0]).toMatchObject({ awaiting_me: true, can: { confirm: true, decline: true, reschedule: true } });
+
+    // the seeker cannot confirm their own request; the lister can, with a note
+    expect((await call(seeker, 'POST', `/viewings/${id}/confirm`, { starts_at: a.starts_at })).body.error).toBe('viewing_not_your_turn');
+    expect((await call(lister, 'POST', `/viewings/${id}/confirm`, { starts_at: slot(5).starts_at })).body.error).toBe('viewing_slot_not_offered');
+    const ok = await call(lister, 'POST', `/viewings/${id}/confirm`, { starts_at: a.starts_at, meeting_note: 'Ring the bell at gate 2' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.viewing).toMatchObject({ status: 'confirmed', confirmed_slot: { starts_at: a.starts_at } });
+
+    // AFTER: the pin, the note and the calendar file
+    const after = await call(seeker, 'GET', `/viewings/${id}`);
+    expect(after.body.data.viewing.location).toMatchObject({ lat: 9.0123456, lng: 38.7654321 });
+    expect(after.body.data.viewing.meeting_note).toBe('Ring the bell at gate 2');
+    expect(after.body.data.viewing.events.map((e: { event: string }) => e.event)).toEqual(['requested', 'confirmed']);
+    const cal = await call(seeker, 'GET', `/viewings/${id}/calendar`);
+    expect(cal.body.data.content_type).toBe('text/calendar');
+    expect(cal.body.data.ics).toContain('BEGIN:VEVENT');
+    expect(cal.body.data.ics).toContain('GEO:9.012346;38.765432');
+
+    // a stranger and staff learn nothing of it
+    for (const who of [stranger, moderator]) {
+      const res = await call(who, 'GET', `/viewings/${id}`);
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('viewing_not_found');
+    }
+    expect((await call(stranger, 'GET', `/viewings/${id}/calendar`)).body.error).toBe('viewing_not_found');
+
+    // the seeker cancels; the pin goes with it
+    const gone = await call(seeker, 'POST', `/viewings/${id}/cancel`, { reason: 'Found another place' });
+    expect(gone.body.data.viewing).toMatchObject({ status: 'cancelled', location: null, cancel_reason: 'Found another place' });
+    expect((await call(seeker, 'POST', `/viewings/${id}/cancel`, {})).status).toBe(409);
+  });
+
+  it('the thread carries the cards: a viewing card per step, rendered from the live viewing', async () => {
+    const asked = await call(stranger, 'POST', `/listings/${listing}/viewings`, { slots: [slot(30)] });
+    const id: string = asked.body.data.viewing.id;
+    const conv: string = asked.body.data.conversation_id;
+    const lister1 = await call(lister, 'POST', `/viewings/${id}/reschedule`, { slots: [slot(50)], note: 'Mornings suit me' });
+    expect(lister1.body.data.viewing.status).toBe('rescheduled');
+    const msgs = await call(stranger, 'GET', `/conversations/${conv}/messages?limit=20`);
+    const cards = msgs.body.data.items.filter((m: { kind: string }) => m.kind === 'viewing');
+    expect(cards.map((c: { system_vars: { event: string } }) => c.system_vars.event)).toEqual(['requested', 'rescheduled']);
+    expect(cards.every((c: { viewing: { status: string } }) => c.viewing.status === 'rescheduled')).toBe(true);
+    expect(cards[0].viewing).toMatchObject({ my_role: 'seeker', awaiting_me: true, location: null });
   });
 });

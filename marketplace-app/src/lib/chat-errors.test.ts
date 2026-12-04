@@ -5,7 +5,7 @@ import { messages, type MessageKey } from '@/i18n/messages';
 import { CHAT_ERROR_MESSAGES, chatErrorMessage } from '@/lib/chat-errors';
 
 // The offer contracts (S5.2) have their own copy map: `offer-errors.ts`.
-const USED = Object.keys(CONTRACTS).filter((n) => n.startsWith('engagement.') && !/Offers?$/.test(n)) as (keyof typeof CONTRACTS)[];
+const USED = Object.keys(CONTRACTS).filter((n) => n.startsWith('engagement.') && !/(Offers?|Viewings?(Calendar|NoShow)?)$/.test(n)) as (keyof typeof CONTRACTS)[];
 // `invalid_input` is a bug in the app and `internal_error` is not the person's doing: they get the generic line.
 const GENERIC = new Set(['invalid_input', 'internal_error']);
 

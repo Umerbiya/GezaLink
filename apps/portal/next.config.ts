@@ -93,6 +93,9 @@ const nextConfig: NextConfig = {
       { source: '/:locale(en|am)/owner', destination: '/:locale/dashboard', permanent: true },
       { source: '/:locale(en|am)/owner/:id', destination: '/:locale/dashboard/listings/:id/edit', permanent: false },
       // "My enquiries" (leads) and "My property requests" are gone with the requirement workflow.
+      // S5.3: the v1 appointments screens became the viewings (spec engagement §3)
+      { source: '/:locale(en|am)/appointments', destination: '/:locale/viewings', permanent: true },
+      { source: '/:locale(en|am)/appointments/:id', destination: '/:locale/viewings', permanent: false },
       { source: '/:locale(en|am)/account/leads', destination: '/:locale/account', permanent: false },
       { source: '/:locale(en|am)/account/requests', destination: '/:locale/account', permanent: false },
       // Discounts become a sort on the listings page (removal-inventory §3; the sort itself arrives with Stage 3).

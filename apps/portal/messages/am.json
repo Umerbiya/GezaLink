@@ -335,7 +335,7 @@
     "navSavedSearches": "የተቀመጡ ፍለጋዎች",
     "navProfile": "መገለጫ",
     "cardOffersBody": "ለባለቤቶች የላኳቸው ቅናሾች — ይከታተሉ እና ይደራደሩ።",
-    "cardViewingsBody": "የንብረት ጉብኝቶች — ይከታተሉ፣ ይሰርዙ ወይም እንደገና ያስይዙ።",
+    "cardViewingsBody": "የንብረት ጉብኝቶች፦ መቼ እንደሆነ ይመልከቱ፣ ያረጋግጡ፣ ይቀይሩ ወይም ይሰርዙ።",
     "cardNotificationsBody": "ስለ ቅናሾችዎ፣ ጉብኝቶችዎ እና ጥያቄዎችዎ ማሻሻያዎች።",
     "cardSavedHomesBody": "ያስቀመጧቸው ንብረቶች።",
     "cardSavedSearchesBody": "ወደ ፍለጋዎችዎ በአንድ ንኪኪ ይመለሱ።",
@@ -359,7 +359,8 @@
     "navMyListings": "የእኔ ዝርዝሮች",
     "navMyPlan": "ዕቅዴ",
     "navInvoices": "የታክስ ደረሰኞች",
-    "navOffersReceived": "የተቀበልኳቸው ቅናሾች"
+    "navOffersReceived": "የተቀበልኳቸው ቅናሾች",
+    "navViewingsReceived": "የጉብኝት ጥያቄዎች"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -668,6 +669,153 @@
       "conversation_blocked": "በእርስዎና በዚህ ሰው መካከል ቅናሽ መላክ አይቻልም።",
       "conversation_limit_reached": "ዛሬ ብዙ ውይይቶችን ጀምረዋል። ቆይተው እንደገና ይሞክሩ።",
       "network_error": "ግንኙነቱ አልተሳካም። ኢንተርኔትዎን ያረጋግጡና እንደገና ይሞክሩ።",
+      "unauthenticated": "ለመቀጠል ይግቡ።",
+      "generic": "የሆነ ችግር ተፈጥሯል። እንደገና ይሞክሩ።"
+    }
+  },
+  "viewings": {
+    "metaTitle": "የእኔ ጉብኝቶች",
+    "receivedMetaTitle": "የጉብኝት ጥያቄዎች",
+    "detailMetaTitle": "ጉብኝት",
+    "made": {
+      "title": "የእኔ ጉብኝቶች",
+      "subtitle": "የጠየቁት ጉብኝቶች፣ በጊዜ ቅደም ተከተል። በእያንዳንዱ ዝርዝር ላይ አንድ ክፍት ጉብኝት ሊኖርዎት ይችላል።",
+      "empty": {
+        "title": "እስካሁን ጉብኝት አልጠየቁም",
+        "body": "አንድ ዝርዝር ከፍተው «ጉብኝት ይጠይቁ» ይምረጡ። ጉብኝቶችዎና መልሶቹ እዚህ ይታያሉ።",
+        "cta": "ዝርዝሮችን ይመልከቱ"
+      }
+    },
+    "received": {
+      "title": "የጉብኝት ጥያቄዎች",
+      "subtitle": "ዝርዝሮችዎን ማየት የሚፈልጉ ሰዎች፣ በቀን። ሰዓት ያረጋግጡ፣ ሌላ ሰዓት ያቅርቡ ወይም ውድቅ ያድርጉ።",
+      "empty": {
+        "title": "የሚታይ ጉብኝት የለም",
+        "body": "አንድ ሰው ከዝርዝሮችዎ አንዱን ለማየት ሲጠይቅ እዚህና በመልዕክት ሳጥንዎ ውስጥ ይታያል።"
+      }
+    },
+    "tabs": {
+      "label": "የጉብኝት ሁኔታ",
+      "all": "ሁሉም",
+      "open": "የሚመጡ",
+      "done": "የተጠናቀቁ",
+      "closed": "የተዘጉ"
+    },
+    "status": {
+      "requested": "መልስ በመጠበቅ ላይ",
+      "rescheduled": "አዲስ ሰዓቶች ቀርበዋል",
+      "confirmed": "ተረጋግጧል",
+      "declined": "ውድቅ ተደርጓል",
+      "cancelled": "ተሰርዟል",
+      "completed": "ተጠናቋል",
+      "no_show": "አልመጣም",
+      "expired": "ጊዜው አልፏል"
+    },
+    "events": {
+      "requested": "ጉብኝት ተጠይቋል",
+      "rescheduled": "አዲስ ሰዓቶች ቀርበዋል",
+      "confirmed": "ጉብኝት ተረጋግጧል",
+      "declined": "ጉብኝት ውድቅ ተደርጓል",
+      "cancelled": "ጉብኝት ተሰርዟል",
+      "completed": "እንደተጠናቀቀ ተመዝግቧል",
+      "no_show": "እንዳልመጣ ተመዝግቧል",
+      "expired": "ጊዜው አልፏል"
+    },
+    "turn": {
+      "yours": "የእርስዎ መልስ ያስፈልጋል",
+      "theirs": "{name}ን በመጠበቅ ላይ"
+    },
+    "card": {
+      "label": "ጉብኝት፦ {status}",
+      "withName": "ከ{name} ጋር",
+      "proposedByThem": "እነሱ ያቀረቧቸው ሰዓቶች",
+      "proposedByMe": "እርስዎ ያቀረቧቸው ሰዓቶች",
+      "note": "መልዕክት፦ {note}",
+      "reason": "ምክንያት፦ {reason}",
+      "listingGone": "ዝርዝሩ ስለማይገኝ ተሰርዟል።"
+    },
+    "location": {
+      "title": "ትክክለኛ ቦታ",
+      "open": "በካርታ ክፈት",
+      "meetingNote": "ከአከራዩ የተላከ ማስታወሻ፦ {note}",
+      "hidden": "ትክክለኛው አድራሻ አከራዩ ሰዓት ካረጋገጠ በኋላ ይታያል።"
+    },
+    "actions": {
+      "pickOne": "ሰዓት ይምረጡ",
+      "meetingNote": "የመገናኛ ማስታወሻ (አማራጭ)",
+      "meetingNoteHelp": "ጉብኝቱ ከተረጋገጠ በኋላ ለጎብኚው ይታያል፣ ለምሳሌ የትኛውን በር እንደሚጠቀሙ።",
+      "confirm": "አረጋግጥ",
+      "confirmDecline": "ጉብኝቱን ውድቅ አድርግ",
+      "confirmCancel": "ጉብኝቱን ሰርዝ",
+      "back": "ተመለስ",
+      "reasonOptional": "ምክንያት (አማራጭ)",
+      "noteOptional": "ማስታወሻ ያክሉ (አማራጭ)",
+      "sendTimes": "አዲስ ሰዓቶችን ላክ",
+      "complete": "እንደተጠናቀቀ ምልክት አድርግ",
+      "noShow": "እንዳልመጣ ምልክት አድርግ",
+      "reschedule": "ሌላ ሰዓት አቅርብ",
+      "decline": "ውድቅ አድርግ",
+      "cancel": "ጉብኝቱን ሰርዝ",
+      "addToCalendar": "ወደ ቀን መቁጠሪያ ጨምር"
+    },
+    "done": {
+      "confirmed": "ጉብኝቱ ተረጋግጧል።",
+      "declined": "ጉብኝቱ ውድቅ ተደርጓል።",
+      "rescheduled": "አዲስ ሰዓቶች ተልከዋል።",
+      "cancelled": "ጉብኝቱ ተሰርዟል።",
+      "completed": "ጉብኝቱ እንደተጠናቀቀ ተመዝግቧል።",
+      "noShow": "ጎብኚው እንዳልመጣ ተመዝግቧል።"
+    },
+    "picker": {
+      "legend": "መቼ መምጣት ይችላሉ?",
+      "help": "እስከ ሦስት ሰዓቶች ይምረጡ፣ በአዲስ አበባ ሰዓት። እያንዳንዱ ጉብኝት {minutes} ደቂቃ ነው።",
+      "day": "ቀን {n}",
+      "time": "ሰዓት",
+      "timePlaceholder": "ይምረጡ",
+      "remove": "ሰዓት {n}ን አስወግድ",
+      "add": "ሌላ ሰዓት ጨምር"
+    },
+    "composer": {
+      "cta": "ጉብኝት ይጠይቁ",
+      "title": "ጉብኝት ይጠይቁ",
+      "intro": "የሚስማሙዎትን ሰዓቶች ይምረጡ። አከራዩ አንዱን ሊያረጋግጥ ወይም ሌላ ሰዓት ሊያቀርብ ይችላል።",
+      "sent": "ጥያቄው ተልኳል። መልሱን እዚህና በመልዕክት ሳጥንዎ ውስጥ ያያሉ።",
+      "note": "ለአከራዩ መልዕክት (አማራጭ)",
+      "safety": "ንብረቱን ሳያዩ ምንም አይክፈሉ። ትክክለኛው አድራሻ አከራዩ ሰዓት ካረጋገጠ በኋላ ይታያል።",
+      "submit": "ጥያቄ ላክ",
+      "sending": "በመላክ ላይ",
+      "close": "ዝጋ",
+      "viewViewings": "ጉብኝቶቼን ተመልከት",
+      "viewAll": "ሁሉም ጉብኝቶቼ",
+      "yours": "ለዚህ ዝርዝር ያለዎት ጉብኝት",
+      "signIn": "ጉብኝት ለመጠየቅ ይግቡ"
+    },
+    "detail": {
+      "back": "ወደ ጉብኝቶች ተመለስ",
+      "history": "ታሪክ"
+    },
+    "errors": {
+      "forbidden": "ይህን ለማድረግ አልተፈቀደልዎትም።",
+      "account_suspended": "መለያዎ ታግዷል። ጉብኝቶችዎን ማንበብ ይችላሉ እንጂ መቀየር አይችሉም።",
+      "viewing_not_found": "ይህ ጉብኝት አልተገኘም።",
+      "viewing_not_open": "ይህ ጉብኝት ከእንግዲህ ክፍት አይደለም።",
+      "viewing_not_your_turn": "የእርስዎ ተራ አይደለም። ሌላኛው ወገን እስኪመልስ ይጠብቁ።",
+      "viewing_already_open": "በዚህ ዝርዝር ላይ አስቀድሞ ክፍት ጉብኝት አለዎት። አዲስ ለመጠየቅ እሱን ይሰርዙ።",
+      "viewing_slots_invalid": "የማይደራረቡ ከአንድ እስከ ሦስት ሰዓቶች ይምረጡ።",
+      "viewing_slot_too_soon": "ጉብኝት ከአሁን ቢያንስ 2 ሰዓት በኋላ መጀመር አለበት። ዘግየት ያለ ሰዓት ይምረጡ።",
+      "viewing_slot_too_far": "ጉብኝት ቢበዛ ከ30 ቀን በኋላ ሊሆን ይችላል። ቀደም ያለ ቀን ይምረጡ።",
+      "viewing_slot_not_offered": "ይህ ሰዓት ከቀረቡት ሰዓቶች አንዱ አይደለም።",
+      "viewing_slot_passed": "ይህ ሰዓት አስቀድሞ ጀምሯል። አዲስ ሰዓቶችን ይጠይቁ።",
+      "viewing_not_over": "ጉብኝቱ እንዴት እንደሄደ መመዝገብ የሚችሉት ሰዓቱ ካለፈ በኋላ ነው።",
+      "viewing_not_confirmed": "ወደ ቀን መቁጠሪያ መጨመር የሚቻለው የተረጋገጠ ጉብኝትን ብቻ ነው።",
+      "invalid_viewing": "ሰዓቶቹንና ማስታወሻዎቹን ያረጋግጡና እንደገና ይሞክሩ።",
+      "listing_not_found": "ይህ ዝርዝር አልተገኘም።",
+      "listing_unavailable": "ይህ ዝርዝር አሁን ጉብኝት አይቀበልም።",
+      "cannot_view_own_listing": "የራስዎን ዝርዝር ለማየት መጠየቅ አይችሉም።",
+      "phone_not_verified": "ጉብኝት ከመጠየቅዎ ወይም ከመመለስዎ በፊት ስልክ ቁጥርዎን ያረጋግጡ።",
+      "conversation_blocked": "በእርስዎና በዚህ ሰው መካከል ጉብኝት ማዘጋጀት አይቻልም።",
+      "conversation_limit_reached": "ዛሬ ብዙ ውይይቶችን ጀምረዋል። በኋላ ይሞክሩ።",
+      "network_error": "አገልጋዩን ማግኘት አልተቻለም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
       "unauthenticated": "ለመቀጠል ይግቡ።",
       "generic": "የሆነ ችግር ተፈጥሯል። እንደገና ይሞክሩ።"
     }

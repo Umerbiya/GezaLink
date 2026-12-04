@@ -125,6 +125,8 @@ const NOT_FOUND = new Set([
   'message_not_found',
   'showing_not_found',
   'offer_not_found',
+  // v2 S5.3: a viewing that is not the caller's reads back as absent
+  'viewing_not_found',
   'lead_not_found',
   'profile_not_found',
   'unknown_code',
@@ -191,6 +193,14 @@ const CONFLICT = new Set([
   'offer_already_open',
   'offer_counter_cap_reached',
   'listing_under_offer',
+  // v2 S5.3: a viewing that is no longer open, the other side's turn, a second open viewing on one listing, a time that has passed, an outcome
+  // recorded before the slot ended, a calendar file asked of a viewing that is not confirmed.
+  'viewing_not_open',
+  'viewing_not_your_turn',
+  'viewing_already_open',
+  'viewing_slot_passed',
+  'viewing_not_over',
+  'viewing_not_confirmed',
   'boosting_disabled',
   'subcity_boost_cap_reached',
   'password_already_set',

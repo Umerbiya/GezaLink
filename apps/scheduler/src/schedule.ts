@@ -51,6 +51,8 @@ export const SCHEDULE: ScheduleEntry[] = [
   { cron: '17 * * * *', targets: [job('message-digest')] },
   // v2 S5.2. An open offer waits offer_response_hours (72 by default) for the other side; every 15 minutes (offset from the notifications retry) is early enough to tell them.
   { cron: '5,20,35,50 * * * *', targets: [job('offer-expiry')] },
+  // v2 S5.3. The T-1h reminder must not arrive later than the hour, and a lister should be asked for the outcome soon after the slot: every 5 minutes, offset by four (distinct from the drain's and boost-expiry's).
+  { cron: '4-59/5 * * * *', targets: [job('viewing-reminder')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

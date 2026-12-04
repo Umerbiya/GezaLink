@@ -29,6 +29,7 @@ import type { Tx } from '../../core/tx';
 import { slidingWindowAllow } from '../../redis';
 import { deleteStorageObjects, presignStorageGet, presignStoragePut, storageObjectExists } from '../../storage';
 import { loadOfferCores, type OfferCore } from './offers';
+import { loadViewingCores, type ViewingCore } from './viewings';
 import { defaultConversationDeps, door, type ConversationDeps } from './plumbing';
 
 export { defaultConversationDeps, type ConversationDeps };
@@ -104,6 +105,8 @@ export interface MessageView {
   ref_viewing_id: string | null;
   /** For an `offer` card: the live offer, as the reader sees it (S5.2). */
   offer: OfferCore | null;
+  /** For a `viewing` card: the live viewing, as the reader sees it (S5.3). */
+  viewing: ViewingCore | null;
   /** For a system line: a code each client renders in the reader's language, and its variables. */
   system_code: string | null;
   system_vars: Record<string, unknown>;
@@ -192,6 +195,7 @@ async function toMessageViews(tx: Tx, rows: MessageRow[], viewer: string, deps: 
         ref_offer_id: r.ref_offer_id,
         ref_viewing_id: r.ref_viewing_id,
         offer: null as OfferCore | null,
+        viewing: null as ViewingCore | null,
         system_code: r.system_code,
         system_vars: r.system_vars ?? {},
         client_id: r.client_id,
@@ -206,6 +210,12 @@ async function toMessageViews(tx: Tx, rows: MessageRow[], viewer: string, deps: 
   if (offerIds.length) {
     const cores = await loadOfferCores(tx, viewer, offerIds);
     for (const v of views) if (v.ref_offer_id) v.offer = cores.get(v.ref_offer_id) ?? null;
+  }
+  // A viewing card too: the times, the status and the buttons are the live ones, and the exact location is in it only once it is confirmed.
+  const viewingIds = [...new Set(views.filter((v) => v.kind === 'viewing' && v.ref_viewing_id).map((v) => v.ref_viewing_id as string))];
+  if (viewingIds.length) {
+    const cores = await loadViewingCores(tx, viewer, viewingIds);
+    for (const v of views) if (v.ref_viewing_id) v.viewing = cores.get(v.ref_viewing_id) ?? null;
   }
   return views;
 }

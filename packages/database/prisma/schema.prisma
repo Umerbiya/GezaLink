@@ -240,6 +240,11 @@ model Profile {
   offers_received        Offer[]                   @relation("OfferLister")
   offers_last_moved      Offer[]                   @relation("OfferLastActor")
   offer_events           OfferEvent[]
+  viewings_made          Viewing[]                 @relation("ViewingSeeker")
+  viewings_received      Viewing[]                 @relation("ViewingLister")
+  viewings_proposed      Viewing[]                 @relation("ViewingProposer")
+  viewings_cancelled     Viewing[]                 @relation("ViewingCanceller")
+  viewing_events         ViewingEvent[]
 
   user_favorites  UserFavorite[]
   recently_viewed RecentlyViewed[]
@@ -507,6 +512,7 @@ model Listing {
   boosts                ListingBoost[]
   conversations         Conversation[]
   offers                Offer[]
+  viewings              Viewing[]
 
   media ListingMedia[]
 
@@ -1904,6 +1910,7 @@ model Conversation {
   participants ConversationParticipant[]
   reports      MessageReport[]
   offers       Offer[]
+  viewings     Viewing[]
 
   @@unique([listing_id, seeker_id])
   @@index([seeker_id, last_message_at(sort: Desc)])
@@ -1929,6 +1936,7 @@ model Message {
   ref_offer_id    String?      @db.Uuid
   offer           Offer?       @relation(fields: [ref_offer_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
   ref_viewing_id  String?      @db.Uuid
+  viewing         Viewing?     @relation(fields: [ref_viewing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
   system_code     String?
   system_vars     Json         @default("{}")
   client_id       String?      @db.Uuid
@@ -1943,6 +1951,7 @@ model Message {
   @@index([conversation_id, seq(sort: Desc)])
   @@index([sender_id])
   @@index([ref_offer_id])
+  @@index([ref_viewing_id])
   @@map("messages")
   @@schema("public")
 }
@@ -2102,5 +2111,94 @@ model OfferEvent {
   @@index([offer_id, at])
   @@index([offer_id, actor_id, event])
   @@map("offer_events")
+  @@schema("public")
+}
+
+enum ViewingStatus {
+  requested
+  rescheduled
+  confirmed
+  declined
+  cancelled
+  completed
+  no_show
+  expired
+
+  @@schema("public")
+}
+
+enum ViewingEventKind {
+  requested
+  rescheduled
+  confirmed
+  declined
+  cancelled
+  completed
+  no_show
+  expired
+
+  @@schema("public")
+}
+
+/// A viewing of a listing (S5.3, spec engagement §3). Written only by the SQL doors (`_request_viewing`, `_confirm_viewing`,
+/// `_decline_viewing`, `_reschedule_viewing`, `_cancel_viewing`, `_finish_viewing`, the cron's `_viewing_tick`, the listing trigger); the
+/// status moves under the guard entity `viewing`. One OPEN (requested, rescheduled or confirmed) viewing per seeker per listing, by a partial
+/// unique index. `proposed_slots` is `tstzrange[]` (1..3, each 15 minutes to 3 hours, none overlapping): Prisma cannot model it, and nothing
+/// reads it through the client (the reads are `_my_viewing(s)`). The exact pin of the listing leaves SQL only while the viewing is confirmed.
+model Viewing {
+  id                  String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listing_id          String                     @db.Uuid
+  listing             Listing                    @relation(fields: [listing_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  conversation_id     String                     @db.Uuid
+  conversation        Conversation               @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  seeker_id           String                     @db.Uuid
+  seeker              Profile                    @relation("ViewingSeeker", fields: [seeker_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  lister_id           String                     @db.Uuid
+  lister              Profile                    @relation("ViewingLister", fields: [lister_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status              ViewingStatus              @default(requested)
+  proposed_slots      Unsupported("tstzrange[]")
+  /// Who put the times on the table; the other side confirms.
+  proposed_by         String                     @db.Uuid
+  proposer            Profile                    @relation("ViewingProposer", fields: [proposed_by], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  confirmed_slot      Unsupported("tstzrange")?
+  seeker_note         String?
+  /// The lister's note ("ring the bell at gate 2"); the seeker reads it once the viewing is confirmed.
+  meeting_note        String?
+  decline_reason      String?
+  cancel_reason       String?
+  cancelled_by        String?                    @db.Uuid
+  canceller           Profile?                   @relation("ViewingCanceller", fields: [cancelled_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  confirmed_at        DateTime?                  @db.Timestamptz(6)
+  completed_at        DateTime?                  @db.Timestamptz(6)
+  reminded_24h_at     DateTime?                  @db.Timestamptz(6)
+  reminded_1h_at      DateTime?                  @db.Timestamptz(6)
+  outcome_prompted_at DateTime?                  @db.Timestamptz(6)
+  created_at          DateTime                   @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at          DateTime                   @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  events   ViewingEvent[]
+  messages Message[]
+
+  @@index([seeker_id, updated_at(sort: Desc)])
+  @@index([lister_id, updated_at(sort: Desc)])
+  @@index([listing_id, status])
+  @@index([conversation_id])
+  @@map("viewings")
+  @@schema("public")
+}
+
+/// The history of a viewing. `actor_id` is NULL for the system (a listing that closed, an expiry).
+model ViewingEvent {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  viewing_id String           @db.Uuid
+  viewing    Viewing          @relation(fields: [viewing_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  actor_id   String?          @db.Uuid
+  actor      Profile?         @relation(fields: [actor_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  event      ViewingEventKind
+  note       String?
+  at         DateTime         @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([viewing_id, at])
+  @@map("viewing_events")
   @@schema("public")
 }

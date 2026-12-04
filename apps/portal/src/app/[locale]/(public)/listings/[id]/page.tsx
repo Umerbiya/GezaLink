@@ -23,6 +23,7 @@ import { ListingFacts } from '@/components/marketplace/listing-facts';
 import { ListingSectionNav, type SectionNavItem } from '@/components/marketplace/listing-section-nav';
 import { ListingContact } from '@/components/marketplace/listing-contact';
 import { OfferComposer } from '@/components/offers/offer-composer';
+import { ViewingComposer } from '@/components/viewings/viewing-composer';
 import { ListingDescription } from '@/components/marketplace/listing-description';
 import { AmenitiesGrid } from '@/components/marketplace/amenities-grid';
 import { LocationCard } from '@/components/marketplace/location-card';
@@ -386,6 +387,7 @@ export default async function ListingDetailPage({
               purpose={listing.purpose === 'sale' ? 'sale' : 'rent'}
               status={listing.status}
             />
+            <ViewingComposer className="mt-3" listingId={listing.id} status={listing.status} />
           </div>
         </div>
       </div>

@@ -1,0 +1,243 @@
+{
+  "now": "2026-12-04T09:00:00Z",
+  "slots": [
+    {
+      "name": "one good slot",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:30:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "three good slots",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-07T08:00:00Z",
+          "ends_at": "2026-12-07T09:00:00Z"
+        },
+        {
+          "starts_at": "2026-12-08T08:00:00Z",
+          "ends_at": "2026-12-08T11:00:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "no slots",
+      "slots": [],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "four slots",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-07T08:00:00Z",
+          "ends_at": "2026-12-07T08:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-08T08:00:00Z",
+          "ends_at": "2026-12-08T08:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-09T08:00:00Z",
+          "ends_at": "2026-12-09T08:30:00Z"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "14 minutes is too short",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:14:00Z"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "15 minutes is the shortest",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:15:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "3 hours is the longest",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T11:00:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "3 hours and a minute is too long",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T11:01:00Z"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "ends before it starts",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:30:00Z",
+          "ends_at": "2026-12-06T08:00:00Z"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "not a date",
+      "slots": [
+        {
+          "starts_at": "soon",
+          "ends_at": "later"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "overlapping slots",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T09:00:00Z"
+        },
+        {
+          "starts_at": "2026-12-06T08:30:00Z",
+          "ends_at": "2026-12-06T09:30:00Z"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    },
+    {
+      "name": "back to back is not an overlap",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-06T08:30:00Z",
+          "ends_at": "2026-12-06T09:00:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "exactly two hours ahead is fine",
+      "slots": [
+        {
+          "starts_at": "2026-12-04T11:00:00Z",
+          "ends_at": "2026-12-04T11:30:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "a second short of two hours is too soon",
+      "slots": [
+        {
+          "starts_at": "2026-12-04T10:59:59Z",
+          "ends_at": "2026-12-04T11:30:00Z"
+        }
+      ],
+      "error": "viewing_slot_too_soon"
+    },
+    {
+      "name": "in the past",
+      "slots": [
+        {
+          "starts_at": "2026-12-03T08:00:00Z",
+          "ends_at": "2026-12-03T08:30:00Z"
+        }
+      ],
+      "error": "viewing_slot_too_soon"
+    },
+    {
+      "name": "exactly 30 days ahead is fine",
+      "slots": [
+        {
+          "starts_at": "2027-01-03T09:00:00Z",
+          "ends_at": "2027-01-03T09:30:00Z"
+        }
+      ],
+      "error": null
+    },
+    {
+      "name": "a second past 30 days is too far",
+      "slots": [
+        {
+          "starts_at": "2027-01-03T09:00:01Z",
+          "ends_at": "2027-01-03T09:30:00Z"
+        }
+      ],
+      "error": "viewing_slot_too_far"
+    },
+    {
+      "name": "one good and one too soon",
+      "slots": [
+        {
+          "starts_at": "2026-12-06T08:00:00Z",
+          "ends_at": "2026-12-06T08:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-04T09:30:00Z",
+          "ends_at": "2026-12-04T10:00:00Z"
+        }
+      ],
+      "error": "viewing_slot_too_soon"
+    },
+    {
+      "name": "an overlap is reported before a notice-time problem",
+      "slots": [
+        {
+          "starts_at": "2026-12-04T09:30:00Z",
+          "ends_at": "2026-12-04T10:30:00Z"
+        },
+        {
+          "starts_at": "2026-12-04T10:00:00Z",
+          "ends_at": "2026-12-04T11:00:00Z"
+        }
+      ],
+      "error": "viewing_slots_invalid"
+    }
+  ],
+  "ics": {
+    "input": {
+      "uid": "6f1c2d3e-0000-4000-8000-000000000001",
+      "title": "2 bedroom, Bole; near the \"Edna Mall\"",
+      "startsAt": "2026-12-08T07:00:00Z",
+      "endsAt": "2026-12-08T07:30:00Z",
+      "area": "Bole, Addis Ababa",
+      "geo": {
+        "lat": 8.995,
+        "lng": 38.7889
+      },
+      "meetingNote": "Ring the bell at gate 2,\nask for Abebe",
+      "url": "https://gezalink.com/en/listings/abc",
+      "now": "2026-12-04T09:00:00Z"
+    },
+    "expected": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Gezalink//Viewings//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:6f1c2d3e-0000-4000-8000-000000000001@gezalink.com\r\nDTSTAMP:20261204T090000Z\r\nDTSTART:20261208T070000Z\r\nDTEND:20261208T073000Z\r\nSUMMARY:Viewing: 2 bedroom\\, Bole\\; near the \"Edna Mall\"\r\nLOCATION:Bole\\, Addis Ababa\r\nGEO:8.995000;38.788900\r\nDESCRIPTION:Ring the bell at gate 2\\,\\nask for Abebe\\nhttps://gezalink.com/\r\n en/listings/abc\r\nURL:https://gezalink.com/en/listings/abc\r\nSTATUS:CONFIRMED\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Viewing: 2 bedroom\\, Bole\\; near the \"Edna Mall\"\r\nTRIGGER:-PT1H\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  }
+}

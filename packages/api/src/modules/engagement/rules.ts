@@ -154,3 +154,83 @@ export function offerActionsFor(o: {
     rescind: o.status === 'accepted' && o.listingStatus === 'under_offer',
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Viewings (S5.3, spec `engagement.md` §3)
+// ---------------------------------------------------------------------------------------------
+
+export {
+  VIEWING_LIMITS,
+  VIEWING_OPEN_STATUSES,
+  VIEWING_TERMINAL_STATUSES,
+  buildViewingIcs,
+  isLocationRevealed,
+  isViewingOpen,
+  slotFromStart,
+  sortSlots,
+  validateViewingSlots,
+} from '@Gezalink/core-sdk/viewings';
+export type { ViewingSlot, ViewingSlotError, ViewingStatus } from '@Gezalink/core-sdk/viewings';
+
+export interface ViewingActions {
+  confirm: boolean;
+  decline: boolean;
+  reschedule: boolean;
+  cancel: boolean;
+  complete: boolean;
+  no_show: boolean;
+}
+
+/**
+ * What a person may do with a viewing right now. The doors in SQL are the authority (each re-checks all of it); this is what a card shows.
+ * The side that did NOT put the times on the table confirms one that is still ahead; only the lister declines a request, proposes other
+ * times, or records the outcome, and the outcome only after the confirmed slot has ended; either side cancels while it is open. Confirm and
+ * reschedule also need the listing still discoverable (a paused listing keeps its viewings but nobody moves them).
+ */
+export function viewingActionsFor(v: {
+  status: string;
+  myRole: 'seeker' | 'lister';
+  awaitingMe: boolean;
+  /** Some proposed time has not started yet. */
+  hasFutureSlot: boolean;
+  /** The confirmed slot has ended. */
+  slotEnded: boolean;
+  listingStatus: string;
+}): ViewingActions {
+  const open = v.status === 'requested' || v.status === 'rescheduled' || v.status === 'confirmed';
+  const live = v.listingStatus === 'active' || v.listingStatus === 'under_offer';
+  const lister = v.myRole === 'lister';
+  return {
+    confirm: (v.status === 'requested' || v.status === 'rescheduled') && v.awaitingMe && v.hasFutureSlot && live,
+    decline: v.status === 'requested' && lister,
+    reschedule: open && lister && live,
+    cancel: open,
+    complete: v.status === 'confirmed' && lister && v.slotEnded,
+    no_show: v.status === 'confirmed' && lister && v.slotEnded,
+  };
+}
+
+const WHEN_DAYS = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  am: ['እሑድ', 'ሰኞ', 'ማክሰኞ', 'ረቡዕ', 'ሐሙስ', 'አርብ', 'ቅዳሜ'],
+} as const;
+const WHEN_MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  am: ['ጃንዋሪ', 'ፌብሩዋሪ', 'ማርች', 'ኤፕሪል', 'ሜይ', 'ጁን', 'ጁላይ', 'ኦገስት', 'ሴፕቴምበር', 'ኦክቶበር', 'ኖቬምበር', 'ዲሴምበር'],
+} as const;
+
+/**
+ * A moment as a person in Addis Ababa reads it, for a push or an in-app notice: "Mon 8 Dec, 10:00". The country has one time zone (UTC+3, no
+ * daylight saving), and a notice is written for the listing's own city, so the offset is a constant rather than the reader's device. The
+ * Gregorian calendar, 24-hour clock; the Amharic is a draft for the review sheet.
+ */
+export function formatViewingWhen(iso: string | Date, locale: 'en' | 'am'): string {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const d = new Date(t + 3 * 3_600_000);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const day = WHEN_DAYS[locale][d.getUTCDay()];
+  const month = WHEN_MONTHS[locale][d.getUTCMonth()];
+  return locale === 'am' ? `${day} ${month} ${d.getUTCDate()}፣ ${hh}:${mm}` : `${day} ${d.getUTCDate()} ${month}, ${hh}:${mm}`;
+}

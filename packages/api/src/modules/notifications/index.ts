@@ -16,5 +16,7 @@ export {
   renderNotification,
   VERIFICATION_DEEP_LINK,
   VERIFICATION_NOTIFICATION_KEYS,
+  VIEWING_DEEP_LINK,
+  VIEWING_NOTIFICATION_KEYS,
 } from './templates';
 export type { NotificationKey, NotificationLocale, NotificationVars, RenderedNotification } from './templates';

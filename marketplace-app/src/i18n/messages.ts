@@ -1,6 +1,7 @@
 import { chatAm, chatEn } from './chat-messages';
 import { listerAm, listerEn } from './lister-messages';
 import { offerAm, offerEn } from './offer-messages';
+import { viewingAm, viewingEn } from './viewing-messages';
 
 export type Locale = 'en' | 'am';
 
@@ -513,6 +514,7 @@ export const messages = {
     ...listerEn,
     ...chatEn,
     ...offerEn,
+    ...viewingEn,
   },
   am: {
     'tabs.explore': 'አስስ',
@@ -1012,6 +1014,7 @@ export const messages = {
     ...listerAm,
     ...chatAm,
     ...offerAm,
+    ...viewingAm,
   },
 } as const;
 

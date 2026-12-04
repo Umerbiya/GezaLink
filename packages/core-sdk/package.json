@@ -48,6 +48,10 @@
     "./offers": {
       "types": "./src/offers/index.ts",
       "default": "./src/offers/index.ts"
+    },
+    "./viewings": {
+      "types": "./src/viewings/index.ts",
+      "default": "./src/viewings/index.ts"
     }
   },
   "scripts": {

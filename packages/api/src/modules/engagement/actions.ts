@@ -29,6 +29,20 @@ import {
   type ListOffersInput,
   type SubmitOfferInput,
 } from './offers';
+import {
+  cancelViewing,
+  completeViewing,
+  confirmViewing,
+  declineViewing,
+  getViewing,
+  getViewingCalendar,
+  listViewings,
+  markViewingNoShow,
+  requestViewing,
+  rescheduleViewing,
+  type ListViewingsInput,
+  type RequestViewingInput,
+} from './viewings';
 import { listReportedConversations, readReportedConversation, resolveReportedConversation } from './moderation';
 
 const refresh = () => revalidatePath('/admin/moderation/reports');
@@ -104,4 +118,68 @@ export async function rescindOfferAction(input: { id: string; note?: string | nu
     revalidatePath('/dashboard');
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Viewings (S5.3): the member's screens
+// ---------------------------------------------------------------------------------------------
+
+const refreshViewings = () => {
+  revalidatePath('/viewings');
+  revalidatePath('/viewings/received');
+};
+
+export async function requestViewingAction(input: RequestViewingInput) {
+  const result = await runAsSessionActor('requestViewing', (tx, actor) => requestViewing(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+export async function listViewingsAction(input: ListViewingsInput) {
+  return runAsSessionActor('listViewings', (tx, actor) => listViewings(tx, actor, input));
+}
+
+export async function getViewingAction(input: { id: string }) {
+  return runAsSessionActor('getViewing', (tx, actor) => getViewing(tx, actor, input));
+}
+
+export async function confirmViewingAction(input: { id: string; starts_at: string; meeting_note?: string | null }) {
+  const result = await runAsSessionActor('confirmViewing', (tx, actor) => confirmViewing(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+export async function declineViewingAction(input: { id: string; reason?: string | null }) {
+  const result = await runAsSessionActor('declineViewing', (tx, actor) => declineViewing(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+export async function rescheduleViewingAction(input: Parameters<typeof rescheduleViewing>[2]) {
+  const result = await runAsSessionActor('rescheduleViewing', (tx, actor) => rescheduleViewing(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+export async function cancelViewingAction(input: { id: string; reason?: string | null }) {
+  const result = await runAsSessionActor('cancelViewing', (tx, actor) => cancelViewing(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+export async function completeViewingAction(input: { id: string }) {
+  const result = await runAsSessionActor('completeViewing', (tx, actor) => completeViewing(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+export async function markViewingNoShowAction(input: { id: string }) {
+  const result = await runAsSessionActor('markViewingNoShow', (tx, actor) => markViewingNoShow(tx, actor, input));
+  if (!result.error) refreshViewings();
+  return result;
+}
+
+/** The `.ics` text of a confirmed viewing, for the portal's download route (`/api/viewings/<id>/calendar`). */
+export async function getViewingCalendarAction(input: { id: string }) {
+  return runAsSessionActor('getViewingCalendar', (tx, actor) => getViewingCalendar(tx, actor, input));
 }
