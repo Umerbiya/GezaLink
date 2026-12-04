@@ -41,6 +41,9 @@ export const SCHEDULE: ScheduleEntry[] = [
   // v2 S4.5. Every five minutes, two past (the drain has the round ones): a queued Featured boost starts on its date and a boost that ended stops being a status. The run also
   // expires unspent stock (S4.3's entitlement-expiry, folded in) and, in the first run of each hour, refreshes the quality score.
   { cron: '2-57/5 * * * *', targets: [job('boost-expiry')] },
+  // v2 S4.6. Hourly, at minute 7: a period that ended becomes past_due within the hour, and the T-7 / T-1 renewal orders and the month's
+  // credits do not need finer granularity. After order-expiry (minute 0), so an expired renewal order is replaced in the same hour.
+  { cron: '7 * * * *', targets: [job('subscription-cycle')] },
 ];
 
 /** Every job name this table dispatches, for the parity test against `apps/api`. */

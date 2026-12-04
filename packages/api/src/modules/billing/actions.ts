@@ -24,6 +24,14 @@ import { applyBoost, cancelBoost, getBoostPlan, openBoostOrder, type BoostKindVa
 import { cancelOrder, confirmPayment, getOrder, listFinanceQueue, refundOrder, rejectPayment, submitReceipt, type OrderStatusValue } from './orders';
 import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
+import {
+  cancelSubscription,
+  downgradeSubscription,
+  getMyPlan,
+  renewSubscription,
+  subscribe,
+  upgradeSubscription,
+} from './subscriptions';
 
 export async function getCatalogAdminAction() {
   return runAsSessionActor('getCatalogAdmin', (tx, actor) => getCatalogAdmin(tx, actor));
@@ -213,5 +221,50 @@ export async function buyBoostAction(input: { listingId: string; productId: stri
 export async function cancelBoostAction(boostId: string) {
   const result = await runAsSessionActor('cancelBoost', (tx, actor) => cancelBoost(tx, actor, { boost_id: boostId }));
   if (!result.error) revalidatePath('/dashboard');
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// S4.6: the subscriber's own plan. Everything runs as the signed-in user; the service asks `order.create` (to buy) and
+// `subscription.manage` (own) and returns bare codes (`subscription_already_active`, `plan_not_allowed_for_account`, ...).
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function getMyPlanAction() {
+  return runAsSessionActor('getMyPlan', (tx, actor) => getMyPlan(tx, actor));
+}
+
+export async function subscribeAction(input: { planId: string; billingPeriod: 'monthly' | 'yearly' }) {
+  const result = await runAsSessionActor('subscribe', (tx, actor) =>
+    subscribe(tx, actor, { plan_id: input.planId, billing_period: input.billingPeriod }),
+  );
+  if (!result.error) revalidatePath('/dashboard/plan');
+  return result;
+}
+
+export async function renewSubscriptionAction() {
+  const result = await runAsSessionActor('renewSubscription', (tx, actor) => renewSubscription(tx, actor));
+  if (!result.error) revalidatePath('/dashboard/plan');
+  return result;
+}
+
+export async function upgradeSubscriptionAction(input: { planId: string }) {
+  const result = await runAsSessionActor('upgradeSubscription', (tx, actor) => upgradeSubscription(tx, actor, { plan_id: input.planId }));
+  if (!result.error) revalidatePath('/dashboard/plan');
+  return result;
+}
+
+/** `planId: null` takes a waiting downgrade back. */
+export async function downgradeSubscriptionAction(input: { planId: string | null }) {
+  const result = await runAsSessionActor('downgradeSubscription', (tx, actor) =>
+    downgradeSubscription(tx, actor, { plan_id: input.planId }),
+  );
+  if (!result.error) revalidatePath('/dashboard/plan');
+  return result;
+}
+
+/** `cancel: false` takes a cancellation back. */
+export async function cancelSubscriptionAction(input: { cancel: boolean }) {
+  const result = await runAsSessionActor('cancelSubscription', (tx, actor) => cancelSubscription(tx, actor, input));
+  if (!result.error) revalidatePath('/dashboard/plan');
   return result;
 }

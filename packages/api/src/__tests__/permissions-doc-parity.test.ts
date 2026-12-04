@@ -42,6 +42,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'listing.mark_rented_sold / listing.reopen': ['listing.mark_rented_sold', 'listing.reopen'],
   'listing.renew': ['listing.renew'],
   'listing.boost / listing.boost_cancel': ['listing.boost', 'listing.boost_cancel'],
+  'subscription.manage': ['subscription.manage'],
   'listing.approve / listing.reject': ['listing.approve', 'listing.reject'],
   'listing.remove (take-down)': ['listing.remove'],
   'listing.report': ['listing.report'],

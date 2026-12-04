@@ -47,6 +47,7 @@ Source: `docs/nov_30/spec/roles-and-permissions.md` §3 (S1.6). The deviations f
 | contact.reveal_phone | ✓ | – (own) | – | – | – |
 | order.create | ✓ (own, by construction) | ✓ (own, by construction) | – | – | – |
 | order.cancel / payment.submit_receipt | own | own | – | – | – |
+| subscription.manage | own | own | – | – | – |
 | payment.confirm / payment.reject | – | – | – | ✓ | ✓ |
 | payment.refund / entitlement.grant | – | – | – | ✓ | ✓ |
 | invoice.read | own | own | – | ✓ | ✓ |

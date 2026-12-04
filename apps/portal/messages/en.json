@@ -24,7 +24,8 @@
     "browseInventory": "Browse all homes",
     "forOwners": "For owners",
     "trustLine": "Every listing Karta-verified",
-    "getTheApp": "Get the app"
+    "getTheApp": "Get the app",
+    "pricing": "Plans and pricing"
   },
   "home": {
     "heroTitle": "Find your way home.",
@@ -355,7 +356,8 @@
     "editProfile": "Edit profile",
     "phoneLabel": "Phone",
     "emailLabel": "Email",
-    "navMyListings": "My listings"
+    "navMyListings": "My listings",
+    "navMyPlan": "My plan"
   },
   "profileForm": {
     "fullName": "Full name",
@@ -1456,7 +1458,8 @@
       "order_not_found": "We could not find that order.",
       "forbidden": "You cannot do that.",
       "account_suspended": "Your account is suspended, so changes are paused."
-    }
+    },
+    "forPlan": "Pay for your plan"
   },
   "boost": {
     "title": "Boost this listing",
@@ -1520,6 +1523,181 @@
       "product_not_found": "That boost is not on sale.",
       "price_not_set": "That boost has no price yet.",
       "reference_exhausted": "We could not create the order. Please try again."
+    }
+  },
+  "pricing": {
+    "metaTitle": "Plans and pricing",
+    "metaDescription": "Listing plans for owners and agencies on Gezalink. Prices are in birr and include VAT.",
+    "title": "Plans for people who list often",
+    "subtitle": "Keep your listings live and visible for the whole month on one plan. Prices are in birr and include VAT. Listing once? A single posting fee is still available.",
+    "periodLabel": "Billing period",
+    "monthly": "Monthly",
+    "yearly": "Yearly",
+    "save": "Save {percent}%",
+    "perMonth": "per month",
+    "perYear": "per year",
+    "priceNotSet": "Price to be announced",
+    "listings": "{count, plural, one {# listing at a time} other {# listings at a time}}",
+    "credits": "Every month",
+    "premium": "{count, plural, one {# Premium boost} other {# Premium boosts}}",
+    "featured": "{count, plural, one {# Featured boost} other {# Featured boosts}}",
+    "refresh": "{count, plural, one {# Refresh} other {# Refreshes}}",
+    "noCredits": "No boosts included",
+    "stayLive": "Listings on the plan stay live while it is paid",
+    "analytics": "Listing analytics",
+    "support": "Priority support",
+    "memberBadge": "Shows a member badge on your profile while the plan is paid",
+    "forAgencies": "For agency accounts",
+    "choose": "Choose {plan}",
+    "chooseBusy": "Opening your order…",
+    "signIn": "Sign in to choose",
+    "current": "Your plan",
+    "manage": "Manage your plan",
+    "upgrade": "Upgrade",
+    "downgrade": "Switch at the end of your period",
+    "unavailable": "Not on sale for this period yet",
+    "howTitle": "How it works",
+    "how1": "Choose a plan and pay by bank transfer. We confirm most payments within one working day.",
+    "how2": "Your listing places and boost credits are ready as soon as the payment is confirmed.",
+    "how3": "A week before the period ends we open the renewal order for you. If a payment is late your listings stay live for 7 more days.",
+    "emptyTitle": "Plans are not on sale yet",
+    "emptyBody": "You can still post a single listing with a posting fee from your dashboard.",
+    "errors": {
+      "subscription_already_active": "You already have a plan. Manage it from My plan.",
+      "subscription_not_found": "You do not have a plan yet.",
+      "subscription_not_active": "That plan has ended, so it cannot be changed. Choose a plan again.",
+      "subscription_not_upgradable": "That plan is not an upgrade from yours. You can only move to a bigger plan, with the same billing period, once any payment with us is settled.",
+      "subscription_not_downgradable": "That plan is not smaller than yours.",
+      "subscription_plan_mismatch": "That payment is for a different plan from the one you are on. Contact support.",
+      "subscription_order_open": "You already have an order for a plan that is waiting for payment. Finish or cancel it first.",
+      "plan_not_found": "We could not find that plan.",
+      "plan_not_available": "That plan is not on sale right now.",
+      "plan_not_allowed_for_account": "That plan is for a different kind of account. Agency plans need an agency profile.",
+      "product_not_available": "That plan cannot be bought for that period right now. Try the other period or come back later.",
+      "account_suspended": "Your account is suspended, so you cannot change your plan.",
+      "forbidden": "You cannot do that.",
+      "UNAUTHENTICATED": "Sign in to continue.",
+      "generic": "Something went wrong. Try again in a moment."
+    },
+    "emptyAction": "Go to my listings"
+  },
+  "plan": {
+    "metaTitle": "My plan",
+    "title": "My plan",
+    "seePlans": "See plans",
+    "none": {
+      "title": "You are not on a plan",
+      "body": "A plan gives you listing places and boost credits every month, and the listings on it renew with it. You can still post a single listing with a posting fee."
+    },
+    "ended": {
+      "title": "Your plan has ended",
+      "body": "Your plan ended on {date}. Choose a plan to start again."
+    },
+    "status": {
+      "active": "Active",
+      "cancelling": "Ends at the end of this period",
+      "past_due": "Payment overdue"
+    },
+    "billing": {
+      "monthly": "Billed monthly",
+      "yearly": "Billed yearly"
+    },
+    "renewsOn": "Renews on {date} ({days, plural, one {# day} other {# days}} left)",
+    "endsOn": "Ends on {date} ({days, plural, one {# day} other {# days}} left)",
+    "pastDue": {
+      "title": "Your renewal was not paid",
+      "body": "Your listings stay live until {date}. Pay the renewal order before then to keep your plan. After that the plan ends and listings that no plan place covers are paused."
+    },
+    "cancelling": {
+      "title": "Your plan will not renew",
+      "body": "It ends on {date}. Your listings stay live until their own end date. You can take this back until then."
+    },
+    "usage": {
+      "title": "What you have used",
+      "listings": "Listings on your plan",
+      "of": "{used} of {quota} places used",
+      "free": "{count, plural, one {# place free} other {# places free}}",
+      "credits": "Boost credits",
+      "creditsNote": "Credits last for the month they come in and do not roll over.",
+      "premium": "Premium",
+      "featured": "Featured",
+      "refresh": "Refresh",
+      "left": "{count} left",
+      "expires": "until {date}",
+      "none": "none left"
+    },
+    "renewal": {
+      "title": "Renewal",
+      "order": "Renewal order {reference}",
+      "awaiting_payment": "Waiting for your payment",
+      "payment_submitted": "With us for checking",
+      "rejected": "Receipt not accepted: upload a new one",
+      "pay": "Pay renewal",
+      "renewNow": "Open the renewal order",
+      "busy": "Opening…",
+      "note": "Paying keeps the plan running with no gap: the next period starts the day this one ends."
+    },
+    "openOrder": {
+      "title": "An order is waiting",
+      "open": "Open order {reference}"
+    },
+    "change": {
+      "title": "Change plan",
+      "upgradeTitle": "Upgrade",
+      "upgradeNote": "Starts as soon as the payment is confirmed, at the full price. The places you use stay as they are, and the unused part of this period comes back as listing places and boost credits.",
+      "upgrade": "Upgrade to {plan}",
+      "downgradeTitle": "Switch to a smaller plan",
+      "downgradeNote": "Takes effect at the end of this period. Listings above the smaller plan’s places are paused, newest first.",
+      "downgrade": "Switch to {plan}",
+      "pending": "Switching to {plan} on {date}.",
+      "undo": "Keep my plan",
+      "none": "There is no other plan to move to."
+    },
+    "cancel": {
+      "title": "Stop renewing",
+      "body": "The plan keeps working until the end of this period and then ends. Nothing is refunded and nothing ends early.",
+      "action": "Stop renewing at the end of the period",
+      "confirm": "Yes, stop renewing",
+      "keep": "Keep renewing",
+      "undo": "Keep my plan renewing"
+    },
+    "payments": {
+      "title": "Payments",
+      "empty": "No payments yet.",
+      "action": {
+        "start": "Plan started",
+        "renew": "Renewal",
+        "upgrade": "Upgrade"
+      },
+      "period": "{from} to {to}",
+      "order": "Order {reference}",
+      "status": {
+        "confirmed": "Confirmed",
+        "payment_submitted": "Being checked",
+        "awaiting_payment": "Waiting for payment",
+        "rejected": "Receipt rejected",
+        "cancelled": "Cancelled",
+        "expired": "Expired",
+        "refunded": "Refunded"
+      },
+      "note": "Invoices will be added here as soon as they are issued."
+    },
+    "errors": {
+      "subscription_already_active": "You already have a plan. Manage it from My plan.",
+      "subscription_not_found": "You do not have a plan yet.",
+      "subscription_not_active": "That plan has ended, so it cannot be changed. Choose a plan again.",
+      "subscription_not_upgradable": "That plan is not an upgrade from yours. You can only move to a bigger plan, with the same billing period, once any payment with us is settled.",
+      "subscription_not_downgradable": "That plan is not smaller than yours.",
+      "subscription_plan_mismatch": "That payment is for a different plan from the one you are on. Contact support.",
+      "subscription_order_open": "You already have an order for a plan that is waiting for payment. Finish or cancel it first.",
+      "plan_not_found": "We could not find that plan.",
+      "plan_not_available": "That plan is not on sale right now.",
+      "plan_not_allowed_for_account": "That plan is for a different kind of account. Agency plans need an agency profile.",
+      "product_not_available": "That plan cannot be bought for that period right now. Try the other period or come back later.",
+      "account_suspended": "Your account is suspended, so you cannot change your plan.",
+      "forbidden": "You cannot do that.",
+      "UNAUTHENTICATED": "Sign in to continue.",
+      "generic": "Something went wrong. Try again in a moment."
     }
   }
 }

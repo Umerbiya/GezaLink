@@ -38,6 +38,7 @@
     "./public/contact-channels": "./src/public/contact-channels.ts",
     "./public/submit-media": "./src/public/submit-media.ts",
     "./public/tenant-account": "./src/public/tenant-account.ts",
+    "./public/pricing": "./src/public/pricing.ts",
     "./push": "./src/push.ts",
     "./sms": "./src/sms.ts",
     "./email": "./src/email.ts",
@@ -58,7 +59,8 @@
     "./cron/badge-refresh": "./src/cron/badge-refresh.ts",
     "./cron/verification-expiry": "./src/cron/verification-expiry.ts",
     "./cron/order-expiry": "./src/cron/order-expiry.ts",
-    "./cron/boost-expiry": "./src/cron/boost-expiry.ts"
+    "./cron/boost-expiry": "./src/cron/boost-expiry.ts",
+    "./cron/subscription-cycle": "./src/cron/subscription-cycle.ts"
   },
   "scripts": {
     "test": "vitest run",

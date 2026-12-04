@@ -48,7 +48,7 @@ import {
   type ListingRecord,
 } from './queries';
 import {
-  expiryFrom,
+  slotExpiry,
   formatRejection,
   missingForSubmit,
   outcomeFor,
@@ -135,7 +135,7 @@ async function move(
 async function review(
   tx: Tx,
   entered: DoorResult,
-  opts: { trigger: 'submit' | 'resubmit' | 'renew'; slotDays: number },
+  opts: { trigger: 'submit' | 'resubmit' | 'renew'; slotDays: number; expiresAt?: Date },
 ): Promise<DoorResult> {
   const outcome: ReviewOutcome = await reviewInPending(tx, entered.id, opts);
   const after = outcome.auto_published ? await findListing(tx, entered.id) : null;
@@ -216,7 +216,7 @@ export async function submitListing(tx: Tx, actor: Actor, input: { id: string; d
   const slot = await takeSlot(tx, rec);
   if (slot === 'needs_payment') return awaitPayment(tx, actor, rec, input.duration_days, trigger);
   const entered = await move(tx, rec, 'pending_review');
-  return review(tx, entered, { trigger, slotDays: slot.durationDays });
+  return review(tx, entered, { trigger, slotDays: slot.durationDays, expiresAt: slotExpiry(slot, new Date()) });
 }
 
 /**
@@ -345,10 +345,10 @@ export async function renewListing(tx: Tx, actor: Actor, input: { id: string; du
   const slot = await takeSlot(tx, rec);
   if (slot === 'needs_payment') return awaitPayment(tx, actor, rec, input.duration_days, 'renew');
   if (await contentUnchangedSinceReview(tx, rec.id)) {
-    return move(tx, rec, 'active', { expiresAt: expiryFrom(new Date(), slot.durationDays) });
+    return move(tx, rec, 'active', { expiresAt: slotExpiry(slot, new Date()) });
   }
   const entered = await move(tx, rec, 'pending_review');
-  return review(tx, entered, { trigger: 'renew', slotDays: slot.durationDays });
+  return review(tx, entered, { trigger: 'renew', slotDays: slot.durationDays, expiresAt: slotExpiry(slot, new Date()) });
 }
 
 /** Any non-terminal -> archived: the lister deletes it. The listing disappears from the lister's own list too. */
@@ -378,7 +378,7 @@ export async function approveListing(tx: Tx, actor: Actor, input: { id: string }
   assertCan(actor, 'listing.approve', { listingOwnerId: rec.owner_id });
   requireFrom(rec, ['pending_review']);
   const slot = await billing.attachedListingSlot(tx, rec.id);
-  const result = await move(tx, rec, 'active', { expiresAt: expiryFrom(new Date(), slot.durationDays) });
+  const result = await move(tx, rec, 'active', { expiresAt: slotExpiry(slot, new Date()) });
   await notifyLister(tx, rec.id, 'listing.approved', {});
   return result;
 }
@@ -462,7 +462,7 @@ export async function onOrderConfirmed(
   const slot = await billing.attachedListingSlot(tx, rec.id);
   if (trigger === 'renew' && (await contentUnchangedSinceReview(tx, rec.id))) {
     const rows = await tx.$queryRaw<{ published: boolean }[]>`
-      SELECT public._publish_renewed_listing(${rec.id}::uuid, ${expiryFrom(new Date(), slot.durationDays)}::timestamptz) AS published`;
+      SELECT public._publish_renewed_listing(${rec.id}::uuid, ${slotExpiry(slot, new Date())}::timestamptz) AS published`;
     if (rows[0]?.published === true) {
       const after = await findListing(tx, rec.id);
       return {
@@ -473,7 +473,7 @@ export async function onOrderConfirmed(
       };
     }
   }
-  return review(tx, current, { trigger, slotDays: slot.durationDays });
+  return review(tx, current, { trigger, slotDays: slot.durationDays, expiresAt: slotExpiry(slot, new Date()) });
 }
 
 /**

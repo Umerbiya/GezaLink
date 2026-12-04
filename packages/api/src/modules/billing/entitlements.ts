@@ -2,7 +2,7 @@
  * `billing` — entitlements, the one gate for anything paid (S4.3, spec monetization §3, decisions D8 and D19).
  *
  * Everything that costs money ends up here as a row: a confirmed order mints the stock it bought (`_move_order` calls
- * `_mint_order_entitlements` in its own transaction), Admin and Finance can grant stock (`grant`), a subscription period will mint
+ * `_mint_order_entitlements` in its own transaction), Admin and Finance can grant stock (`grant`), a subscription period mints
  * its quota and credits (S4.6), and the S2.3 migration recorded a slot for every listing that was live at the cut-over. The listing
  * and boost code never look at orders or prices: they ask for a slot or a boost and are handed one, or refused.
  *
@@ -51,6 +51,11 @@ export interface ListingSlot {
   durationDays: number;
   /** The entitlement row; `null` only for the approval fallback of a listing that holds none (see `attachedListingSlot`). */
   entitlementId: string | null;
+  /**
+   * The moment the slot runs out when that is the plan's, not a count of days from now: a `subscription` slot lasts to the end of the
+   * period (S4.6), so a listing it backs is dated to it. `null` for every other source, which is dated `now + durationDays`.
+   */
+  endsAt: Date | null;
 }
 
 /** The listing facts a slot needs. The door re-reads category and purpose from the listing row itself. */
@@ -147,6 +152,14 @@ interface SlotRow {
   duration_days: number;
 }
 
+/** A subscription slot's end (its `valid_until`, kept equal to the subscription's `current_period_end`); `null` for any other source. */
+async function slotEnd(tx: Tx, source: EntitlementSourceValue, entitlementId: string | null): Promise<Date | null> {
+  if (source !== 'subscription' || !entitlementId) return null;
+  // through a function: a moderator dates the listing at approval and cannot read another user's stock
+  const rows = await tx.$queryRaw<{ valid_until: Date | null }[]>`SELECT public._entitlement_valid_until(${entitlementId}::uuid) AS valid_until`;
+  return rows[0]?.valid_until ?? null;
+}
+
 async function freeWindowDays(tx: Tx): Promise<number> {
   const rows = await tx.$queryRaw<{ d: number }[]>`SELECT public._cfg('free_window_duration_days')::integer AS d`;
   return rows[0]?.d ?? DEFAULT_SLOT_DAYS;
@@ -175,7 +188,12 @@ export async function consumeListingSlot(tx: Tx, listing: SlotListing): Promise<
       SELECT entitlement_id, source, duration_days FROM public._consume_listing_slot(${listing.id}::uuid)`;
     const row = rows[0];
     if (!row) throw new DomainError('listing_slot_unavailable');
-    return { source: row.source, durationDays: row.duration_days, entitlementId: row.entitlement_id };
+    return {
+      source: row.source,
+      durationDays: row.duration_days,
+      entitlementId: row.entitlement_id,
+      endsAt: await slotEnd(tx, row.source, row.entitlement_id),
+    };
   });
 }
 
@@ -191,8 +209,10 @@ export async function attachedListingSlot(tx: Tx, listingId: string): Promise<Li
   const rows = await tx.$queryRaw<SlotRow[]>`
     SELECT entitlement_id, source, duration_days FROM public._attached_listing_slot(${listingId}::uuid)`;
   const row = rows[0];
-  if (row) return { source: row.source, durationDays: row.duration_days, entitlementId: row.entitlement_id };
-  return { source: 'grant', durationDays: await freeWindowDays(tx), entitlementId: null };
+  if (row) {
+    return { source: row.source, durationDays: row.duration_days, entitlementId: row.entitlement_id, endsAt: await slotEnd(tx, row.source, row.entitlement_id) };
+  }
+  return { source: 'grant', durationDays: await freeWindowDays(tx), entitlementId: null, endsAt: null };
 }
 
 /**
@@ -330,10 +350,11 @@ export async function expireDue(db: Pick<Tx, '$queryRaw'>): Promise<{ expired: n
 
 /**
  * Does `profileId` hold an active subscription (Pro or Agency, decision D9)? Read by the auto-publish rule (spec
- * `listing-lifecycle.md` §2). STUB until S4.6: there is no `subscriptions` table, so nobody does, and auto-publish today rests on
- * the trust badges alone.
+ * `listing-lifecycle.md` §2). An ACTIVE subscription only: a past_due one (a late payment, in grace) does not count, the same
+ * rule as the member badge. Answered by SQL `_has_active_subscription`, which a lister and a moderator may both ask.
  */
-export async function hasActiveSubscription(_tx: Tx, _profileId: string): Promise<boolean> {
+export async function hasActiveSubscription(tx: Tx, profileId: string): Promise<boolean> {
   // permissions: n/a — internal seam, called by modules/listings after its own assertCan.
-  return false;
+  const rows = await tx.$queryRaw<{ active: boolean }[]>`SELECT public._has_active_subscription(${profileId}::uuid) AS active`;
+  return rows[0]?.active === true;
 }

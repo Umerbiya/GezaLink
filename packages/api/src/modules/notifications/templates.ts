@@ -38,12 +38,20 @@ export const VERIFICATION_NOTIFICATION_KEYS = [
   'verification.expired',
 ] as const;
 export const BOOST_NOTIFICATION_KEYS = ['boost.started', 'boost.ending', 'boost.cancelled'] as const;
+export const SUBSCRIPTION_NOTIFICATION_KEYS = [
+  'subscription.renewal_due',
+  'subscription.past_due',
+  'subscription.lapsed',
+  'subscription.cancelled',
+] as const;
 export const NOTIFICATION_KEYS = [
   ...LISTING_NOTIFICATION_KEYS,
   ...VERIFICATION_NOTIFICATION_KEYS,
   ...ORDER_NOTIFICATION_KEYS,
   ...BOOST_NOTIFICATION_KEYS,
+  ...SUBSCRIPTION_NOTIFICATION_KEYS,
 ] as const;
+export type SubscriptionNotificationKey = (typeof SUBSCRIPTION_NOTIFICATION_KEYS)[number];
 export type BoostNotificationKey = (typeof BOOST_NOTIFICATION_KEYS)[number];
 export type ListingNotificationKey = (typeof LISTING_NOTIFICATION_KEYS)[number];
 export type OrderNotificationKey = (typeof ORDER_NOTIFICATION_KEYS)[number];
@@ -112,6 +120,14 @@ const BOOST_VARS = {
   'boost.cancelled': z.object({ listing_title: title, kind: boostKind, days: z.number().int().min(0).max(365) }),
 } as const satisfies Record<BoostNotificationKey, z.ZodTypeAny>;
 
+// The subscription notices (S4.6). They name no plan: the plan page is one tap away and a name would need both languages in the variables.
+const SUBSCRIPTION_VARS = {
+  'subscription.renewal_due': z.object({ days: z.number().int().min(1).max(7) }),
+  'subscription.past_due': z.object({ grace_days: z.number().int().min(1).max(30) }),
+  'subscription.lapsed': z.object({ paused: z.number().int().min(0).max(100000) }),
+  'subscription.cancelled': z.object({}),
+} as const satisfies Record<SubscriptionNotificationKey, z.ZodTypeAny>;
+
 export type NotificationVars<K extends NotificationKey> = K extends ListingNotificationKey
   ? z.infer<(typeof VARS)[K]>
   : K extends VerificationNotificationKey
@@ -120,7 +136,9 @@ export type NotificationVars<K extends NotificationKey> = K extends ListingNotif
       ? z.infer<(typeof ORDER_VARS)[K]>
       : K extends BoostNotificationKey
         ? z.infer<(typeof BOOST_VARS)[K]>
-        : never;
+        : K extends SubscriptionNotificationKey
+          ? z.infer<(typeof SUBSCRIPTION_VARS)[K]>
+          : never;
 
 // ---------------------------------------------------------------------------------------------
 // Copy
@@ -231,6 +249,10 @@ function isListingKey(value: string): value is ListingNotificationKey {
 
 function isBoostKey(value: string): value is BoostNotificationKey {
   return (BOOST_NOTIFICATION_KEYS as readonly string[]).includes(value);
+}
+
+function isSubscriptionKey(value: string): value is SubscriptionNotificationKey {
+  return (SUBSCRIPTION_NOTIFICATION_KEYS as readonly string[]).includes(value);
 }
 
 function isOrderKey(value: string): value is OrderNotificationKey {
@@ -351,6 +373,71 @@ function boostCopy(key: BoostNotificationKey, locale: NotificationLocale, vars: 
 
 /** A boost notice opens the listing's own screen, where the Boost sheet is. */
 export const BOOST_DEEP_LINK = (listingId: string): string => `/owner/${listingId}`;
+
+// ---------------------------------------------------------------------------------------------
+// Subscription copy (S4.6)
+// ---------------------------------------------------------------------------------------------
+
+function subscriptionCopy(key: SubscriptionNotificationKey, locale: NotificationLocale, vars: Record<string, unknown>): { title: string; body: string } {
+  const days = typeof vars.days === 'number' ? vars.days : 0;
+  const grace = typeof vars.grace_days === 'number' ? vars.grace_days : 0;
+  const paused = typeof vars.paused === 'number' ? vars.paused : 0;
+  if (locale === 'en') {
+    switch (key) {
+      case 'subscription.renewal_due':
+        return {
+          title: days === 1 ? 'Your plan renews tomorrow' : `Your plan renews in ${days} days`,
+          body: 'Pay the renewal order to keep your plan without a gap. The new period starts the day this one ends.',
+        };
+      case 'subscription.past_due':
+        return {
+          title: 'Your plan payment is overdue',
+          body: `Your plan period ended and the renewal was not paid. Your listings stay live for ${grace} more days. Pay the renewal order to keep your plan.`,
+        };
+      case 'subscription.lapsed':
+        return {
+          title: 'Your plan has ended',
+          body:
+            paused > 0
+              ? `Your plan ended because the renewal was not paid. ${paused} of your listings were paused. Renew them with a posting fee, or start a plan again.`
+              : 'Your plan ended because the renewal was not paid. Listings that no plan slot covers will expire. Start a plan again, or renew them with a posting fee.',
+        };
+      case 'subscription.cancelled':
+        return {
+          title: 'Your plan has ended',
+          body: 'Your plan ended as you asked. Your listings stay live until their own end date. You can start a plan again at any time.',
+        };
+    }
+  }
+  switch (key) {
+    case 'subscription.renewal_due':
+      return {
+        title: days === 1 ? 'ዕቅድዎ ነገ ይታደሳል' : `ዕቅድዎ በ${days} ቀናት ውስጥ ይታደሳል`,
+        body: 'ያለ ክፍተት ዕቅድዎን ለማቆየት የእድሳት ትዕዛዙን ይክፈሉ። አዲሱ ጊዜ የዚህ ጊዜ በሚያበቃበት ቀን ይጀምራል።',
+      };
+    case 'subscription.past_due':
+      return {
+        title: 'የዕቅድዎ ክፍያ ዘግይቷል',
+        body: `የዕቅድዎ ጊዜ አብቅቷል፤ እድሳቱም አልተከፈለም። ዝርዝሮችዎ ለተጨማሪ ${grace} ቀናት ክፍት ሆነው ይቆያሉ። ዕቅድዎን ለማቆየት የእድሳት ትዕዛዙን ይክፈሉ።`,
+      };
+    case 'subscription.lapsed':
+      return {
+        title: 'ዕቅድዎ አብቅቷል',
+        body:
+          paused > 0
+            ? `እድሳቱ ስላልተከፈለ ዕቅድዎ አብቅቷል። ከዝርዝሮችዎ ${paused} ታግደዋል። በዝርዝር ክፍያ ያድሷቸው፣ ወይም ዕቅድ እንደገና ይጀምሩ።`
+            : 'እድሳቱ ስላልተከፈለ ዕቅድዎ አብቅቷል። በዕቅድ ቦታ ያልተሸፈኑ ዝርዝሮች ጊዜያቸው ያበቃል። ዕቅድ እንደገና ይጀምሩ፣ ወይም በዝርዝር ክፍያ ያድሷቸው።',
+      };
+    case 'subscription.cancelled':
+      return {
+        title: 'ዕቅድዎ አብቅቷል',
+        body: 'እንደጠየቁት ዕቅድዎ አብቅቷል። ዝርዝሮችዎ እስከ ራሳቸው የመጨረሻ ቀን ድረስ ክፍት ሆነው ይቆያሉ። በማንኛውም ጊዜ ዕቅድ እንደገና መጀመር ይችላሉ።',
+      };
+  }
+}
+
+/** Every plan notice opens the plan page (`/plan` on mobile). The entity is the subscription; a client drops a link it does not know. */
+export const SUBSCRIPTION_DEEP_LINK = '/plan';
 
 // ---------------------------------------------------------------------------------------------
 // Verification copy (S3.4)
@@ -524,6 +611,10 @@ export function renderNotification(
   if (isBoostKey(key)) {
     const parsed = BOOST_VARS[key].parse(vars) as Record<string, unknown>;
     return { ...boostCopy(key, locale, parsed), deep_link: BOOST_DEEP_LINK(entityId) };
+  }
+  if (isSubscriptionKey(key)) {
+    const parsed = SUBSCRIPTION_VARS[key].parse(vars) as Record<string, unknown>;
+    return { ...subscriptionCopy(key, locale, parsed), deep_link: SUBSCRIPTION_DEEP_LINK };
   }
   if (!isListingKey(key)) {
     const parsed = VERIFICATION_VARS[key].parse(vars) as Record<string, unknown>;

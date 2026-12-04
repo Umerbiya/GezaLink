@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, User, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, User, Crown, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean }[] = [
+const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean; excludes?: string }[] = [
   { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
-  { href: '/dashboard', labelKey: 'navMyListings', icon: Home },
+  { href: '/dashboard', labelKey: 'navMyListings', icon: Home, excludes: '/dashboard/plan' },
+  { href: '/dashboard/plan', labelKey: 'navMyPlan', icon: Crown },
   { href: '/offers', labelKey: 'navOffers', icon: Tag },
   { href: '/appointments', labelKey: 'navViewings', icon: Calendar },
   { href: '/notifications', labelKey: 'navNotifications', icon: Bell },
@@ -43,9 +44,11 @@ export function AccountNav() {
         className="-mx-1 flex gap-1 overflow-x-auto px-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
       >
         {ITEMS.map((item) => {
-          const active = item.exact
-            ? pathname === item.href
-            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active =
+            (item.exact
+              ? pathname === item.href
+              : pathname === item.href || pathname.startsWith(`${item.href}/`)) &&
+            !(item.excludes && (pathname === item.excludes || pathname.startsWith(`${item.excludes}/`)));
           return (
             <li key={item.href} className="shrink-0">
               <Link

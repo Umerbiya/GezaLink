@@ -1,0 +1,24 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+import { getMyPlanAction } from '@Gezalink/api/modules/billing/actions';
+import { getPricing } from '@Gezalink/api/public/pricing';
+import { PlanView } from '@/components/plan/plan-view';
+import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'plan' });
+  return { title: pageTitle(t('metaTitle')), robots: PRIVATE_ROBOTS };
+}
+
+/** The signed-in user's plan (S4.6): what it is, what is used, when it renews, what to pay, and the ways to change or stop it. */
+export default async function MyPlanPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  const [mine, pricing] = await Promise.all([getMyPlanAction(), getPricing()]);
+  if (mine.error?.code === 'UNAUTHENTICATED') redirect(`/${locale}?signin=1&redirect=/dashboard/plan`);
+  if (mine.error) throw new Error(`my plan: ${mine.error.message}`);
+  return <PlanView plan={mine.data} plans={pricing.error ? [] : pricing.data.plans} />;
+}

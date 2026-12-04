@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 55 keys (the 52 of spec §3, `agency.manage` (S3.5) and the two boost keys (S4.5)), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(55);
+  it('has the 56 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5) and `subscription.manage` (S4.6)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(56);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -165,6 +165,7 @@ const CASES: Record<Action, Case> = {
 
   'order.create': { allow: { who: 'a user', actor: U }, deny: staffOn(F) },
   'order.cancel': { allow: { who: 'the buyer', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },
+  'subscription.manage': { allow: { who: 'the subscriber', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },
   'payment.submit_receipt': { allow: { who: 'the buyer', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },
   'payment.confirm': FIN_OR_ADMIN,
   'payment.reject': FIN_OR_ADMIN,
@@ -278,7 +279,7 @@ describe('sweeps', () => {
       'listing.mark_rented_sold', 'listing.reopen', 'listing.renew', 'listing.report', 'verification.submit', 'agency.manage',
       'conversation.start', 'message.send', 'user.block', 'offer.submit', 'offer.withdraw', 'offer.counter',
       'offer.accept', 'offer.decline', 'viewing.request', 'viewing.cancel', 'viewing.confirm', 'viewing.decline',
-      'viewing.reschedule', 'contact.reveal_phone', 'order.create', 'order.cancel', 'payment.submit_receipt',
+      'viewing.reschedule', 'contact.reveal_phone', 'order.create', 'order.cancel', 'subscription.manage', 'payment.submit_receipt',
     ];
     for (const staff of [M, F, A]) {
       for (const action of userOnly) {

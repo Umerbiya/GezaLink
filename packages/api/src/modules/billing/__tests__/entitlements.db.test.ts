@@ -691,6 +691,8 @@ d('an order mints its stock', () => {
   it('confirming mints a slot per unit with the product’s category, purpose and duration, boosts, and refresh packs; a subscription mints nothing here', () =>
     inWorld(async (w) => {
       const [buyer, financeId] = [await w.lister(), await w.profile('finance')];
+      // the subscription line starts a plan on confirmation (S4.6), and a plan is for an individual or an agency account
+      await w.rows(`UPDATE profiles SET account_type = 'individual' WHERE id = $1::uuid`, buyer);
       const { orderId } = await submittedOrder(w, buyer, [
         { code: 'posting_fee_sale_commercial_90d', quantity: 2 },
         { code: 'boost_premium_14d' },
@@ -716,6 +718,8 @@ d('an order mints its stock', () => {
         `SELECT g.actor_id, g.note FROM entitlement_ledger g JOIN entitlements e ON e.id = g.entitlement_id WHERE e.user_id = $1::uuid`, buyer);
       expect(ledger).toHaveLength(14);
       expect(ledger.every((l) => l.actor_id === finance.id && l.note === 'order MNT222')).toBe(true);
+      // the plan with TBD terms (decision Q1) starts, and gives no stock: the order itself minted nothing for it
+      expect((await w.one<{ n: number }>(`SELECT count(*)::int AS n FROM subscriptions WHERE user_id = $1::uuid AND status = 'active'`, buyer)).n).toBe(1);
     }));
 
   it('is idempotent: a second confirm and a second mint add nothing (the guard first, UNIQUE (item, ordinal) behind it)', () =>

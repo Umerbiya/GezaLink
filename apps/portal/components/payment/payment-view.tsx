@@ -93,6 +93,7 @@ export function PaymentView({ data }: { data: PaymentData }) {
       <header>
         <h1 className="text-2xl font-bold heading-1 sm:text-3xl">{t('title')}</h1>
         {listing && <p className="mt-1 text-sm text-muted-foreground">{t('forListing', { title: listing.title })}</p>}
+        {!listing && order.items.some((i) => i.product_kind === 'subscription') && <p className="mt-1 text-sm text-muted-foreground">{t('forPlan')}</p>}
       </header>
 
       <Alert variant={order.status === 'rejected' ? 'destructive' : undefined} role="status">

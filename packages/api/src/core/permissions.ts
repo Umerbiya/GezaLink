@@ -307,6 +307,9 @@ const MATRIX = {
   'order.cancel':
     row('order.cancel / payment.submit_receipt', 'write',
       [note(OWN, 'own'),                                   note(OWN, 'own'), NO,            NO,       NO]),
+  'subscription.manage':
+    row('subscription.manage', 'write',
+      [note(OWN, 'own'),                                   note(OWN, 'own'), NO,            NO,       NO]),
   'payment.submit_receipt':
     row('order.cancel / payment.submit_receipt', 'write',
       [note(OWN, 'own'),                                   note(OWN, 'own'), NO,            NO,       NO]),

@@ -223,6 +223,7 @@ model Profile {
   orders                 Order[]               @relation("OrderBuyer")
   orders_confirmed       Order[]               @relation("OrderConfirmer")
   entitlements           Entitlement[]
+  subscriptions          Subscription[]
   spot_checks_reviewed   ListingSpotCheck[]
 
   user_favorites  UserFavorite[]
@@ -966,6 +967,8 @@ model Plan {
   updated_at                DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
   products                  CatalogProduct[]
   order_items               OrderItem[]
+  subscriptions             Subscription[]   @relation("SubscriptionPlan")
+  pending_subscriptions     Subscription[]   @relation("SubscriptionPendingPlan")
 
   @@map("plans")
   @@schema("public")
@@ -1094,21 +1097,23 @@ model Order {
 
 // One line, pinned to the `catalog_prices` row it was quoted at (spec §1), so a later price change never rewrites it.
 model OrderItem {
-  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  order_id          String             @db.Uuid
-  order             Order              @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  price_id          String             @db.Uuid
-  price             CatalogPrice       @relation(fields: [price_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  product_kind      CatalogProductKind
-  quantity          Int
-  unit_amount       Decimal            @db.Decimal(15, 2)
-  target_listing_id String?            @db.Uuid
-  target_listing    Listing?           @relation(fields: [target_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  target_plan_id    String?            @db.Uuid
-  target_plan       Plan?              @relation(fields: [target_plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  meta              Json               @default("{}")
-  created_at        DateTime           @default(now()) @db.Timestamptz(6)
-  entitlements      Entitlement[]
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  order_id             String               @db.Uuid
+  order                Order                @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  price_id             String               @db.Uuid
+  price                CatalogPrice         @relation(fields: [price_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  product_kind         CatalogProductKind
+  quantity             Int
+  unit_amount          Decimal              @db.Decimal(15, 2)
+  target_listing_id    String?              @db.Uuid
+  target_listing       Listing?             @relation(fields: [target_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  target_plan_id       String?              @db.Uuid
+  target_plan          Plan?                @relation(fields: [target_plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  meta                 Json                 @default("{}")
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  entitlements         Entitlement[]
+  subscriptions        Subscription[]
+  subscription_payment SubscriptionPayment?
 
   @@index([order_id])
   @@map("order_items")
@@ -1590,7 +1595,7 @@ enum EntitlementStatus {
 // Created by an order confirmation, a staff grant, a subscription period or the migration; consumed by the listing and boost
 // code. Never written by a Prisma `create` / `update`: the SQL doors (`_grant_entitlement`, `_consume_listing_slot`,
 // `_consume_boost`, `_release_listing_slot`, `_expire_entitlements`, `_mint_order_entitlements`) are the only writers, and the
-// guard trigger (entity `entitlement`) checks every status edge. `subscription_id` has no relation until S4.6.
+// guard trigger (entity `entitlement`) checks every status edge. `subscription_id` is the subscription that minted it (S4.6).
 model Entitlement {
   id                     String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id                String              @db.Uuid
@@ -1604,6 +1609,7 @@ model Entitlement {
   source_order_item      OrderItem?          @relation(fields: [source_order_item_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
   source_ordinal         Int                 @default(1)
   subscription_id        String?             @db.Uuid
+  subscription           Subscription?       @relation(fields: [subscription_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   status                 EntitlementStatus   @default(available)
   consumed_by_listing_id String?             @db.Uuid
   consumed_by_listing    Listing?            @relation(fields: [consumed_by_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
@@ -1686,5 +1692,73 @@ model EntitlementLedger {
 
   @@index([entitlement_id, at])
   @@map("entitlement_ledger")
+  @@schema("public")
+}
+
+// ============================================================================
+// BILLING: SUBSCRIPTIONS (S4.6, spec monetization §5)
+// ============================================================================
+
+enum SubscriptionStatus {
+  active
+  past_due
+  lapsed
+  cancelled
+
+  @@schema("public")
+}
+
+/// A user's plan. One live (active or past_due) row per user (partial unique index `subscriptions_one_live_per_user`). Written only by
+/// the SQL doors of the S4.6 migration; status moves under the guard entity `subscription`. `current_period_end` is the paid-through date
+/// and what a backed listing's `expires_at` follows. A badge is derived from an ACTIVE row, never stored.
+model Subscription {
+  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                 String                @db.Uuid
+  user                    Profile               @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  plan_id                 String                @db.Uuid
+  plan                    Plan                  @relation("SubscriptionPlan", fields: [plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  /// A downgrade waiting for `pending_plan_at` (the period end it was asked at).
+  pending_plan_id         String?               @db.Uuid
+  pending_plan            Plan?                 @relation("SubscriptionPendingPlan", fields: [pending_plan_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  pending_plan_at         DateTime?             @db.Timestamptz(6)
+  billing_period          BillingPeriod
+  status                  SubscriptionStatus    @default(active)
+  current_period_start    DateTime              @db.Timestamptz(6)
+  current_period_end      DateTime              @db.Timestamptz(6)
+  /// The end of the last month boost credits were minted for.
+  credits_window_end      DateTime              @db.Timestamptz(6)
+  grace_until             DateTime?             @db.Timestamptz(6)
+  cancel_at_period_end    Boolean               @default(false)
+  order_item_id           String?               @db.Uuid
+  order_item              OrderItem?            @relation(fields: [order_item_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  renewal_notified_7d_for DateTime?             @db.Timestamptz(6)
+  renewal_notified_1d_for DateTime?             @db.Timestamptz(6)
+  ended_at                DateTime?             @db.Timestamptz(6)
+  end_reason              String?
+  created_at              DateTime              @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at              DateTime              @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  entitlements            Entitlement[]
+  payments                SubscriptionPayment[]
+
+  @@index([status, current_period_end])
+  @@index([user_id, created_at(sort: Desc)])
+  @@map("subscriptions")
+  @@schema("public")
+}
+
+/// Which order line started, extended or upgraded which subscription. UNIQUE per order line: confirming twice applies once.
+model SubscriptionPayment {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subscription_id String       @db.Uuid
+  subscription    Subscription @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  order_item_id   String       @unique @db.Uuid
+  order_item      OrderItem    @relation(fields: [order_item_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  action          String
+  period_from     DateTime     @db.Timestamptz(6)
+  period_to       DateTime     @db.Timestamptz(6)
+  created_at      DateTime     @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([subscription_id, created_at(sort: Desc)])
+  @@map("subscription_payments")
   @@schema("public")
 }

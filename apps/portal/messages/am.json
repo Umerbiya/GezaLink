@@ -24,7 +24,8 @@
     "browseInventory": "ሁሉንም ቤቶች ያስሱ",
     "forOwners": "ለባለቤቶች",
     "trustLine": "እያንዳንዱ ማስታወቂያ በካርታ የተረጋገጠ",
-    "getTheApp": "መተግበሪያውን ያውርዱ"
+    "getTheApp": "መተግበሪያውን ያውርዱ",
+    "pricing": "ዕቅዶችና ዋጋ"
   },
   "home": {
     "heroTitle": "የሚቀጥለውን ቤትዎን ያግኙ።",
@@ -355,7 +356,8 @@
     "editProfile": "መገለጫ አስተካክል",
     "phoneLabel": "ስልክ",
     "emailLabel": "ኢሜል",
-    "navMyListings": "የእኔ ዝርዝሮች"
+    "navMyListings": "የእኔ ዝርዝሮች",
+    "navMyPlan": "ዕቅዴ"
   },
   "profileForm": {
     "fullName": "ሙሉ ስም",
@@ -1456,7 +1458,8 @@
       "order_not_found": "ያንን ትዕዛዝ ማግኘት አልቻልንም።",
       "forbidden": "ይህን ማድረግ አይችሉም።",
       "account_suspended": "መለያዎ ስለታገደ ለውጦች ተቋርጠዋል።"
-    }
+    },
+    "forPlan": "ለዕቅድዎ ይክፈሉ"
   },
   "boost": {
     "title": "ይህን ዝርዝር ያስተዋውቁ",
@@ -1520,6 +1523,181 @@
       "product_not_found": "ይህ ማስተዋወቂያ ለሽያጭ አልቀረበም።",
       "price_not_set": "ይህ ማስተዋወቂያ ገና ዋጋ የለውም።",
       "reference_exhausted": "ትዕዛዙን መፍጠር አልቻልንም። እባክዎ እንደገና ይሞክሩ።"
+    }
+  },
+  "pricing": {
+    "metaTitle": "ዕቅዶችና ዋጋ",
+    "metaDescription": "ለባለቤቶችና ለኤጀንሲዎች በ Gezalink ላይ የሚገኙ የዝርዝር ዕቅዶች። ዋጋዎች በብር ሲሆኑ ተ.እ.ታ ያካትታሉ።",
+    "title": "ብዙ ጊዜ ለሚዘረዝሩ ሰዎች ዕቅዶች",
+    "subtitle": "ዝርዝሮችዎን ለወሩ በሙሉ ክፍት እና ታይነት ያላቸው በአንድ ዕቅድ ያቆዩ። ዋጋዎች በብር ሲሆኑ ተ.እ.ታ ያካትታሉ። አንድ ጊዜ ብቻ ነው የሚዘረዝሩት? የአንድ ዝርዝር ክፍያ አሁንም ይገኛል።",
+    "periodLabel": "የክፍያ ጊዜ",
+    "monthly": "ወርሃዊ",
+    "yearly": "ዓመታዊ",
+    "save": "{percent}% ይቆጥቡ",
+    "perMonth": "በወር",
+    "perYear": "በዓመት",
+    "priceNotSet": "ዋጋው ይፋ ይደረጋል",
+    "listings": "{count, plural, one {በአንድ ጊዜ # ዝርዝር} other {በአንድ ጊዜ # ዝርዝሮች}}",
+    "credits": "በየወሩ",
+    "premium": "{count, plural, one {# የፕሪሚየም ማስተዋወቂያ} other {# የፕሪሚየም ማስተዋወቂያዎች}}",
+    "featured": "{count, plural, one {# የተመራጭ ማስተዋወቂያ} other {# የተመራጭ ማስተዋወቂያዎች}}",
+    "refresh": "{count, plural, one {# ማደስ} other {# ጊዜ ማደስ}}",
+    "noCredits": "ማስተዋወቂያ አይካተትም",
+    "stayLive": "በዕቅዱ ላይ ያሉ ዝርዝሮች ዕቅዱ እስከተከፈለ ድረስ ክፍት ሆነው ይቆያሉ",
+    "analytics": "የዝርዝር ትንታኔ",
+    "support": "ቅድሚያ የሚሰጠው ድጋፍ",
+    "memberBadge": "ዕቅዱ እስከተከፈለ ድረስ በመገለጫዎ ላይ የአባልነት ምልክት ያሳያል",
+    "forAgencies": "ለኤጀንሲ መለያዎች",
+    "choose": "{plan} ይምረጡ",
+    "chooseBusy": "ትዕዛዝዎ እየተከፈተ ነው…",
+    "signIn": "ለመምረጥ ይግቡ",
+    "current": "የእርስዎ ዕቅድ",
+    "manage": "ዕቅድዎን ያስተዳድሩ",
+    "upgrade": "ያሳድጉ",
+    "downgrade": "በጊዜው መጨረሻ ይቀይሩ",
+    "unavailable": "ለዚህ ጊዜ እስካሁን አይሸጥም",
+    "howTitle": "እንዴት እንደሚሰራ",
+    "how1": "ዕቅድ ይምረጡ እና በባንክ ዝውውር ይክፈሉ። አብዛኛውን ክፍያ በአንድ የሥራ ቀን ውስጥ እናረጋግጣለን።",
+    "how2": "ክፍያው እንደተረጋገጠ የዝርዝር ቦታዎችዎና የማስተዋወቂያ ክሬዲቶችዎ ዝግጁ ይሆናሉ።",
+    "how3": "ጊዜው ከማብቃቱ አንድ ሳምንት በፊት የእድሳት ትዕዛዙን እንከፍትልዎታለን። ክፍያ ቢዘገይ ዝርዝሮችዎ ለ7 ተጨማሪ ቀናት ክፍት ሆነው ይቆያሉ።",
+    "emptyTitle": "ዕቅዶች እስካሁን አይሸጡም",
+    "emptyBody": "አሁንም ከዳሽቦርድዎ በዝርዝር ክፍያ አንድ ዝርዝር መለጠፍ ይችላሉ።",
+    "errors": {
+      "subscription_already_active": "አስቀድመው ዕቅድ አለዎት። ከ«ዕቅዴ» ያስተዳድሩት።",
+      "subscription_not_found": "እስካሁን ዕቅድ የለዎትም።",
+      "subscription_not_active": "ያ ዕቅድ አብቅቷል፤ ስለዚህ መቀየር አይቻልም። ዕቅድ እንደገና ይምረጡ።",
+      "subscription_not_upgradable": "ያ ዕቅድ ከእርስዎ ዕቅድ የሚበልጥ አይደለም። መሄድ የሚቻለው ወደ ትልቅ ዕቅድ፣ በተመሳሳይ የክፍያ ጊዜ፣ እና ከእኛ ጋር ያለ ክፍያ ሲጠናቀቅ ብቻ ነው።",
+      "subscription_not_downgradable": "ያ ዕቅድ ከእርስዎ ዕቅድ አይያንስም።",
+      "subscription_order_open": "ክፍያ የሚጠብቅ የዕቅድ ትዕዛዝ አስቀድሞ አለዎት። መጀመሪያ ያጠናቅቁት ወይም ይሰርዙት።",
+      "subscription_plan_mismatch": "ያ ክፍያ ከሚገኙበት ዕቅድ የተለየ ዕቅድ ነው። ድጋፍን ያነጋግሩ።",
+      "plan_not_found": "ያንን ዕቅድ ማግኘት አልቻልንም።",
+      "plan_not_available": "ያ ዕቅድ አሁን ለሽያጭ አይቀርብም።",
+      "plan_not_allowed_for_account": "ያ ዕቅድ ለሌላ የመለያ ዓይነት ነው። የኤጀንሲ ዕቅዶች የኤጀንሲ መገለጫ ይፈልጋሉ።",
+      "product_not_available": "ያ ዕቅድ ለዚያ ጊዜ አሁን መግዛት አይቻልም። ሌላውን ጊዜ ይሞክሩ ወይም በኋላ ይመለሱ።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ዕቅድዎን መቀየር አይችሉም።",
+      "forbidden": "ይህን ማድረግ አይችሉም።",
+      "UNAUTHENTICATED": "ለመቀጠል ይግቡ።",
+      "generic": "የሆነ ችግር ተፈጥሯል። ከትንሽ ቆይታ በኋላ እንደገና ይሞክሩ።"
+    },
+    "emptyAction": "ወደ ዝርዝሮቼ ይሂዱ"
+  },
+  "plan": {
+    "metaTitle": "ዕቅዴ",
+    "title": "ዕቅዴ",
+    "seePlans": "ዕቅዶችን ይመልከቱ",
+    "none": {
+      "title": "በዕቅድ ላይ አይደሉም",
+      "body": "ዕቅድ በየወሩ የዝርዝር ቦታዎችንና የማስተዋወቂያ ክሬዲቶችን ይሰጥዎታል፤ በላዩ ላይ ያሉ ዝርዝሮችም አብረው ይታደሳሉ። አሁንም በዝርዝር ክፍያ አንድ ዝርዝር መለጠፍ ይችላሉ።"
+    },
+    "ended": {
+      "title": "ዕቅድዎ አብቅቷል",
+      "body": "ዕቅድዎ በ{date} አብቅቷል። እንደገና ለመጀመር ዕቅድ ይምረጡ።"
+    },
+    "status": {
+      "active": "ንቁ",
+      "cancelling": "በዚህ ጊዜ መጨረሻ ያበቃል",
+      "past_due": "ክፍያ ዘግይቷል"
+    },
+    "billing": {
+      "monthly": "በየወሩ ይከፈላል",
+      "yearly": "በየዓመቱ ይከፈላል"
+    },
+    "renewsOn": "በ{date} ይታደሳል ({days, plural, one {# ቀን} other {# ቀናት}} ቀርተዋል)",
+    "endsOn": "በ{date} ያበቃል ({days, plural, one {# ቀን} other {# ቀናት}} ቀርተዋል)",
+    "pastDue": {
+      "title": "እድሳትዎ አልተከፈለም",
+      "body": "ዝርዝሮችዎ እስከ {date} ድረስ ክፍት ሆነው ይቆያሉ። ዕቅድዎን ለማቆየት ከዚያ በፊት የእድሳት ትዕዛዙን ይክፈሉ። ከዚያ በኋላ ዕቅዱ ያበቃል፤ በዕቅድ ቦታ ያልተሸፈኑ ዝርዝሮችም ይታገዳሉ።"
+    },
+    "cancelling": {
+      "title": "ዕቅድዎ አይታደስም",
+      "body": "በ{date} ያበቃል። ዝርዝሮችዎ እስከ ራሳቸው የመጨረሻ ቀን ድረስ ክፍት ሆነው ይቆያሉ። እስከዚያ ድረስ ይህን መመለስ ይችላሉ።"
+    },
+    "usage": {
+      "title": "የተጠቀሙት",
+      "listings": "በዕቅድዎ ላይ ያሉ ዝርዝሮች",
+      "of": "ከ{quota} ቦታዎች {used} ተጠቅመዋል",
+      "free": "{count, plural, one {# ቦታ ክፍት ነው} other {# ቦታዎች ክፍት ናቸው}}",
+      "credits": "የማስተዋወቂያ ክሬዲቶች",
+      "creditsNote": "ክሬዲቶች ለገቡበት ወር ብቻ ይቆያሉ፤ ወደ ቀጣዩ አይተላለፉም።",
+      "premium": "ፕሪሚየም",
+      "featured": "ተመራጭ",
+      "refresh": "ማደስ",
+      "left": "{count} ቀርተዋል",
+      "expires": "እስከ {date}",
+      "none": "ምንም አልቀረም"
+    },
+    "renewal": {
+      "title": "እድሳት",
+      "order": "የእድሳት ትዕዛዝ {reference}",
+      "awaiting_payment": "ክፍያዎን በመጠበቅ ላይ",
+      "payment_submitted": "ለማረጋገጥ ከእኛ ዘንድ ነው",
+      "rejected": "ደረሰኙ አልተቀበለም፤ አዲስ ያስገቡ",
+      "pay": "እድሳቱን ይክፈሉ",
+      "renewNow": "የእድሳት ትዕዛዙን ይክፈቱ",
+      "busy": "በመክፈት ላይ…",
+      "note": "መክፈል ዕቅዱን ያለ ክፍተት ያስቀጥላል፤ ቀጣዩ ጊዜ የዚህ ጊዜ በሚያበቃበት ቀን ይጀምራል።"
+    },
+    "openOrder": {
+      "title": "አንድ ትዕዛዝ እየጠበቀ ነው",
+      "open": "ትዕዛዝ {reference} ይክፈቱ"
+    },
+    "change": {
+      "title": "ዕቅድ ይቀይሩ",
+      "upgradeTitle": "ያሳድጉ",
+      "upgradeNote": "ክፍያው እንደተረጋገጠ በሙሉ ዋጋ ይጀምራል። የሚጠቀሙባቸው ቦታዎች እንዳሉ ይቆያሉ፤ የዚህ ጊዜ ያልተጠቀሙበት ክፍልም እንደ ዝርዝር ቦታዎችና የማስተዋወቂያ ክሬዲቶች ይመለስልዎታል።",
+      "upgrade": "ወደ {plan} ያሳድጉ",
+      "downgradeTitle": "ወደ ትንሽ ዕቅድ ይቀይሩ",
+      "downgradeNote": "በዚህ ጊዜ መጨረሻ ተፈፃሚ ይሆናል። ከትንሹ ዕቅድ ቦታዎች በላይ ያሉ ዝርዝሮች፣ አዲሶቹ መጀመሪያ፣ ይታገዳሉ።",
+      "downgrade": "ወደ {plan} ይቀይሩ",
+      "pending": "በ{date} ወደ {plan} ይቀይራሉ።",
+      "undo": "ዕቅዴን አቆይ",
+      "none": "የሚሄዱበት ሌላ ዕቅድ የለም።"
+    },
+    "cancel": {
+      "title": "ማደስ ያቁሙ",
+      "body": "ዕቅዱ እስከዚህ ጊዜ መጨረሻ ድረስ ይሰራል፣ ከዚያ ያበቃል። ምንም አይመለስም፤ ምንም ቀድሞ አያበቃም።",
+      "action": "በጊዜው መጨረሻ ማደስ አቁም",
+      "confirm": "አዎ፣ ማደስ አቁም",
+      "keep": "ማደስ ቀጥል",
+      "undo": "ዕቅዴ እንዲታደስ ይቀጥል"
+    },
+    "payments": {
+      "title": "ክፍያዎች",
+      "empty": "እስካሁን ክፍያ የለም።",
+      "action": {
+        "start": "ዕቅድ ተጀመረ",
+        "renew": "እድሳት",
+        "upgrade": "ማሳደግ"
+      },
+      "period": "ከ{from} እስከ {to}",
+      "order": "ትዕዛዝ {reference}",
+      "status": {
+        "confirmed": "ተረጋግጧል",
+        "payment_submitted": "እየተረጋገጠ ነው",
+        "awaiting_payment": "ክፍያ በመጠበቅ ላይ",
+        "rejected": "ደረሰኝ ተቀባይነት አላገኘም",
+        "cancelled": "ተሰርዟል",
+        "expired": "ጊዜው አልፏል",
+        "refunded": "ተመልሷል"
+      },
+      "note": "ደረሰኞች እንደወጡ እዚህ ይጨመራሉ።"
+    },
+    "errors": {
+      "subscription_already_active": "አስቀድመው ዕቅድ አለዎት። ከ«ዕቅዴ» ያስተዳድሩት።",
+      "subscription_not_found": "እስካሁን ዕቅድ የለዎትም።",
+      "subscription_not_active": "ያ ዕቅድ አብቅቷል፤ ስለዚህ መቀየር አይቻልም። ዕቅድ እንደገና ይምረጡ።",
+      "subscription_not_upgradable": "ያ ዕቅድ ከእርስዎ ዕቅድ የሚበልጥ አይደለም። መሄድ የሚቻለው ወደ ትልቅ ዕቅድ፣ በተመሳሳይ የክፍያ ጊዜ፣ እና ከእኛ ጋር ያለ ክፍያ ሲጠናቀቅ ብቻ ነው።",
+      "subscription_not_downgradable": "ያ ዕቅድ ከእርስዎ ዕቅድ አይያንስም።",
+      "subscription_order_open": "ክፍያ የሚጠብቅ የዕቅድ ትዕዛዝ አስቀድሞ አለዎት። መጀመሪያ ያጠናቅቁት ወይም ይሰርዙት።",
+      "subscription_plan_mismatch": "ያ ክፍያ ከሚገኙበት ዕቅድ የተለየ ዕቅድ ነው። ድጋፍን ያነጋግሩ።",
+      "plan_not_found": "ያንን ዕቅድ ማግኘት አልቻልንም።",
+      "plan_not_available": "ያ ዕቅድ አሁን ለሽያጭ አይቀርብም።",
+      "plan_not_allowed_for_account": "ያ ዕቅድ ለሌላ የመለያ ዓይነት ነው። የኤጀንሲ ዕቅዶች የኤጀንሲ መገለጫ ይፈልጋሉ።",
+      "product_not_available": "ያ ዕቅድ ለዚያ ጊዜ አሁን መግዛት አይቻልም። ሌላውን ጊዜ ይሞክሩ ወይም በኋላ ይመለሱ።",
+      "account_suspended": "መለያዎ ታግዷል፤ ስለዚህ ዕቅድዎን መቀየር አይችሉም።",
+      "forbidden": "ይህን ማድረግ አይችሉም።",
+      "UNAUTHENTICATED": "ለመቀጠል ይግቡ።",
+      "generic": "የሆነ ችግር ተፈጥሯል። ከትንሽ ቆይታ በኋላ እንደገና ይሞክሩ።"
     }
   }
 }

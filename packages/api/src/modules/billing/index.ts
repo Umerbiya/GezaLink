@@ -105,3 +105,33 @@ export type {
   BoostTickResult,
   BoostView,
 } from './boosts';
+
+// S4.6: subscriptions (plans on sale, My plan, the orders, the subscriber's doors, the cron's two passes).
+export {
+  cancelSubscription,
+  downgradeSubscription,
+  ensureRenewalOrder,
+  getMyPlan,
+  getPricing,
+  listRenewalsDue,
+  markRenewalNotified,
+  renewSubscription,
+  runSubscriptionTick,
+  subscribe,
+  upgradeSubscription,
+} from './subscriptions';
+export type {
+  CreditStock,
+  MemberBadge,
+  MyPlan,
+  PlanOrder,
+  PlanPayment,
+  PlanRef,
+  PlanUsage,
+  Pricing,
+  PricingPlan,
+  RenewalDue,
+  SubscriptionStatusValue,
+  SubscriptionTickResult,
+  SubscriptionView,
+} from './subscriptions';

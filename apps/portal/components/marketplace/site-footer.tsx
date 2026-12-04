@@ -69,6 +69,7 @@ export async function SiteFooter() {
       heading: footer('forOwners'),
       links: [
         { label: nav('listProperty'), href: '/dashboard' },
+        { label: footer('pricing'), href: '/pricing' },
         { label: nav('savedHomes'), href: '/favorites' },
         { label: nav('savedSearches'), href: '/saved-searches' },
       ],

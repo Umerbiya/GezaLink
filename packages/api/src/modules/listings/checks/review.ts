@@ -26,7 +26,7 @@ export interface ReviewOutcome {
 export async function reviewInPending(
   tx: Tx,
   listingId: string,
-  opts: { trigger: Extract<CheckTrigger, 'submit' | 'resubmit' | 'renew'>; slotDays: number; random?: number },
+  opts: { trigger: Extract<CheckTrigger, 'submit' | 'resubmit' | 'renew'>; slotDays: number; expiresAt?: Date; random?: number },
 ): Promise<ReviewOutcome> {
   const rec = await findListing(tx, listingId);
   if (!rec || rec.status !== 'pending_review') throw new Error(`reviewInPending: ${listingId} is not in pending_review`);
@@ -38,7 +38,7 @@ export async function reviewInPending(
 
   const spot = shouldSpotCheck(await loadSpotCheckRate(tx), opts.random);
   const rows = await tx.$queryRaw<{ published: boolean }[]>`
-    SELECT public._auto_publish_listing(${rec.id}::uuid, ${run.run_id}::uuid, ${expiryFrom(new Date(), opts.slotDays)}::timestamptz,
+    SELECT public._auto_publish_listing(${rec.id}::uuid, ${run.run_id}::uuid, ${opts.expiresAt ?? expiryFrom(new Date(), opts.slotDays)}::timestamptz,
                                         ${spot}::boolean) AS published`;
   const published = rows[0]?.published === true;
   return { run, auto_published: published, reasons: [], spot_checked: published && spot };

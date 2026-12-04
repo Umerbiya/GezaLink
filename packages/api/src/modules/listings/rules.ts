@@ -170,6 +170,14 @@ export function expiryFrom(from: Date, durationDays: number): Date {
   return new Date(from.getTime() + durationDays * 24 * 60 * 60 * 1000);
 }
 
+/**
+ * `expires_at` for the slot a listing holds. A slot that belongs to a subscription ends with the paid period (`endsAt`), so the
+ * listing follows the plan (S4.6, spec monetization §5); every other slot is `durationDays` from `from`.
+ */
+export function slotExpiry(slot: { durationDays: number; endsAt?: Date | null }, from: Date): Date {
+  return slot.endsAt ?? expiryFrom(from, slot.durationDays);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Bulk actions on the lister dashboard (S3.5)
 // ---------------------------------------------------------------------------------------------
