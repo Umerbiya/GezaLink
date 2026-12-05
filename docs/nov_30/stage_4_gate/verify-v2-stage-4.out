@@ -1,0 +1,183 @@
+
+v2 stage 4 gate  (stage-4-monetization.md)
+
+A. Standard verification
+  PASS  pnpm type-check
+  PASS  pnpm lint
+  FAIL  pnpm test
+        @Gezalink/api:test: 
+        @Gezalink/api:test:  FAIL  src/__tests__/modules-prisma-lint.test.ts > modules/** may not import the bare Prisma client > rejects a named import
+        @Gezalink/api:test: Error: Test timed out in 5000ms.
+        @Gezalink/api:test: If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+        @Gezalink/api:test:  ❯ src/__tests__/modules-prisma-lint.test.ts:35:5
+        @Gezalink/api:test:      33| 
+        @Gezalink/api:test:      34|   for (const [label, code] of Object.entries(BAD)) {
+        @Gezalink/api:test:      35|     it(`rejects ${label}`, async () => {
+        @Gezalink/api:test:        |     ^
+        @Gezalink/api:test:      36|       const errors = await errorsFor(code, MODULE_FILE);
+        @Gezalink/api:test:      37|       expect(errors.some((e) => /bare Prisma client/.test(e)), errors.…
+        @Gezalink/api:test: 
+        @Gezalink/api:test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+        @Gezalink/api:test: 
+        @Gezalink/api:test: 
+        @Gezalink/api:test:  Test Files  1 failed | 45 passed | 34 skipped (80)
+        @Gezalink/api:test:       Tests  1 failed | 1696 passed | 806 skipped (2503)
+        @Gezalink/api:test:    Start at  11:51:52
+        @Gezalink/api:test:    Duration  270.73s (transform 33.60s, setup 0ms, collect 491.17s, tests 77.26s, environment 198ms, prepare 92.62s)
+        @Gezalink/api:test: 
+        @Gezalink/api:test:  ELIFECYCLE  Test failed. See above for more details.
+         ERROR  @Gezalink/api#test: command (<worktree>/packages/api) /home/umer/.local/share/pnpm/.tools/pnpm/9.15.9/bin/pnpm run test exited (1)
+        
+         Tasks:    6 successful, 7 total
+        Cached:    2 cached, 7 total
+          Time:    5m52.337s 
+        Failed:    @Gezalink/api#test
+        
+         ERROR  run failed: command  exited (1)
+         ELIFECYCLE  Test failed. See above for more details.
+  PASS  pnpm generate:api changes nothing
+  FAIL  marketplace-app tsc
+        src/app/_layout.tsx(1,8): error TS2882: Cannot find module or type declarations for side-effect import of '../global.css'.
+  PASS  marketplace-app eslint
+  PASS  marketplace-app jest
+
+B. Database-backed suites
+        db: postgres://postgres:postgres@127.0.0.1:32768/gezalink_v2gate_1407241 (scratch)
+  PASS  prisma migrate deploy on the scratch database (13 migrations found)
+  PASS  prisma migrate status is clean
+  FAIL  @Gezalink/api-server suite
+         ✓ src/__tests__/node-esm-load.test.ts (1 test) 43473ms
+           ✓ apps/api under plain node > links the contract routes (named imports from @Gezalink/api/core resolve)  43445ms
+        
+        ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+        
+         FAIL  src/__tests__/claim-isolation.test.ts > claim isolation (needs DATABASE_URL) > 200 parallel calls across 50 users see only their own auth.uid()
+        PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time.
+         ❯ jt.#transformRequestError ../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react-dom@19.2.3_@types+react@19.0.14__@types+react@_budi4jqcaukiiuzu7qyvpv3maq/node_modules/@prisma/client/src/runtime/core/engines/client/ClientEngine.ts:305:14
+         ❯ jt.transaction ../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react-dom@19.2.3_@types+react@19.0.14__@types+react@_budi4jqcaukiiuzu7qyvpv3maq/node_modules/@prisma/client/src/runtime/core/engines/client/ClientEngine.ts:458:18
+         ❯ Proxy._transactionWithCallback ../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react-dom@19.2.3_@types+react@19.0.14__@types+react@_budi4jqcaukiiuzu7qyvpv3maq/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:798:16
+         ❯ src/__tests__/claim-isolation.test.ts:55:22
+             53|     const results = await Promise.all(
+             54|       requests.map(async (id) => {
+             55|         const rows = await withUser({ id }, (tx) =>
+               |                      ^
+             56|           tx.$queryRawUnsafe<Array<{ uid: string | null; who: string; …
+             57|             `SELECT auth.uid()::text AS uid,
+         ❯ src/__tests__/claim-isolation.test.ts:53:21
+        
+        ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+        
+        
+         Test Files  1 failed | 21 passed (22)
+              Tests  1 failed | 362 passed (363)
+           Start at  12:03:11
+           Duration  306.87s (transform 15.34s, setup 0ms, collect 41.26s, tests 233.06s, environment 26ms, prepare 12.32s)
+        
+        <worktree>/apps/api:
+         ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @Gezalink/api-server@1.0.0 test: `vitest run`
+        Exit status 1
+  PASS  @Gezalink/api-server: no test skipped for want of a database
+  FAIL  @Gezalink/api database suites
+           ✓ media > adds photos: the first becomes the cover, order follows insertion, the cover can be moved  355ms
+           ✓ media > orders photos, and refuses an id that is not one of this listing's photos  396ms
+           ✓ media > refuses a key outside the listing's own prefix, and a 21st photo  372ms
+           ✓ media > deleting the cover promotes the next photo; deleting what is not this listing's is media_not_found  349ms
+           ✓ listMyListings > lists the caller's own, newest first, with cover, photo count and pending revision; hides deleted ones; pages  372ms
+        
+        ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+        
+         FAIL  src/public/__tests__/search-ranking.db.test.ts > the Premium strip > holds only live Premium listings that match every filter, at most the slots, and is labelled by the badge
+        Error: Test timed out in 30000ms.
+        If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+         ❯ src/public/__tests__/search-ranking.db.test.ts:106:3
+            104| 
+            105| d('the Premium strip', () => {
+            106|   it('holds only live Premium listings that match every filter, at mos…
+               |   ^
+            107|     inWorld(async (w) => {
+            108|       await setCfg(w, { premium_slots_per_page: 3 });
+        
+        ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+        
+        
+         Test Files  1 failed | 33 passed (34)
+              Tests  1 failed | 791 passed (792)
+           Start at  12:08:30
+           Duration  473.11s (transform 13.72s, setup 0ms, collect 177.72s, tests 245.42s, environment 42ms, prepare 18.31s)
+        
+        undefined
+        <worktree>/packages/api:
+         ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run .db.test.ts
+  PASS  @Gezalink/api database suites: no test skipped for want of a database
+  PASS  @Gezalink/api database tests ran: 791
+  FAIL  apps/api does not boot under tsx --conditions=react-server
+
+C. Stage 4 checks
+  PASS  migration *_v2_catalog_plans exists
+  PASS  migration *_v2_orders_payments exists
+  PASS  migration *_v2_entitlements exists
+  PASS  migration *_v2_posting_fee_flow exists
+  PASS  migration *_v2_listing_boosts exists
+  PASS  migration *_v2_subscriptions exists
+  PASS  migration *_v2_invoices exists
+  PASS  SQL door _move_order is defined
+  PASS  SQL door _attach_order_listings is defined
+  PASS  SQL door _mint_order_entitlements is defined
+  PASS  SQL door _consume_listing_slot is defined
+  PASS  SQL door _consume_boost is defined
+  PASS  SQL door _apply_boost is defined
+  PASS  SQL door _cancel_my_boost is defined
+  PASS  SQL door _boost_tick is defined
+  PASS  SQL door _subscription_tick is defined
+  PASS  SQL door _apply_order_subscriptions is defined
+  PASS  SQL door _issue_invoice is defined
+  PASS  SQL door _expire_orders is defined
+  PASS  guard entity 'order' is seeded 'enforce'
+  PASS  guard entity 'entitlement' is seeded 'enforce'
+  PASS  guard entity 'boost' is seeded 'enforce'
+  PASS  guard entity 'subscription' is seeded 'enforce'
+  PASS  box 1: posting-fee-flow.db.test.ts (fee, reject, resubmit, expiry, renewal)
+  PASS  box 2: boosts.db.test.ts (apply, cancel, queue, expire, buy)
+  PASS  box 2: search-ranking.db.test.ts (Premium strip, Featured shelf, sorts)
+  PASS  box 3: subscriptions.db.test.ts (clock-shifted lifecycle)
+  PASS  box 4: double-confirm.db.test.ts (two real connections, one set of entitlements)
+  PASS  box 5: invoices-concurrency.db.test.ts (gapless under a race and a rollback)
+  PASS  box 5: invoice-pdf.test.ts (en and am)
+  PASS  evidence docs/nov_30/stage_4_gate/invoice-en.pdf is a PDF
+  PASS  evidence docs/nov_30/stage_4_gate/invoice-am.pdf is a PDF
+  PASS  scheduler runs order-expiry
+  PASS  scheduler runs boost-expiry
+  PASS  scheduler runs subscription-cycle
+  PASS  admin/payments exists
+  PASS  admin/orders exists
+  PASS  admin/invoices exists
+  PASS  admin/revenue exists
+  PASS  admin/catalog exists
+  PASS  admin/plans exists
+  PASS  admin/bank-accounts exists
+  PASS  invoice.render job exists
+  PASS  listing.review job exists
+  PASS  billing_enforce defaults to false in the schema
+  PASS  no migration sets billing_enforce to true
+  PASS  no migration seeds a feature flag as enabled
+  PASS  flag v2_billing is declared
+  PASS  flag v2_boosts is declared
+  PASS  flag v2_subscriptions is declared
+  PASS  docs/nov_30/stage_4_status.md exists
+  PASS  docs/ops/payments.md (Finance runbook) exists
+        NOT checkable from this checkout (a deployed environment):
+          - the same flows on a hosted staging stack: no staging exists (S0.5 documented it, never provisioned it)
+          - receipt upload and the invoice PDF through a real R2 bucket and a presigned URL
+          - the Finance console and the Boost dialog clicked in a browser; the mobile screens on a device
+          - production: v2_billing / v2_boosts / v2_subscriptions off and billing_enforce false on the deployed config
+
+52 passed, 0 warning(s), 0 skipped, 0 failed
+  PASS  stage-4.sh exited 0
+
+11 passed, 0 warning(s), 0 skipped, 5 failed
+FAILED:
+  - pnpm test
+  - marketplace-app tsc
+  - @Gezalink/api-server suite
+  - @Gezalink/api database suites
+  - apps/api does not boot under tsx --conditions=react-server

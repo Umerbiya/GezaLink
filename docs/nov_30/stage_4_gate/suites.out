@@ -1,0 +1,1120 @@
+
+ RUN  v3.2.6 /home/umer/Desktop/GezaLink/propertylink/packages/api
+
+stderr | src/modules/billing/__tests__/subscriptions.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/modules/billing/__tests__/subscriptions.db.test.ts
+[2m2026-12-04T06:11:58.583Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > Finance’s confirmation starts it: a month, the plan’s slots, the first month of credits, the member badge, the payment on record 3318ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > a yearly plan is a year, with only the first month of credits 239ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > one live plan per user: a second subscribe is refused, and so is a second row in the database
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `subscription_already_active`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > one live plan per user: a second subscribe is refused, and so is a second row in the database
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23505`. Message: `duplicate key value violates unique constraint "subscriptions_one_live_per_user"`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > one live plan per user: a second subscribe is refused, and so is a second row in the database 413ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > asking twice returns the order that waits, not a second one 121ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > refuses a plan that is not on sale, one the account type cannot have, and a staff member
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `plan_not_available`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > refuses a plan that is not on sale, one the account type cannot have, and a staff member
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `plan_not_allowed_for_account`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > refuses a plan that is not on sale, one the account type cannot have, and a staff member
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0002`. Message: `plan_not_found`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > refuses a plan that is not on sale, one the account type cannot have, and a staff member 210ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > a plan whose price is not set cannot be bought (decision Q1), and the public sheet shows what is on sale with its prices
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `product_not_available`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > a plan whose price is not set cannot be bought (decision Q1), and the public sheet shows what is on sale with its prices 119ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > an order line that claims to renew or upgrade somebody else’s plan, or a cheaper one, fails at confirmation and starts nothing
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `subscription_not_upgradable`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > starting a subscription > an order line that claims to renew or upgrade somebody else’s plan, or a cheaper one, fails at confirmation and starts nothing 1184ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > listings on the plan > a listing takes a plan slot and is dated to the period end, not to a count of days 2011ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > listings on the plan > beyond the quota the lister needs a posting fee: with billing on and nothing else in stock, the next slot is unavailable
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > listings on the plan > beyond the quota the lister needs a posting fee: with billing on and nothing else in stock, the next slot is unavailable 497ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > listings on the plan > a listing that leaves the marketplace gives its place back: rented, expired, archived or removed 1419ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > listings on the plan > a rejected listing hands its place back and earns no credit on top (the quota is the refund) 592ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > opens the renewal order at T-7 and again at T-1 if it expired, reminds once each, and a payment extends from the old end with no gap
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > opens the renewal order at T-7 and again at T-1 if it expired, reminds once each, and a payment extends from the old end with no gap
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=1 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > opens the renewal order at T-7 and again at T-1 if it expired, reminds once each, and a payment extends from the old end with no gap
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > opens the renewal order at T-7 and again at T-1 if it expired, reminds once each, and a payment extends from the old end with no gap
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=1 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > opens the renewal order at T-7 and again at T-1 if it expired, reminds once each, and a payment extends from the old end with no gap
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > opens the renewal order at T-7 and again at T-1 if it expired, reminds once each, and a payment extends from the old end with no gap 1082ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > the owner can open the renewal order any time, and asking again returns the same one 416ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > next month’s credits arrive when the month does, and the unspent ones of last month do not roll over
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=1 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > next month’s credits arrive when the month does, and the unspent ones of last month do not roll over
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=1 paused=0 renewal_orders=0 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > next month’s credits arrive when the month does, and the unspent ones of last month do not roll over
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > renewing > next month’s credits arrive when the month does, and the unspent ones of last month do not roll over 1242ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > goes past_due: the listings stay live to the grace end, nothing new takes a slot, the badge is hidden, the owner is told
+[cron/subscription-cycle] past_due=1 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > goes past_due: the listings stay live to the grace end, nothing new takes a slot, the badge is hidden, the owner is told
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > goes past_due: the listings stay live to the grace end, nothing new takes a slot, the badge is hidden, the owner is told 1668ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > paying inside the grace restores everything: active again, the listing dated to the new end, a slot free, the badge back
+[cron/subscription-cycle] past_due=1 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > paying inside the grace restores everything: active again, the listing dated to the new end, a slot free, the badge back 1093ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > lapses when the grace ends: the listings no single slot covers are paused, newest-ranked first, and a single slot rescues the oldest
+[cron/subscription-cycle] past_due=1 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > lapses when the grace ends: the listings no single slot covers are paused, newest-ranked first, and a single slot rescues the oldest
+[cron/subscription-cycle] past_due=0 lapsed=1 cancelled=0 plan_changes=0 credit_windows=0 paused=2 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > lapses when the grace ends: the listings no single slot covers are paused, newest-ranked first, and a single slot rescues the oldest 2943ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > with no single slot at all, every active listing is paused; a listing in review keeps its place
+[cron/subscription-cycle] past_due=1 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > with no single slot at all, every active listing is paused; a listing in review keeps its place
+[cron/subscription-cycle] past_due=0 lapsed=1 cancelled=0 plan_changes=0 credit_windows=0 paused=1 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > an unpaid period > with no single slot at all, every active listing is paused; a listing in review keeps its place 893ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > upgrading > starts the bigger plan at once at full price, keeps the listings live on it, and credits the unexpired share of the old period 2403ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > upgrading > only a bigger plan, of the same period, with nothing for Finance already waiting
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `subscription_not_upgradable`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > upgrading > only a bigger plan, of the same period, with nothing for Finance already waiting
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `subscription_not_upgradable`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > upgrading > only a bigger plan, of the same period, with nothing for Finance already waiting 652ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > downgrading > waits for the period end, then the smaller plan applies and the listings beyond its quota are paused
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=1 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > downgrading > waits for the period end, then the smaller plan applies and the listings beyond its quota are paused
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=1 credit_windows=1 paused=2 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > downgrading > waits for the period end, then the smaller plan applies and the listings beyond its quota are paused 2130ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > downgrading > can be taken back, only to a smaller plan, and replaces the renewal order that waits
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `subscription_not_downgradable`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > downgrading > can be taken back, only to a smaller plan, and replaces the renewal order that waits 941ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > stops the renewal and ends the plan at the period end: no past_due, the listings run to their own end, the slots go
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > stops the renewal and ends the plan at the period end: no past_due, the listings run to their own end, the slots go
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=1 plan_changes=0 credit_windows=0 paused=0 renewal_orders=0 notices=0 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > stops the renewal and ends the plan at the period end: no past_due, the listings run to their own end, the slots go 1550ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > can be taken back before the end, and the reminders start again
+[cron/subscription-cycle] past_due=0 lapsed=0 cancelled=0 plan_changes=0 credit_windows=0 paused=0 renewal_orders=1 notices=1 failed=0
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > can be taken back before the end, and the reminders start again 1030ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > only the subscriber can: another user finds no plan, and the door itself answers forbidden
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `forbidden`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > only the subscriber can: another user finds no plan, and the door itself answers forbidden
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `forbidden`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > cancelling > only the subscriber can: another user finds no plan, and the door itself answers forbidden 383ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > a refund > ends the subscription the order started: cancelled as refunded, its unspent stock gone, the listings it backed dealt with 1282ms
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table subscriptions`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table subscriptions`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table subscriptions`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table subscription_payments`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _subscription_tick`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _subscription_renewals_due`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _sub_sync_slots`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _sub_end`
+
+stdout | src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _apply_order_subscriptions`
+
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > nobody but a door writes a subscription, and the cron and the internals are not callable by a request role 650ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > who can write what > another user cannot read the plan, and Finance and Admin can (the user detail page) 823ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: active -> past_due 222ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: active -> cancelled 115ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: past_due -> active 96ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: past_due -> lapsed 85ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: past_due -> cancelled 111ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: active -> lapsed is refused 68ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: lapsed -> active is refused 65ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: lapsed -> past_due is refused 62ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: lapsed -> cancelled is refused 98ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: cancelled -> active is refused 118ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > subscription: cancelled -> past_due is refused 156ms
+ ✓ src/modules/billing/__tests__/subscriptions.db.test.ts > subscription status guard (S0.4 assertTransitionGuarded) > the graph is exactly the five edges, in enforce mode 64ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > formatting > prints money with thousands separators and two decimals 35ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > formatting > prints the rate as a percentage 14ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > formatting > dates an invoice by the Addis Ababa calendar day, not UTC 202ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > formatting > cuts text into script runs 10ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > formatting > describes a line in the invoice language, with the listing it is for 2ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > labels > has the same words in both languages 18ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > renderInvoicePdf > renders a PDF in en 8686ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > renderInvoicePdf > renders a PDF in am 7433ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > renderInvoicePdf > is deterministic: the same invoice renders the same bytes 7814ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > renderInvoicePdf > breaks a long invoice over pages, and a refund does not change the document as issued 20972ms
+ ✓ src/modules/billing/__tests__/invoice-pdf.test.ts > renderInvoicePdf > prints a character neither font has as "?" instead of failing 700ms
+stderr | src/public/__tests__/search-ranking.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/public/__tests__/search-ranking.db.test.ts
+[2m2026-12-04T06:14:00.747Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+(node:944426) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > holds only live Premium listings that match every filter, at most the slots, and is labelled by the badge 9017ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > never shows a Premium listing a filter excludes (price, type, purpose, bedrooms) over many hours 5015ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > is not repeated in the organic list, and every matching listing shows exactly once across the strip and all pages 4170ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > pagination is stable when a boost starts or ends between two pages 5264ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > rotation: every Premium listing is on show within ceil(m / slots) hours, and a given hour answers the same to everyone 5259ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > a boost that is scheduled, over, cancelled or lapsed shows nothing, and neither does one on a paused listing 3237ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the Premium strip > a Refresh row is not a live boost: no strip, no badge 779ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > ordering > Recommended is the rank clock, then quality, then activation; a Refresh moves a listing to the top of it 841ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > ordering > Newest is first publish and a Refresh cannot move it 1065ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > ordering > price sorts ignore boosts apart from the strip, and the strip is still there 1100ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > the cursor > a bare uuid (the pre-S4.5 cursor) still pages; a cursor that is not ours ends the list 3044ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > "live" is one definition > liveBoost (Prisma) and active_listing_boosts (SQL) pick the same listings over every state a boost can be in 1009ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > Featured > the home shelf is live Featured listings only, capped, and empty when nothing is boosted 1141ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > Featured > rotation: every Featured listing is on the shelf within ceil(m / slots) hours 1564ms
+ ✓ src/public/__tests__/search-ranking.db.test.ts > Featured > a city page shows that city’s Featured listings only, capped by featured_slots_per_city 1380ms
+stderr | src/modules/billing/__tests__/boosts.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/modules/billing/__tests__/boosts.db.test.ts
+[2m2026-12-04T06:15:16.842Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > Premium: spends one unit, runs for the entitlement’s days from now, and is the listing’s live boost 4786ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_not_boostable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_not_boostable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_not_boostable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_not_boostable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_not_boostable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_not_boostable`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > an `under_offer` listing can be boosted; draft, paused, pending, expired and closed ones cannot 2616ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > one live Premium and one live Featured per listing: a second of the same kind is refused and spends nothing; the other kind is fine
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `boost_already_applied`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > one live Premium and one live Featured per listing: a second of the same kind is refused and spends nothing; the other kind is fine 393ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > with no stock it is `boost_unavailable`, and there is no free-window mint for a boost (billing off does not matter)
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `boost_unavailable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > with no stock it is `boost_unavailable`, and there is no free-window mint for a boost (billing off does not matter)
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `boost_unavailable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > with no stock it is `boost_unavailable`, and there is no free-window mint for a boost (billing off does not matter)
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `boost_unavailable`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > with no stock it is `boost_unavailable`, and there is no free-window mint for a boost (billing off does not matter) 713ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > spends credit before an order unit, and `duration_days` picks which stock when the lister holds several 391ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > a duration the lister holds none of is `boost_unavailable`, and a Refresh takes no duration
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `boost_unavailable`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > a duration the lister holds none of is `boost_unavailable`, and a Refresh takes no duration
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invalid_duration`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > a duration the lister holds none of is `boost_unavailable`, and a Refresh takes no duration 192ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > only the owner: a stranger cannot see the listing, staff are refused by the matrix, a suspended owner by account_suspended
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `forbidden`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > applying a boost > only the owner: a stranger cannot see the listing, staff are refused by the matrix, a suspended owner by account_suspended 238ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Refresh > moves ranked_at to now and never published_at, and is recorded as an ended boost 238ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > Refresh > one per listing per 24 hours: refused inside the window, allowed just after it, and another listing is not held up
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `refresh_too_soon`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > Refresh > one per listing per 24 hours: refused inside the window, allowed just after it, and another listing is not held up
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `refresh_too_soon`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Refresh > one per listing per 24 hours: refused inside the window, allowed just after it, and another listing is not held up 558ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Refresh > a pack is spent one at a time 344ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > Refresh > a Refresh cannot be cancelled
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invalid_status`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Refresh > a Refresh cannot be cancelled 415ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Featured inventory per city > a fourth Featured boost in a full city is queued to the first end, with the date the plan showed beforehand 874ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Featured inventory per city > a city with room starts the boost now; another city is not affected by a full one 726ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Featured inventory per city > queues several in turn: the fifth waits behind the fourth where a window needs the room 1498ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Featured inventory per city > the cron brings a queued boost forward when a cancellation frees room, and starts it, telling the lister 727ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Featured inventory per city > a queued boost starts on its own date, not before 1190ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > Featured inventory per city > two ends exactly at the same moment free two places 622ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > 3 or more whole days left come back as a credit of the same kind and that many days 818ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > the boundary: 3 days and a minute left is credited 3, 2 days 23 hours left is not credited 893ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > a queued boost gives back its whole duration 1427ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > only the owner can cancel, and a boost that is already over cannot be
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `forbidden`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > only the owner can cancel, and a boost that is already over cannot be
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invalid_status`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > only the owner can cancel, and a boost that is already over cannot be 357ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > a listing that becomes archived cancels its boosts, credits what is left and tells the lister 442ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > a listing that becomes rented cancels its boosts, credits what is left and tells the lister 321ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > a listing that becomes sold cancels its boosts, credits what is left and tells the lister 587ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > a listing that becomes removed cancels its boosts, credits what is left and tells the lister 615ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > cancelling a boost > pausing, expiring or sending a listing back for review does NOT cancel the boost (the clock runs) 519ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the boost-expiry pass > ends a boost whose time is up, and only that one 874ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the boost-expiry pass > the view reads the clock, so a boost past its end shows nothing even if the cron has not run 384ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the boost-expiry pass > warns once, a day before it ends, and not for a boost with more time left 3649ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the boost-expiry pass > a queued boost whose whole window passed while the cron was down is cancelled, not started 1584ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the Boost sheet (getBoostPlan) > says what a live listing can take, what is running and held, and what is on sale; with the Featured date 1220ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the Boost sheet (getBoostPlan) > a paused listing says it cannot take one; a stranger cannot read the sheet 187ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the Boost sheet (getBoostPlan) > the Featured date on offer equals the date the boost then gets 573ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > buying a boost for a listing > Finance’s confirmation applies the boost to the listing, in the same transaction 537ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > buying a boost for a listing > a pack of five refreshes applies one now and keeps four in stock 321ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > buying a boost for a listing > a listing that cannot take it now leaves the unit in stock for the lister to spend later 783ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > buying a boost for a listing > refuses to open an order for a listing that is not live, a product that is not a boost, or someone else’s listing 398ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > premium and featured reach mobile_listings.listing_badges, featured first, ahead of the listing’s own state 287ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > the quality score is photos x 4 (to 10) + description / 50 (to 20) + 40 for a document badge, and is refreshed by the cron 413ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table listing_boosts`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table listing_boosts`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table listing_boosts`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table listing_boosts`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _start_boost`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _boost_tick`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _refresh_listing_quality`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _cancel_boost_row`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > nobody can write a boost but a door: no INSERT, UPDATE or DELETE for authenticated, and an owner reads only their own 473ms
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > the settings: premium_slots_per_page 3, featured_slots_per_city 4 by default; unknown keys are still refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `unknown_setting`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > the settings: premium_slots_per_page 3, featured_slots_per_city 4 by default; unknown keys are still refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `new row for relation "system_configuration" violates check constraint "ck_sysconfig_premium_slots"`
+
+stdout | src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > the settings: premium_slots_per_page 3, featured_slots_per_city 4 by default; unknown keys are still refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `new row for relation "system_configuration" violates check constraint "ck_sysconfig_featured_slots"`
+
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the badge, the quality score and the write wall > the settings: premium_slots_per_page 3, featured_slots_per_city 4 by default; unknown keys are still refused 85ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: scheduled -> active 120ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: scheduled -> cancelled 162ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: active -> ended 61ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: active -> cancelled 49ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: scheduled -> ended 62ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: active -> scheduled 81ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: ended -> active 97ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: ended -> cancelled 82ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: cancelled -> active 87ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > boost: cancelled -> scheduled 96ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > the graph is exactly the four edges, in enforce mode 9ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > boost status guard (S0.4 assertTransitionGuarded) > the shape rules: a Refresh is ended with no end, a Featured boost needs a city, an end must follow its start 32ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the v1 Featured boosts the migration honours > a running v1 boost becomes a migration entitlement already consumed and an active Featured boost that ends when it would have 160ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the v1 Featured boosts the migration honours > leaves behind a boost that already ended, a listing that is gone from the marketplace, and a second boost on the same listing (the longer wins) 673ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the v1 Featured boosts the migration honours > a fresh database has no archive and the call is a no-op 33ms
+ ✓ src/modules/billing/__tests__/boosts.db.test.ts > the v1 Featured boosts the migration honours > the imported boost takes a place in the city: new Featured boosts queue around it 891ms
+stderr | src/modules/listings/__tests__/posting-fee-flow.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/modules/listings/__tests__/posting-fee-flow.db.test.ts
+[2m2026-12-04T06:16:26.280Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > the plan for step 7 (a preview that spends nothing) > slot: stock covers it, says whose, and the stock is still available afterwards 2313ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > the plan for step 7 (a preview that spends nothing) > free window: billing off and nothing in stock; the plan mints nothing 204ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > the plan for step 7 (a preview that spends nothing) > payment: a price for each duration on sale, VAT included, cheapest duration first; a rejected listing is a resubmit 925ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > the plan for step 7 (a preview that spends nothing) > payment with nothing on sale has no options (the screen says so), and a listing of another category sees only its own prices 685ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > the plan for step 7 (a preview that spends nothing) > awaiting_payment carries the open order; a live listing has no plan; a stranger cannot see one
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > the plan for step 7 (a preview that spends nothing) > awaiting_payment carries the open order; a live listing has no plan; a stranger cannot see one 1876ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > the listing waits in pending_payment, the order is for the chosen duration and targets the listing, and no slot is spent
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > the listing waits in pending_payment, the order is for the chosen duration and targets the listing, and no slot is spent 489ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > a missing or unsold duration is refused and the listing stays a draft
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > a missing or unsold duration is refused and the listing stays a draft
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > a missing or unsold duration is refused and the listing stays a draft
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > a missing or unsold duration is refused and the listing stays a draft 683ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > stock beats a payment: with a credit in hand a submit goes straight to review and opens no order 647ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > a rejected listing whose credit was spent elsewhere resubmits into a payment (the new rejected -> pending_payment edge)
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > a rejected listing whose credit was spent elsewhere resubmits into a payment (the new rejected -> pending_payment edge) 299ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > submit with billing on and no stock opens an order > billing off opens no order even with a price sheet (the free window is unchanged) 471ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > attaches the slot, moves pending_payment -> pending_review, audits it, and queues the review job
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > attaches the slot, moves pending_payment -> pending_review, audits it, and queues the review job 1384ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > the review job (onOrderConfirmed, as the lister) runs the six checks; the moderator then approves and the listing is dated by the PAID duration
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > the review job (onOrderConfirmed, as the lister) runs the six checks; the moderator then approves and the listing is dated by the PAID duration 922ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > running the job again does not review twice (a listing that is not in review is handed back as it is)
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > running the job again does not review twice (a listing that is not in review is handed back as it is) 516ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > a second confirm (a double click) neither mints nor attaches twice
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > a second confirm (a double click) neither mints nor attaches twice
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > a second confirm (a double click) neither mints nor attaches twice 445ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > an order whose listing left pending_payment first leaves the slot in stock: it is the buyer's, a later submit spends it
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > an order whose listing left pending_payment first leaves the slot in stock: it is the buyer's, a later submit spends it 883ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > a rejected receipt leaves the listing waiting, and a new receipt then confirmation carries on
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > a rejected receipt leaves the listing waiting, and a new receipt then confirmation carries on 1476ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > the lister cannot confirm their own order (a staff edge), and a refused confirm moves nothing
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > the lister cannot confirm their own order (a staff edge), and a refused confirm moves nothing
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `forbidden`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > Finance's confirmation puts the listing in review, with the slot the order bought > the lister cannot confirm their own order (a staff edge), and a refused confirm moves nothing 696ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > cancelSubmission cancels the awaiting order and the listing is a draft again
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > cancelSubmission cancels the awaiting order and the listing is a draft again 512ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > cancelSubmission is payment_under_review once a receipt is with Finance, and the listing stays put
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > cancelSubmission is payment_under_review once a receipt is with Finance, and the listing stays put 748ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > cancelSubmission after a rejected receipt walks away: the listing is a draft, the order stays rejected
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > cancelSubmission after a rejected receipt walks away: the listing is a draft, the order stays rejected 784ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > the order-expiry cron sends the waiting listing back to draft (the S4.2 flag defect: it set the order flag for a listing write)
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > the order-expiry cron sends the waiting listing back to draft (the S4.2 flag defect: it set the order flag for a listing write) 356ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > an expired order does not touch a listing another open order still waits on
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > cancel and expiry > an expired order does not touch a listing another open order still waits on 486ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > a renewal needs a NEW slot: with none in stock it opens an order and waits in pending_payment, the old slot untouched
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > a renewal needs a NEW slot: with none in stock it opens an order and waits in pending_payment, the old slot untouched 974ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > confirmed and unchanged: the old slot is closed out, the new one attached, and the job publishes it straight back to active, dated by the new slot
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > confirmed and unchanged: the old slot is closed out, the new one attached, and the job publishes it straight back to active, dated by the new slot 736ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > confirmed with CHANGED content: it is reviewed like a first submit, not published unseen
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > confirmed with CHANGED content: it is reviewed like a first submit, not published unseen 806ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > a renewal with stock in hand opens no order 715ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > a moderator rejection of a paid listing hands the paid slot back as a credit
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > renewal > a moderator rejection of a paid listing hands the paid slot back as a credit 872ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > expiry reminders (T-7d and T-1d) > 7 days: a live listing inside the window is told once, for every live status, and a second run sends nothing 242ms
+stdout | src/modules/listings/__tests__/posting-fee-flow.db.test.ts > expiry reminders (T-7d and T-1d) > refuses a window that is not 7 or 1
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invalid_input`
+
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > expiry reminders (T-7d and T-1d) > 1 day: the last day is told once; a renewal is a new expiry date and is told again 89ms
+ ✓ src/modules/listings/__tests__/posting-fee-flow.db.test.ts > expiry reminders (T-7d and T-1d) > refuses a window that is not 7 or 1 24ms
+stderr | src/modules/billing/__tests__/invoices.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/modules/billing/__tests__/invoices.db.test.ts
+[2m2026-12-04T06:17:03.852Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > issuing > confirming an order issues its invoice in the same transaction, numbered GZ-INV-YYYY-NNNNNN 4939ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > issuing > does not issue one for any other edge: reject and cancel leave no invoice 260ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > issuing > queues exactly one invoice.render job, and a second confirm changes nothing
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > issuing > queues exactly one invoice.render job, and a second confirm changes nothing 2204ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > issuing > "billed to": the buyer's own details win, then an agency's business name, then the profile name 614ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > issuing > names each line in words: the product, the listing it is for, and several lines keep their order 534ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > two confirmations take consecutive numbers 553ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > a confirmation that rolls back gives its number back: the next one takes it 429ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > the table refuses a duplicate number and a number that does not match its year and sequence
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23505`. Message: `duplicate key value violates unique constraint "invoices_number_key"`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > the table refuses a duplicate number and a number that does not match its year and sequence
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `new row for relation "invoices" violates check constraint "invoices_number_format"`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > the table refuses a duplicate number and a number that does not match its year and sequence
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `new row for relation "invoices" violates check constraint "invoices_number_format"`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > the table refuses a duplicate number and a number that does not match its year and sequence
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `new row for relation "invoices" violates check constraint "invoices_seq_positive"`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > gapless numbering > the table refuses a duplicate number and a number that does not match its year and sequence 717ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23514`. Message: `new row for relation "invoices" violates check constraint "invoices_pdf_keys_private"`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > refuses every edit but the PDF keys and the refund mark, even from the service role 778ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > editing the buyer's details or the company profile afterwards never reaches an invoice already issued 183ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > the refund mark is set once, by the refund, and the number stays
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invoice_immutable`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > the refund mark is set once, by the refund, and the number stays 511ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > no application role can write an invoice or read the counter, and only the service role can run the issuer
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table invoices`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > no application role can write an invoice or read the counter, and only the service role can run the issuer
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table invoices`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > no application role can write an invoice or read the counter, and only the service role can run the issuer
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table invoice_counters`
+
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > no application role can write an invoice or read the counter, and only the service role can run the issuer
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function _issue_invoice`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > no application role can write an invoice or read the counter, and only the service role can run the issuer 670ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > a tax document is never edited > a backfill dates an invoice by its order's confirmation 305ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > who reads an invoice > a buyer lists and reads their own invoice and nobody else's 487ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > who reads an invoice > Finance and Admin read any invoice through the staff functions; a moderator and a stranger cannot 1049ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > who reads an invoice > searches the invoices by number, reference, buyer or TIN, and by date 933ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the PDF download > is "pending" until the job has rendered, then a presigned link in the language asked for 851ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the PDF download > says so when the private bucket cannot sign, and refuses an unknown language 465ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the PDF download > Finance may download any invoice; a stranger and a moderator may not 653ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the PDF download > a suspended buyer keeps reading their invoices (a read key) 283ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > billing details and the company profile > a buyer saves, reads and clears their own details; the TIN is optional and checked when given 110ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > billing details and the company profile > another user cannot read them, staff and suspended users cannot write them 192ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > billing details and the company profile > Admin edits the company profile, Finance reads it, nobody else can; new invoices copy it
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23505`. Message: `duplicate key value violates unique constraint "company_profile_singleton"`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > billing details and the company profile > Admin edits the company profile, Finance reads it, nobody else can; new invoices copy it 278ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the payment detail > shows the lines in words, the receipts with a presigned link, the history and the SLA 228ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the payment detail > warns when another order carries the same receipt file, and never blocks the confirmation 592ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the payment detail > after a confirmation the detail carries the invoice 263ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the payment detail > is for Admin and Finance only, and an unknown order is not found 367ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the payment detail > the queue puts the longest-waiting receipt first and counts from the receipt, not from the order 223ms
+stdout | src/modules/billing/__tests__/invoices.db.test.ts > the orders table and the revenue report > lists every order, filtered by status and searched by reference or buyer
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `invalid_input`
+
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the orders table and the revenue report > lists every order, filtered by status and searched by reference or buyer 552ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the orders table and the revenue report > adds up: gross by product, the refunded part, and the exact order totals 749ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the orders table and the revenue report > exports the rows as CSV for accounting, quoted and safe to open in a spreadsheet 384ms
+ ✓ src/modules/billing/__tests__/invoices.db.test.ts > the orders table and the revenue report > refuses a bad range or bucket, and is for Admin and Finance only 300ms
+stderr | src/modules/listings/__tests__/entitlement-flow.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/modules/listings/__tests__/entitlement-flow.db.test.ts
+[2m2026-12-04T06:17:40.624Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce off (the free launch window) > submit takes a free-window slot, approval dates the listing by its length, and a moderator and a lister each see the same slot 5400ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce off (the free launch window) > reject hands the slot back as a credit; the resubmission spends it and approval uses its duration; no second free slot is minted 2081ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce off (the free launch window) > stock the lister bought is spent before a free slot is minted 778ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce off (the free launch window) > a listing that reached review without a slot (the S2.3 move) is still dated, by the free-window length 385ms
+stdout | src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > submit with no stock and nothing on sale is posting_fee_unavailable: the listing stays a draft, nothing is minted, and the transaction is still usable
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > submit with no stock and nothing on sale is posting_fee_unavailable: the listing stays a draft, nothing is minted, and the transaction is still usable 1440ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > submit spends the stock the lister holds, and approval dates the listing by that slot, not by the free-window setting 1303ms
+stdout | src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > a slot of the wrong category is not spent: a commercial slot does not post a house
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > a slot of the wrong category is not spent: a commercial slot does not post a house 618ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > reject credits, and the credit posts the listing again with billing still on 1325ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > a take-down is not refunded: removing a live listing gives no credit back 659ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > renewing an expired listing spends a new slot, closes the old one, and dates the listing by the new one 335ms
+stdout | src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > renewing with no stock and nothing on sale is posting_fee_unavailable and leaves the listing expired, with its old slot untouched
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `listing_slot_unavailable`
+
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > billing_enforce on > renewing with no stock and nothing on sale is posting_fee_unavailable and leaves the listing expired, with its old slot untouched 268ms
+ ✓ src/modules/listings/__tests__/entitlement-flow.db.test.ts > turning billing on does not touch a live listing (spec §6) > a listing approved in the free window keeps its date and its slot when billing is switched on 828ms
+ ✓ src/modules/billing/__tests__/entitlements-concurrency.db.test.ts > two connections race for the same stock > one slot, two listings: the first connection gets it, the second is held on its lock and then refused (billing on) 728ms
+ ✓ src/modules/billing/__tests__/entitlements-concurrency.db.test.ts > two connections race for the same stock > one slot, two listings, billing off: the slot is spent once and the loser is handed a free-window slot of its own 1250ms
+ ✓ src/modules/billing/__tests__/entitlements-concurrency.db.test.ts > two connections race for the same stock > two slots, two listings: each gets its own, the older one first, and neither is spent twice 1302ms
+ ✓ src/modules/billing/__tests__/entitlements-concurrency.db.test.ts > two connections race for the same stock > the same listing submitted twice at once: the second waits for the listing, then finds it already submitted and spends nothing 1471ms
+ ✓ src/modules/billing/__tests__/entitlements-concurrency.db.test.ts > two connections race for the same stock > one boost, two racers: it is spent once 614ms
+ ✓ src/modules/billing/__tests__/entitlements-concurrency.db.test.ts > two connections race for the same stock > a transaction that takes a slot and then rolls back leaves it for the next 897ms
+stderr | src/modules/billing/__tests__/orders.db.test.ts
+[auth] BETTER_AUTH_SECRET is unset or too short; using the development fallback.
+
+stderr | src/modules/billing/__tests__/orders.db.test.ts
+[2m2026-12-04T06:18:23.097Z[0m [33mWARN[0m [1m[Better Auth]:[0m Social provider google is missing clientId or clientSecret
+
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > checkout > quotes and pins the price: a later price change never rewrites the order total 2832ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > checkout > refuses an empty quote and an unpriced (inactive) product, with stable codes 275ms
+stdout | src/modules/billing/__tests__/orders.db.test.ts > checkout > retries the reference on a unique-violation and still returns a row
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `23505`. Message: `duplicate key value violates unique constraint "orders_reference_key"`
+
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > checkout > retries the reference on a unique-violation and still returns a row 881ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > checkout > order.create is denied to staff and to a suspended user; a plain active user may buy their own order 317ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > submitReceipt validation (no real storage backend in this test run) > checks the receipt key, the sha256 shape, the payer name and the paid_at date before ever touching storage 357ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > submitReceipt validation (no real storage backend in this test run) > refuses an order that is not the caller's, and one that is not awaiting payment, submitted or rejected 119ms
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > every documented edge succeeds, and other moves are refused 1870ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > rejectPayment then resubmission takes the order back to payment_submitted (not terminal) 470ms
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > fulfilOrder is idempotent: a second confirm on an already-confirmed order does not error or re-run the side effects
+prisma:error 
+Invalid `prisma.$queryRaw()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `illegal_transition`
+
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > fulfilOrder is idempotent: a second confirm on an already-confirmed order does not error or re-run the side effects 300ms
+stdout | src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > Finance cannot confirm, reject or refund their own order — the service wall and the database wall
+prisma:error 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `P0001`. Message: `forbidden`
+
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > Finance cannot confirm, reject or refund their own order — the service wall and the database wall 152ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > a duplicate receipt sha256 across orders is flagged for Finance, not blocked 188ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > cancelOrder: the buyer only, and only while awaiting_payment 243ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > listFinanceQueue is Admin/Finance only and lists payment_submitted orders 188ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > the state machine (_move_order driven directly) > refundOrder moves confirmed -> refunded and records a negative payment row 172ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: awaiting_payment -> payment_submitted 136ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: awaiting_payment -> expired 59ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: awaiting_payment -> cancelled 76ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: payment_submitted -> confirmed 110ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: payment_submitted -> rejected 166ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: rejected -> payment_submitted 130ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > order: confirmed -> refunded 114ms
+ ✓ src/modules/billing/__tests__/orders.db.test.ts > S4.2 order status guard (needs DATABASE_URL) > the order graph is exactly the seven spec edges, in enforce mode 25ms
+ ✓ src/modules/billing/__tests__/double-confirm.db.test.ts > Stage 4 gate: two Finance tabs confirm one order with lines > mints exactly one set of entitlements, one ledger row per unit, one invoice, one render job 2050ms
+ ✓ src/modules/billing/__tests__/double-confirm.db.test.ts > Stage 4 gate: two Finance tabs confirm one order with lines > a later confirmation (a reload and a second click) is refused and changes nothing 1275ms
+ ✓ src/modules/billing/__tests__/invoices-concurrency.db.test.ts > two connections confirm at the same moment > a confirmation that rolls back gives its number to the one waiting behind it 1117ms
+ ✓ src/modules/billing/__tests__/invoices-concurrency.db.test.ts > two connections confirm at the same moment > two that both commit take consecutive numbers, never the same one 980ms
+ ✓ src/modules/billing/__tests__/invoices-concurrency.db.test.ts > two connections confirm at the same moment > two Finance tabs on one order: one invoice, one render job, the second refused 579ms
+
+ Test Files  11 passed (11)
+      Tests  230 passed (230)
+   Start at  09:11:44
+   Duration  423.42s (transform 15.45s, setup 0ms, collect 136.44s, tests 244.81s, environment 49ms, prepare 18.44s)
+

@@ -1,0 +1,6 @@
+   × claim isolation (needs DATABASE_URL) > 200 parallel calls across 50 users see only their own auth.uid() 3524ms
+   ✓ claim isolation (needs DATABASE_URL) > a guest gets anon and a NULL auth.uid(), never a fabricated one  449ms
+   ✓ claim isolation (needs DATABASE_URL) > interleaved guest and authenticated calls do not contaminate each other  640ms
+   ✓ claim isolation (needs DATABASE_URL) > leaves no role or claim behind on the connection 18ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 3 passed (4)

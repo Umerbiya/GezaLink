@@ -442,3 +442,72 @@ The rest (portal, `apps/api`, lint, `generate:api`, the legacy sweep) is in the 
 - **No mobile invoice screen and no REST endpoint for invoices.** The buyer reads them on the web.
 - **The Amharic is a draft** for the native-speaker pass; "የታክስ ደረሰኝ" for the invoice is the word to confirm first (`amharic_review.md`).
 - **Production.** The migration ships with the rest of Stage 3 and 4. The new `invoice.render` job needs the new `apps/api` build and a configured private bucket (`R2_DOCS_BUCKET`); until then the rows wait in `job_outbox` and the buttons say the PDF is being prepared. Take a `pg_dump` first, as for every production migration.
+
+## Stage 4 exit gate (run 2026-12-04)
+
+**Result: not passed. No `Gate-Passed: 4` trailer.** Two things stand between this run and a pass: no staging environment exists, and one generic gate step (`claim-isolation`) still fails here. The six boxes' behaviour is proved locally with `billing_enforce` on; what was not done is the hosted run the plan asks for.
+
+### How it was run, and what it is not
+
+- **There is no staging.** S0.5 documented a staging stack and never provisioned it (it costs money, so it waited for a decision that was not made: `stage_0_status.md`, "Staging target"). The run below is its free local equivalent: a throwaway Postgres 17 built the way CI builds one (`infra/postgres/ci/roles.sql`, then `prisma migrate deploy`, 13 migrations), every test running as the real roles (`authenticated` with claims, `service_role`), `billing_enforce` switched on inside each scenario. No portal, no real R2, no browser, no phone.
+- **The gate ran in a clean git worktree at `5b84954`** (S4.7 plus the docs-only "start S5.1" commit), with the two new files below copied in. Another session was editing this checkout for S5.1 and S5.2 at the same time (uncommitted schema, migrations and routes), and a Stage 4 verdict on that tree would have been a verdict on Stage 5's work in progress.
+- **Production was not touched.** Nothing in this run read or wrote the production database, the VPS or the root `.env`. "Flags off, enforce false in production" is therefore shown from the tree only (below), not observed on the deployed config.
+
+### Added by the gate
+
+| File | What |
+|---|---|
+| `packages/api/src/modules/billing/__tests__/double-confirm.db.test.ts` | Two real connections confirm one order with lines (two posting-fee slots, Premium, Featured, a five-unit Refresh pack). One confirms and commits, the other waits on the order row and is refused `illegal_transition`. Exactly 9 entitlements, 9 ledger rows, 1 invoice, 1 `invoice.render` job; a later third confirm changes nothing. Commits its fixtures and removes them as the superuser, then checks every table count is back. Until now the double-confirm box was proved only by a sequential test and by an invoice-only race. |
+| `infra/scripts/v2-gates/stage-4.sh` | The stage hook (was a placeholder). 52 checks: the seven migrations, the SQL doors, the four guard entities seeded `enforce`, the test file for each box, the three crons, the Finance screens, no migration sets `billing_enforce` or seeds a flag on. Prints what only a deployed environment can show instead of passing it. |
+| `docs/nov_30/stage_4_gate/` | The evidence: `suites.out` (verbose run of the box suites), `verify-v2-stage-4.out` (the full `verify-v2-stage.sh 4` output), `invoice-en.pdf` / `invoice-am.pdf` and their page images, `claim-isolation-rerun.out`. |
+
+### Box by box
+
+Evidence for every box is `suites.out`: 11 files, **230 tests passed, none skipped**, on the scratch database.
+
+| Box | Evidence | Verdict |
+|---|---|---|
+| Fee flow, enforce on: fee, receipt, Finance confirm, review, live | `posting-fee-flow.db.test.ts` (30 tests): submit with no stock opens an order and waits in `pending_payment`; Finance's confirm attaches the slot, moves to `pending_review`, queues `listing.review`; the job runs the six checks as the lister; the moderator approves and the listing is dated by the paid duration. `entitlement-flow` (12), `orders` (22). | Proved locally |
+| Reject, then resubmit | A rejected receipt leaves the listing waiting and a new receipt then confirm carries on; a moderator's rejection of a paid listing hands the slot back as a `credit`; a rejected listing whose credit was spent resubmits into a payment (the new `rejected -> pending_payment` edge). | Proved locally |
+| Expiry | `order-expiry` (`_expire_orders`) sends the waiting listing back to `draft` and the order to **`expired`**; `cancelSubmission` cancels an awaiting order (**`cancelled`**) and leaves a draft; after a receipt is with Finance it is `payment_under_review`. The plan says "expiry -> cancelled order"; the code has two terminal states, `expired` (the cron) and `cancelled` (the lister). Recorded as a deviation, not changed. | Proved locally, wording differs |
+| Boosts: purchase and credit spend, all three products | `boosts.db.test.ts` (57): Premium, Featured and Refresh each spend stock (credit before an order unit), each is bought through an order that Finance confirms (`_apply_order_boosts`), a pack of five applies one and keeps four. Featured inventory per city (the fourth is queued to the first free window), cancel credit (3+ whole days come back), the cron, the badge. | Proved locally |
+| Placement in search and on the home page | `search-ranking.db.test.ts` (15), through `runSearch` / `runFeatured` on the real view: the Premium strip holds only live Premium listings that match every filter, is left out of the organic pages and rotates hourly; the home shelf and a city page show live Featured only, capped; Refresh moves `ranked_at` and never `published_at`. This is the query layer. It was not looked at on a rendered page or on a phone. | Proved at the query layer; not seen in a browser |
+| Subscription, clock-shifted | `subscriptions.db.test.ts` (40): subscribe, the plan's slots and first month of credits, renewal extending from the old end, next month's credits with no roll-over, `past_due` with grace, lapse pausing the overflow newest-ranked first, and the guard graph. The clock is moved by sliding every date the user holds into the past and running the real `processSubscriptionCycleCron`. | Proved locally |
+| Double confirm: one set of entitlements | `double-confirm.db.test.ts` (2, above) with `entitlements-concurrency.db.test.ts` (6) and `invoices-concurrency.db.test.ts` (3), all on two real connections. | Proved locally |
+| Invoices gapless; PDF correct in en and am | `invoices.db.test.ts` (32) and `invoices-concurrency.db.test.ts`: consecutive numbers, a rolled-back confirmation gives its number to the one waiting, two committers never repeat one, the table refuses a duplicate or a mismatched number. `invoice-pdf.test.ts` (11) renders both languages. **The two PDFs in `stage_4_gate/` were rendered from the fixture invoice** (not from a confirmed order and a bucket), converted to images and read: the English one and the Amharic one have the right number, buyer, TIN, lines, VAT line and total, and the Ethiopic script renders. The word for "invoice" is still the draft in `amharic_review.md`. | Proved locally; PDFs not from R2 |
+| Flags off in production, enforce false; this file written | Tree only: `billing_enforce` defaults to `false` in the schema, no migration sets it true or seeds a flag on, and a fresh scratch database has all twelve flags `false`. Production's deployed values were **not queried**. | Tree only; production not observed |
+
+### The full gate run (`verify-v2-stage.sh 4`, `verify-v2-stage-4.out`)
+
+| Step | Result |
+|---|---|
+| `pnpm type-check`, `pnpm lint`, `pnpm generate:api` unchanged | pass |
+| marketplace-app eslint, jest | pass |
+| marketplace-app `tsc` | **fail in the worktree** (`global.css` side-effect import, TS2882); `npx tsc --noEmit` in the main checkout exits 0. A worktree artefact (untracked Expo typegen), not a defect in the tree. |
+| `prisma migrate deploy` (13 migrations), `migrate status` | pass |
+| `@Gezalink/api` database suites | 791 ran, zero skipped; **1 failed**, `search-ranking` "the Premium strip", a 30 s timeout. Re-run alone it passes (25 of 25 with the next item). |
+| `pnpm test` | 1696 passed; **1 failed**, `modules-prisma-lint` "rejects a named import", the 5 s unit default timeout (it loads ESLint cold; took 11.7 s). Passes on re-run. |
+| `apps/api` boots under `tsx --conditions=react-server` | **fail in the run** (not up within 40 s). Started by hand it is up and answers `/health`, `/v1/config`, `/v1/locations/cities` with 200, after 91 s. |
+| `@Gezalink/api-server` suite | 362 of 363; **1 failed: `claim-isolation`, "200 parallel calls across 50 users"**, `Transaction API error: Unable to start a transaction in the given time`. **Still failing on re-runs**, below. |
+| Stage 4 hook | **52 passed, 0 failed** |
+
+The machine was at a load average of 14 to 20 on 4 cores for the whole run: another session was running its own test suites, and two unrelated Postgres containers were busy. The three timeouts and the slow boot are that. They are listed rather than waved away because the gate is meant to say pass or fail, and these steps did fail in the run; two of them and the boot pass when repeated.
+
+### `claim-isolation` is not explained
+
+It failed six times in a row, at load averages from 15 down to 3.7 and against three different databases (the scratch one, the gate's own, and the long-lived dev replica on 55432), in the worktree and in the main checkout. `rpc-core`, the database client and the test are byte-identical to the commit at which the Stage 3 gate passed this suite, and nothing in `rpc-core.ts` sets `maxWait` or `timeout` on its transaction, so Prisma's 2 s wait applies to 200 transactions over a pool of 15. That makes a cold pool on a busy machine the likely cause, and **it is a guess**: I did not bisect, and did not change the test or the pool. It needs someone to run it on an idle machine, or at the Stage 3 commit, before the gate can call it a flake.
+
+### Deviations from the plan
+
+- **Expiry gives `expired`, not `cancelled`** (above).
+- **The gate hook checks the tree and the tests, not a deployment** (as the Stage 3 hook did). Its four "NOT checkable" lines are the open items below.
+- **Evidence is a local scratch database, not staging** (above).
+
+### Open
+
+- **Staging.** Nothing is provisioned. Needs a host decision and a monthly cost you accept (`stage_0_status.md`), plus its own R2 buckets and email/SMS credentials. The box "staging, enforce on" is not met until that exists and the flows are repeated there.
+- **`claim-isolation`** (above).
+- **A browser and a device pass**: the Finance console (receipt zoom, Confirm / Reject / Refund, CSV), the Boost dialog, the Premium strip and Featured shelf on a rendered page, the mobile boost and payment screens.
+- **A PDF from a real confirmation and a real private bucket**, through a presigned URL, opened in a PDF reader (`invoice.render` is proved against a stub).
+- **Production**: confirm on the deployed config that `v2_billing`, `v2_boosts`, `v2_subscriptions` are off and `billing_enforce` is false. Not queried here.
+- **Q1 and Q2** remain open: nothing can be sold until prices exist, which is also why every scenario here sets its own test prices.
