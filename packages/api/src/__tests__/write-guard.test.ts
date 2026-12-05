@@ -107,7 +107,6 @@ describe('a suspended staff member cannot triage reports', () => {
 
 const GUARDED_MODULES = [
   'geography.ts', 'listing-reports.ts', 'listings.ts', 'media.ts', 'notifications.ts',
-  'users.ts',
 ];
 
 /**

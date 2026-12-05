@@ -2,7 +2,7 @@
  * S5.5: the template catalog as a whole. Every key of Stages 3 to 5 is checked, in both languages, against the copy rules of spec
  * `engagement.md` §5 (no exclamation mark, no emoji, no shouting, the listing named, a deep link, Ethiopic script for Amharic), the placeholder
  * rules (a template names only what its key can fill) and the shape of the seed. The older per-family tests (`templates.test.ts`,
- * `verification-templates.test.ts`, ...) pin the exact wording of the keys of S3.3 to S5.3; this one is the net under all 42.
+ * `verification-templates.test.ts`, ...) pin the exact wording of the keys of S3.3 to S5.3; this one is the net under all 44.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -72,6 +72,8 @@ const SAMPLES: Record<NotificationKey, Record<string, unknown>> = {
   'message.new': { ...person, preview: 'Is it still available?', photo: false },
   'message.digest': { total: 3, threads: [{ counterpart_name: 'Sara', listing_title: TITLE, unread_count: 2 }, { counterpart_name: 'Abel', listing_title: 'Studio, Piassa', unread_count: 1 }] },
   'saved_search.alert': { search_name: '2 beds in Bole', count: 4 },
+  'account.suspended': { reason: 'Repeated reports of misleading photos.' },
+  'account.reinstated': {},
 };
 
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -233,7 +235,7 @@ describe('the seed', () => {
         expect(mine.filter((r) => r.locale === locale).map((r) => r.channel).sort(), `${key} ${locale}`).toEqual([...want].sort());
       }
     }
-    expect(rows).toHaveLength(116);
+    expect(rows).toHaveLength(124);
   });
 
   it('declares every placeholder its words use, and nothing the trigger would refuse', () => {

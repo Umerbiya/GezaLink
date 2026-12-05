@@ -11,7 +11,7 @@
  * under `/admin`. The only import (`@Gezalink/core-sdk/roles`) is a pure, dependency-free file, so the proxy
  * bundle stays small.
  *
- * Some spec §4 routes do not exist yet (`staff` and `locations`: S6.2; `flags` and `settings` were built in S6.1; the Billing routes
+ * Some spec §4 routes do not exist yet (`locations`: S6.2 did not build it; `staff` and `users` were built in S6.2; `flags` and `settings` were built in S6.1; the Billing routes
  * `payments`, `orders`, `invoices`, `revenue`, `catalog`, `plans`, `bank-accounts` were built in Stage 4). They are
  * in the table now so a page added later is gated from its first commit rather than falling to the catch-all.
  * The v1 routes that stand in for a spec route carry the spec route's rule (`/admin/listings` is

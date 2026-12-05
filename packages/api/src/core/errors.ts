@@ -138,6 +138,10 @@ const CODE_STATUS: Record<string, AppErrorCode> = {
   flag_not_found: 'NOT_FOUND',
   invalid_audience: 'VALIDATION_ERROR',
   unknown_setting: 'VALIDATION_ERROR',
+  // S6.2: the users and staff consoles.
+  user_not_found: 'NOT_FOUND',
+  non_staff_target: 'FORBIDDEN',
+  invalid_role: 'VALIDATION_ERROR',
 
   // Authorization raised in SQL rather than by the matrix.
   unauthenticated: 'UNAUTHENTICATED',

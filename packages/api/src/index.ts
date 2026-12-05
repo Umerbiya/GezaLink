@@ -3,7 +3,6 @@ export * from './profile';
 export * from './account';
 export * from './types';
 export * from './geography';
-export * from './users';
 export * from './listings';
 export * from './media';
 // NOT re-exported here: ./system-config-core imports prisma and this barrel is imported by client components.

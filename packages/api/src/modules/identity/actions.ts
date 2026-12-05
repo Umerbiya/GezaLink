@@ -14,9 +14,17 @@
 
 import { revalidatePath } from 'next/cache';
 
+import { deleteAuthUser, findAuthUserByEmail, inviteAuthUser } from '@Gezalink/auth/admin';
+import type { StaffRole } from '@Gezalink/core-sdk/roles';
+
 import { assertCan } from '../../core/permissions';
+import { sendInviteEmail, portalOrigin } from '../../email';
 import { appError, type ServerActionResult } from '../../errors';
+import { requireRecentReauth } from '../../session-security';
 import { runAsSessionActor } from '../../session-actor';
+import { propagateAccess } from './access';
+import { assignStaffRole, checkStaffInvite, listStaff, type StaffInviteInput } from './staff';
+import { getUserDetail, searchUsers, setUserStatus, type UserSearchInput } from './users-admin';
 import { putStorageObject } from '../../storage';
 import { becomeAgency, getMyAgency, isSlugAvailable, updateAgency, type AgencyFields } from './agency';
 import { approveVerification, rejectVerification, revokeVerification } from './transitions';
@@ -120,4 +128,97 @@ export async function uploadAgencyImageAction(formData: FormData): Promise<Serve
     return { data: null, error: appError('INTERNAL', 'upload_failed') };
   }
   return { data: { key }, error: null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// S6.2: the users console and the staff console
+// ---------------------------------------------------------------------------------------------
+
+export async function searchUsersAction(input: UserSearchInput) {
+  return runAsSessionActor('searchUsers', (tx, actor) => searchUsers(tx, actor, input));
+}
+
+export async function getUserDetailAction(id: string) {
+  return runAsSessionActor('getUserDetail', (tx, actor) => getUserDetail(tx, actor, { id }));
+}
+
+/**
+ * Suspend, reinstate or remove access. The door writes the status, the audit row and the person's notice in one transaction; this then
+ * puts the change on the deny-list and the session stamps (`propagated` says whether that worked). Removing access asks for a recent
+ * password confirmation first.
+ */
+export async function setUserStatusAction(input: { id: string; status: 'active' | 'suspended' | 'deleted'; reason?: string | null }) {
+  if (input.status === 'deleted') {
+    const reauth = await requireRecentReauth();
+    if (reauth.error) return { data: null, error: reauth.error };
+  }
+  const result = await runAsSessionActor('setUserStatus', (tx, actor) => setUserStatus(tx, actor, input));
+  if (result.error) return result;
+  const { propagated } = await propagateAccess(input.id, { kind: 'status', status: result.data.status });
+  revalidatePath('/admin/users');
+  revalidatePath(`/admin/users/${input.id}`);
+  return { data: { ...result.data, propagated }, error: null };
+}
+
+export async function listStaffAction() {
+  return runAsSessionActor('listStaff', (tx, actor) => listStaff(tx, actor));
+}
+
+/**
+ * Change a person's staff role, or revoke it (`role: 'user'`). A revocation goes on the deny-list at once, so the console closes on the
+ * person's next request rather than when their session cache expires. Needs a recent password confirmation.
+ */
+export async function assignStaffRoleAction(input: { id: string; role: StaffRole | 'user' }) {
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+  const result = await runAsSessionActor('assignStaffRole', (tx, actor) => assignStaffRole(tx, actor, { id: input.id, role: input.role }));
+  if (result.error) return result;
+  const { propagated } = await propagateAccess(input.id, { kind: 'role', role: result.data.role, previous: result.data.previous_role });
+  revalidatePath('/admin/staff');
+  revalidatePath(`/admin/users/${input.id}`);
+  return { data: { ...result.data, propagated }, error: null };
+}
+
+/**
+ * Invite a person as staff. In order: ask the database whether the email or phone is taken (and the matrix whether the caller may), create
+ * the sign-in account, create the profile with its role through the door (a failure here deletes the account again, so a retry starts clean),
+ * and only then email the link to set a password. The first sign-in always goes through the emailed code (`two-factor-policy.ts`).
+ * `email_sent: false` means the account exists but the email did not go; the person can use "Forgot password" on the sign-in page.
+ */
+export async function inviteStaffAction(input: StaffInviteInput) {
+  const reauth = await requireRecentReauth();
+  if (reauth.error) return { data: null, error: reauth.error };
+
+  const checked = await runAsSessionActor('checkStaffInvite', (tx, actor) => checkStaffInvite(tx, actor, input));
+  if (checked.error) return checked;
+  const clean = checked.data;
+
+  // An auth user with this email and no profile is a leftover of a failed attempt we could not tell apart from a real account: refuse.
+  if (await findAuthUserByEmail(clean.email)) return { data: null, error: appError('CONFLICT', 'email_in_use') };
+
+  let created: Awaited<ReturnType<typeof inviteAuthUser>>;
+  try {
+    created = await inviteAuthUser({ email: clean.email, name: clean.full_name, origin: portalOrigin() });
+  } catch (e) {
+    console.error('[inviteStaff] could not create the sign-in account', e);
+    return { data: null, error: appError('INTERNAL', 'invite_failed') };
+  }
+
+  const assigned = await runAsSessionActor('assignStaffRole', (tx, actor) =>
+    assignStaffRole(tx, actor, { id: created.user.id, role: clean.role, full_name: clean.full_name, email: clean.email, phone: clean.phone }),
+  );
+  if (assigned.error) {
+    await deleteAuthUser(created.user.id);
+    return assigned;
+  }
+
+  let emailSent = true;
+  try {
+    await sendInviteEmail(clean.email, created.url, { fullName: clean.full_name, invitedByRole: 'admin' });
+  } catch (e) {
+    emailSent = false;
+    console.error('[inviteStaff] the invitation email failed', e);
+  }
+  revalidatePath('/admin/staff');
+  return { data: { id: created.user.id, role: assigned.data.role, email_sent: emailSent }, error: null };
 }

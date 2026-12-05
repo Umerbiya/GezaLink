@@ -50,3 +50,55 @@ Updated as each phase lands. Plan: `implementation_plan/stage-6-admin-and-experi
 ### Scratch databases (port 55432, `gezalink:devpassword`)
 
 `gezalink_s61_fresh` (the S5.5 scratch database plus this migration) and `gezalink_s61_ci` (`roles.sql` + `migrate deploy`, 19 migrations). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s61_ci`.
+
+## S6.2 Users and staff
+
+**Built on the S2.5 baseline plus S3.1 to S6.1, not on production.** The migration `20261212100000_v2_users_staff` adds no table and no column: six SQL functions, each starting with `_require_staff`, and the seed rows of two notice templates. It applies cleanly on a database built the way CI builds one (`roles.sql` + `migrate deploy`, 20 migrations).
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | `_users_search` (name, email, phone or id; role, account type, status, badge, plan; one page and the total), `_user_detail` (one jsonb document shaped by the caller's role), **`_set_profile_status`** (the one door for suspend, reinstate and remove-access: the status, the audit row and the person's notice in one transaction), `_staff_list`, **`_staff_assign`** (grant, change, revoke; creates the profile of an invited person), `_staff_invite_check`. Seed rows for `account.suspended` and `account.reinstated`. |
+| Shared rules | None in core-sdk: no new contract, no mobile surface. |
+| Service | `modules/identity/users-admin.ts` (`searchUsers`, `getUserDetail`, `setUserStatus`, `cleanUserSearch`), `staff.ts` (`listStaff`, `checkStaffInvite`, `assignStaffRole`, `cleanStaffInvite`), `access.ts` (`propagateAccess`: deny-list and session stamps after the commit, returns `propagated: false` instead of failing), seven new Server Actions in `identity/actions.ts`. Error codes `user_not_found`, `non_staff_target`, `invalid_role` mapped in `core/errors.ts`. |
+| Notices | Two keys in the catalog (44 keys, 124 template rows): `account.suspended` (carries the moderator's reason) and `account.reinstated`, category `security` (locked on), in app, push and email. The seed generator now writes one block per migration (`SEED_KEYS`), so S5.5's migration is not edited. |
+| Portal admin | `/admin/users` (a GET filter form, so a view is a link; table with badges, plan, listings, open reports), `/admin/users/[profileId]` (profile, listings, verifications, reports against the person, orders, subscriptions, the entitlement stock with the grant, the audit trail, suspend / reinstate / remove access), `/admin/staff` (list with state and last sign-in, invite dialog, role select, Revoke, password confirmation). The v1 `/admin/users/administrative` and `/tenants` redirect. Navigation: Users `/admin/users`, Staff `/admin/staff`. |
+| Deleted | The root `users.ts` (`listUsers`, `getUserStats`, `getUserDetail`, `createUser`, `updateUserRole`, `deactivateUser`, `reactivateUser`, `updateUserProfile`, `updateUserCredentials`, `deleteUserProfile`) and the components `UserManager`, `UserDetail`, `UserTabs`. `role-assignment.ts` keeps `suspendUser`, `reinstateUser`, `removeUserAccess` and `getBlockImpact` as wrappers over the door (the moderation console uses them). |
+| Docs | `docs/ops/moderation.md` (new runbook: ground rules, listing review and rejection codes, reports, verification document standards, users, staff, scam patterns, escalation), `docs/architecture/permission-matrix.md` (note 17), `CLAUDE.md` (a bullet), `docs/architecture/marketplace.md`, the identity README, `docs/nov_30/amharic_review.md` (two rows). |
+
+### Skipped layers
+
+- **Contracts, `apps/api`, `pnpm generate:api`.** The consoles are portal-only (Server Actions); `generate:api` leaves no diff.
+- **`marketplace-app`.** Staff have no mobile console. The two new notices are rendered by the existing push and email path; the app's notification link (`/account`) is a known route.
+- **i18n.** The staff console is English only, like every other admin screen. The two notices have Amharic text, appended to `amharic_review.md`.
+
+### Deviations from the plan and the spec
+
+1. **The plan filter is a short list.** It lists the three seeded plan codes and "No plan"; a code the catalog adds later is reached through the URL (`?plan=<code>`), which the service accepts.
+2. **The audit trail follows `audit.read`, so a Moderator or Finance sees only their own entries on a person's page.** The plan says "audit trail" without scope; the matrix says Admin all, the others own actions. A Moderator therefore does not see the suspension another Moderator wrote.
+3. **Finance does not see verifications or reports** on a person's page. The spec gives Finance "read" on `/admin/users`; the sections follow the keys of the work they show (note 17).
+4. **"Better Auth invite" is the existing `inviteAuthUser`** (a reset-password token, seven days) plus the invite email, not a Better Auth plugin. If the email does not go the account exists and the page says so; there is no "resend invite" button. The person can use "Forgot password".
+5. **A staff role revoked is a demotion to `user`, not a deletion.** The person keeps their member account. A suspended or removed person cannot be promoted (`invalid_status`).
+6. **A promotion is refused while the person owns an open listing** (`staff_owns_listings`), because staff cannot list and cannot act on what is theirs. The plan does not say it.
+7. **Revoking a staff role closes the console through the deny-list, which is keyed on the person, not the role.** A later grant clears the entry (`propagateAccess`). Without Redis in production `markRevoked` throws; the action then answers `propagated: false` and the page says the console may stay open for up to five minutes. The role itself is read from the database on every action, so no action works in that window.
+8. **The last-admin guard is a backstop.** The caller of the door is always an active Admin, so another Admin always remains; the guard matters for a direct SQL call.
+9. **Removing access and every staff change ask for a recent password confirmation** (`requireRecentReauth`), as the Stage 4 money actions do. Suspend and reinstate do not.
+10. **The legacy-sweep pin lost two lines** (the deleted components).
+
+### Tests
+
+- `packages/api` `modules/identity/__tests__/users-admin.db.test.ts` (19, needs a database): the list filters (role, status, account type, badge, name, id, `%` and `_` as plain characters) and refuses a plain user; a person's page per role (sections `null`, audit scope, the `can` flags); suspend writes the status, the audit row and the notice job in one transaction, reinstate queues its own notice, a reason is required in the service and in SQL, a Moderator is refused on staff in the service and in SQL, nobody acts on themselves, Finance, a plain user and a suspended Moderator are refused, removing access is Admin only and sends no notice and is terminal; the staff list is Admin only; grant, change and revoke with their audit rows and the lister presentation cleared; `staff_owns_listings`; an invited person's profile is created with the role, name, email and phone and a taken email or phone is refused; a suspended person cannot be promoted; every staff door is Admin only in SQL. `users-admin.test.ts` (15): the URL filter cleaning, the invite cleaning, and an allow and a deny per role for `audit.read`, `staff.manage`, `user.suspend`, `user.reinstate` and `entitlement.grant`. The notification catalog tests count 44 keys and 124 rows and the seed test checks one block per migration.
+- Portal: `lib/users-console.test.ts` (filter links, audit words, every refusal has a sentence), `components/users/render.test.ts` (12: the list, a person's page per role, the controls, the staff console, one's own row), and `sidebar-nav.test.ts` re-pointed at the new routes.
+
+### Open
+
+- **No browser was run.** The pages are type-checked, linted, rendered to static HTML in tests and unit-tested; nobody has clicked through them. The suspend dialog, the invite dialog and the password confirmation are the parts to try first.
+- **The invite email and the first sign-in were not exercised end to end** (it needs a mail provider and a running `apps/api`). `inviteStaffAction` runs the database door and the Better Auth calls in sequence; only the door is covered by a database test.
+- **Not on production.** The migration adds functions and template rows only and is safe to apply with the rest of Stage 3 to 6, after a `pg_dump`.
+- **S6.1's open item still stands:** the moderation (24 h) and verification (48 h) SLAs are the agent's choice, and the runbook repeats them.
+- **Locations (`/admin/locations`)** is still `/admin/geography`; the spec's name has no page.
+
+### Scratch databases (port 55432, `gezalink:devpassword`)
+
+`gezalink_s62_ci` (`roles.sql` + `migrate deploy`, 20 migrations). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s62_ci`.

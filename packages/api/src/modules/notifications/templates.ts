@@ -79,6 +79,8 @@ export const OFFER_NOTIFICATION_KEYS = [
 ] as const;
 export const MESSAGE_NOTIFICATION_KEYS = ['message.new', 'message.digest'] as const;
 export const SAVED_SEARCH_NOTIFICATION_KEYS = ['saved_search.alert'] as const;
+/** What staff do to an account that the person is told about (S6.2): a suspension and its reversal. A removal of access sends none. */
+export const ACCOUNT_NOTIFICATION_KEYS = ['account.suspended', 'account.reinstated'] as const;
 
 export const NOTIFICATION_KEYS = [
   ...LISTING_NOTIFICATION_KEYS,
@@ -91,6 +93,7 @@ export const NOTIFICATION_KEYS = [
   ...OFFER_NOTIFICATION_KEYS,
   ...MESSAGE_NOTIFICATION_KEYS,
   ...SAVED_SEARCH_NOTIFICATION_KEYS,
+  ...ACCOUNT_NOTIFICATION_KEYS,
 ] as const;
 export type ViewingNotificationKey = (typeof VIEWING_NOTIFICATION_KEYS)[number];
 export type ViewingEventNotificationKey = (typeof VIEWING_EVENT_NOTIFICATION_KEYS)[number];
@@ -182,6 +185,10 @@ const SCHEMAS = {
   }),
 
   'saved_search.alert': z.object({ search_name: title, count: z.number().int().min(1).max(100000) }),
+
+  // The staff member's written reason, as typed (at most 500 characters; the door refuses a longer one).
+  'account.suspended': z.object({ reason: z.string().trim().min(1).max(500) }),
+  'account.reinstated': z.object({}),
 } as const satisfies Record<NotificationKey, z.ZodTypeAny>;
 
 export type NotificationVars<K extends NotificationKey> = z.infer<(typeof SCHEMAS)[K]>;
@@ -964,6 +971,37 @@ const DEFS: Record<NotificationKey, KeyDef> = {
       am: { title: 'ከ"{{search_name}}" ጋር የሚጣጣሙ አዲስ ንብረቶች', body: 'ከተቀመጠው ፍለጋዎ ጋር የሚጣጣሙ {{count_phrase}} አግኝተናል። ለማየት ይክፈቱት።' },
     },
   },
+
+  // ---- the account (S6.2): a security notice, locked on ---------------------------------------
+  'account.suspended': {
+    category: 'security',
+    channels: ALL_THREE,
+    derived: ['reason_text'],
+    derive: (v) => ({ reason_text: stopped(text(v.reason)) }),
+    link: '/account',
+    web: '/account/profile',
+    copy: {
+      en: {
+        title: 'Your account was suspended',
+        body: 'Your account was suspended by a moderator. Reason: {{reason_text}}. You can still sign in and read your data, but you cannot post, message or pay until it is reinstated. Contact support if you think this is a mistake.',
+      },
+      am: {
+        title: 'መለያዎ ታግዷል',
+        body: 'መለያዎ በገምጋሚ ታግዷል። ምክንያት፦ {{reason_text}}። አሁንም መግባትና መረጃዎን ማየት ይችላሉ፣ ነገር ግን እስኪመለስ ድረስ ማውጣት፣ መልእክት መላክ ወይም መክፈል አይችሉም። ስህተት ነው ብለው ካሰቡ ድጋፍን ያነጋግሩ።',
+      },
+    },
+  },
+  'account.reinstated': {
+    category: 'security',
+    channels: ALL_THREE,
+    derived: [],
+    link: '/account',
+    web: '/account/profile',
+    copy: {
+      en: { title: 'Your account is active again', body: 'Your account was reinstated. You can post, message and pay again. Open your account to continue.' },
+      am: { title: 'መለያዎ እንደገና ንቁ ነው', body: 'መለያዎ ተመልሷል። እንደገና ማውጣት፣ መልእክት መላክና መክፈል ይችላሉ። ለመቀጠል መለያዎን ይክፈቱ።' },
+    },
+  },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1084,9 +1122,9 @@ export interface SeedRow {
   variables: string[];
 }
 
-export function seedRows(): SeedRow[] {
+export function seedRows(only?: readonly NotificationKey[]): SeedRow[] {
   const rows: SeedRow[] = [];
-  for (const key of NOTIFICATION_KEYS) {
+  for (const key of only ?? NOTIFICATION_KEYS) {
     const d = DEFS[key];
     const channels: NotificationChannel[] = [];
     if (d.channels.includes('in_app')) channels.push('in_app');

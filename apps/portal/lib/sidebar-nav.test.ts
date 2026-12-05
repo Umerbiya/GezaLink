@@ -9,8 +9,8 @@ const ROLES = [...PORTAL_ROLES];
 const KEPT_HREFS = new Set([
   '/admin',
   '/admin/geography',
-  '/admin/users/administrative',
-  '/admin/users/tenants',
+  '/admin/users',
+  '/admin/staff',
   '/admin/flags',
   '/admin/listings',
   '/admin/moderation/listings',
@@ -81,7 +81,7 @@ describe('sidebar navigation', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
       expect(hrefs, role).toEqual(expect.arrayContaining(['/admin', '/admin/notifications']));
-      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/geography', '/admin/users/administrative']) {
+      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/geography', '/admin/staff']) {
         expect(hrefs.includes(href), `${role} / ${href}`).toBe(role === 'admin');
       }
       // the v1 name of settings is a redirect now, never a link
@@ -106,7 +106,7 @@ describe('sidebar navigation', () => {
   it('the members page is shown to all three (finance read-only)', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
-      expect(hrefs.includes('/admin/users/tenants'), role).toBe(true);
+      expect(hrefs.includes('/admin/users'), role).toBe(true);
     }
   });
 });

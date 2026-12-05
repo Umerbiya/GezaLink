@@ -37,7 +37,7 @@ import { parseRole } from '@Gezalink/core-sdk/roles';
  *
  * v2 S6.1: the sections are the spec's information architecture (`implementation_plan/stage-6-admin-and-experience.md`): Dashboard,
  * Moderation, Payments, Catalog, People, Platform. What each role is shown is `spec/roles-and-permissions.md` §4, row for row (the test
- * pins it), and the Staff entry waits for S6.2's own page.
+ * pins it), and S6.2 gave People its own pages: Users (`/admin/users`, every staff role; Finance reads) and Staff (`/admin/staff`, Admin only).
  *
  * v2 S1.1: only the surfaces v2 keeps are listed (`docs/nov_30/spec/removal-inventory.md` §2).
  * The operations, brokerage-workflow and finance entries are gone, and their routes answer 404
@@ -99,9 +99,8 @@ export function buildNavSections(): NavSection[] {
     {
       label: 'People',
       items: [
-        { name: 'Users', href: '/admin/users/tenants', icon: Users, allowedRoles: ALL_STAFF },
-        // The staff list lives at its v1 URL until S6.2 builds `/admin/staff` (route rules §4: Admin only).
-        { name: 'Staff', href: '/admin/users/administrative', icon: Shield, allowedRoles: ADMIN },
+        { name: 'Users', href: '/admin/users', icon: Users, allowedRoles: ALL_STAFF },
+        { name: 'Staff', href: '/admin/staff', icon: Shield, allowedRoles: ADMIN },
       ],
     },
     {

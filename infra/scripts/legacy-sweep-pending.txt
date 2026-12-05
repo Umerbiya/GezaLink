@@ -19,8 +19,6 @@
 8 apps/portal/components/audit/AuditLogTable.tsx
 4 apps/portal/components/geography/SubCityManager.tsx
 5 apps/portal/components/notifications/NotificationBell.tsx
-5 apps/portal/components/users/UserDetail.tsx
-1 apps/portal/components/users/UserManager.tsx
 2 apps/portal/lib/flags.test.ts
 4 apps/portal/lib/notification-link.test.ts
 1 apps/portal/lib/notification-link.ts

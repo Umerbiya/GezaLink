@@ -6,14 +6,22 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { SEED_MIGRATION, seedSql, withSeed } from '../seed';
+import { NOTIFICATION_KEYS } from '../templates';
 
-const file = join(__dirname, '../../../../../database/prisma/migrations', SEED_MIGRATION, 'migration.sql');
+import { SEED_KEYS, SEED_MIGRATION, seedSql, withSeed } from '../seed';
+
+const fileOf = (name: string) => join(__dirname, '../../../../../database/prisma/migrations', name, 'migration.sql');
 
 describe('the notification_templates seed', () => {
-  it('is up to date in the migration', () => {
-    const current = readFileSync(file, 'utf8');
-    expect(withSeed(current), 'run pnpm --filter @Gezalink/api generate:notification-seed').toBe(current);
+  it.each(Object.keys(SEED_KEYS))('is up to date in %s', (name) => {
+    const current = readFileSync(fileOf(name), 'utf8');
+    expect(withSeed(current, name), 'run pnpm --filter @Gezalink/api generate:notification-seed').toBe(current);
+  });
+
+  it('seeds every key exactly once, across the migrations', () => {
+    const seeded = Object.values(SEED_KEYS).flat();
+    expect(new Set(seeded).size).toBe(seeded.length);
+    expect(seeded.length).toBe(NOTIFICATION_KEYS.length);
   });
 
   it('quotes a single quote, keeps a newline and writes the variables as a text array', () => {

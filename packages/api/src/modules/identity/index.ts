@@ -63,3 +63,8 @@ export type { NameMatch, RejectionReason, RevocationReason, SubmittableKind, Ver
 export { becomeAgency, getMyAgency, isSlugAvailable, updateAgency } from './agency';
 export type { AgencyFields, MyAgency } from './agency';
 export { AGENCY_LANGUAGES, isValidSlug, slugify } from './rules';
+
+export { USER_LIST_PAGE_SIZE, cleanUserSearch, getUserDetail, searchUsers, setUserStatus } from './users-admin';
+export type { SetUserStatusResult, UserAuditRow, UserDetail, UserDetailProfile, UserRow, UserSearchInput, UserSearchResult } from './users-admin';
+export { assignStaffRole, checkStaffInvite, cleanStaffInvite, listStaff } from './staff';
+export type { StaffAssignResult, StaffInviteInput, StaffRow } from './staff';

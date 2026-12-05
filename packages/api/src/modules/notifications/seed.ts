@@ -7,16 +7,26 @@
  * migration (an `UPDATE` of the rows nobody has edited), never an edit of this one.
  */
 
-import { seedRows } from './templates';
+import { ACCOUNT_NOTIFICATION_KEYS, NOTIFICATION_KEYS, seedRows, type NotificationKey } from './templates';
 
 export const SEED_BEGIN = '-- BEGIN GENERATED SEED';
 export const SEED_END = '-- END GENERATED SEED';
 export const SEED_MIGRATION = '20261210100000_v2_notifications';
+/** S6.2 added two keys after S5.5 had shipped its block; their rows are the block of this migration. */
+export const ACCOUNT_SEED_MIGRATION = '20261212100000_v2_users_staff';
+
+/** The keys a migration's block seeds. A key added in a later phase gets its own migration and its own block, never an edit of an older one. */
+export const SEED_KEYS: Record<string, readonly NotificationKey[]> = {
+  [SEED_MIGRATION]: NOTIFICATION_KEYS.filter((k) => !(ACCOUNT_NOTIFICATION_KEYS as readonly string[]).includes(k)),
+  [ACCOUNT_SEED_MIGRATION]: ACCOUNT_NOTIFICATION_KEYS,
+};
 
 const lit = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 
-export function seedSql(): string {
-  const rows = seedRows().map(
+export function seedSql(migration: string = SEED_MIGRATION): string {
+  const keys = SEED_KEYS[migration];
+  if (!keys) throw new Error(`no seed keys for ${migration}`);
+  const rows = seedRows(keys).map(
     (r) =>
       `  (${lit(r.key)}, ${lit(r.channel)}, ${lit(r.locale)}, ${lit(r.category)}, ${lit(r.title)}, ${lit(r.body)}, ${lit(r.deep_link_pattern)}, ${lit(r.web_link_pattern)}, ARRAY[${r.variables.map(lit).join(', ')}]::text[])`,
   );
@@ -26,10 +36,10 @@ export function seedSql(): string {
   ].join('\n');
 }
 
-/** The migration text with its seed block replaced by `seedSql()`. */
-export function withSeed(migration: string): string {
+/** The migration text with its seed block replaced by `seedSql(name)`. */
+export function withSeed(migration: string, name: string = SEED_MIGRATION): string {
   const a = migration.indexOf(SEED_BEGIN);
   const b = migration.indexOf(SEED_END);
   if (a < 0 || b < a) throw new Error('the migration has no seed markers');
-  return `${migration.slice(0, a + SEED_BEGIN.length)}\n${seedSql()}\n${migration.slice(b)}`;
+  return `${migration.slice(0, a + SEED_BEGIN.length)}\n${seedSql(name)}\n${migration.slice(b)}`;
 }

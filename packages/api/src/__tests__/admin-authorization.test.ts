@@ -19,8 +19,10 @@ import { actorFromProfile, can, couldAct, type Action, type Actor } from '../cor
 const SRC = join(__dirname, '..');
 
 /** Modules whose mutating exports are fully on the matrix. */
+// S6.2: `users.ts` was deleted and `role-assignment.ts` is a thin wrapper over `modules/identity/users-admin.ts#setUserStatus`, whose
+// matrix checks and refusals `users-admin.db.test.ts` runs; it is no longer scanned here.
 const MIGRATED = [
-  'users.ts', 'role-assignment.ts', 'listing-reports.ts',
+  'listing-reports.ts',
   'geography.ts', 'listings.ts', 'media.ts',
 ];
 
@@ -88,7 +90,7 @@ const ROLE_ONLY: { site: string; action: Action; allowed: string[] }[] = [
   { site: 'modules/admin/settings.ts: the settings editor', action: 'settings.manage', allowed: ['admin'] },
   { site: 'modules/admin/flag-admin.ts: the flag console', action: 'feature_flag.manage', allowed: ['admin'] },
   { site: 'listing-reports.ts: updateListingReportStatus', action: 'report.resolve', allowed: ['admin', 'moderator'] },
-  { site: 'users.ts: create, re-role, edit and delete accounts', action: 'staff.manage', allowed: ['admin'] },
+  { site: 'modules/identity/staff.ts: the staff console, and removing access', action: 'staff.manage', allowed: ['admin'] },
 ];
 
 describe('the surviving root-level call sites, on the v2 matrix', () => {
@@ -110,7 +112,7 @@ describe('the surviving root-level call sites, on the v2 matrix', () => {
     });
   }
 
-  describe('role-assignment.ts: suspendUser / reinstateUser → user.suspend / user.reinstate', () => {
+  describe('modules/identity/users-admin.ts#setUserStatus (via role-assignment.ts): suspendUser / reinstateUser → user.suspend / user.reinstate', () => {
     it.each(['user.suspend', 'user.reinstate'] as Action[])('%s: a moderator on a plain user, an admin on anyone, nobody else', (action) => {
       expect(can(as('moderator'), action, { ownerId: 'x', targetRole: 'user' })).toBe(true);
       expect(can(as('moderator'), action, { ownerId: 'x', targetRole: 'admin' })).toBe(false);

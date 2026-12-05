@@ -7,7 +7,7 @@ Accounts, sign-in, lister identity and agency profiles, ID/licence verification,
 | **Owns (tables)** | `profiles`, `agency_profiles`, `verifications`, `profile_activity_stats`, Better Auth `ba_*`, `device_push_tokens`, `user_blocks` |
 | **Depends on** | none |
 
-Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain services) and R7 (contract-first endpoints). Built so far: verification and badges (S3.4, spec `listing-lifecycle.md` §3, decision D17, spec `roles-and-permissions.md` §5). Accounts and agency profiles arrive with S3.5.
+Source: `docs/nov_30/master_plan.md` §4. Decision R6 (TypeScript domain services) and R7 (contract-first endpoints). Built so far: verification and badges (S3.4, spec `listing-lifecycle.md` §3, decision D17, spec `roles-and-permissions.md` §5). Accounts and agency profiles arrive with S3.5. The staff view of people (S6.2): `users-admin.ts` (list, a person's page, the one status door `_set_profile_status`), `staff.ts` (the staff list and `_staff_assign`) and `access.ts` (the deny-list and session stamps after a commit).
 
 ## Rules
 

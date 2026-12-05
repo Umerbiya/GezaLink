@@ -66,11 +66,8 @@ const INLINE_ROLE_CHECK_DEBT = [
   'media.ts#getListingVideo',
   'notifications.ts#getNotificationLogs',
   'notifications.ts#retryNotification',
-  'users.ts#listUsers',
-  'users.ts#getUserStats',
-  'users.ts#getUserDetail',
 ];
-const MAX_DEBT = 13; // set to the list's length when this file is written; lower it as entries go
+const MAX_DEBT = 9; // set to the list's length when this file is written; lower it as entries go
 
 /** Names that mean "deliver something to a recipient": never a Server Action. */
 const SENDER_NAMES = ['sendExpoPush', 'dispatchNotification', 'dispatchMultiChannel', 'notifyInApp', 'getCurrentSystemConfig'];
@@ -89,7 +86,8 @@ describe('packages/api/src (root-level Server Action modules)', () => {
     // 15 -> 14 in S3.4: the root `verifications.ts` was deleted (its doors are `modules/identity/transitions.ts`).
     // 14 -> 13 in S6.1: the root `system-config.ts` was deleted (the settings editor is `modules/admin/settings.ts`).
     // 13 -> 12 in S6.1: the root `dashboard.ts` was deleted (the dashboard is `modules/admin/dashboard.ts`).
-    expect(rootModules.length).toBeGreaterThanOrEqual(12);
+    // 12 -> 11 in S6.2: the root `users.ts` was deleted (the users console is `modules/identity/users-admin.ts`, staff is `staff.ts`).
+    expect(rootModules.length).toBeGreaterThanOrEqual(11);
   });
 
   for (const { file, src } of rootModules) {
