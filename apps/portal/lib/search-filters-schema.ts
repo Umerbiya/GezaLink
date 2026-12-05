@@ -25,6 +25,7 @@ export const searchFiltersSchema = z
       .optional(),
     purpose: z.enum(['sale', 'rent']).optional(),
     sub_city_id: z.string().uuid().optional(),
+    city_id: z.string().uuid().optional(),
     min_price: amount.optional(),
     max_price: amount.optional(),
     bedrooms: count.optional(),

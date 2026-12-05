@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
-import { FileText, GraduationCap, Hospital, Store, type LucideIcon } from 'lucide-react';
+import { FileText, GraduationCap, Hospital, Store, Info, type LucideIcon } from 'lucide-react';
 import { getListingDetail, getSimilarListings } from '@Gezalink/api/public/listing-detail';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { buttonVariants } from '@/components/ui/button';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -35,7 +37,10 @@ import { RecordView } from '@/components/marketplace/record-view';
 import { ListingViewBeacon } from '@/components/marketplace/listing-events';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { PageContainer } from '@/components/marketplace/page-shell';
-import { SITE_URL, localeAlternates } from '@/lib/seo';
+import { SITE_URL } from '@/lib/seo';
+import { CLOSED_LISTING_WINDOW_DAYS } from '@Gezalink/core-sdk/seo';
+import { localeAlternates } from '@/lib/seo';
+import { listingJsonLd } from '@/lib/listing-seo';
 
 // ISR: cache the public (guest) view; personalised contact reveal is client-side.
 export const revalidate = 300;
@@ -63,10 +68,15 @@ export async function generateMetadata({
     listing.media.find((m) => m.is_primary)?.watermarked_url ?? listing.media[0]?.watermarked_url,
   );
 
+  // S6.6: a rented, sold or expired listing keeps its address for 30 days so a saved link still lands somewhere, but it is out of the
+  // sitemap and out of the index: its canonical stays its own (the en and am pages still consolidate), `noindex, follow` lets a crawler
+  // follow the similar listings, and after the window the address answers 410.
+  const closed = listing.closed !== null;
   return {
-    title,
+    title: closed ? `${t('closedTitle')} · ${listing.title} · Gezalink` : title,
     description,
     alternates: localeAlternates(locale, `/listings/${id}`),
+    ...(closed ? { robots: { index: false, follow: true } } : {}),
     openGraph: { title, description, type: 'website', images: ogImage ? [{ url: ogImage }] : [] },
   };
 }
@@ -123,7 +133,7 @@ export default async function ListingDetailPage({
 
   const unit = priceUnitForPurpose(listing.purpose);
   const isLand = listing.property_type === 'land';
-  const isReserved = listing.status === 'rented' || listing.status === 'sold';
+  const closed = listing.closed;
   const constructionKey = CONSTRUCTION_KEYS[listing.construction_status];
   const where = [listing.sub_city.name, listing.city_name].filter(Boolean).join(', ');
   const whereWithWoreda = `${where}${meta?.woreda ? ` · ${t('woreda')} ${meta.woreda}` : ''}`;
@@ -167,41 +177,23 @@ export default async function ListingDetailPage({
   // Breadcrumb: Home › Buy/Rent › Area › title. The middle crumbs keep the filters that led here.
   const purposeLabel = listing.purpose === 'sale' ? tNav('buy') : tNav('rent');
   const purposeHref = `/listings?purpose=${listing.purpose}`;
+  const closedBody = closed ? t(closed.outcome === 'rented' ? 'closedRented' : closed.outcome === 'sold' ? 'closedSold' : 'closedExpired') : null;
+  const closedUntil =
+    closed?.closed_at != null
+      ? new Intl.DateTimeFormat(locale === 'am' ? 'am-ET' : 'en-GB', { dateStyle: 'long', timeZone: 'Africa/Addis_Ababa' }).format(
+          new Date(new Date(closed.closed_at).getTime() + CLOSED_LISTING_WINDOW_DAYS * 86_400_000),
+        )
+      : null;
   const areaHref = `${purposeHref}&sub_city_id=${encodeURIComponent(listing.sub_city.id)}`;
 
   return (
     <>
     <PageContainer className="pb-24 pt-4 sm:pt-6 lg:pb-12">
-      <RecordView listingId={id} />
-      <ListingViewBeacon listingId={id} />
+      {/* A closed listing is not a view worth counting, and the recently-viewed rail should not collect it. */}
+      {!closed && <RecordView listingId={id} />}
+      {!closed && <ListingViewBeacon listingId={id} />}
 
-      <JsonLd
-        data={{
-          '@context': 'https://schema.org',
-          '@type': ['Product', 'RealEstateListing'],
-          name: listing.title,
-          ...(listing.description ? { description: listing.description } : {}),
-          image: images,
-          url: `${SITE_URL}/${locale}/listings/${id}`,
-          category: listing.property_type,
-          ...(meta ? { numberOfRooms: meta.bedrooms } : {}),
-          ...(meta?.area_sqm
-            ? { floorSize: { '@type': 'QuantitativeValue', value: meta.area_sqm, unitCode: 'MTK' } }
-            : {}),
-          address: {
-            '@type': 'PostalAddress',
-            addressLocality: listing.sub_city.name,
-            addressRegion: listing.city_name,
-            addressCountry: 'ET',
-          },
-          offers: {
-            '@type': 'Offer',
-            price: listing.price,
-            priceCurrency: 'ETB',
-            availability: isReserved ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
-          },
-        }}
-      />
+      <JsonLd data={listingJsonLd(listing, locale, images)} />
       {listing.video_url && (
         <JsonLd
           data={{
@@ -260,9 +252,28 @@ export default async function ListingDetailPage({
         </BreadcrumbList>
       </Breadcrumb>
 
+      {closed && (
+        <Alert role="status" className="mb-6" data-testid="closed-notice">
+          <Info aria-hidden />
+          <AlertTitle>{t('closedTitle')}</AlertTitle>
+          <AlertDescription>
+            <p>{closedBody}</p>
+            {closedUntil && <p>{t('closedUntil', { date: closedUntil })}</p>}
+            <p className="mt-2 flex flex-wrap gap-2">
+              {similar.length > 0 ? (
+                <a href="#similar" className={buttonVariants({ size: 'sm', shape: 'pill' })}>{t('closedSeeSimilar')}</a>
+              ) : null}
+              <Link href={purposeHref} className={buttonVariants({ variant: 'outline', size: 'sm', shape: 'pill' })}>
+                {t('closedSearchMore', { purpose: purposeLabel })}
+              </Link>
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Left column */}
-        <div className="space-y-8 lg:col-span-2">
+        <div className={closed ? 'space-y-8 lg:col-span-3' : 'space-y-8 lg:col-span-2'}>
           <ListingGallery images={images} alt={listing.title} video={listing.video_url} />
 
           <div className="space-y-5">
@@ -373,10 +384,11 @@ export default async function ListingDetailPage({
           {/* Below `lg` the right column lands after everything, so the lister card sits here instead: who you would be talking to comes before the page's end. */}
           {listing.lister && <ListerCard lister={listing.lister} className="lg:hidden" />}
 
-          <ReportLink listingId={listing.id} />
+          {!closed && <ReportLink listingId={listing.id} />}
         </div>
 
         {/* Right column — sticky contact (desktop) + mobile bottom bar */}
+        {!closed && (
         <div className="lg:col-span-1">
           {/* Outside the sticky block: the contact controls are what should stay in view while the page scrolls. */}
           {listing.lister && <ListerCard lister={listing.lister} className="mb-3 hidden lg:block" />}
@@ -401,6 +413,7 @@ export default async function ListingDetailPage({
             <ViewingComposer className="mt-3" listingId={listing.id} status={listing.status} />
           </div>
         </div>
+        )}
       </div>
 
       {similar.length > 0 && (

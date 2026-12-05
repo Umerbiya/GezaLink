@@ -71,7 +71,9 @@
     "reducedSubtitle": "ዋጋቸው አሁን የቀነሰ ቤቶች",
     "badgesTitle": "ባጆች ምን ማለት ናቸው",
     "badgesSubtitle": "ባጅ ማን ምን እንዳረጋገጠ ይነግርዎታል። የተከፈለበት ዕቅድ ወይም ማስተዋወቂያ የተረጋገጠ ባጅ አይገዛም።",
-    "badgesLearnMore": "ስለ ባጆች ተጨማሪ"
+    "badgesLearnMore": "ስለ ባጆች ተጨማሪ",
+    "landingTitle": "ተወዳጅ ፍለጋዎች",
+    "landingSubtitle": "ቤቶችን በከተማ፣ በዓላማና በዓይነት ያግኙ።"
   },
   "listings": {
     "title": "ንብረቶችን ፈልግ",
@@ -207,7 +209,14 @@
     "kartaGivenTitle": "የባለቤትነት (ካርታ) ቁጥር ተሰጥቷል።",
     "kartaGivenBody": "Gezalink አያረጋግጠውም። በጉብኝት ጊዜ ሰነዶቹን ለማየት ይጠይቁ።",
     "reportPrompt": "በዚህ ዝርዝር ላይ የሚያሳስብ ነገር አለ?",
-    "reportAction": "ይህን ዝርዝር ሪፖርት ያድርጉ"
+    "reportAction": "ይህን ዝርዝር ሪፖርት ያድርጉ",
+    "closedTitle": "ከአሁን በኋላ አይገኝም",
+    "closedRented": "ይህ ቤት ተከራይቷል።",
+    "closedSold": "ይህ ንብረት ተሽጧል።",
+    "closedExpired": "ይህ ማስታወቂያ ተጠናቅቋል።",
+    "closedUntil": "ይህ ገጽ እስከ {date} ድረስ ይቆያል።",
+    "closedSeeSimilar": "ተመሳሳይ ማስታወቂያዎችን ይመልከቱ",
+    "closedSearchMore": "ፍለጋዎን ይቀጥሉ፦ {purpose}"
   },
   "listingContact": {
     "forSale": "ለሽያጭ",
@@ -468,7 +477,10 @@
     "browseAllListings": "ሁሉንም ማስታወቂያዎች ይመልከቱ",
     "resultsInArea": "{count, plural, one {# ውጤት} other {# ውጤቶች}} በዚህ አካባቢ",
     "searchingArea": "ይህን አካባቢ በመፈለግ ላይ…",
-    "listingNotFoundMeta": "ማስታወቂያው አልተገኘም · Gezalink"
+    "listingNotFoundMeta": "ማስታወቂያው አልተገኘም · Gezalink",
+    "listingGone": "ይህ ማስታወቂያ ተነስቷል",
+    "listingGoneBody": "ተከራይቷል፣ ተሽጧል ወይም ተወግዷል፣ ገጹም ተነስቷል። ተመሳሳይ ንብረት ይፈልጉ።",
+    "listingGoneMeta": "ማስታወቂያው ተነስቷል · Gezalink"
   },
   "company": {
     "aboutTitle": "ስለ GezaLink",
@@ -2477,5 +2489,30 @@
         ]
       }
     }
+  },
+  "landing": {
+    "types": {
+      "apartment": "አፓርትመንቶች",
+      "house": "ቤቶች",
+      "condo": "ኮንዶሚኒየሞች",
+      "commercial": "የንግድ ቦታዎች",
+      "land": "መሬት",
+      "all": "ንብረቶች"
+    },
+    "titleRent": "{city} ውስጥ ለኪራይ የሚቀርቡ {types}",
+    "titleSale": "{city} ውስጥ ለሽያጭ የሚቀርቡ {types}",
+    "labelRent": "ለኪራይ የሚቀርቡ {types}",
+    "labelSale": "ለሽያጭ የሚቀርቡ {types}",
+    "metaDescRent": "{city} ውስጥ ለኪራይ የሚቀርቡ {types} ያስሱ። ባለቤቶችና ኤጀንሲዎች በቀጥታ ያስተዋውቃሉ፣ እርስዎም በቀጥታ ያገኟቸዋል። ኮሚሽን የለም።",
+    "metaDescSale": "{city} ውስጥ ለሽያጭ የሚቀርቡ {types} ያስሱ። ባለቤቶችና ኤጀንሲዎች በቀጥታ ያስተዋውቃሉ፣ እርስዎም በቀጥታ ያገኟቸዋል። ኮሚሽን የለም።",
+    "intro": "{count, plural, =0 {{city} ውስጥ አሁን ምንም ማስታወቂያ የለም።} one {{city} ውስጥ # ማስታወቂያ።} other {{city} ውስጥ # ማስታወቂያዎች።}} አስተዋዋቂውን በቀጥታ ያገኙታል።",
+    "areasTitle": "በአካባቢ ያስሱ",
+    "featuredTitle": "{city} ውስጥ ተመራጭ",
+    "featuredNote": "እነዚህን ቦታዎች አስተዋዋቂዎች ይከፍሉባቸዋል።",
+    "allTitle": "ሁሉም ማስታወቂያዎች",
+    "moreTitle": "{city} ውስጥ ተጨማሪ",
+    "emptyTitle": "እዚህ አሁን የተዘረዘረ ነገር የለም",
+    "emptyBody": "ባለቤቶችና ኤጀንሲዎች ሲለጥፉ አዳዲስ ማስታወቂያዎች ይታያሉ። ሌላ ዓይነት ይሞክሩ፣ ወይም በ{city} ውስጥ ያሉትን ሁሉ ይፈልጉ።",
+    "searchAll": "ሁሉንም ማስታወቂያዎች ይፈልጉ"
   }
 }

@@ -17,6 +17,8 @@ export interface SearchFilters {
   property_type?: SearchPropertyType[];
   purpose?: SearchPurpose;
   sub_city_id?: string;
+  /** S6.6: set only by a landing page (every sub-city of one city); the URL parser never emits it. */
+  city_id?: string;
   min_price?: number;
   max_price?: number;
   bedrooms?: number; // 4 means "4+"

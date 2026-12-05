@@ -9,11 +9,13 @@ import {
   getMarketplaceStats,
   getRecentlyReducedListings,
 } from '@Gezalink/api/public/search';
+import { getLandingIndex } from '@Gezalink/api/public/landing';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { HeroSearch } from '@/components/marketplace/hero-search';
 import { BrowseByType } from '@/components/marketplace/browse-by-type';
 import { PopularAreas } from '@/components/marketplace/popular-areas';
+import { PopularSearches } from '@/components/marketplace/popular-searches';
 import { ListPropertyBand } from '@/components/marketplace/list-property-band';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
 import { BadgesExplainer } from '@/components/marketplace/badges-explainer';
@@ -64,7 +66,7 @@ export default async function HomePage({
   // whole landing page down with it (stats already return null on error).
   // S4.5: the shelf is the live Featured listings (a boost the owner bought, rotated by hour). While none is running it is the newest
   // listings under their own heading, so the label is always true and the page is not an empty box before the first boost is sold.
-  const [shelf, stats, facets, reduced] = await Promise.all([
+  const [shelf, stats, facets, reduced, landing] = await Promise.all([
     getFeaturedListings(8)
       .then(async (items) =>
         items.length > 0 ? { kind: 'featured' as const, items } : { kind: 'latest' as const, items: await getLatestListings(8) },
@@ -80,6 +82,13 @@ export default async function HomePage({
       Sentry.captureException(error);
       return [];
     }),
+    // Links to the busiest landing pages (S6.6); the same: a failed read leaves the section out.
+    getLandingIndex()
+      .then((index) => [...index].sort((a, b) => b.count - a.count).slice(0, 8))
+      .catch((error: unknown) => {
+        Sentry.captureException(error);
+        return [];
+      }),
   ]);
 
   const featured = shelf.items;
@@ -220,6 +229,8 @@ export default async function HomePage({
       />
 
       <PopularAreas areas={facets?.areas ?? []} />
+
+      <PopularSearches searches={landing} />
 
       {/* ── How it works ──────────────────────────────────────────────────── */}
       <section aria-labelledby="home-how-title" className="border-y border-border bg-muted/40 py-16 lg:py-24">

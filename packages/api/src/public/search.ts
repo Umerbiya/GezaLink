@@ -34,6 +34,8 @@ export interface SearchFilters {
   property_type?: SearchPropertyType[];
   purpose?: SearchPurpose;
   sub_city_id?: string;
+  /** S6.6: every sub-city of one city. The landing pages ask for it; the search contract and the app have no such filter. */
+  city_id?: string;
   min_price?: number;
   max_price?: number;
   bedrooms?: number;  // 4 means "4+"
@@ -175,6 +177,10 @@ export function buildWhere(filters: SearchFilters): Prisma.ListingWhereInput {
 
   if (filters.sub_city_id) {
     where.sub_city_id = filters.sub_city_id;
+  }
+
+  if (filters.city_id) {
+    where.sub_city = { city_id: filters.city_id };
   }
 
   if (filters.min_price !== undefined || filters.max_price !== undefined) {
@@ -427,21 +433,27 @@ export async function countListings(filters: SearchFilters): Promise<number | nu
 export async function getFeaturedListings(
   limit = 8,
   scope: FeaturedScope = { kind: 'home' },
+  match?: SearchFilters,
 ): Promise<SearchListingResult[]> {
-  return runFeatured(prisma, limit, scope);
+  return runFeatured(prisma, limit, scope, new Date(), match);
 }
 
-/** `getFeaturedListings` against any client, at any moment: the rotation and "live" are read at `now`. */
+/**
+ * `getFeaturedListings` against any client, at any moment: the rotation and "live" are read at `now`. `match` narrows the candidates the
+ * way a search's filters do (a landing page for apartments for rent shows only Featured apartments for rent); the ring is still the
+ * scope's, so a listing's place in it does not depend on which page asks.
+ */
 export async function runFeatured(
   db: SearchDb,
   limit: number,
   scope: FeaturedScope = { kind: 'home' },
   now: Date = new Date(),
+  match?: SearchFilters,
 ): Promise<SearchListingResult[]> {
   const candidates = await db.listing.findMany({
     where: {
       AND: [
-        { ...LISTING_DISCOVERABLE },
+        match ? buildWhere(match) : { ...LISTING_DISCOVERABLE },
         liveBoost('featured', now),
         ...(scope.kind === 'city' ? [{ sub_city: { city_id: scope.cityId } }] : []),
       ],

@@ -1,5 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { getAllActiveListingIds } from '@Gezalink/api/public/listing-detail';
+import { listAgencySlugsForSitemap } from '@Gezalink/api/public/lister-profile';
+import { getLandingIndex } from '@Gezalink/api/public/landing';
+import { landingPath } from '@Gezalink/core-sdk/seo';
 import { routing } from '@/i18n/routing';
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.et';
@@ -44,6 +47,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     localized(path, { changeFrequency: path === '' ? 'daily' : 'weekly', priority }),
   );
 
+  // Each source degrades alone: with the database unavailable at build, the static entries ship and the rest appear at the next revalidate.
   let listingEntries: MetadataRoute.Sitemap = [];
   try {
     const ids = await getAllActiveListingIds();
@@ -55,8 +59,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }),
     );
   } catch {
-    // DB unavailable at build — ship the static entries; listings appear on next revalidate.
+    // listings appear on the next revalidate
   }
 
-  return [...staticEntries, ...listingEntries];
+  let agencyEntries: MetadataRoute.Sitemap = [];
+  try {
+    agencyEntries = (await listAgencySlugsForSitemap()).map((a) =>
+      localized(`/agencies/${a.slug}`, { lastModified: a.updated_at, changeFrequency: 'weekly', priority: 0.5 }),
+    );
+  } catch {
+    // agencies appear on the next revalidate
+  }
+
+  // Landing pages with at least one listing (an empty one is noindex). The all-types page of a city is the parent of the others, so it gets the higher priority.
+  let landingEntries: MetadataRoute.Sitemap = [];
+  try {
+    landingEntries = (await getLandingIndex()).map((e) =>
+      localized(landingPath(e.city_slug, { type: e.type, purpose: e.purpose }), {
+        lastModified: e.last_modified,
+        changeFrequency: 'daily',
+        priority: e.type === null ? 0.8 : 0.7,
+      }),
+    );
+  } catch {
+    // landing pages appear on the next revalidate
+  }
+
+  return [...staticEntries, ...landingEntries, ...agencyEntries, ...listingEntries];
 }

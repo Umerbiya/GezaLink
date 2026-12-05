@@ -435,7 +435,9 @@ model Listing {
   // Typically: activated_at + 30 days
   expires_at DateTime? @db.Timestamptz(6)
 
-  // Timestamp when a rented/sold listing fully closes and leaves public view
+  /// S6.6: when the listing entered rented, sold, expired, removed or archived (NULL otherwise). Stamped by trg_listings_closed_at, never by
+  /// application code. A rented, sold or expired listing's page is up for 30 days from here, then answers 410.
+  closed_at DateTime? @db.Timestamptz(6)
 
   // Updated when owner/broker actively renews the listing.
   // Cron: WHERE last_renewed_at < NOW() - INTERVAL '30 days' → demote

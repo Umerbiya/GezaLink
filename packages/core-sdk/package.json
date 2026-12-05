@@ -68,6 +68,10 @@
     "./settings": {
       "types": "./src/settings/index.ts",
       "default": "./src/settings/index.ts"
+    },
+    "./seo": {
+      "types": "./src/seo/index.ts",
+      "default": "./src/seo/index.ts"
     }
   },
   "scripts": {

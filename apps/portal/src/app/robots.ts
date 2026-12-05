@@ -17,6 +17,8 @@ export default function robots(): MetadataRoute.Robots {
           '/*/dashboard',
           '/*/become-agency',
           '/*/auth',
+          // The body of a 410 (S6.6): not a page to index.
+          '/*/gone',
         ],
       },
     ],

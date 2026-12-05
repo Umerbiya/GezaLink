@@ -201,3 +201,18 @@ export async function listAgencies(options: { q?: string; page?: number } = {}, 
     page_count: Math.max(1, Math.ceil(total / AGENCY_DIRECTORY_PAGE_SIZE)),
   };
 }
+
+/**
+ * The agencies the sitemap lists (S6.6): the same rule as the directory (an active profile with at least one listing a visitor can see),
+ * without the paging and the badges. An agency with nothing live keeps its page but is not offered to a crawler.
+ */
+export async function listAgencySlugsForSitemap(db: Pick<ListerDb, '$queryRaw'> = prisma): Promise<{ slug: string; updated_at: Date }[]> {
+  return db.$queryRaw<{ slug: string; updated_at: Date }[]>`
+    SELECT ag.slug, greatest(ag.updated_at, max(l.updated_at)) AS updated_at
+      FROM public.agency_profiles ag
+      JOIN public.profiles p ON p.id = ag.profile_id AND p.status = 'active' AND p.deleted_at IS NULL
+      JOIN public.listings l ON l.owner_id = ag.profile_id AND public.listing_is_discoverable(l.status, l.deleted_at)
+     WHERE ag.slug IS NOT NULL
+     GROUP BY ag.slug, ag.updated_at
+     ORDER BY ag.slug`;
+}

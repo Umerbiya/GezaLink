@@ -71,7 +71,9 @@
     "reducedSubtitle": "Homes whose price has just come down",
     "badgesTitle": "What the badges mean",
     "badgesSubtitle": "A badge tells you who checked what. A paid plan or a boost never buys a verified badge.",
-    "badgesLearnMore": "More about badges"
+    "badgesLearnMore": "More about badges",
+    "landingTitle": "Popular searches",
+    "landingSubtitle": "Homes by city, purpose and type."
   },
   "listings": {
     "title": "Search Listings",
@@ -207,7 +209,14 @@
     "kartaGivenTitle": "A title (Karta) number was given.",
     "kartaGivenBody": "Gezalink does not check it. Ask to see the documents at a viewing.",
     "reportPrompt": "Something wrong with this listing?",
-    "reportAction": "Report this listing"
+    "reportAction": "Report this listing",
+    "closedTitle": "No longer available",
+    "closedRented": "This home has been rented.",
+    "closedSold": "This property has been sold.",
+    "closedExpired": "This listing has ended.",
+    "closedUntil": "This page stays up until {date}.",
+    "closedSeeSimilar": "See similar listings",
+    "closedSearchMore": "Keep searching: {purpose}"
   },
   "listingContact": {
     "forSale": "For sale",
@@ -468,7 +477,10 @@
     "browseAllListings": "Browse all listings",
     "resultsInArea": "{count, plural, one {# result} other {# results}} in this area",
     "searchingArea": "Searching this area…",
-    "listingNotFoundMeta": "Listing not found · Gezalink"
+    "listingNotFoundMeta": "Listing not found · Gezalink",
+    "listingGone": "This listing is gone",
+    "listingGoneBody": "It was rented, sold or taken down, and its page has been removed. Search for something similar.",
+    "listingGoneMeta": "Listing removed · Gezalink"
   },
   "company": {
     "aboutTitle": "About GezaLink",
@@ -2477,5 +2489,30 @@
         ]
       }
     }
+  },
+  "landing": {
+    "types": {
+      "apartment": "Apartments",
+      "house": "Houses",
+      "condo": "Condos",
+      "commercial": "Commercial spaces",
+      "land": "Land",
+      "all": "Properties"
+    },
+    "titleRent": "{types} for rent in {city}",
+    "titleSale": "{types} for sale in {city}",
+    "labelRent": "{types} for rent",
+    "labelSale": "{types} for sale",
+    "metaDescRent": "Browse {types} for rent in {city}. Owners and agencies list them directly, and you contact them yourself. There is no commission.",
+    "metaDescSale": "Browse {types} for sale in {city}. Owners and agencies list them directly, and you contact them yourself. There is no commission.",
+    "intro": "{count, plural, =0 {No listings in {city} right now.} one {# listing in {city}.} other {# listings in {city}.}} You contact the lister directly.",
+    "areasTitle": "Browse by area",
+    "featuredTitle": "Featured in {city}",
+    "featuredNote": "Listers pay for these places.",
+    "allTitle": "All listings",
+    "moreTitle": "More in {city}",
+    "emptyTitle": "Nothing listed here right now",
+    "emptyBody": "New listings appear as owners and agencies post them. Try another type, or search all of {city}.",
+    "searchAll": "Search all listings"
   }
 }

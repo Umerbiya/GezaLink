@@ -36,6 +36,7 @@
     "./public/listing-detail": "./src/public/listing-detail.ts",
     "./public/listing-events": "./src/public/listing-events.ts",
     "./public/lister-profile": "./src/public/lister-profile.ts",
+    "./public/landing": "./src/public/landing.ts",
     "./public/map": "./src/public/map.ts",
     "./public/auth": "./src/public/auth.ts",
     "./public/auth-core": "./src/public/auth-core.ts",

@@ -7,6 +7,7 @@ import { resolveMediaUrl } from '../media-url';
 import { jitterCoord } from '../geo-obfuscation';
 import { loadCardBadges } from './listing-badges';
 import { getListingLister, type ListingLister } from './lister-profile';
+import { listingPageState, type ListingPageState } from '@Gezalink/core-sdk/seo';
 import * as Sentry from '@sentry/nextjs';
 
 export interface PublicListingDetail {
@@ -33,6 +34,14 @@ export interface PublicListingDetail {
   listing_badges: string[];
   /** Who is behind the listing (S6.3): name, badges, a link to their page. `null` when the owner has no public face. */
   lister: ListingLister | null;
+  /**
+   * S6.6: set when the listing is rented, sold or expired and its page is still up (30 days from `closed_at`); the page then says "No longer
+   * available" and offers no way to contact, offer or book. `null` for a live listing. Past the window there is no detail at all (the address
+   * answers 410, see `getListingAvailability`).
+   */
+  closed: { closed_at: string | null; days_left: number; outcome: 'rented' | 'sold' | 'expired' } | null;
+  /** End of the slot, for the Offer's `priceValidUntil`. */
+  expires_at: string | null;
   sub_city: { id: string; name: string };
   city_name: string;
   lat: number | null;
@@ -129,6 +138,8 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
             status: true,
             owner_id: true,
             deleted_at: true,
+            closed_at: true,
+            expires_at: true,
             lat: true,
             lng: true,
             show_map: true,
@@ -184,9 +195,10 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         })
       ]);
 
-      if (!listing || !['active', 'under_offer', 'rented', 'sold'].includes(listing.status) || listing.deleted_at !== null) {
-        return null;
-      }
+      if (!listing) return null;
+      // Live, or closed within the 30-day window: the page exists. Paused, not yet public, taken down, deleted and past the window: it does not.
+      const state = listingPageState(listing);
+      if (state.kind !== 'live' && state.kind !== 'closed') return null;
 
       // The Karta ID is always masked: there are no listing tiers in v2.
       const maskedKartaId = listing.property_metadata?.karta_id ? `K${'•'.repeat(5)}` : null;
@@ -242,7 +254,12 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         last_renewed_at: listing.last_renewed_at?.toISOString() ?? null,
         trust_badges: badges.trust,
         listing_badges: badges.listing,
-        lister,
+        lister: state.kind === 'closed' ? null : lister,
+        closed:
+          state.kind === 'closed'
+            ? { closed_at: state.closedAt?.toISOString() ?? null, days_left: state.daysLeft, outcome: listing.status as 'rented' | 'sold' | 'expired' }
+            : null,
+        expires_at: listing.expires_at?.toISOString() ?? null,
         sub_city: { id: listing.sub_city.id, name: listing.sub_city.name },
         city_name: listing.sub_city.city.name,
         lat,
@@ -280,6 +297,17 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
       throw err;
     }
   });
+}
+
+/**
+ * What the address of a listing answers, without reading the listing: `live`, `closed` (page up with the note), `gone` (410), `hidden` or
+ * `missing` (both 404). The proxy asks for it (through `/api/listing-availability/<id>`) so a gone listing gets a real 410 status, which
+ * a Next page cannot set for itself. Reads only the three columns the rule needs.
+ */
+export async function getListingAvailability(id: string): Promise<ListingPageState | { kind: 'missing' }> {
+  if (!z.string().uuid().safeParse(id).success) return { kind: 'missing' };
+  const row = await prisma.listing.findUnique({ where: { id }, select: { status: true, deleted_at: true, closed_at: true } });
+  return row ? listingPageState(row) : { kind: 'missing' };
 }
 
 export async function getSimilarListings(listingId: string): Promise<SimilarListing[]> {
@@ -396,9 +424,15 @@ export async function getListingCardsByIds(ids: string[]): Promise<SimilarListin
     }));
 }
 
+/** A sitemap file holds at most 50,000 URLs; the listings take 45,000 of them (newest first), the rest is for pages, agencies and landing pages. */
+export const SITEMAP_LISTING_LIMIT = 45_000;
+
+/** The listings the sitemap offers a crawler: the discoverable ones only (a paused or closed listing is not in it), most recently changed first. */
 export async function getAllActiveListingIds() {
   return await prisma.listing.findMany({
     where: { ...LISTING_DISCOVERABLE },
     select: { id: true, updated_at: true },
+    orderBy: [{ updated_at: 'desc' }, { id: 'asc' }],
+    take: SITEMAP_LISTING_LIMIT,
   });
 }

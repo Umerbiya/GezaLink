@@ -283,3 +283,47 @@ DB, core-sdk, `packages/api` services, `apps/api`, `generate:api`, admin: nothin
 - **Native-speaker sign-off** (above), and the five terms to decide once. Applying a decision to the notification templates needs a migration (their seed block is generated from `templates.ts`).
 - **The seeded plan rows of the S4.1 migration** still spell "እቅድ"; a migration is needed once the form is confirmed.
 - **The staff console is English only** by design, so it has no Amharic and no parity to hold.
+
+## S6.6 SEO
+
+**Built on the S2.5 baseline plus S3.1 to S6.5, not on production.** One small migration, `20261213100000_v2_seo_closed_listings` (a column, a trigger function and its trigger, a backfill); it applies cleanly on a database built the way CI builds one (`roles.sql` + `migrate deploy`, 21 migrations; scratch database `gezalink_s66_ci`, port 55432).
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | `listings.closed_at` (timestamptz) and `trg_listings_closed_at` (BEFORE UPDATE OF status): stamped on the way into rented, sold, expired, removed or archived, **kept** when one closed status turns into another, cleared when the listing leaves the set (a renewal). Backfill: `expires_at` for an expired listing, `updated_at` for the others. No door, grant or table. |
+| Shared rules | `@Gezalink/core-sdk/seo` (new subpath): `listingPageState` (live / closed with days left / gone / hidden), `CLOSED_LISTING_WINDOW_DAYS` (30), `landingSegment` / `parseLandingSegment` (strict, 12 keys), `citySlug`, `landingPath`, `RESERVED_FIRST_SEGMENTS`. 23 tests. |
+| Service | `public/landing.ts` (`listLandingCities`, `computeLandingIndex` / `getLandingIndex`, `getLandingPage`, `landingFilters`), `public/listing-detail.ts` (`getListingDetail` now answers for closed listings inside the window and returns `closed` and `expires_at`; `getListingAvailability`; the sitemap read is capped at 45,000 and newest first), `public/lister-profile.ts` (`listAgencySlugsForSitemap`), `public/search.ts` (`SearchFilters.city_id`; `runFeatured` and `getFeaturedListings` take a `match` filter). |
+| Portal | Landing route `(public)/[city]/[segment]`; the listing page's closed state, noindex metadata and new JSON-LD (`lib/listing-seo.ts`: `RealEstateListing` + `Residence` + `Offer`); `GET /api/listing-availability/[id]`; the proxy's 410 rewrite to `(public)/gone`; the sitemap (landing pages, agencies, listings); `robots.txt` (`/*/gone`); the home page's "Popular searches" (`PopularSearches`). |
+| i18n | `landing.*` (21 strings), `listingDetail.closed*` (7), `errors.listingGone*` (3), `home.landing*` (2), en and am, appended to `amharic_review.md`. |
+| Docs | `CLAUDE.md` (a bullet), `docs/architecture/marketplace.md` (a subsection). |
+
+### Skipped layers
+
+- **Contracts, `apps/api`, `pnpm generate:api`, `marketplace-app`.** SEO is a web concern; the app has no landing pages, and `city_id` is in the portal's filter schema, not the search contract. No matrix key (public reads, like S6.3's).
+- **Admin.** Nothing to administer: the pages follow the data.
+
+### Deviations from the plan
+
+1. **A paused listing is a 404, not a page with a canonical.** The plan lists "canonical tags for paused or closed listings". A paused listing was hidden by its lister, and showing its content to a crawler would undo that, so it stays a 404 (it comes back as a 200 on resume). Closed listings carry their own canonical with `noindex, follow`.
+2. **A listing taken down by a moderator or deleted by its lister is 410 at once**, not after 30 days: the plan's 30 days is for closed listings ("No longer available" and similar listings), and nothing about a removed listing should be shown.
+3. **Expired counts as closed** (30 days with the note, then 410), with rented and sold. An expired listing can be renewed; a renewal clears `closed_at` and the address is a 200 again.
+4. **The 410 is made by the proxy**, because a Next page cannot set its status. This is the one public view that makes a lookup (a loopback request to `/api/listing-availability/<id>`, remembered for a minute per process; any failure means "let the page decide", so a fault can only produce a 404, never a wrong 410). With a cold cache a deploy costs one lookup per listing viewed.
+5. **No city slug column.** The slug is computed from the city's name (`addis-ababa`); a rename changes the address, and a city whose name has no Latin letters has no landing pages. A stored slug needs a migration and the geography form to maintain it. A request for the old address is a 404, with no redirect.
+6. **Landing pages are city × purpose × type only**, plus the all-types page (`properties-for-rent`) of each purpose; no sub-city pages (the area chips link into `/listings`).
+7. **The sitemap is one file.** Listings are capped at 45,000 (newest first). Past 50,000 URLs in total it needs `generateSitemaps` and an index.
+8. **A Featured listing can also appear in the organic list below the strip** of a landing page (the strip is a placement, not an exclusion); the Premium strip is excluded as on the listings page. The home page does the same.
+
+### Tests
+
+- `core-sdk` `seo/seo.test.ts` (23): the state of every status and the window's edges (29.5 days, exactly 30, a missing date is never 410), the twelve segments both ways, near-duplicates refused, city slugs.
+- `packages/api` `public/__tests__/landing-seo.db.test.ts` (9, needs a database): the trigger on every closed status, closed to closed, a renewal, an edit that is not a status change; a landing page holds exactly the discoverable listings of its city, purpose and type; the Featured strip is live, in the city and matching only; an address that is not one is null; an inactive city has none; the index counts what the pages show; the agency list.
+- Portal `lib/listing-seo.test.ts` (8): the graph's links, the facts, no coordinates for an obfuscated pin, rent per month, availability by state, land as a place, no contact detail; the landing `ItemList`.
+
+### Open
+
+- **Not seen in a browser or by a crawler.** Type-checked, linted and unit and database tested; nobody has requested a gone listing through the proxy (the `{ status: 410 }` rewrite follows the pattern the admin 404 already uses), run the Rich Results test on the JSON-LD, or looked at the landing page. Do these on staging.
+- **Old closed listings.** The migration dates listings that closed before it from `updated_at`, which for those the S2.3 migration moved is the cut-over, so they keep their page until 30 days after it, not 30 days after they really closed.
+- **Amharic sign-off** of the 33 new strings (`amharic_review.md`).
+- **Not on production.** The migration ships with the other Stage 3 to 6 migrations after a `pg_dump`.
