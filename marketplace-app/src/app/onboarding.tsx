@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowRight } from 'lucide-react-native';
+import { ArrowRight, Building2, Home, Search } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import {
   Pressable,
@@ -14,6 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HouseScene, KeysScene, RoomScene } from '@/components/onboarding/scenes';
 import { Button } from '@/components/ui/button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { cn } from '@/lib/cn';
+import { ONBOARDING_INTENTS, type OnboardingIntent } from '@/lib/onboarding-intent';
+import type { IconComponent } from '@/types/icon';
 import type { MessageKey } from '@/i18n/messages';
 import { useOnboarding } from '@/providers/onboarding-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -51,8 +54,10 @@ const SLIDES: Slide[] = [
   },
 ];
 
+const INTENT_ICONS: Record<OnboardingIntent, IconComponent> = { looking: Search, listing: Home, agency: Building2 };
+
 /**
- * First-time user onboarding — a 3-step paged carousel of faux-3D scenes.
+ * First-time user onboarding — a 3-step paged carousel of faux-3D scenes, then the role choice (S6.4).
  *
  * Routing is owned by the root layout via `Stack.Protected`: this screen is only
  * reachable while `hasSeenOnboarding` is false. Finishing or skipping calls
@@ -66,6 +71,8 @@ export default function OnboardingScreen() {
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const [index, setIndex] = useState(0);
+  const [step, setStep] = useState<'slides' | 'role'>('slides');
+  const [intent, setIntent] = useState<OnboardingIntent | null>(null);
 
   const isLast = index === SLIDES.length - 1;
 
@@ -76,15 +83,72 @@ export default function OnboardingScreen() {
 
   const goNext = () => {
     if (isLast) {
-      void complete();
+      setStep('role');
       return;
     }
     scrollRef.current?.scrollTo({ x: (index + 1) * width, animated: true });
   };
 
   const skip = () => {
-    void complete();
+    setStep('role');
   };
+
+  if (step === 'role') {
+    return (
+      <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
+        <View className="h-11 flex-row items-center justify-between px-5">
+          <Pressable accessibilityRole="button" onPress={() => setStep('slides')} hitSlop={12}>
+            <Body className="font-semibold text-ink-secondary">{t('onboarding.role.back')}</Body>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => void complete(null)} hitSlop={12}>
+            <Body className="font-semibold text-ink-secondary">{t('common.skip')}</Body>
+          </Pressable>
+        </View>
+        <View className="flex-1 justify-center gap-3 px-6">
+          <Caption className="text-center font-bold tracking-[2px] text-brand-primary">{t('onboarding.role.eyebrow')}</Caption>
+          <Heading level="h1" className="text-center">
+            {t('onboarding.role.title')}
+          </Heading>
+          <Body muted className="mb-3 text-center">
+            {t('onboarding.role.subtitle')}
+          </Body>
+          <View accessibilityRole="radiogroup" className="gap-3">
+            {ONBOARDING_INTENTS.map((key) => {
+              const Icon = INTENT_ICONS[key];
+              const on = intent === key;
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => setIntent(key)}
+                  className={cn('flex-row items-center gap-4 rounded-card border p-4', on ? 'border-brand-primary bg-brand-tint' : 'border-card-border bg-card-bg')}
+                >
+                  <View className={cn('h-12 w-12 items-center justify-center rounded-full', on ? 'bg-brand-primary' : 'bg-brand-light')}>
+                    <Icon size={22} color={on ? colors.white : colors.brand.primary} strokeWidth={2.2} />
+                  </View>
+                  <View className="flex-1">
+                    <Body className="text-[16px] font-semibold">{t(`onboarding.role.${key}.title`)}</Body>
+                    <Caption>{t(`onboarding.role.${key}.body`)}</Caption>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <View className="px-8 pb-2 pt-4">
+          <Button
+            label={t('onboarding.role.continue')}
+            size="lg"
+            fullWidth
+            disabled={intent === null}
+            onPress={() => void complete(intent)}
+            rightIcon={<ArrowRight size={20} color={colors.white} strokeWidth={2.4} />}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-neutral-bg">
@@ -149,7 +213,7 @@ export default function OnboardingScreen() {
 
       <View className="px-8 pb-2">
         <Button
-          label={isLast ? t('onboarding.getStarted') : t('common.next')}
+          label={isLast ? t('onboarding.role.continue') : t('common.next')}
           size="lg"
           fullWidth
           onPress={goNext}

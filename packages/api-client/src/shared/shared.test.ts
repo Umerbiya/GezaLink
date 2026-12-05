@@ -18,6 +18,7 @@ import {
   contact,
   parseMoneyCents,
   premiumStrip,
+  savedSearchAlerts,
   resolveListingMediaUrlWith,
   resolveMediaUrlWith,
   sha256Hex,
@@ -286,4 +287,18 @@ describe('inbox UX rules: parity with core-sdk', () => {
   it.each(fixture.transient)('send error $code is transient: $transient', ({ code, transient }) => expect(inboxUx.isTransientSendError(code)).toBe(transient));
   it.each(fixture.retry)('retry $attempt waits $ms ms', ({ attempt, ms }) => expect(inboxUx.retryDelayMs(attempt)).toBe(ms));
   it.each(fixture.delivery)('seq $seq, read $readSeq is $state', ({ seq, readSeq, state }) => expect(inboxUx.deliveryOf(seq, readSeq)).toBe(state));
+});
+
+describe('saved-search alert frequency: parity with core-sdk (S6.4)', () => {
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/saved-search-alerts.json'), 'utf8')) as {
+    reads: Array<{ name: string; filters: unknown; frequency: string }>;
+    writes: Array<{ name: string; filters: object; frequency: Parameters<typeof savedSearchAlerts.withAlertFrequency>[1]; expected: unknown }>;
+  };
+
+  it.each(fixture.reads.map((c) => [c.name, c] as const))('reads %s', (_name, c) => {
+    expect(savedSearchAlerts.alertFrequencyOf(c.filters)).toBe(c.frequency);
+  });
+  it.each(fixture.writes.map((c) => [c.name, c] as const))('writes %s', (_name, c) => {
+    expect(savedSearchAlerts.withAlertFrequency(c.filters, c.frequency)).toEqual(c.expected);
+  });
 });

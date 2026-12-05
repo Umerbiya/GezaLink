@@ -6,11 +6,15 @@ import {
   Bell,
   BellRing,
   Bookmark,
+  Building2,
   ChevronRight,
   CalendarDays,
   CircleDollarSign,
   FileText,
+  Receipt,
+  WalletCards,
   Home,
+  CircleHelp,
   Info,
   LogOut,
   Moon,
@@ -19,10 +23,11 @@ import {
   Sun,
   User,
 } from 'lucide-react-native';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { appConfig } from '@/config/app-config';
 import { cn } from '@/lib/cn';
 import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAuth } from '@/providers/auth-provider';
@@ -97,6 +102,8 @@ export default function AccountScreen() {
   const verificationOn = useFlag('v2_verification');
   const offersOn = useFlag('v2_offers');
   const viewingsOn = useFlag('v2_viewings');
+  const plansOn = useFlag('v2_subscriptions');
+  const billingOn = useFlag('v2_billing');
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
   const tabBarHeight = useTabBarHeight();
@@ -158,6 +165,32 @@ export default function AccountScreen() {
         ]
       : []),
     {
+      icon: Building2,
+      label: t('account.agency'),
+      hint: t('account.agencyHint'),
+      onPress: () => router.push('/become-agency'),
+    },
+    ...(plansOn
+      ? [
+          {
+            icon: WalletCards,
+            label: t('account.plan'),
+            hint: t('account.planHint'),
+            onPress: () => router.push('/plan'),
+          } as MenuItem,
+        ]
+      : []),
+    ...(billingOn
+      ? [
+          {
+            icon: Receipt,
+            label: t('account.invoices'),
+            hint: t('account.invoicesHint'),
+            onPress: () => router.push('/invoices'),
+          } as MenuItem,
+        ]
+      : []),
+    {
       icon: Bookmark,
       label: 'Saved searches',
       hint:
@@ -175,6 +208,14 @@ export default function AccountScreen() {
       label: t('account.notificationSettings'),
       hint: t('account.notificationSettingsHint'),
       onPress: () => router.push('/notification-settings'),
+    },
+    {
+      icon: CircleHelp,
+      label: t('account.help'),
+      hint: t('account.helpHint'),
+      onPress: () => {
+        Linking.openURL(`${appConfig.supportWebsite}/${locale}/help`).catch(() => Alert.alert(t('about.linkError')));
+      },
     },
     { icon: ShieldCheck, label: 'Privacy Policy', onPress: () => router.push('/legal') },
     {

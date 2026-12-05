@@ -1,17 +1,20 @@
+import { savedSearchAlerts } from '@Gezalink/api-client';
 import { Bell, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Modal, Switch, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { InputField } from '@/components/ui/input-field';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { cn } from '@/lib/cn';
+import { useTranslation } from '@/providers/locale-provider';
 import { useListings } from '@/providers/listings-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { trackEvent } from '@/lib/telemetry';
 import { useThemeColors } from '@/theme/use-theme-colors';
-import { describeFilters, type SearchFilters, suggestSearchName } from '@/types/search';
+import { describeFilters, type AlertFrequency, type SearchFilters, suggestSearchName } from '@/types/search';
 
 export interface SaveSearchSheetProps {
   filters: SearchFilters;
@@ -24,10 +27,11 @@ export interface SaveSearchSheetProps {
  */
 export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
   const { addSearch } = useSavedSearches();
   const { query } = useListings();
   const [name, setName] = useState(() => suggestSearchName(filters));
-  const [notify, setNotify] = useState(true);
+  const [frequency, setFrequency] = useState<AlertFrequency>(savedSearchAlerts.DEFAULT_ALERT_FREQUENCY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
@@ -41,7 +45,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
     setSaving(true);
     setError(undefined);
     try {
-      await addSearch(name.trim(), filters, notify);
+      await addSearch(name.trim(), filters, frequency);
       trackEvent({ name: 'search_saved' });
 
       onClose();
@@ -78,20 +82,30 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
 
             <InputField label="Search name" value={name} onChangeText={setName} autoCapitalize="sentences" />
 
-            <View className="flex-row items-center justify-between rounded-field border border-card-border bg-card-bg px-4 py-3">
-              <View className="flex-1 flex-row items-center gap-2 pr-3">
+            <View className="gap-2 rounded-field border border-card-border bg-card-bg px-4 py-3">
+              <View className="flex-row items-center gap-2">
                 <Bell size={17} color={colors.brand.primary} strokeWidth={2} />
                 <View className="flex-1">
-                  <Body className="text-[14px] font-semibold">Notify me</Body>
-                  <Caption className="mt-0.5">Get alerts when new matches are listed.</Caption>
+                  <Body className="text-[14px] font-semibold">{t('savedSearches.frequency')}</Body>
+                  <Caption className="mt-0.5">{t('savedSearches.frequencyHint')}</Caption>
                 </View>
               </View>
-              <Switch
-                value={notify}
-                onValueChange={setNotify}
-                trackColor={{ true: colors.brand.primary, false: colors.card.border }}
-                thumbColor={colors.white}
-              />
+              <View className="flex-row gap-2" accessibilityRole="radiogroup">
+                {savedSearchAlerts.ALERT_FREQUENCIES.map((f) => {
+                  const on = frequency === f;
+                  return (
+                    <Pressable
+                      key={f}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                      onPress={() => setFrequency(f)}
+                      className={cn('h-9 flex-1 items-center justify-center rounded-pill border', on ? 'border-brand-primary bg-brand-tint' : 'border-card-border bg-card-bg')}
+                    >
+                      <Caption className={cn(on && 'font-semibold text-brand-primary')}>{t(`savedSearches.frequency.${f}`)}</Caption>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
 
             {error ? <Caption className="text-danger">{error}</Caption> : null}

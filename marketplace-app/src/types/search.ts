@@ -16,11 +16,15 @@ export interface SearchFilters {
 }
 
 /** A stored search + "notify me when matching listings appear" (project.md §4.6). */
+export type AlertFrequency = import('@Gezalink/api-client').savedSearchAlerts.AlertFrequency;
+
 export interface SavedSearch {
   id: string;
   name: string;
   filters: SearchFilters;
   notify: boolean;
+  /** S6.4: how often the search may alert; kept in `filters` next to `notify` (`savedSearchAlerts`). */
+  frequency: AlertFrequency;
   lastNotifiedAt: number | null;
   createdAt: number;
 }

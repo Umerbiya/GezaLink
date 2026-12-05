@@ -117,3 +117,113 @@ export const getProfileBadges = defineEndpoint({
   errors: [],
   summary: 'The trust and status badges of a profile that has a public page (guests may read them).',
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The agency account for the app (S6.4). The service and the SQL doors are S3.5's (`become_agency`, `update_agency_profile`).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const AGENCY_ERRORS = [
+  'forbidden',
+  'account_suspended',
+  'invalid_business_name',
+  'invalid_slug',
+  'slug_taken',
+  'already_agency',
+  'not_agency',
+  'invalid_sub_city',
+  'invalid_phone',
+  'invalid_website',
+  'invalid_languages',
+  'invalid_about',
+  'invalid_media_key',
+] as const;
+
+const agencyFields = {
+  business_name: z.string().min(1).max(160),
+  about_en: z.string().max(2000).nullable().optional(),
+  about_am: z.string().max(2000).nullable().optional(),
+  office_address: z.string().max(300).nullable().optional(),
+  sub_city_id: id.nullable().optional(),
+  office_phone: z.string().max(40).nullable().optional(),
+  website: z.string().max(300).nullable().optional(),
+  languages: z.array(z.string().max(8)).max(8).optional(),
+  logo_key: z.string().max(300).nullable().optional(),
+  cover_key: z.string().max(300).nullable().optional(),
+};
+
+export const myAgency = z.object({
+  slug: z.string(),
+  business_name: z.string(),
+  about_en: z.string().nullable(),
+  about_am: z.string().nullable(),
+  office_address: z.string().nullable(),
+  sub_city_id: id.nullable(),
+  office_phone: z.string().nullable(),
+  website: z.string().nullable(),
+  languages: z.array(z.string()),
+  logo_key: z.string().nullable(),
+  cover_key: z.string().nullable(),
+  license_number: z.string().nullable(),
+});
+
+export const getMyAgency = defineEndpoint({
+  method: 'GET',
+  path: '/me/agency',
+  auth: 'required',
+  input: z.object({}),
+  output: z.object({ agency: myAgency.nullable() }),
+  errors: [],
+  summary: "The caller's own agency page, or null when they have none.",
+});
+
+export const isAgencySlugAvailable = defineEndpoint({
+  method: 'GET',
+  path: '/agency-slugs/:slug',
+  auth: 'required',
+  input: z.object({ slug: z.string().min(1).max(60) }),
+  output: z.object({ available: z.boolean() }),
+  errors: [],
+  summary: 'Is this agency URL name free? The format is checked when the agency is created; this is the form\'s live hint.',
+});
+
+export const becomeAgency = defineEndpoint({
+  method: 'POST',
+  path: '/me/agency',
+  auth: 'required',
+  input: z.object({ ...agencyFields, slug: z.string().min(1).max(60) }),
+  output: z.object({ slug: z.string() }),
+  errors: [...AGENCY_ERRORS],
+  summary: 'Turn the caller\'s account into an agency and create its public page, in one transaction. The licence check is the verification flow.',
+});
+
+export const updateAgency = defineEndpoint({
+  method: 'PUT',
+  path: '/me/agency',
+  auth: 'required',
+  input: z.object({ ...agencyFields }),
+  output: myAgency,
+  errors: [...AGENCY_ERRORS],
+  summary: "Replace the caller's agency page fields.",
+});
+
+export const getListingLister = defineEndpoint({
+  method: 'GET',
+  path: '/listings/:id/lister',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({
+    lister: z
+      .object({
+        kind: z.enum(['agency', 'individual']),
+        profile_id: id,
+        name: z.string(),
+        agency_slug: z.string().nullable(),
+        member_since: z.number().int(),
+        trust_badges: z.array(trustBadge),
+        status_badges: z.array(statusBadge),
+      })
+      .nullable(),
+  }),
+  errors: [],
+  summary: "The lister's public card for a listing the caller can see: an agency's business name or an individual's first name and initial, their badges and the year they joined. Never a phone or an email.",
+});

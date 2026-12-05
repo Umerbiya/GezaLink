@@ -1,0 +1,222 @@
+[
+  {
+    "key": "listing.approved",
+    "link": "/listing/{{entity_id}}",
+    "web": "/listings/{{entity_id}}"
+  },
+  {
+    "key": "listing.rejected",
+    "link": "/owner/{{entity_id}}",
+    "web": "/dashboard/listings/{{entity_id}}/edit"
+  },
+  {
+    "key": "listing.removed",
+    "link": "/owner/{{entity_id}}",
+    "web": "/dashboard"
+  },
+  {
+    "key": "listing.slot_expiring",
+    "link": "/owner/{{entity_id}}",
+    "web": "/dashboard"
+  },
+  {
+    "key": "verification.approved",
+    "link": "/account/verification",
+    "web": "/account/profile"
+  },
+  {
+    "key": "verification.rejected",
+    "link": "/account/verification",
+    "web": "/account/profile"
+  },
+  {
+    "key": "verification.revoked",
+    "link": "/account/verification",
+    "web": "/account/profile"
+  },
+  {
+    "key": "verification.expiring",
+    "link": "/account/verification",
+    "web": "/account/profile"
+  },
+  {
+    "key": "verification.expired",
+    "link": "/account/verification",
+    "web": "/account/profile"
+  },
+  {
+    "key": "order.confirmed",
+    "link": "/orders/{{entity_id}}",
+    "web": "/dashboard/orders/{{entity_id}}"
+  },
+  {
+    "key": "order.rejected",
+    "link": "/orders/{{entity_id}}",
+    "web": "/dashboard/orders/{{entity_id}}"
+  },
+  {
+    "key": "order.refunded",
+    "link": "/orders/{{entity_id}}",
+    "web": "/dashboard/orders/{{entity_id}}"
+  },
+  {
+    "key": "order.expired",
+    "link": "/orders/{{entity_id}}",
+    "web": "/dashboard/orders/{{entity_id}}"
+  },
+  {
+    "key": "order.reminder",
+    "link": "/orders/{{entity_id}}",
+    "web": "/dashboard/orders/{{entity_id}}"
+  },
+  {
+    "key": "boost.started",
+    "link": "/owner/{{entity_id}}",
+    "web": "/dashboard"
+  },
+  {
+    "key": "boost.ending",
+    "link": "/owner/{{entity_id}}",
+    "web": "/dashboard"
+  },
+  {
+    "key": "boost.cancelled",
+    "link": "/owner/{{entity_id}}",
+    "web": "/dashboard"
+  },
+  {
+    "key": "subscription.renewal_due",
+    "link": "/plan",
+    "web": "/dashboard/plan"
+  },
+  {
+    "key": "subscription.past_due",
+    "link": "/plan",
+    "web": "/dashboard/plan"
+  },
+  {
+    "key": "subscription.lapsed",
+    "link": "/plan",
+    "web": "/dashboard/plan"
+  },
+  {
+    "key": "subscription.cancelled",
+    "link": "/plan",
+    "web": "/dashboard/plan"
+  },
+  {
+    "key": "viewing.reminder_24h",
+    "link": "/viewings/{{entity_id}}",
+    "web": "/viewings/{{entity_id}}"
+  },
+  {
+    "key": "viewing.reminder_1h",
+    "link": "/viewings/{{entity_id}}",
+    "web": "/viewings/{{entity_id}}"
+  },
+  {
+    "key": "viewing.outcome_due",
+    "link": "/viewings/{{entity_id}}",
+    "web": "/viewings/{{entity_id}}"
+  },
+  {
+    "key": "viewing.requested",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.rescheduled",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.confirmed",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.declined",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.cancelled",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.completed",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.no_show",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "viewing.expired",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.submitted",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.countered",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.accepted",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.declined",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.withdrawn",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.expired",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "offer.rescinded",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "message.new",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "message.digest",
+    "link": "/inbox/{{entity_id}}",
+    "web": "/inbox/{{entity_id}}"
+  },
+  {
+    "key": "saved_search.alert",
+    "link": "/saved-searches",
+    "web": "/saved-searches"
+  },
+  {
+    "key": "account.suspended",
+    "link": "/account",
+    "web": "/account/profile"
+  },
+  {
+    "key": "account.reinstated",
+    "link": "/account",
+    "web": "/account/profile"
+  }
+]

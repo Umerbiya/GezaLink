@@ -285,3 +285,211 @@ export const cancelBoost = defineEndpoint({
   errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status'],
   summary: 'End your own Premium or Featured boost. Three or more whole days left come back as a credit of the same kind.',
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Plans and invoices for the app (S6.4). The services are S4.6's and S4.7's; the portal calls them as Server Actions, the app
+// reaches them here. Nothing new is decided: the same doors, the same refusals.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const billingPeriod = z.enum(['monthly', 'yearly']);
+const planCode = z.enum(['basic', 'pro', 'agency']);
+const memberBadge = z.enum(['pro_member', 'agency_member']);
+const boostCredits = z.object({ premium: z.number().int(), featured: z.number().int(), refresh: z.number().int() });
+const planPrice = z.object({ product_id: id, amount: z.string() }).nullable();
+
+export const pricingPlan = z.object({
+  id,
+  code: planCode,
+  name_en: z.string(),
+  name_am: z.string(),
+  listing_quota: z.number().int(),
+  monthly_boost_credits: boostCredits,
+  max_listing_duration_days: z.number().int(),
+  analytics: z.boolean(),
+  priority_support: z.boolean(),
+  badge: memberBadge.nullable(),
+  allowed_account_types: z.array(z.enum(['individual', 'agency'])),
+  prices: z.object({ monthly: planPrice, yearly: planPrice }),
+});
+
+const planRef = z.object({
+  id,
+  code: planCode,
+  name_en: z.string(),
+  name_am: z.string(),
+  listing_quota: z.number().int().nullable(),
+});
+
+const creditStock = z.object({ count: z.number().int(), expires_at: z.string().nullable() });
+const planOrder = z.object({
+  id,
+  reference: z.string(),
+  status: z.string(),
+  total: z.string(),
+  expires_at: z.string(),
+  action: z.string(),
+});
+
+export const subscriptionView = z.object({
+  id,
+  status: z.enum(['active', 'past_due', 'lapsed', 'cancelled']),
+  plan: planRef.extend({ monthly_boost_credits: boostCredits.nullable(), badge: memberBadge.nullable() }),
+  billing_period: billingPeriod,
+  current_period_start: z.string(),
+  current_period_end: z.string(),
+  grace_until: z.string().nullable(),
+  cancel_at_period_end: z.boolean(),
+  pending_plan: planRef.extend({ at: z.string() }).nullable(),
+  ended_at: z.string().nullable(),
+  end_reason: z.string().nullable(),
+});
+
+export const myPlan = z.object({
+  subscription: subscriptionView.nullable(),
+  usage: z
+    .object({
+      listings_used: z.number().int(),
+      listing_quota: z.number().int(),
+      slots_available: z.number().int(),
+      credits: z.object({ premium: creditStock, featured: creditStock, refresh: creditStock }),
+    })
+    .nullable(),
+  renewal_order: planOrder.nullable(),
+  open_order: planOrder.nullable(),
+  payments: z.array(
+    z.object({
+      action: z.enum(['start', 'renew', 'upgrade']),
+      period_from: z.string(),
+      period_to: z.string(),
+      order_id: id,
+      reference: z.string(),
+      status: z.string(),
+      total: z.string(),
+      confirmed_at: z.string().nullable(),
+    }),
+  ),
+});
+
+const PLAN_ERRORS = [
+  'forbidden',
+  'account_suspended',
+  'subscription_not_found',
+  'subscription_not_active',
+  'subscription_not_upgradable',
+  'subscription_not_downgradable',
+  'subscription_already_active',
+  'subscription_order_open',
+  'subscription_plan_mismatch',
+  'plan_not_found',
+  'plan_not_available',
+  'plan_not_allowed_for_account',
+  'product_not_available',
+  'price_not_set',
+  'reference_exhausted',
+] as const;
+
+export const getPricing = defineEndpoint({
+  method: 'GET',
+  path: '/pricing',
+  auth: 'public',
+  input: z.object({}),
+  output: z.object({ currency: z.literal('ETB'), vat_inclusive: z.literal(true), plans: z.array(pricingPlan) }),
+  errors: [],
+  summary: 'The plans on sale and the price of each billing period (VAT included). A period with no price in force is null and cannot be bought.',
+});
+
+export const getMyPlan = defineEndpoint({
+  method: 'GET',
+  path: '/me/plan',
+  auth: 'required',
+  input: z.object({}),
+  output: myPlan,
+  errors: ['forbidden'],
+  summary: "The caller's subscription, what they have used of it, the order waiting on payment and what they paid.",
+});
+
+export const subscribe = defineEndpoint({
+  method: 'POST',
+  path: '/me/plan/subscribe',
+  auth: 'required',
+  input: z.object({ plan_id: id, billing_period: billingPeriod }),
+  output: order,
+  errors: [...PLAN_ERRORS],
+  summary: 'Open the order that starts a plan once Finance confirms the payment. An order already waiting for that plan is handed back.',
+});
+
+export const renewPlan = defineEndpoint({
+  method: 'POST',
+  path: '/me/plan/renew',
+  auth: 'required',
+  input: z.object({}),
+  output: order,
+  errors: [...PLAN_ERRORS],
+  summary: "The renewal order of the caller's plan: the open one if there is, else a new one. A renewal extends from the old end, with no gap.",
+});
+
+export const upgradePlan = defineEndpoint({
+  method: 'POST',
+  path: '/me/plan/upgrade',
+  auth: 'required',
+  input: z.object({ plan_id: id }),
+  output: order,
+  errors: [...PLAN_ERRORS],
+  summary: 'The order for a bigger plan at its full price; it starts when Finance confirms, and the unexpired share of the old period comes back as credits.',
+});
+
+export const downgradePlan = defineEndpoint({
+  method: 'POST',
+  path: '/me/plan/downgrade',
+  auth: 'required',
+  input: z.object({ plan_id: id.nullable() }),
+  output: z.object({ ok: z.literal(true) }),
+  errors: [...PLAN_ERRORS],
+  summary: 'A downgrade from the end of the paid period; a null plan takes a waiting one back.',
+});
+
+export const cancelPlan = defineEndpoint({
+  method: 'POST',
+  path: '/me/plan/cancel',
+  auth: 'required',
+  input: z.object({ cancel: z.boolean() }),
+  output: z.object({ cancel_at_period_end: z.boolean() }),
+  errors: [...PLAN_ERRORS],
+  summary: 'Stop renewing at the end of the paid period (cancel true), or take that back. Nothing is refunded and nothing ends early.',
+});
+
+export const invoice = z.object({
+  id,
+  number: z.string(),
+  order_id: id,
+  reference: z.string().nullable(),
+  buyer_name: z.string(),
+  buyer_tin: z.string().nullable(),
+  subtotal: z.string(),
+  vat_amount: z.string(),
+  total: z.string(),
+  currency: z.string(),
+  issued_at: z.string(),
+  refunded_at: z.string().nullable(),
+  has_pdf: z.boolean(),
+});
+
+export const listMyInvoices = defineEndpoint({
+  method: 'GET',
+  path: '/me/invoices',
+  auth: 'required',
+  input: z.object({}),
+  output: z.object({ items: z.array(invoice) }),
+  errors: ['forbidden'],
+  summary: "The caller's own invoices, newest first.",
+});
+
+export const getInvoiceDownload = defineEndpoint({
+  method: 'GET',
+  path: '/invoices/:id/download',
+  auth: 'required',
+  input: z.object({ id, locale: z.enum(['en', 'am']).default('en') }),
+  output: z.object({ url: z.string(), number: z.string(), locale: z.enum(['en', 'am']), filename: z.string(), expires_in: z.number().int() }),
+  errors: ['forbidden', 'invoice_not_found', 'invoice_pdf_pending', 'invoice_pdf_unavailable', 'invalid_locale'],
+  summary: 'A five-minute presigned link to the invoice PDF in English or Amharic; invoice_pdf_pending until the render job has run.',
+});

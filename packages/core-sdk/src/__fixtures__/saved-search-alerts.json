@@ -1,0 +1,14 @@
+{
+  "reads": [
+    { "name": "no filters", "filters": null, "frequency": "instant" },
+    { "name": "an old row with only notify on", "filters": { "notify": true }, "frequency": "instant" },
+    { "name": "notify off wins over a frequency", "filters": { "notify": false, "alert_frequency": "daily" }, "frequency": "off" },
+    { "name": "daily", "filters": { "notify": true, "alert_frequency": "daily" }, "frequency": "daily" },
+    { "name": "weekly without notify", "filters": { "alert_frequency": "weekly" }, "frequency": "weekly" },
+    { "name": "an unknown name reads as instant", "filters": { "alert_frequency": "hourly" }, "frequency": "instant" }
+  ],
+  "writes": [
+    { "name": "daily keeps the other keys", "filters": { "text": "bole", "types": [] }, "frequency": "daily", "expected": { "text": "bole", "types": [], "notify": true, "alert_frequency": "daily" } },
+    { "name": "off turns notify off too", "filters": { "notify": true }, "frequency": "off", "expected": { "notify": false, "alert_frequency": "off" } }
+  ]
+}

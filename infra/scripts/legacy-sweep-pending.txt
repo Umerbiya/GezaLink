@@ -38,7 +38,6 @@
 1 infra/postgres/ci/baseline-reference-data.sql
 5 infra/postgres/extracted/functions-index.txt
 9 infra/postgres/extracted/functions.sql
-10 marketplace-app/src/app/legal.tsx
 10 marketplace-app/src/components/advisor-card.tsx
 1 marketplace-app/src/components/contact-sheet.tsx
 1 marketplace-app/src/components/navigation/tab-bar.tsx
@@ -46,10 +45,8 @@
 1 marketplace-app/src/components/trust-strip.tsx
 1 marketplace-app/src/components/video-slot.tsx
 3 marketplace-app/src/config/app-config.ts
-68 marketplace-app/src/i18n/messages.ts
+67 marketplace-app/src/i18n/messages.ts
 1 marketplace-app/src/lib/auth-client.ts
-1 marketplace-app/src/lib/deep-link.test.ts
-1 marketplace-app/src/lib/deep-link.ts
 1 marketplace-app/src/lib/phone.ts
 2 marketplace-app/src/lib/telemetry.ts
 5 marketplace-app/src/providers/auth-provider.tsx

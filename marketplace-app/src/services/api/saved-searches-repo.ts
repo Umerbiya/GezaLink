@@ -1,6 +1,8 @@
+import { savedSearchAlerts } from '@Gezalink/api-client';
+
 import { apiClient } from '@/lib/api';
 import type { PropertyType } from '@/types/property';
-import type { ListingPurpose, SavedSearch, SearchFilters } from '@/types/search';
+import type { AlertFrequency, ListingPurpose, SavedSearch, SearchFilters } from '@/types/search';
 
 /**
  * Saved searches via `GET|POST|PATCH|DELETE /v1/saved-searches[/:id]`
@@ -45,12 +47,13 @@ function parseStoredFilters(raw: unknown): SearchFilters {
 }
 
 function rowToSavedSearch(row: SavedSearchRow): SavedSearch {
-  const notify = (row.filters as { notify?: unknown } | null)?.notify;
+  const frequency = savedSearchAlerts.alertFrequencyOf(row.filters);
   return {
     id: row.id,
     name: row.name,
     filters: parseStoredFilters(row.filters),
-    notify: typeof notify === 'boolean' ? notify : true,
+    notify: frequency !== 'off',
+    frequency,
     lastNotifiedAt: row.last_notified_at ? Date.parse(row.last_notified_at) : null,
     createdAt: row.created_at ? Date.parse(row.created_at) : Date.now(),
   };
@@ -68,23 +71,24 @@ export async function insertServerSavedSearch(
   _profileId: string,
   name: string,
   filters: SearchFilters,
-  notify: boolean,
+  frequency: AlertFrequency,
 ): Promise<SavedSearch> {
   const { data, error } = await apiClient.request<SavedSearchRow>('POST', '/saved-searches', {
     name,
-    filters: { ...filters, notify },
+    filters: savedSearchAlerts.withAlertFrequency(filters, frequency),
   });
   if (error) throw error;
   return rowToSavedSearch(data as SavedSearchRow);
 }
 
-export async function updateServerSavedSearchNotify(
+/** Writes both keys (`notify` and `alert_frequency`), so a toggle never drops the frequency the web set (S6.3 deviation 2). */
+export async function updateServerSavedSearchFrequency(
   id: string,
   filters: SearchFilters,
-  notify: boolean,
+  frequency: AlertFrequency,
 ): Promise<void> {
   const { error } = await apiClient.request('PATCH', `/saved-searches/${id}`, {
-    filters: { ...filters, notify },
+    filters: savedSearchAlerts.withAlertFrequency(filters, frequency),
   });
   if (error) throw error;
 }

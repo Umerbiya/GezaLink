@@ -54,6 +54,8 @@ const CLIENT_MAPS = [
   ['marketplace-app/src/lib/viewing-errors.ts', 'ERROR_MESSAGES'],
   // S5.5: the preference centre's map (the codes of the `notifications.*` contracts).
   ['marketplace-app/src/lib/notification-errors.ts', 'ERROR_MESSAGES'],
+  // S6.4: Plan & billing, Invoices and the agency page (the codes of the plan, invoice and agency contracts).
+  ['marketplace-app/src/lib/plan-errors.ts', 'ERROR_MESSAGES'],
   ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 

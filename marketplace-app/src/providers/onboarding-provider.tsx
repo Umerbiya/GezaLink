@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 
-import { getHasSeenOnboarding, setHasSeenOnboarding } from '@/lib/onboarding';
+import { getHasSeenOnboarding, saveOnboardingIntent, setHasSeenOnboarding } from '@/lib/onboarding';
+import type { OnboardingIntent } from '@/lib/onboarding-intent';
 
 /**
  * Onboarding gate state.
@@ -12,8 +13,11 @@ export type OnboardingStatus = 'loading' | 'unseen' | 'seen';
 
 interface OnboardingContextValue {
   status: OnboardingStatus;
-  /** Persist the flag and flip the gate to `seen` (drives the redirect to the app). */
-  complete: () => Promise<void>;
+  /**
+   * Persist the flag and flip the gate to `seen` (drives the redirect to the app). `intent` is the role chosen on the last step (S6.4); it is
+   * stored first, so it is there when the gate flips and the sign-in screens take over.
+   */
+  complete: (intent?: OnboardingIntent | null) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -35,9 +39,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const complete = useCallback(async () => {
-    // Flip the gate first so the redirect to the app is instant; persistence
-    // happens in the background (the in-memory cache already reflects it).
+  const complete = useCallback(async (intent?: OnboardingIntent | null) => {
+    await saveOnboardingIntent(intent ?? null);
+    // Flip the gate so the redirect to the app is instant; the flag's own
+    // persistence happens in the background (the in-memory cache already reflects it).
     setStatus('seen');
     await setHasSeenOnboarding();
   }, []);

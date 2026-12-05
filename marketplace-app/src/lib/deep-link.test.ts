@@ -1,56 +1,143 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 
 import { isKnownRoute, resolveDeepLink } from '@/lib/deep-link';
 
-describe('isKnownRoute', () => {
-  it('opens a posting fee\'s payment screen, which every order notice points at (S4.4)', () => {
-    expect(isKnownRoute('/orders/8f6c2f5e')).toBe(true);
-    expect(isKnownRoute('/orders')).toBe(false); // there is no list of orders yet
-    expect(resolveDeepLink('/orders/8f6c2f5e')).toBe('/orders/8f6c2f5e');
+const ID = '5f0c1b6e-0000-4000-8000-000000000001';
+
+describe('every notification template opens a screen of this app (fixture written from the server catalog)', () => {
+  const rows = JSON.parse(
+    readFileSync(join(__dirname, '../../../packages/core-sdk/src/__fixtures__/notification-links.json'), 'utf8'),
+  ) as { key: string; link: string; web: string }[];
+
+  it('has the catalog in it', () => {
+    expect(rows.length).toBeGreaterThanOrEqual(44);
   });
 
-  it('opens the Inbox tab and one conversation, where a message push and the digest land (S5.6)', () => {
-    const thread = '/inbox/5f0c1b6e-0000-4000-8000-000000000001';
-    expect(isKnownRoute(thread)).toBe(true);
-    expect(resolveDeepLink(thread)).toBe(thread);
+  it.each(rows.map((r) => [r.key, r.link] as const))('%s (%s) resolves', (key, link) => {
+    const path = link.replace('{{entity_id}}', ID);
+    const target = resolveDeepLink(path);
+    expect([key, target]).not.toEqual([key, null]);
+    expect(isKnownRoute(target as string)).toBe(true);
+  });
+
+  it('lands each family on the screen that explains it', () => {
+    const target = (key: string) => {
+      const row = rows.find((r) => r.key === key);
+      return resolveDeepLink((row?.link ?? '').replace('{{entity_id}}', ID));
+    };
+    expect(target('message.new')).toBe(`/inbox/${ID}`);
+    expect(target('message.digest')).toBe(`/inbox/${ID}`);
+    expect(target('offer.countered')).toBe(`/inbox/${ID}`);
+    expect(target('viewing.reminder_24h')).toBe(`/viewings/${ID}`);
+    expect(target('order.confirmed')).toBe(`/orders/${ID}`);
+    expect(target('listing.approved')).toBe(`/listing/${ID}`);
+    expect(target('listing.rejected')).toBe(`/my-listings/${ID}`);
+    expect(target('boost.started')).toBe(`/my-listings/${ID}`);
+    expect(target('verification.approved')).toBe('/verification');
+    expect(target('subscription.renewal_due')).toBe('/plan');
+    expect(target('saved_search.alert')).toBe('/saved-searches');
+    expect(target('account.suspended')).toBe('/account');
+  });
+});
+
+describe('isKnownRoute', () => {
+  it('opens a posting fee\'s payment screen, never an orders list (there is none)', () => {
+    expect(isKnownRoute('/orders/8f6c2f5e')).toBe(true);
+    expect(isKnownRoute('/orders')).toBe(false);
+  });
+
+  it('opens the Inbox tab and one conversation', () => {
+    expect(isKnownRoute(`/inbox/${ID}`)).toBe(true);
     expect(isKnownRoute('/inbox')).toBe(true);
     expect(isKnownRoute('/inbox/')).toBe(false);
   });
 
-  it('opens the screens the workflow notifications point at', () => {
-    expect(isKnownRoute('/offers/7b2c')).toBe(true); // offer_draft_ready
+  it('opens the lister area and the plan, invoice and agency screens', () => {
+    for (const path of [
+      '/my-listings',
+      '/my-listings/new',
+      '/my-listings/7b2c',
+      '/my-listings/7b2c/edit',
+      '/my-listings/7b2c/boost',
+      '/my-listings/7b2c/renew',
+      '/verification',
+      '/verification/identity',
+      '/plan',
+      '/invoices',
+      '/become-agency',
+      '/notification-settings',
+      '/offers/7b2c',
+      '/viewings/7b2c',
+    ]) {
+      expect([path, isKnownRoute(path)]).toEqual([path, true]);
+    }
+    expect(isKnownRoute('/my-listings/')).toBe(false);
+    expect(isKnownRoute('/offers/')).toBe(false);
   });
 
-  it('refuses the surfaces v2 removes (requests, appointments, discounts, owner offers)', () => {
-    for (const path of ['/requests', '/requests?from=push', '/appointments', '/appointments/9a1d', '/discounts', '/owner/offers']) {
+  it('has a fixed depth: no extra segment rides along on a screen', () => {
+    for (const path of [`/listing/${ID}/extra`, '/viewings/7b2c/confirm', '/plan/upgrade', '/my-listings/7b2c/other']) {
       expect([path, isKnownRoute(path)]).toEqual([path, false]);
     }
   });
 
-  it('refuses staff links that share the in_app_notifications table', () => {
-    // requirement_assigned / showing_outcome_recorded go to the advisor with portal links.
-    expect(isKnownRoute('/admin/requirements/abc')).toBe(false);
-    expect(isKnownRoute('/admin/offers/abc')).toBe(false);
+  it('ignores a query string', () => {
+    expect(isKnownRoute('/account?from=push')).toBe(true);
   });
 
-  it('opens the lister area, and the old owner links that redirect into it', () => {
-    for (const path of ['/my-listings', '/my-listings/new', '/my-listings/7b2c', '/my-listings/7b2c/edit', '/verification', '/verification/identity', '/owner', '/owner/7b2c']) {
-      expect([path, isKnownRoute(path)]).toEqual([path, true]);
+  it('refuses the surfaces v2 removes', () => {
+    for (const path of ['/requests', '/requests?from=push', '/appointments', '/appointments/9a1d', '/discounts', '/owner/offers']) {
+      expect([path, isKnownRoute(path)]).toEqual([path, false]);
     }
-    expect(isKnownRoute('/owner/boost')).toBe(false); // boosts return in Stage 4, on the v2 module
-    expect(isKnownRoute('/my-listings/')).toBe(false);
   });
+});
 
-  it('maps the server verification link to the verification screen, and drops what it does not know', () => {
+describe('resolveDeepLink', () => {
+  it('maps the server spellings to this app\'s routes', () => {
     expect(resolveDeepLink('/account/verification')).toBe('/verification');
     expect(resolveDeepLink('/account/verification?from=push')).toBe('/verification?from=push');
-    expect(resolveDeepLink('/owner/7b2c')).toBe('/owner/7b2c');
-    expect(resolveDeepLink('/listing/7b2c')).toBe('/listing/7b2c');
-    expect(resolveDeepLink('/dashboard/listings/7b2c/edit')).toBeNull();
+    expect(resolveDeepLink('/owner')).toBe('/my-listings');
+    expect(resolveDeepLink('/owner/new')).toBe('/my-listings/new');
+    expect(resolveDeepLink('/owner/7b2c')).toBe('/my-listings/7b2c');
   });
 
-  it('ignores a query string and rejects a bare dynamic prefix', () => {
-    expect(isKnownRoute('/account?from=push')).toBe(true);
-    expect(isKnownRoute('/offers/')).toBe(false);
+  it('maps a path copied from the web', () => {
+    expect(resolveDeepLink('/listings/7b2c')).toBe('/listing/7b2c');
+    expect(resolveDeepLink('/dashboard/plan')).toBe('/plan');
+    expect(resolveDeepLink('/dashboard/invoices')).toBe('/invoices');
+    expect(resolveDeepLink('/dashboard/orders/7b2c')).toBe('/orders/7b2c');
+    expect(resolveDeepLink('/account/notifications')).toBe('/notification-settings');
+    expect(resolveDeepLink('/offers/received')).toBe('/offers');
+    expect(resolveDeepLink('/viewings/received')).toBe('/viewings');
+  });
+
+  it('passes a known route through untouched, query included', () => {
+    expect(resolveDeepLink('/listing/7b2c')).toBe('/listing/7b2c');
+    expect(resolveDeepLink('/viewings/7b2c?from=push')).toBe('/viewings/7b2c?from=push');
+    expect(resolveDeepLink('/')).toBe('/');
+  });
+
+  it('drops what this build cannot open', () => {
+    for (const path of [
+      '/dashboard/listings/7b2c/edit',
+      '/admin/requirements/abc',
+      '/admin/offers/abc',
+      '/owner/offers',
+      '/owner/boost',
+      '/requests',
+      '/appointments/9a1d',
+      '/nowhere',
+      '',
+    ]) {
+      expect([path, resolveDeepLink(path)]).toEqual([path, null]);
+    }
+  });
+
+  it('refuses a link that is not a plain path of this app', () => {
+    for (const path of ['https://example.com/listing/1', '//evil.test/listing/1', 'listing/1', '/listing/../admin', '/listing/./1', '/a\\b', '/listing/1 2', 'javascript:alert(1)']) {
+      expect([path, resolveDeepLink(path)]).toEqual([path, null]);
+    }
   });
 });

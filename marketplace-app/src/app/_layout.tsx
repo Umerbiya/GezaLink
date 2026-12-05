@@ -2,7 +2,7 @@ import '../global.css';
 
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,6 +11,8 @@ import { AnimatedSplash } from '@/components/branding/animated-splash';
 import { ErrorView } from '@/components/errors/error-view';
 import { NetworkBanner } from '@/components/network-banner';
 import { useErrorRetry } from '@/hooks/use-error-retry';
+import { takeOnboardingIntent } from '@/lib/onboarding';
+import { firstScreenFor } from '@/lib/onboarding-intent';
 import { UpdateGate } from '@/app/update-required';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { FavoritesProvider } from '@/providers/favorites-provider';
@@ -84,6 +86,20 @@ function RootStack() {
     if (showApp && recoveryPending) router.replace('/reset-password');
   }, [showApp, recoveryPending, router]);
 
+  // S6.4: the role chosen at the end of onboarding opens its first screen, once, when the person first reaches the app. It is read
+  // destructively, so a later sign-in (or a reload) never repeats it; the ref keeps a strict-mode double effect from losing it.
+  const firstScreenHandled = useRef(false);
+  useEffect(() => {
+    if (!showApp || recoveryPending || firstScreenHandled.current) return;
+    firstScreenHandled.current = true;
+    void takeOnboardingIntent().then((intent) => {
+      if (!intent) return;
+      const target = firstScreenFor(intent);
+      if (target === '/search') router.navigate(target);
+      else router.push(target);
+    });
+  }, [showApp, recoveryPending, router]);
+
   return (
     <Stack
       screenOptions={{
@@ -132,6 +148,10 @@ function RootStack() {
         <Stack.Screen name="legal" />
         <Stack.Screen name="about" />
         <Stack.Screen name="notification-settings" />
+        {/* S6.4: Plan & billing, Invoices and the agency page. */}
+        <Stack.Screen name="plan" />
+        <Stack.Screen name="invoices" />
+        <Stack.Screen name="become-agency" />
       </Stack.Protected>
     </Stack>
   );

@@ -62,6 +62,10 @@ export type { NameMatch, RejectionReason, RevocationReason, SubmittableKind, Ver
 // S3.5: the agency account.
 export { becomeAgency, getMyAgency, isSlugAvailable, updateAgency } from './agency';
 export type { AgencyFields, MyAgency } from './agency';
+
+// S6.4: the lister card of a listing, for the app.
+export { getListingLister } from './lister';
+export type { ListingListerCard } from './lister';
 export { AGENCY_LANGUAGES, isValidSlug, slugify } from './rules';
 
 export { USER_LIST_PAGE_SIZE, cleanUserSearch, getUserDetail, searchUsers, setUserStatus } from './users-admin';

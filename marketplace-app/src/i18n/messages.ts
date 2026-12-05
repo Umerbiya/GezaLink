@@ -2,6 +2,7 @@ import { chatAm, chatEn } from './chat-messages';
 import { contactAm, contactEn } from './contact-messages';
 import { listerAm, listerEn } from './lister-messages';
 import { notificationAm, notificationEn } from './notification-messages';
+import { planAm, planEn } from './plan-messages';
 import { offerAm, offerEn } from './offer-messages';
 import { viewingAm, viewingEn } from './viewing-messages';
 
@@ -14,9 +15,9 @@ export type Locale = 'en' | 'am';
  */
 export const messages = {
   en: {
-    'tabs.explore': 'Explore',
+    'tabs.explore': 'Home',
     'tabs.search': 'Search',
-    'tabs.saved': 'Saved',
+    'tabs.saved': 'Favorites',
     'tabs.account': 'Account',
     'tabs.addListing': 'Add Listing',
 
@@ -112,19 +113,6 @@ export const messages = {
     'auth.resetPassword.updating': 'Updating…',
     'auth.resetPassword.update': 'Update password',
 
-    'onboarding.slide1.eyebrow': 'WELCOME TO GEZALINK',
-    'onboarding.slide1.title': 'Find Your Dream Home',
-    'onboarding.slide1.subtitle':
-      'Browse verified rentals and homes for sale across Ethiopia — filtered to the city, sub-city, and budget that fit you.',
-    'onboarding.slide2.eyebrow': 'SEE BEFORE YOU GO',
-    'onboarding.slide2.title': 'Immersive Virtual Tours',
-    'onboarding.slide2.subtitle':
-      'Step inside every listing with rich galleries and immersive tours, so you can shortlist with confidence — no wasted trips.',
-    'onboarding.slide3.eyebrow': 'SAFE & SECURE',
-    'onboarding.slide3.title': 'Secure Your Keys',
-    'onboarding.slide3.subtitle':
-      'Connect with trusted agents through Gezalink’s protected process and move in with total peace of mind.',
-    'onboarding.getStarted': 'Get Started',
 
     'profile.title': 'Edit Profile',
     'profile.changePhoto': 'Change profile photo',
@@ -154,9 +142,6 @@ export const messages = {
 
     'legal.privacyTitle': 'Privacy Policy',
     'legal.termsTitle': 'Terms & Conditions',
-    'legal.lastUpdated': 'Last updated: July 2026 · Questions? Contact support in the About section.',
-    'legal.languageNote':
-      'This document is available in English only. Contact support if you need help understanding it in Amharic.',
 
     'map.onMap': '{count} on map',
     'map.approximateArea': 'Approximate area',
@@ -174,8 +159,6 @@ export const messages = {
 
     'savedSearches.title': 'Saved Searches',
     'savedSearches.matches': 'matches',
-    'savedSearches.notifyOn': 'Notifications on',
-    'savedSearches.notifyOff': 'Notifications off',
     'savedSearches.delete': 'Delete saved search',
     'savedSearches.empty': 'No saved searches',
     'savedSearches.emptyHint':
@@ -425,9 +408,9 @@ export const messages = {
     'listing.telegramNotConfigured': 'Company Telegram is not configured.',
     'listing.shareMessage': '{title} — {price} in {subcity}, {city}. On Gezalink.',
 
-    'tabs.exploreA11y': 'Explore properties',
+    'tabs.exploreA11y': 'Home',
     'tabs.searchA11y': 'Search listings',
-    'tabs.savedA11y': 'Saved listings',
+    'tabs.savedA11y': 'Favorite listings',
     'tabs.accountA11y': 'Account settings',
 
     'favorites.title': 'Saved',
@@ -519,11 +502,12 @@ export const messages = {
     ...offerEn,
     ...viewingEn,
     ...notificationEn,
+    ...planEn,
   },
   am: {
-    'tabs.explore': 'አስስ',
+    'tabs.explore': 'መነሻ',
     'tabs.search': 'ፍለጋ',
-    'tabs.saved': 'የተቀመጡ',
+    'tabs.saved': 'ተወዳጆች',
     'tabs.account': 'መለያ',
     'tabs.addListing': 'ዝርዝር ጨምር',
 
@@ -619,19 +603,6 @@ export const messages = {
     'auth.resetPassword.updating': 'በማዘመን ላይ…',
     'auth.resetPassword.update': 'የይለፍ ቃል አዘምን',
 
-    'onboarding.slide1.eyebrow': 'ወደ GEZALINK እንኳን በደህና መጡ',
-    'onboarding.slide1.title': 'የህልም ቤትዎን ያግኙ',
-    'onboarding.slide1.subtitle':
-      'በኢትዮጵያ ውስጥ የተረጋገጡ የኪራይ እና የሽያጭ ቤቶችን ያስሱ — ለእርስዎ በሚስማማ ከተማ፣ ክፍለ ከተማ እና በጀት ተጣርተው።',
-    'onboarding.slide2.eyebrow': 'ከመሄድዎ በፊት ይመልከቱ',
-    'onboarding.slide2.title': 'ሙሉ ምናባዊ ጉብኝቶች',
-    'onboarding.slide2.subtitle':
-      'በበለጸጉ ማዕከለ-ስዕላት እና ምናባዊ ጉብኝቶች ወደ እያንዳንዱ ዝርዝር ይግቡ፣ ያለ ምንም ወጪ ጉዞ በልበ ሙሉነት ይምረጡ።',
-    'onboarding.slide3.eyebrow': 'ደህንነቱ የተጠበቀ',
-    'onboarding.slide3.title': 'ቁልፎችዎን ያግኙ',
-    'onboarding.slide3.subtitle':
-      'በGezalink በተጠበቀ የግንኙነት ሂደት ውስጥ ከታመኑ ወኪሎች ጋር ይገናኙ እና ሙሉ በሙሉ በሰላም ይግቡ።',
-    'onboarding.getStarted': 'ጀምር',
 
     'profile.title': 'መገለጫ አርትዕ',
     'profile.changePhoto': 'የመገለጫ ፎቶ ቀይር',
@@ -661,9 +632,6 @@ export const messages = {
 
     'legal.privacyTitle': 'የግላዊነት ፖሊሲ',
     'legal.termsTitle': 'ውሎች እና ሁኔታዎች',
-    'legal.lastUpdated': 'መጨረሻ የተዘመነው፡ ሐምሌ 2026 · ጥያቄ አለዎት? በስለ ክፍሉ ውስጥ ድጋፍን ያግኙ።',
-    'legal.languageNote':
-      'ይህ ሰነድ በእንግሊዝኛ ብቻ ይገኛል። በአማርኛ ለመረዳት እርዳታ ከፈለጉ ድጋፍን ያግኙ።',
 
     'map.onMap': 'በካርታ ላይ {count}',
     'map.approximateArea': 'ግምታዊ አካባቢ',
@@ -681,8 +649,6 @@ export const messages = {
 
     'savedSearches.title': 'የተቀመጡ ፍለጋዎች',
     'savedSearches.matches': 'ግጥሚያዎች',
-    'savedSearches.notifyOn': 'ማሳወቂያዎች በርተዋል',
-    'savedSearches.notifyOff': 'ማሳወቂያዎች ጠፍተዋል',
     'savedSearches.delete': 'የተቀመጠ ፍለጋ ሰርዝ',
     'savedSearches.empty': 'የተቀመጡ ፍለጋዎች የሉም',
     'savedSearches.emptyHint':
@@ -930,9 +896,9 @@ export const messages = {
     'listing.telegramNotConfigured': 'የኩባንያው Telegram አልተዋቀረም።',
     'listing.shareMessage': '{title} — {price} በ{subcity}፣ {city}። በGezalink ላይ።',
 
-    'tabs.exploreA11y': 'ንብረቶችን አስስ',
+    'tabs.exploreA11y': 'መነሻ ገጽ',
     'tabs.searchA11y': 'ዝርዝሮችን ፈልግ',
-    'tabs.savedA11y': 'የተቀመጡ ዝርዝሮች',
+    'tabs.savedA11y': 'ተወዳጅ ዝርዝሮች',
     'tabs.accountA11y': 'የመለያ ቅንብሮች',
 
     'favorites.title': 'የተቀመጡ',
@@ -1021,6 +987,7 @@ export const messages = {
     ...offerAm,
     ...viewingAm,
     ...notificationAm,
+    ...planAm,
   },
 } as const;
 

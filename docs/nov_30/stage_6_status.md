@@ -159,3 +159,96 @@ Updated as each phase lands. Plan: `implementation_plan/stage-6-admin-and-experi
 ### Scratch databases (port 55432, `gezalink:devpassword`)
 
 `gezalink_s63_ci` (a copy of the S6.2 CI-built database, plus seeded demo data for the browser run) and `gezalink_s63_test` (the same, clean, for the database tests). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s63_test`.
+
+## S6.4 Mobile UX pass
+
+**Built on the S2.5 baseline plus S3.1 to S6.3, not on production.** No migration: every read and door already existed (S3.5, S4.6, S4.7, S6.3). What is new is the app's reach into them: **14 contract-first endpoints** (13 in `billing` and `identity`, one lister read), the app screens that use them, the onboarding role choice, and a rewrite and test of `lib/deep-link.ts`. `pnpm generate:api` produced the new client and OpenAPI entries (156 operations, 14 more).
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| DB migration | Skipped. Nothing was added to the database. |
+| Contracts | `billing.getPricing` (public), `getMyPlan`, `subscribe`, `renewPlan`, `upgradePlan`, `downgradePlan`, `cancelPlan`, `listMyInvoices`, `getInvoiceDownload`; `identity.getMyAgency`, `isAgencySlugAvailable`, `becomeAgency`, `updateAgency`, `getListingLister`. Each handler is a one-liner into the S4.6, S4.7 and S3.5 services (`HANDLERS`); the services' own `assertCan` and the SQL doors are the authority, so **no new matrix key**. |
+| Service | `modules/identity/lister.ts` (`getListingLister`: `_listing_lister` + `public_lister_page` / `public_agency_page`, the web card's own functions, so the two cannot differ; `// permissions: n/a` because the page is public and `_listing_lister` already answers nothing for a listing the caller cannot see). |
+| Shared rules | `@Gezalink/api-client` `savedSearchAlerts` (the S6.3 alert frequency, the app's copy, held equal to `core-sdk/saved-searches` by `__fixtures__/saved-search-alerts.json`, both suites run it). `core-sdk/src/__fixtures__/notification-links.json` is **generated from the template catalog** (`pnpm --filter @Gezalink/api generate:notification-links`; `notification-links.test.ts` fails if it is stale). |
+| App, tabs | Home · Search · Inbox · Favorites · Account (the structure already existed from S5.6; the labels now read "Home" and "Favorites"; the Inbox tab stays behind `v2_messaging`). `tabs.test.ts` pins the five screens, their order and names. |
+| App, onboarding | The three v1 slides ("virtual tours", "secure your keys") are replaced, and a fourth step asks **"I'm looking" / "I'm listing" / "I'm an agency"**. The choice is stored (`Gezalink_onboarding_intent`) and **read once, after sign-in**, to open its first screen: looking → Search, listing → `/my-listings/new` (the wizard's own phone gate and posting fee apply), agency → `/become-agency`. Skip on the last step opens Home as before. `lib/onboarding-intent.ts` is pure and tested. |
+| App, deep links | `lib/deep-link.ts` rewritten as a route table with a fixed depth per route (`/listing/<id>/extra` is not a route), a translation step for the server's spellings (`/account/verification`, `/owner/*`, the portal's `/listings/<id>`, `/dashboard/{plan,invoices,orders/<id>}`, `/offers/received`, `/account/notifications`) and a plain-path check (no scheme, `//host`, `..`, backslash). `deep-link.test.ts` resolves **every one of the 44 template keys** from the generated fixture and asserts the family each lands on. |
+| App, screens | **Plan & billing** (`/plan`, flag `v2_subscriptions`): the pricing sheet by period for a member with no plan; for a member the plan, its status, the paid-through date, usage, boost credits, a pending downgrade, the open order, and the five doors (renew, upgrade, smaller plan, stop renewing, keep renewing); buying opens the order and sends the person to the existing `/orders/<id>` payment screen. **Invoices** (`/invoices`, flag `v2_billing`): the buyer's invoices and the English or Amharic PDF through the five-minute presigned link. **Agency page** (`/become-agency`): create (slug check, business name, about in both languages, address, phone, website, languages) and edit; the licence is the existing Verification screen. **Lister card** on the listing screen (replaces a v1 "listed by" block that read an advisor-era field). **Saved searches**: the alert frequency (instant, daily, weekly, off) in the save sheet and on every saved search; a change writes both `notify` and `alert_frequency`, so the app no longer drops the key the web set (S6.3 deviation 2). **Legal**: terms and privacy now open the portal's page in the person's language (see deviation 3). **Help centre** entry in Account. Account lists Agency page, Plan & billing and Invoices. |
+| i18n | `src/i18n/plan-messages.ts` (en + am, about 210 strings); `lib/plan-errors.ts` + `plan-errors.test.ts` (31 codes, held to the contracts' error lists and to the catalog); `apps/api`'s error-contract test reads the new map. Amharic drafts are in `amharic_review.md` (8 rows). |
+| Docs | `marketplace-app/CLAUDE.md`, `CLAUDE.md` (a bullet), this file. |
+
+### Skipped layers
+
+- **DB migration.** Nothing needed one.
+- **Portal web and portal admin.** The phase is the app's; the web pages the app is held against were S6.3's.
+
+### Web ↔ mobile parity checklist
+
+Legend: ✅ same flow in both · 🔧 gap closed in S6.4 · ↗ closed by opening the web page (one source of truth) · ⚠ **open**, with the reason. "Web" is the portal's v2 route; "App" is `marketplace-app`.
+
+| # | Flow | Web | App | State |
+|---|---|---|---|---|
+| 1 | Search with filters, sort, Premium strip, map toggle | `/listings`, `/map` | Search tab, `/map` | ✅ (S4.5) |
+| 2 | Featured first on the home feed | `/` | Home tab | ✅ (S4.5) |
+| 3 | "Recently reduced" shelf and "What the badges mean" on Home | `/` | the `price_reduced` badge shows on every card and the listing; no shelf. Badges are explained in the Help centre (↗) | ⚠ shelf not built (the app's Home is the ranked feed, a product choice to confirm); badge explainer ↗ |
+| 4 | Save a search with an alert frequency | Save dialog, `/saved-searches` | save sheet, `/saved-searches` | 🔧 |
+| 5 | Listing detail: gallery, facts, amenities, approximate map, similar, report | `/listings/[id]` | `/listing/[id]` | ✅ |
+| 6 | Lister card (name or business, badges, responds quickly, member since) | `ListerCard` | `ListerCard` (`identity.getListingLister`) | 🔧 |
+| 7 | Contact: message, offer, viewing request, show phone | listing page | listing screen | ✅ (S5.x) |
+| 8 | Favorites | `/favorites` (guest store by design) | Favorites tab (server, signed in) | ✅ |
+| 9 | Inbox and thread | `/inbox` | Inbox tab | ✅ (S5.6) |
+| 10 | Offers made and received | `/offers`, `/offers/received` | `/offers` | ✅ (S5.2) |
+| 11 | Viewings, location gate, `.ics` | `/viewings*` | `/viewings*` | ✅ (S5.3) |
+| 12 | Notification list | `/notifications` | `/notifications` | ✅ |
+| 13 | Notification preferences and language | `/account/notifications` | `/notification-settings` | ✅ (S5.5) |
+| 14 | Open the screen a notice points at | links in email | `resolveDeepLink`, 44 keys tested | 🔧 |
+| 15 | Profile | `/account/profile` | `/profile` | ✅ |
+| 16 | Verification (ID, licence, phone) | `/account` | `/verification`, `/verify-phone` | ✅ (S3.6) |
+| 17 | My listings, wizard, status doors, renew | `/dashboard` | `/my-listings*` | ✅ (S3.6) |
+| 18 | Bulk actions on the listings table | `/dashboard` | per-listing actions only | ⚠ web only by design: a multi-select table is not a phone pattern; every action exists one by one |
+| 19 | Pay a posting fee or boost (bank transfer, receipt) | `/dashboard/orders/[id]` | `/orders/[id]` | ✅ (S4.4) |
+| 20 | Buy a boost | boost sheet | `/my-listings/[id]/boost` | ✅ (S4.5) |
+| 21 | Plan: pricing, subscribe, renew, upgrade, downgrade, stop renewing | `/pricing`, `/dashboard/plan` | `/plan` | 🔧 |
+| 22 | Invoices and PDF | `/dashboard/invoices` | `/invoices` | 🔧 |
+| 23 | "Billed to" details (name, TIN, address) on invoices | `/dashboard/invoices` | not in the app | ⚠ needs two more contracts (`getBillingDetails`, `saveBillingDetails`); a TIN added on the web applies to the next invoice either way |
+| 24 | Become an agency, edit the agency page | `/become-agency` | `/become-agency` | 🔧 |
+| 25 | Agency logo and cover images | `/become-agency` | not in the app | ⚠ the upload path (`agencies/<profile>/`) has no app screen |
+| 26 | Agency directory, agency page, lister page | `/agencies`, `/agencies/[slug]`, `/users/[id]` | the lister card links an agency to its web page (↗) | ⚠ directory and page not built: they read through the public layer (Prisma), so the app needs new module services and contracts |
+| 27 | Listing analytics | `/dashboard/analytics` | a card on each own listing | ⚠ the account-wide overview is web only |
+| 28 | Help centre, pricing text, FAQ, contact | `/help*`, `/pricing`, `/company/*` | Account → Help centre ↗; pricing is the plan screen | ↗ |
+| 29 | Terms and privacy | `/company/terms`, `/company/privacy` | `/legal` opens the web page ↗ | 🔧 (the app's copy was v1 text) |
+| 30 | First-run: choose what you came to do | n/a | onboarding step | 🔧 (app only) |
+
+### Deviations from the plan and the spec
+
+1. **The tab structure was already in place.** S5.6 shipped Home · Search · Inbox · Favorites · Account; S6.4 renamed two labels (Explore → Home, Saved → Favorites) and pinned the structure with a test. "Verifications" and "Settings" are Account menu entries (they were), now with Plan & billing, Invoices, Agency page and Help centre.
+2. **The plan names five Account entries; the app reaches them through the existing menu, not a tab.** "My listings, Plan & billing, Verifications, Settings" are rows in the Account list; the list is longer than that now.
+3. **Terms and privacy are not in the app any more.** The in-app text was the v1 brokerage wording (S6.3 rewrote the web's). Two copies of a legal text drift, and the web's is a draft that still needs a lawyer, so the app opens the web page instead of carrying its own. This needs a connection; offline, the screen shows the button and the system browser fails with the app's link-error alert.
+4. **Buying a plan opens an order; the payment screen is S4.4's.** The plan screen has no payment form of its own. A renewal or an upgrade is the same: the call returns the order and the app navigates to `/orders/<id>`.
+5. **The app does not filter plans by account type on its own authority.** It shows the plans with a price for the period that are open to the caller's type (an agency, as `getMyAgency` says, or an individual) and the server still refuses with `plan_not_allowed_for_account`.
+6. **The onboarding choice does not change what an account can do.** A seeker and a lister are one account (`account_type` is presentation). The choice only picks the first screen. "I'm an agency" opens the agency form; it does not make the account an agency until the form is saved.
+7. **The onboarding intent survives sign-in, not a reinstall,** and opens its screen once. A person who skips the role step lands on Home.
+8. **`onboarding.getStarted`, `legal.lastUpdated`, `legal.languageNote`, `savedSearches.notifyOn` and `notifyOff` were deleted** (no screen reads them).
+9. **`/owner/*` links now resolve to `/my-listings/*` directly** instead of through the redirect screens (which stay for an old build's links).
+
+### Tests and checks
+
+- `marketplace-app` (jest): `deep-link.test.ts` (57: the 44 template keys and what each family opens, depth, spellings, hostile links), `plan-errors.test.ts` (35), `plan.test.ts` (9), `agency.test.ts` (6), `onboarding-intent.test.ts` (3), `tabs.test.ts` (3). Whole suite: 36 suites, 473 tests; `npx tsc --noEmit` and `npx eslint .` are clean.
+- `packages/api`: `notification-links.test.ts` (2: the fixture equals the catalog), `identity/__tests__/lister.db.test.ts` (2, needs a database: an agency by its business name, an individual by a first name and an initial, no phone or email, `null` for a listing the caller cannot see).
+- `packages/core-sdk` and `packages/api-client`: the alert-frequency fixture runs in both suites.
+- `apps/api` `error-contract.test.ts` now reads `plan-errors.ts`.
+
+### Open
+
+- **The five ⚠ rows above** (3, 23, 25, 26 and 27). Each needs a decision or a contract, not UI alone; rows 26 and 27 are the larger ones.
+- **No device run.** Nothing here was run on a phone or a simulator: the plan, invoices and agency screens, the role step and the lister card are type-checked, linted and unit-tested for their logic, and have never been drawn. The first things to try: the role step on a small screen, the plan screen with an open order, the PDF link (R2 is not wired in this environment), and a cold start from a notification.
+- **The Amharic is a draft** (`amharic_review.md`, S6.4 rows). The money sentences in `plan.*` need a Finance reader.
+- **The Expo router types** (`.expo/types/router.d.ts`) are generated by `expo start`; a fresh checkout type-checks without them, but the typed `router.push('/plan')` calls are only checked after one `expo start`.
+- **The moderation SLA (24 h) and verification SLA (48 h) assumptions from S6.1 still need the owner's confirmation.**
+- **v1 leftovers in the app** (`showings-repo`, `deals-repo`, `advisor-card`, the `owner/*` redirect screens, the legacy `get_broker_status` call) are S7.3's.
+
+### Scratch databases
+
+`gezalink_s63_test` (clean) was used for the database tests; no new database was made. Run them with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s63_test`.

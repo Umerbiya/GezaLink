@@ -33,6 +33,8 @@ export const storageKeys = {
   theme: 'Gezalink_theme',
   /** First-time onboarding seen flag. Set once the user finishes or skips onboarding. */
   onboardingSeen: 'Gezalink_onboarding_seen',
+  /** The role chosen at the end of onboarding, kept until the first screen after sign-in has been opened (S6.4). */
+  onboardingIntent: 'Gezalink_onboarding_intent',
   /** Last good `GET /v1/config` response, so flags are known offline and before the first fetch lands. */
   remoteConfig: 'Gezalink_remote_config',
 } as const;

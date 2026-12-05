@@ -2,7 +2,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
   ArrowUpDown,
-  BadgeCheck,
   Bath,
   BedDouble,
   Building,
@@ -58,6 +57,7 @@ import { ErrorView } from '@/components/errors/error-view';
 import { ListingMapView } from '@/components/listing-map-view';
 import { OfferComposerSheet } from '@/components/offers/offer-composer-sheet';
 import { ViewingRequestSheet } from '@/components/viewings/viewing-request-sheet';
+import { ListerCard } from '@/components/lister/lister-card';
 import { ReportSheet } from '@/components/report-sheet';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
@@ -280,15 +280,6 @@ export default function ListingDetailScreen() {
         ? t('listing.listedYesterday')
         : t('listing.listedDaysAgo', { days: listedDays });
   const fav = isFavorite(listing.id);
-  const agent = listing.listedBy;
-  const initials = agent
-    ? agent.name
-      .split(' ')
-      .map((w) => w[0])
-      .slice(0, 2)
-      .join('')
-    : '';
-
   const similar = query({ types: [listing.type] })
     .filter((p) => p.id !== listing.id)
     .slice(0, 6);
@@ -610,27 +601,8 @@ export default function ListingDetailScreen() {
             </View>
           ) : null}
 
-          {/* Listed by */}
-          {agent ? (
-            <View className="gap-3">
-              <Heading level="h3">{t('listing.listedBy')}</Heading>
-              <View className="flex-row items-center gap-3 rounded-card border border-card-border bg-card-bg p-4">
-                <View className="h-12 w-12 items-center justify-center rounded-full bg-brand-tint">
-                  <Text className="text-[15px] font-bold text-brand-dark">{initials}</Text>
-                </View>
-                <View className="flex-1">
-                  <Body className="font-semibold">{agent.name}</Body>
-                  <Caption className="mt-0.5 capitalize">
-                    {agent.role}
-                    {agent.tier ? ` · ${agent.tier}` : ''}
-                  </Caption>
-                </View>
-                {agent.tier === 'premium' || agent.tier === 'verified' ? (
-                  <BadgeCheck size={20} color={colors.brand.primary} strokeWidth={2} />
-                ) : null}
-              </View>
-            </View>
-          ) : null}
+          {/* S6.4: the lister's card (S6.3 on the web): name, kind, badges, member since. */}
+          <ListerCard listingId={listing.id} />
 
           {/* Report — deliberately the lowest-emphasis action on the screen: a bordered
               ghost pill rather than a full Button, so it never competes with Call/Message.

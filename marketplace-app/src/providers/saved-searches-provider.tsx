@@ -9,9 +9,9 @@ import {
   deleteServerSavedSearch,
   fetchServerSavedSearches,
   insertServerSavedSearch,
-  updateServerSavedSearchNotify,
+  updateServerSavedSearchFrequency,
 } from '@/services/api/saved-searches-repo';
-import type { SavedSearch, SearchFilters } from '@/types/search';
+import type { AlertFrequency, SavedSearch, SearchFilters } from '@/types/search';
 
 interface SavedSearchesContextValue {
   searches: SavedSearch[];
@@ -25,9 +25,10 @@ interface SavedSearchesContextValue {
   /** Returns the created row so a caller can cite it — e.g. a find-me brief
    *  recording which saved search it came from. Null when there is no signed-in
    *  user, which is the same no-op this has always been. */
-  addSearch: (name: string, filters: SearchFilters, notify: boolean) => Promise<SavedSearch | null>;
+  addSearch: (name: string, filters: SearchFilters, frequency: AlertFrequency) => Promise<SavedSearch | null>;
   removeSearch: (id: string) => void;
-  toggleNotify: (id: string) => void;
+  /** S6.4: how often a search alerts. Rolled back when the server refuses. */
+  setFrequency: (id: string, frequency: AlertFrequency) => void;
 }
 
 const SavedSearchesContext = createContext<SavedSearchesContextValue | null>(null);
@@ -97,9 +98,9 @@ export function SavedSearchesProvider({ children }: { children: ReactNode }) {
   });
 
   const addSearch = useCallback(
-    async (name: string, filters: SearchFilters, notify: boolean) => {
+    async (name: string, filters: SearchFilters, frequency: AlertFrequency) => {
       if (!user) return null;
-      const created = await insertServerSavedSearch(user.id, name, filters, notify);
+      const created = await insertServerSavedSearch(user.id, name, filters, frequency);
       setSearches((prev) => [created, ...prev]);
       return created;
     },
@@ -111,20 +112,20 @@ export function SavedSearchesProvider({ children }: { children: ReactNode }) {
     void deleteServerSavedSearch(id).catch(() => {});
   }, []);
 
-  const toggleNotify = useCallback(
-    (id: string) => {
+  const setFrequency = useCallback(
+    (id: string, frequency: AlertFrequency) => {
       const current = searches.find((s) => s.id === id);
-      if (!current) return;
-      const notify = !current.notify;
-      setSearches((prev) => prev.map((s) => (s.id === id ? { ...s, notify } : s)));
-      void updateServerSavedSearchNotify(id, current.filters, notify).catch(() => {});
+      if (!current || current.frequency === frequency) return;
+      const apply = (f: AlertFrequency) => setSearches((prev) => prev.map((s) => (s.id === id ? { ...s, frequency: f, notify: f !== 'off' } : s)));
+      apply(frequency);
+      void updateServerSavedSearchFrequency(id, current.filters, frequency).catch(() => apply(current.frequency));
     },
     [searches],
   );
 
   return (
     <SavedSearchesContext.Provider
-      value={{ searches, hydrated, errorKind, retry, retrying, addSearch, removeSearch, toggleNotify }}
+      value={{ searches, hydrated, errorKind, retry, retrying, addSearch, removeSearch, setFrequency }}
     >
       {children}
     </SavedSearchesContext.Provider>

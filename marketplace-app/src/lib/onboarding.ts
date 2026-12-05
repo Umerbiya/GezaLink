@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { storageKeys } from '@/config/app-config';
+import { isOnboardingIntent, type OnboardingIntent } from '@/lib/onboarding-intent';
 
 /**
  * First-time onboarding persistence.
@@ -38,5 +39,29 @@ export async function setHasSeenOnboarding(): Promise<void> {
     await AsyncStorage.setItem(storageKeys.onboardingSeen, 'true');
   } catch {
     // Non-fatal: the in-memory cache still short-circuits this session.
+  }
+}
+
+/**
+ * The role chosen at the end of onboarding (S6.4). Written when onboarding finishes and read once, after sign-in, to open the first screen:
+ * the person signs in before they reach the app, so the choice has to outlive the auth flow (and an app restart in the middle of it).
+ */
+export async function saveOnboardingIntent(intent: OnboardingIntent | null): Promise<void> {
+  try {
+    if (intent) await AsyncStorage.setItem(storageKeys.onboardingIntent, intent);
+    else await AsyncStorage.removeItem(storageKeys.onboardingIntent);
+  } catch {
+    // Non-fatal: the person lands on Home instead of the chosen screen.
+  }
+}
+
+/** The stored choice, removed as it is read, so it opens a screen once and never again (a later sign-in is not a first run). */
+export async function takeOnboardingIntent(): Promise<OnboardingIntent | null> {
+  try {
+    const value = await AsyncStorage.getItem(storageKeys.onboardingIntent);
+    if (value !== null) await AsyncStorage.removeItem(storageKeys.onboardingIntent);
+    return isOnboardingIntent(value) ? value : null;
+  } catch {
+    return null;
   }
 }

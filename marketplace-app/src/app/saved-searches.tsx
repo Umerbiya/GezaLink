@@ -1,6 +1,7 @@
+import { savedSearchAlerts } from '@Gezalink/api-client';
 import { useRouter } from 'expo-router';
 import { Bell, BellOff, Bookmark, Search, Trash2 } from 'lucide-react-native';
-import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorView } from '@/components/errors/error-view';
@@ -13,17 +14,20 @@ import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
-import { describeFilters, type SavedSearch } from '@/types/search';
+import { cn } from '@/lib/cn';
+import { describeFilters, type AlertFrequency, type SavedSearch } from '@/types/search';
+
+const { ALERT_FREQUENCIES } = savedSearchAlerts;
 
 function SavedSearchRow({
   search,
   onApply,
-  onToggleNotify,
+  onSetFrequency,
   onDelete,
 }: {
   search: SavedSearch;
   onApply: () => void;
-  onToggleNotify: () => void;
+  onSetFrequency: (frequency: AlertFrequency) => void;
   onDelete: () => void;
 }) {
   const colors = useThemeColors();
@@ -53,34 +57,37 @@ function SavedSearchRow({
         </View>
       </Pressable>
 
-      <View className="mt-3 flex-row items-center justify-between border-t border-card-border pt-3">
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityState={{ checked: search.notify }}
-          onPress={onToggleNotify}
-          className="flex-row items-center gap-2"
-        >
-          {search.notify ? (
-            <Bell size={16} color={colors.brand.primary} strokeWidth={2} />
-          ) : (
-            <BellOff size={16} color={colors.ink.muted} strokeWidth={2} />
-          )}
-          <Caption className={search.notify ? 'text-ink' : undefined}>
-            {search.notify ? t('savedSearches.notifyOn') : t('savedSearches.notifyOff')}
-          </Caption>
-        </Pressable>
-        <View className="flex-row items-center gap-2">
-          <Switch
-            value={search.notify}
-            onValueChange={onToggleNotify}
-            trackColor={{ true: colors.brand.primary, false: colors.card.border }}
-            thumbColor={colors.white}
-          />
+      <View className="mt-3 gap-2 border-t border-card-border pt-3">
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            {search.frequency === 'off' ? (
+              <BellOff size={16} color={colors.ink.muted} strokeWidth={2} />
+            ) : (
+              <Bell size={16} color={colors.brand.primary} strokeWidth={2} />
+            )}
+            <Caption>{t('savedSearches.frequency')}</Caption>
+          </View>
           <IconButton
             accessibilityLabel={t('savedSearches.delete')}
             onPress={onDelete}
             icon={<Trash2 size={18} color={colors.danger} strokeWidth={2} />}
           />
+        </View>
+        <View className="flex-row gap-2" accessibilityRole="radiogroup" accessibilityLabel={t('savedSearches.frequencyHint')}>
+          {ALERT_FREQUENCIES.map((f) => {
+            const on = search.frequency === f;
+            return (
+              <Pressable
+                key={f}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                onPress={() => onSetFrequency(f)}
+                className={cn('h-9 flex-1 items-center justify-center rounded-pill border', on ? 'border-brand-primary bg-brand-tint' : 'border-card-border bg-card-bg')}
+              >
+                <Caption className={cn(on && 'font-semibold text-brand-primary')}>{t(`savedSearches.frequency.${f}`)}</Caption>
+              </Pressable>
+            );
+          })}
         </View>
       </View>
     </View>
@@ -91,7 +98,7 @@ export default function SavedSearchesScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
-  const { searches, hydrated, errorKind, retry, retrying, removeSearch, toggleNotify } = useSavedSearches();
+  const { searches, hydrated, errorKind, retry, retrying, removeSearch, setFrequency } = useSavedSearches();
 
   const applySearch = (search: SavedSearch) =>
     router.push({ pathname: '/search', params: { filters: JSON.stringify(search.filters) } });
@@ -127,7 +134,7 @@ export default function SavedSearchesScreen() {
               <SavedSearchRow
                 search={search}
                 onApply={() => applySearch(search)}
-                onToggleNotify={() => toggleNotify(search.id)}
+                onSetFrequency={(f) => setFrequency(search.id, f)}
                 onDelete={() => removeSearch(search.id)}
               />
             </AnimatedItem>

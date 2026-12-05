@@ -19,3 +19,5 @@ export * as viewings from './viewings';
 export * as contact from './contact';
 // Namespaced: `dayKey`, `QUICK_REPLIES` and `mergeMessages` are inbox-only.
 export * as inboxUx from './inbox-ux';
+// Namespaced: `ALERT_FREQUENCIES` and `alertFrequencyOf` are saved-search-only.
+export * as savedSearchAlerts from './saved-search-alerts';
