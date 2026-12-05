@@ -129,7 +129,7 @@ export const messages = {
     'about.version': 'Version {version}',
     'about.mission': 'Our mission',
     'about.missionBody':
-      "Gezalink is Ethiopia's managed property marketplace, connecting tenants with verified owners, brokers, and local SubCity offices. We mediate high-value contact end-to-end to keep every step safe, verified, and free of hidden agent fees for renters — from your first search to the day you get your keys.",
+      "Gezalink is a property marketplace for Ethiopia. Owners and agencies list their homes, land and commercial space themselves, and people who are looking contact them directly. Gezalink is not an agent in the deal and takes no commission on it.",
     'about.getInTouch': 'Get in touch',
     'about.callSupport': 'Call GezaLink support',
     'about.emailSupport': 'Email support',
@@ -619,7 +619,7 @@ export const messages = {
     'about.version': 'ስሪት {version}',
     'about.mission': 'ተልእኳችን',
     'about.missionBody':
-      'Gezalink የኢትዮጵያ የተደራጀ የንብረት ገበያ ነው፣ ተከራዮችን ከተረጋገጡ ባለቤቶች፣ ደላሎች እና የአካባቢ ክፍለ ከተማ ጽ/ቤቶች ጋር የሚያገናኝ። ከመጀመሪያ ፍለጋዎ እስከ ቁልፎችዎን እስከሚያገኙበት ቀን ድረስ ከፍተኛ ዋጋ ያላቸውን ግንኙነቶች እያንዳንዱ ደረጃ ደህንነቱ የተጠበቀ፣ የተረጋገጠ እና ለተከራዮች ከተደበቁ የወኪል ክፍያዎች ነጻ እንዲሆን ከጅምር እስከ መጨረሻ እናስተናግዳለን።',
+      'Gezalink ለኢትዮጵያ የተዘጋጀ የንብረት ገበያ ነው። ባለቤቶችና ኤጀንሲዎች ቤታቸውን፣ መሬታቸውንና የንግድ ቦታቸውን እራሳቸው ያስተዋውቃሉ፤ የሚፈልጉ ሰዎችም በቀጥታ ያነጋግሯቸዋል። Gezalink በስምምነቱ ውስጥ ወኪል አይደለም፤ ኮሚሽንም አይወስድም።',
     'about.getInTouch': 'ያግኙን',
     'about.callSupport': 'ወደ GezaLink ድጋፍ ይደውሉ',
     'about.emailSupport': 'በኢሜይል ድጋፍ ያግኙ',

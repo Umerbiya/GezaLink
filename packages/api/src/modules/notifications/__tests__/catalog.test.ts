@@ -79,6 +79,8 @@ const SAMPLES: Record<NotificationKey, Record<string, unknown>> = {
 const EMOJI = /\p{Extended_Pictographic}/u;
 const SHOUTING = /\b[A-Z]{3,}\b/;
 const ETHIOPIC = /[ሀ-፿]/;
+const VERIFIED = /\b(un)?verified\b/i;
+const VERIFIED_AM = /ያልተረጋገጠ|የተረጋገጠ|ተረጋገጠ|ተረጋግጧል|ተረጋግጦ|ተረጋግጠ/;
 
 describe('the catalog', () => {
   it('has a sample for every key, and no sample for a key that does not exist', () => {
@@ -119,6 +121,19 @@ describe.each(NOTIFICATION_LOCALES)('copy rules (%s)', (locale) => {
     expect(note.deep_link.startsWith('/')).toBe(true);
     expect(note.web_path.startsWith('/')).toBe(true);
     if (describeNotification(key).link.includes('{{entity_id}}')) expect(note.deep_link).toContain(ID);
+  });
+
+  // D17: "verified" is the trust badges' word. Only the verification notices name a trust badge; no other notice may say it.
+  it.each(NOTIFICATION_KEYS)('%s says "verified" only when it names a trust badge', (key) => {
+    const note = renderTemplate(key, locale, SAMPLES[key], ID);
+    const text = `${note.title}\n${note.body}`;
+    if (key.startsWith('verification.')) return;
+    expect(text).not.toMatch(VERIFIED);
+    // Amharic has one root for verified, confirmed and checked: it is fine where the English says confirmed or checked.
+    if (locale === 'am') {
+      const en = renderTemplate(key, 'en', SAMPLES[key], ID);
+      if (!/confirm|check/i.test(`${en.title}\n${en.body}`)) expect(text).not.toMatch(VERIFIED_AM);
+    }
   });
 
   it.each(NOTIFICATION_KEYS)('%s names the listing when it has one', (key) => {

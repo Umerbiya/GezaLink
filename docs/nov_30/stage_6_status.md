@@ -252,3 +252,34 @@ Legend: ✅ same flow in both · 🔧 gap closed in S6.4 · ↗ closed by openin
 ### Scratch databases
 
 `gezalink_s63_test` (clean) was used for the database tests; no new database was made. Run them with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s63_test`.
+
+## S6.5 i18n and copy
+
+**No migration, no contract, no endpoint.** Tests, two copy fixes and the review sheet.
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| Parity | en/am key parity was already 100% on disk and already tested for the portal (`__guards__/am-parity.test.ts`: keys, Ethiopic script, ICU placeholders; 1,933 keys per language). The app's test compared keys only; `i18n/messages.test.ts` now also checks Ethiopic script (a short allow-list of Latin values: the language's own name, WhatsApp and Telegram, the brand as an actor, a URL) and `{placeholders}`. |
+| Copy lint | Portal `__guards__/copy-lint.test.ts` and app `i18n/copy-lint.test.ts`: no exclamation mark and no emoji in a notification namespace; "verified" outside `badges.trust.*` only on a listed key (each with its reason; a stale entry fails); no `badges.status.*` line says it in either language; the Amharic word only where the English says verified, confirmed or checked. `packages/api` `catalog.test.ts` gains a "says verified only when it names a trust badge" case per key and language (the exclamation and emoji rules were already there for all 44 keys). |
+| Copy fixes the lint found | Portal `owner.ctaBody` ("verified, pre-screened renters and buyers": Gezalink checks no seeker) and `map.metaDescription` ("verified listings": a listing is never verified), both languages. App `about.missionBody` still held the v1 "managed marketplace ... we mediate ... verified" text in both languages; it now carries the portal's `company.aboutP1` wording. |
+| Spelling | Amharic "እቅድ" → "ዕቅድ" (plan) and "መልዕክት" → "መልእክት" (message): one form each, the majority one, in the portal and app catalogs. |
+| Review sheet | `amharic_review.md` now opens with a reviewer guide (what the tests already hold, what to read first), rows by phase (998), the terms that are written two ways with their counts (moderator, account, listing, offer vs. discount, plan) and a sign-off block. Four S6.5 rows added. |
+
+### Skipped layers
+
+DB, core-sdk, `packages/api` services, `apps/api`, `generate:api`, admin: nothing to change.
+
+### Deviations from the plan
+
+1. **"verified only under `badges.trust.*`" is a lint with a reasoned allow-list, not a literal ban.** Read literally it forbids "Verify your phone" and "your verified phone number" (95 lines in the portal alone), which are true statements about a phone confirmed with a code or a document a moderator approved. The rule's purpose (D17) is that a status badge, a plan, a boost or a listing is never called verified. The lint fails on any new line that says it until someone lists the key and says what it is of. `verify...` (the verb) and `verification` are not matched.
+2. **The Amharic side is looser by necessity.** Amharic uses one root for verified, confirmed and checked ("ተረጋግጧል" is also "the viewing is confirmed"), so the Amharic word is allowed wherever the English says one of the three, and refused on every status badge and on any notice the English does not call verified, confirmed or checked.
+3. **The notification namespaces are named differently from the plan's `notifications.*`.** The portal's are `notificationsCenter.*` and `notificationPrefs.*`, the app's `notifPrefs.*` and `account.notification*`; the lint matches by prefix (`^notification`). The words of the notices themselves are the template catalog, linted in `packages/api`.
+4. **The Amharic was not reviewed by anyone.** The sheet is consolidated and ready, the sign-off block is empty. The Stage 6 exit gate item "the Amharic review sheet is signed off" is open until a native speaker fills it.
+
+### Open
+
+- **Native-speaker sign-off** (above), and the five terms to decide once. Applying a decision to the notification templates needs a migration (their seed block is generated from `templates.ts`).
+- **The seeded plan rows of the S4.1 migration** still spell "እቅድ"; a migration is needed once the form is confirmed.
+- **The staff console is English only** by design, so it has no Amharic and no parity to hold.

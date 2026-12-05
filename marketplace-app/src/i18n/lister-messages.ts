@@ -932,7 +932,7 @@ export const listerAm = {
   'posting.slot.order': 'ይህ ዝርዝር አስቀድመው የከፈሉበትን ማውጫ ይጠቀማል፤ ለ{days} ቀን ይታያል።',
   'posting.slot.grant': 'ይህ ዝርዝር የሰጠንዎትን ማውጫ ይጠቀማል፤ ለ{days} ቀን ይታያል።',
   'posting.slot.migration': 'ይህ ዝርዝር ለነባር ዝርዝሮችዎ የተሰጠውን ነጻ ጊዜ ይጠቀማል፤ ለ{days} ቀን ይታያል።',
-  'posting.slot.subscription': 'ይህ ዝርዝር ከእቅድዎ አንድ ቦታ ይጠቀማል፤ ለ{days} ቀን ይታያል።',
+  'posting.slot.subscription': 'ይህ ዝርዝር ከዕቅድዎ አንድ ቦታ ይጠቀማል፤ ለ{days} ቀን ይታያል።',
   'posting.free': 'በመክፈቻው ወቅት ነጻ ነው። ይህ ዝርዝር ለ{days} ቀን ይታያል።',
   'posting.pay': 'ዝርዝሩ ለምን ያህል ጊዜ እንደሚታይ ይምረጡ። አንድ ጊዜ በባንክ ዝውውር ይከፍላሉ፤ ክፍያዎን ካረጋገጥን በኋላ ዝርዝሩ ወደ ግምገማ ይገባል።',
   'posting.noPrices': 'ለዚህ ዓይነት ዝርዝር የማውጫ ክፍያ እስካሁን አልተዘጋጀም። እባክዎ በኋላ ይሞክሩ።',

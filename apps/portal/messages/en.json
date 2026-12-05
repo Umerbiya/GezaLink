@@ -419,7 +419,7 @@
     "statusArchived": "Archived",
     "statusActive": "Live",
     "statusExpired": "Expired",
-    "ctaBody": "Reach verified, pre-screened renters and buyers. To start listing, verify your identity — this keeps the marketplace trustworthy for everyone.",
+    "ctaBody": "Reach renters and buyers who are looking right now. To start listing, verify your identity: it shows seekers who they are dealing with.",
     "appNote": "Get started in the GezaLink app — identity verification and photo upload are built in.",
     "noPropertiesBody": "Add your first property from the GezaLink app to see it here.",
     "view": "View",
@@ -445,7 +445,7 @@
     "loadError": "Couldn’t load listings for this area",
     "listRegion": "Listings in view",
     "mapRegion": "Map",
-    "metaDescription": "Explore verified listings on the map across Addis Ababa’s sub-cities.",
+    "metaDescription": "Explore listings on the map across Addis Ababa’s sub-cities.",
     "searching": "Searching…",
     "nearMe": "Near me"
   },
