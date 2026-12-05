@@ -43,6 +43,9 @@ export function ChoiceGroup<V extends string>({
 }) {
   return (
     <ToggleGroup
+      // The primitive writes `aria-orientation`, which `role="group"` does not allow (axe: aria-allowed-attr); a toolbar does, and
+      // a row of pressed-state buttons with arrow-key movement is what a toolbar is.
+      role="toolbar"
       multiple={multiple}
       value={value}
       onValueChange={(next) => {

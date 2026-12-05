@@ -4,7 +4,10 @@ name: Lighthouse CI
 #
 # The previous version built `--filter public-web`, an app that was merged into apps/portal, so it
 # could not produce a signal. This one builds the portal against a throwaway database and measures
-# the public marketplace (/en, /en/listings, /en/listings/<seed id>) on a mobile and a desktop profile.
+# the public marketplace on a mobile and a desktop profile. S6.3 widened the pages: home, results (plain and filtered), a listing
+# (English and Amharic), pricing, the agency directory, the help centre and its safety page, and the terms (see lighthouserc.cjs).
+# The seed has no listings, so the detail, filtered and Amharic URLs are left out of a run on the bare seed; add listing rows to
+# the seed (or a fixture step) before relying on them.
 #
 # The budgets in lighthouserc.cjs are blocking (Phase 5.10): a run that misses LCP, CLS, accessibility
 # or best-practices fails the job. The trigger is still MANUAL ONLY, because this workflow has not
@@ -100,11 +103,14 @@ jobs:
           cat portal.log
           exit 1
 
-      - name: Find a listing to measure
+      # `is_public` went with the v2 schema (S2.3): a listing is measurable when `listing_is_discoverable` says so, the one definition the
+      # site uses. The sub-city is one that has such a listing, so the filtered results page is never an empty state.
+      - name: Find a listing and a sub-city to measure
         run: |
-          id=$(psql "$DIRECT_URL" -Atc "select id from listings where status = 'active' and is_public order by created_at limit 1")
-          echo "LHCI_LISTING_ID=$id" >> "$GITHUB_ENV"
-          echo "listing for the detail page: ${id:-none found}"
+          row=$(psql "$DIRECT_URL" -Atc "select id || ' ' || sub_city_id from listings where listing_is_discoverable(status, deleted_at) order by created_at limit 1")
+          echo "LHCI_LISTING_ID=${row%% *}" >> "$GITHUB_ENV"
+          if [ -n "$row" ]; then echo "LHCI_SUB_CITY_ID=${row##* }" >> "$GITHUB_ENV"; fi
+          echo "listing for the detail page: ${row:-none found}"
 
       - name: Lighthouse (mobile)
         run: npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.cjs

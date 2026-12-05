@@ -6,6 +6,8 @@
  * results here — they are structurally compatible (extra fields are allowed).
  */
 
+import type { SavedSearchAlertFields } from '@Gezalink/core-sdk/saved-searches';
+
 export type SearchPropertyType = 'house' | 'apartment' | 'condo' | 'commercial' | 'land';
 export type SearchPurpose = 'sale' | 'rent';
 export type SearchSort = 'newest' | 'price_asc' | 'price_desc' | 'relevance';
@@ -75,7 +77,8 @@ export interface PropertyCardData {
 export interface SavedSearchDraft {
   id: string;
   name: string;
-  filters: SearchFilters;
+  /** The search plus how often it may alert (S6.3: `alert_frequency` / `notify` live inside the stored filters). */
+  filters: SearchFilters & SavedSearchAlertFields;
   createdAt: string;
 }
 

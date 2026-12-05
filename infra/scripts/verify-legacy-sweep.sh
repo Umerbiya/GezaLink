@@ -64,7 +64,9 @@ if [ -n "$out" ]; then printf '%s\n' "$out"; status=1; fi
 # Permanent exceptions (line level): the `call_center_phone` / `call_center_working_hours` column names and
 # the config fields that carry them (released mobile builds read them; P5.6, audit B3); and (S3.2) the word
 # "commission" where it is DATA the moderation policy matches against, not a feature: the default flagged-word
-# list (`text-policy.ts`, the `flagged_words_en` column default in schema.prisma) and the tests of that check.
+# list (`text-policy.ts`, the `flagged_words_en` column default in schema.prisma) and the tests of that check; and (S6.3) the
+# sentence "no commission" in the public English copy (D11: the platform takes none, and saying so is the point of the line), and
+# the test that pins the public words free of the retired claims, which has to name them.
 #
 # Everything else that still matches is PENDING, and pinned in infra/scripts/legacy-sweep-pending.txt as
 # `<hit count> <path>`. The sweep fails when a file gains hits, when a new file has any, and when a file lost
@@ -87,6 +89,8 @@ counts=$(git ls-files -co --exclude-standard -- packages apps marketplace-app/sr
  | grep -vE 'call_center_(phone|working_hours)|callCenter(Phone|WhatsApp|Telegram|WorkingHours)|contact_attempt_ttl' \
  | grep -vE '^packages/api/src/modules/listings/(checks/text-policy\.ts|__tests__/checks(-fixtures|\.test)\.ts):' \
  | grep -vE '^packages/database/prisma/schema\.prisma:[0-9]+:.*(flagged_words_en|text-policy lists)' \
+ | grep -vE '^apps/portal/messages/en\.json:[0-9]+:.*(no commission|take a commission)' \
+ | grep -vE '^packages/api/src/__tests__/help-claims\.test\.ts:' \
  | cut -d: -f1 | sort | uniq -c | awk '{print $1, $2}' | sort -k2)
 
 if [ "${1:-}" = "--update" ]; then

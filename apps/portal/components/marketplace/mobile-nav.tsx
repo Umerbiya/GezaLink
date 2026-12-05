@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Heart, Menu, Plus, Search, UserRound } from 'lucide-react';
+import { Building2, CircleHelp, Heart, Menu, Plus, Search, UserRound } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -98,6 +98,8 @@ export function MobileNav({ items }: { items: HeaderNavItem[] }) {
     { href: '/dashboard', label: nav('listProperty'), icon: Plus },
     { href: '/favorites', label: nav('savedHomes'), icon: Heart },
     { href: '/saved-searches', label: nav('savedSearches'), icon: Search },
+    { href: '/agencies', label: nav('agencies'), icon: Building2 },
+    { href: '/help', label: nav('help'), icon: CircleHelp },
     ...(userId ? [{ href: '/account', label: nav('account'), icon: UserRound }] : []),
   ];
 

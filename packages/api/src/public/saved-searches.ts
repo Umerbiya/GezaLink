@@ -1,6 +1,7 @@
 'use server';
 
 import { prisma, Prisma } from '@Gezalink/database';
+import { alertFrequencyOf, isAlertFrequency, withAlertFrequency } from '@Gezalink/core-sdk/saved-searches';
 import { getServerSession } from '../auth';
 
 /**
@@ -99,5 +100,34 @@ export async function deleteSavedSearch(id: string) {
   } catch (e) {
     console.error('[deleteSavedSearch]', e);
     return { data: null, error: 'Failed to delete saved search' };
+  }
+}
+/**
+ * Changes how often a saved search may alert (S6.3). The choice lives in the row's `filters` (`alert_frequency`, with the app's `notify`
+ * kept equal), so this reads the row, writes the two keys and leaves every other filter as it was. Another person's id matches no row.
+ */
+// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
+export async function setSavedSearchAlert(id: string, frequency: string) {
+  try {
+    if (!isAlertFrequency(frequency)) return { data: null, error: 'Invalid alert frequency' };
+    const { data: session } = await getServerSession();
+    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+
+    const row = await prisma.savedSearch.findFirst({
+      where: { id, profile_id: session.user.id },
+      select: { filters: true },
+    });
+    if (!row) return { data: null, error: 'Saved search not found' };
+
+    const filters = (row.filters && typeof row.filters === 'object' && !Array.isArray(row.filters) ? row.filters : {}) as object;
+    if (alertFrequencyOf(filters) === frequency) return { data: { frequency }, error: null };
+    await prisma.savedSearch.updateMany({
+      where: { id, profile_id: session.user.id },
+      data: { filters: withAlertFrequency(filters, frequency) as Prisma.InputJsonValue },
+    });
+    return { data: { frequency }, error: null };
+  } catch (e) {
+    console.error('[setSavedSearchAlert]', e);
+    return { data: null, error: 'Failed to update saved search' };
   }
 }

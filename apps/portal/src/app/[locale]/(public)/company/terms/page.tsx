@@ -17,8 +17,19 @@ export async function generateMetadata({
   };
 }
 
-const SECTIONS = ['using', 'listings', 'contacting', 'accounts', 'liability', 'changes'] as const;
-const LAST_UPDATED = '2026-07-23';
+const SECTIONS = [
+  'using',
+  'accounts',
+  'listings',
+  'conduct',
+  'contacting',
+  'fees',
+  'refunds',
+  'suspension',
+  'liability',
+  'changes',
+] as const;
+const LAST_UPDATED = '2026-12-05';
 
 export default async function TermsPage({
   params,

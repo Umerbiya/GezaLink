@@ -35,8 +35,10 @@ export function LocationCard({
   return (
     <>
       <div className="relative h-64 w-full overflow-hidden rounded-2xl border border-border">
-        {/* The buttons below are siblings of the labelled map: `role="img"` would hide them. */}
-        <div role="img" aria-label={t('mapPreviewAria')} className="size-full">
+        {/* The preview is a picture: its zoom buttons and marker would be interactive controls nested in `role="img"` (axe:
+            nested-interactive), so it is `inert`. The area is said in words under the map, and "Open map" is the interactive view. The
+            buttons below are siblings of the preview for the same reason. */}
+        <div role="img" aria-label={t('mapPreviewAria')} inert className="size-full">
           <LocationMap lat={lat} lng={lng} showMap={showMap} />
         </div>
         <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">

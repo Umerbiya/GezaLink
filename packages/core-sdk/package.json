@@ -41,6 +41,10 @@
       "types": "./src/ranking/index.ts",
       "default": "./src/ranking/index.ts"
     },
+    "./saved-searches": {
+      "types": "./src/saved-searches/index.ts",
+      "default": "./src/saved-searches/index.ts"
+    },
     "./messaging": {
       "types": "./src/messaging/index.ts",
       "default": "./src/messaging/index.ts"

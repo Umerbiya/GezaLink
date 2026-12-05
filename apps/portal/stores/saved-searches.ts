@@ -1,7 +1,8 @@
 'use client';
 
 import { create } from 'zustand';
-import { createSavedSearch, deleteSavedSearch } from '@Gezalink/api/public/saved-searches';
+import { createSavedSearch, deleteSavedSearch, setSavedSearchAlert } from '@Gezalink/api/public/saved-searches';
+import { alertFrequencyOf, withAlertFrequency, type AlertFrequency } from '@Gezalink/core-sdk/saved-searches';
 import { readGuest, writeGuest, clearGuest, GUEST_KEYS } from '@/lib/guest-storage';
 import { buildSavedSearchName } from '@/lib/saved-search-name';
 import type { SearchFilters, SavedSearchDraft } from '@/lib/marketplace-types';
@@ -19,8 +20,10 @@ interface SavedSearchesStore {
   hydrated: boolean;
   serverMode: boolean;
   hydrate: () => void;
-  add: (filters: SearchFilters, opts?: { name?: string; subCityName?: string | null }) => SavedSearchDraft;
+  add: (filters: SearchFilters, opts?: { name?: string; subCityName?: string | null; alert?: AlertFrequency }) => SavedSearchDraft;
   remove: (id: string) => void;
+  /** How often a saved search may alert (S6.3). Optimistic; a failed server write puts the old choice back. */
+  setAlert: (id: string, frequency: AlertFrequency) => void;
   /** Called by the sync orchestrator after login — server becomes source of truth. */
   setServerSearches: (rows: ServerSavedSearch[]) => void;
   getGuestDrafts: () => SavedSearchDraft[];
@@ -55,7 +58,8 @@ export const useSavedSearchesStore = create<SavedSearchesStore>((set, get) => ({
     const draft: SavedSearchDraft = {
       id: newId(),
       name: opts?.name?.trim() || buildSavedSearchName(filters, opts?.subCityName),
-      filters,
+      // The choice is folded into the stored filters (`alert_frequency`, with `notify` kept equal), like the app's switch.
+      filters: withAlertFrequency(filters, opts?.alert ?? 'instant'),
       createdAt: new Date().toISOString(),
     };
     const prev = get().items;
@@ -65,7 +69,7 @@ export const useSavedSearchesStore = create<SavedSearchesStore>((set, get) => ({
     if (get().serverMode) {
       // Optimistic: persist to the DB, then swap the temp id for the real row id
       // so a later delete targets the right row. Revert on failure.
-      void createSavedSearch({ name: draft.name, filters })
+      void createSavedSearch({ name: draft.name, filters: draft.filters })
         .then((res) => {
           if (res?.data?.id) {
             set({ items: get().items.map((s) => (s.id === draft.id ? { ...s, id: res.data!.id } : s)) });
@@ -86,6 +90,23 @@ export const useSavedSearchesStore = create<SavedSearchesStore>((set, get) => ({
     set({ items: next });
     if (get().serverMode) {
       void deleteSavedSearch(id).catch(() => set({ items: prev }));
+    } else {
+      writeGuest(GUEST_KEYS.savedSearches, next);
+    }
+  },
+
+  setAlert: (id, frequency) => {
+    const prev = get().items;
+    const current = prev.find((s) => s.id === id);
+    if (!current || alertFrequencyOf(current.filters) === frequency) return;
+    const next = prev.map((s) => (s.id === id ? { ...s, filters: withAlertFrequency(s.filters, frequency) } : s));
+    set({ items: next });
+    if (get().serverMode) {
+      void setSavedSearchAlert(id, frequency)
+        .then((res) => {
+          if (!res?.data) set({ items: get().items.map((s) => (s.id === id ? { ...s, filters: current.filters } : s)) });
+        })
+        .catch(() => set({ items: get().items.map((s) => (s.id === id ? { ...s, filters: current.filters } : s)) }));
     } else {
       writeGuest(GUEST_KEYS.savedSearches, next);
     }

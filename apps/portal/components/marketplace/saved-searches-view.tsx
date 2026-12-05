@@ -1,7 +1,8 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { ArrowRight, Search, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, Search, Trash2 } from 'lucide-react';
+import { ALERT_FREQUENCIES, alertFrequencyOf, isAlertFrequency } from '@Gezalink/core-sdk/saved-searches';
 import { useSavedSearchesStore } from '@/stores/saved-searches';
 import { useAuthStore } from '@/stores/auth';
 import { filtersToQuery } from '@/lib/search-params';
@@ -9,6 +10,7 @@ import { Link } from '@/i18n/navigation';
 import { EmptyState } from '@/components/marketplace/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export function SavedSearchesView() {
   const t = useTranslations('savedSearches');
@@ -17,6 +19,7 @@ export function SavedSearchesView() {
   const serverMode = useSavedSearchesStore((s) => s.serverMode);
   const items = useSavedSearchesStore((s) => s.items);
   const remove = useSavedSearchesStore((s) => s.remove);
+  const setAlert = useSavedSearchesStore((s) => s.setAlert);
   const userId = useAuthStore((s) => s.userId);
 
   // A logged-in user's searches live in the DB and only reach the store once the
@@ -78,6 +81,25 @@ export function SavedSearchesView() {
             />
           </Link>
           <div className="flex items-center gap-2 border-t border-border pt-3 sm:border-0 sm:pt-0">
+            <Bell className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <Select
+              items={ALERT_FREQUENCIES.map((f) => ({ value: f, label: t(`alerts.${f}`) }))}
+              value={alertFrequencyOf(s.filters)}
+              onValueChange={(next) => {
+                if (isAlertFrequency(next)) setAlert(s.id, next);
+              }}
+            >
+              <SelectTrigger size="md" className="w-[11.5rem] max-w-full" aria-label={t('alerts.rowLabel', { name: s.name })}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ALERT_FREQUENCIES.map((f) => (
+                  <SelectItem key={f} value={f}>
+                    {t(`alerts.${f}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               variant="ghost"
               size="icon-md"

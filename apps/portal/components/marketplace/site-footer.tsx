@@ -47,6 +47,7 @@ export async function SiteFooter() {
         { label: nav('buy'), href: '/listings?purpose=sale' },
         { label: nav('rent'), href: '/listings?purpose=rent' },
         { label: nav('map'), href: '/map' },
+        { label: nav('agencies'), href: '/agencies' },
         { label: footer('browseInventory'), href: '/listings' },
       ],
     },
@@ -55,6 +56,7 @@ export async function SiteFooter() {
       links: [
         { label: footer('about'), href: '/company/about' },
         { label: footer('contact'), href: '/company/contact' },
+        { label: footer('help'), href: '/help' },
         { label: footer('faq'), href: '/company/faq' },
       ],
     },

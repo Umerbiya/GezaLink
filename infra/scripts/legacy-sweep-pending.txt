@@ -26,7 +26,7 @@
 6 apps/portal/lib/route-rules.ts
 1 apps/portal/lib/sidebar-nav.test.ts
 4 apps/portal/messages/am.json
-12 apps/portal/messages/en.json
+8 apps/portal/messages/en.json
 1 apps/portal/next.config.ts
 2 apps/portal/src/app/api/auth/login/route.test.ts
 1 apps/portal/src/app/api/auth/login/route.ts

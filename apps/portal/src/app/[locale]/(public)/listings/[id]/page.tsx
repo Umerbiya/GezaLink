@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
-import { ShieldCheck, GraduationCap, Hospital, Store, type LucideIcon } from 'lucide-react';
+import { FileText, GraduationCap, Hospital, Store, type LucideIcon } from 'lucide-react';
 import { getListingDetail, getSimilarListings } from '@Gezalink/api/public/listing-detail';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
@@ -22,6 +22,8 @@ import { ListingHeader } from '@/components/marketplace/listing-header';
 import { ListingFacts } from '@/components/marketplace/listing-facts';
 import { ListingSectionNav, type SectionNavItem } from '@/components/marketplace/listing-section-nav';
 import { ListingContact } from '@/components/marketplace/listing-contact';
+import { ListerCard } from '@/components/marketplace/lister-card';
+import { ReportLink } from '@/components/marketplace/report-link';
 import { MessageLister } from '@/components/marketplace/message-lister';
 import { OfferComposer } from '@/components/offers/offer-composer';
 import { ViewingComposer } from '@/components/viewings/viewing-composer';
@@ -306,13 +308,12 @@ export default async function ListingDetailPage({
                 </div>
               ))}
             </dl>
-            {/* The Karta check, said once, here (it is also the "Verified" badge in the header). */}
+            {/* A Karta (title) number the owner gave is shown masked and is NOT checked by Gezalink (D17: only a trust badge says "verified"). */}
             {meta?.karta_id && (
               <p className="mt-4 flex items-start gap-2.5 text-sm text-muted-foreground">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-text" aria-hidden />
+                <FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span>
-                  <span className="font-semibold text-foreground">{t('kartaVerifiedTitle')}</span>{' '}
-                  {t('kartaVerifiedBody', { suffix: posted ? ` (${posted.toLowerCase()})` : '' })}
+                  <span className="font-semibold text-foreground">{t('kartaGivenTitle')}</span> {t('kartaGivenBody')}
                 </span>
               </p>
             )}
@@ -368,10 +369,17 @@ export default async function ListingDetailPage({
               {listing.show_map ? t('mapExact') : t('mapApprox')}
             </p>
           </section>
+
+          {/* Below `lg` the right column lands after everything, so the lister card sits here instead: who you would be talking to comes before the page's end. */}
+          {listing.lister && <ListerCard lister={listing.lister} className="lg:hidden" />}
+
+          <ReportLink listingId={listing.id} />
         </div>
 
         {/* Right column — sticky contact (desktop) + mobile bottom bar */}
         <div className="lg:col-span-1">
+          {/* Outside the sticky block: the contact controls are what should stay in view while the page scrolls. */}
+          {listing.lister && <ListerCard lister={listing.lister} className="mb-3 hidden lg:block" />}
           <div className="lg:sticky lg:top-20">
             <ListingContact
               listingId={listing.id}

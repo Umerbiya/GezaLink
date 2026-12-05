@@ -475,6 +475,30 @@ export async function getLatestListings(limit = 8): Promise<SearchListingResult[
   return rows.map((r) => serialize(r, badges.get(r.id)));
 }
 
+/**
+ * "Recently reduced" (S6.3): discoverable listings that carry the `price_reduced` badge, the one that cards and the listing page show.
+ * The badge is derived once, in SQL (`mobile_listings.listing_badges`: a cut of at least 5 % in the last 14 days that still holds), so
+ * this reads that column instead of restating the rule; the order is the newest cut first. Visibility is asked again on the listing
+ * rows, so a listing that closed between the two reads is left out rather than shown.
+ */
+export async function getRecentlyReducedListings(limit = 8, db: SearchDb = prisma): Promise<SearchListingResult[]> {
+  const ids = await db.$queryRaw<{ id: string }[]>`
+    SELECT m.id
+      FROM public.mobile_listings m
+     WHERE 'price_reduced' = ANY (m.listing_badges)
+     ORDER BY (SELECT max(h.changed_at) FROM public.listing_price_history h WHERE h.listing_id = m.id) DESC NULLS LAST, m.id
+     LIMIT ${limit}`;
+  if (ids.length === 0) return [];
+  const rows = await db.listing.findMany({
+    where: { ...LISTING_DISCOVERABLE, id: { in: ids.map((r) => r.id) } },
+    select: SEARCH_SELECT,
+  });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const ordered = ids.flatMap((r) => byId.get(r.id) ?? []);
+  const badges = await loadCardBadges(ordered.map((r) => r.id), db);
+  return ordered.map((r) => serialize(r, badges.get(r.id)));
+}
+
 // ============================================================================
 // MARKETPLACE STATS (home-page trust strip)
 // ============================================================================

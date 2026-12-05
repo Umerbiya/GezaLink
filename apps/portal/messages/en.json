@@ -8,10 +8,12 @@
     "signUpLogin": "Sign Up / Log In",
     "account": "Account",
     "map": "Map",
-    "savedHomesCount": "Saved homes ({count})"
+    "savedHomesCount": "Saved homes ({count})",
+    "agencies": "Agencies",
+    "help": "Help"
   },
   "footer": {
-    "description": "Ethiopia's most trusted property marketplace. Every listing Karta-verified before it goes live.",
+    "description": "Ethiopia's property marketplace. Owners and agencies list their own homes and you talk to them directly, with no commission.",
     "company": "Company",
     "legal": "Legal",
     "contact": "Contact",
@@ -23,32 +25,33 @@
     "faq": "FAQ",
     "browseInventory": "Browse all homes",
     "forOwners": "For owners",
-    "trustLine": "Every listing Karta-verified",
+    "trustLine": "Listings are checked before they go live",
     "getTheApp": "Get the app",
-    "pricing": "Plans and pricing"
+    "pricing": "Plans and pricing",
+    "help": "Help centre"
   },
   "home": {
     "heroTitle": "Find your way home.",
-    "heroSubtitle": "Match with verified properties in Addis Ababa — every listing Karta checked before it goes live.",
-    "trustedBadge": "Ethiopia's Most Trusted Property Marketplace",
+    "heroSubtitle": "Homes for rent and sale across Addis Ababa. Talk to the owner or agency yourself: no middleman, no commission.",
+    "trustedBadge": "Direct from owners and agencies",
     "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
     "searchButton": "Search",
     "featuredPremiumHomes": "Featured Premium Homes",
-    "featuredSubtitle": "Karta-verified properties with agent-accompanied showings",
+    "featuredSubtitle": "Homes their owners promoted to the home page",
     "viewAll": "View all",
     "howItWorks": "How Gezalink Works",
-    "howItWorksSubtitle": "Two secure channels — one for buyers, one for owners — both protected by our verification layer.",
+    "howItWorksSubtitle": "Find a home, see who is behind it, and talk to them directly.",
     "browseInventory": "Browse all homes",
-    "statsVerifiedListings": "Verified listings",
+    "statsVerifiedListings": "From verified listers",
     "statsSubcities": "Sub-cities covered",
     "stepSearchTitle": "Search",
     "stepSearchBody": "Browse homes for rent or sale across Addis — filter by sub-city, price, and amenities.",
-    "stepVerifyTitle": "Verify",
-    "stepVerifyBody": "Every listing is Karta-checked against ownership documents before it goes live.",
+    "stepVerifyTitle": "Check",
+    "stepVerifyBody": "Every listing passes automatic checks and a review before it goes live. Badges show which listers have had an ID or a business licence checked.",
     "stepMoveTitle": "Move in",
-    "stepMoveBody": "Connect with the agent through our verified channel and close with confidence.",
-    "metaTitle": "Gezalink — Verified homes for rent and sale in Ethiopia",
-    "metaDescription": "Browse Karta-verified apartments, houses and land for rent or sale across Addis Ababa. Every listing is checked before it goes live.",
+    "stepMoveBody": "Message the lister, make an offer or book a viewing. The deal is between you and them.",
+    "metaTitle": "Gezalink: homes for rent and sale in Ethiopia",
+    "metaDescription": "Browse apartments, houses and land for rent or sale across Addis Ababa. Every listing is checked before it goes live, and you contact the owner or agency directly.",
     "statsActiveListings": "Homes listed now",
     "featuredEmptyTitle": "New listings are on their way",
     "featuredEmptyBody": "There are no featured homes right now. Browse everything that is live, or save a search to hear about new ones.",
@@ -58,12 +61,17 @@
     "areaCount": "{count, plural, one {# listing} other {# listings}}",
     "exploreMap": "Explore the map",
     "ownerBandTitle": "List your property on GezaLink",
-    "ownerBandBody": "Reach verified, pre-screened renters and buyers. Karta verification keeps the marketplace trustworthy for everyone.",
+    "ownerBandBody": "Reach people who are looking right now. Listings are checked quickly, and a Verified Owner or Verified Agency badge shows seekers who you are.",
     "ownerBandCta": "List your property",
     "featuredHomes": "Featured homes",
     "featuredHomesSubtitle": "Listings their owners promoted to the home page",
     "latestHomes": "New on Gezalink",
-    "latestHomesSubtitle": "The newest listings, as they are published"
+    "latestHomesSubtitle": "The newest listings, as they are published",
+    "reducedTitle": "Recently reduced",
+    "reducedSubtitle": "Homes whose price has just come down",
+    "badgesTitle": "What the badges mean",
+    "badgesSubtitle": "A badge tells you who checked what. A paid plan or a boost never buys a verified badge.",
+    "badgesLearnMore": "More about badges"
   },
   "listings": {
     "title": "Search Listings",
@@ -117,9 +125,9 @@
     "headingSale": "Properties for sale",
     "headingRent": "Properties for rent",
     "headingQuery": "Results for “{q}”",
-    "metaDescription": "Search Karta-verified homes, apartments, commercial space and land in Addis Ababa. Filter by sub-city, price, bedrooms and amenities.",
+    "metaDescription": "Search homes, apartments, commercial space and land in Addis Ababa. Filter by sub-city, price, bedrooms and amenities.",
     "resultsRegion": "Search results",
-    "noResultsBody": "Try fewer filters or a different area — or let an advisor find it for you.",
+    "noResultsBody": "Try fewer filters or a different area, or save the search and we will tell you when a match is listed.",
     "clearFilters": "Clear filters",
     "purposeAria": "Buy or rent",
     "purposeAll": "All",
@@ -162,8 +170,6 @@
     "postedMonths": "Posted {count, plural, one {# month} other {# months}} ago",
     "specBeds": "{count, plural, one {# Bed} other {# Beds}}",
     "specBaths": "{count, plural, one {# Bath} other {# Baths}}",
-    "kartaVerifiedTitle": "This listing is Karta-verified.",
-    "kartaVerifiedBody": "Ownership documents were checked by our team before it went live{suffix}.",
     "aboutTitle": "About this property",
     "detailsTitle": "Property details",
     "neighborhoodTitle": "Neighborhood",
@@ -173,7 +179,7 @@
     "locationTitle": "Location",
     "locationUnavailable": "Approximate location available on request",
     "mapExact": "The map shows the property’s location.",
-    "mapApprox": "The map shows an approximate area — exact address is shared after you connect with the agent, to protect everyone’s privacy.",
+    "mapApprox": "The map shows an approximate area. The exact address is shown once the lister confirms a viewing with you.",
     "similarTitle": "Similar listings",
     "labelKitchens": "Kitchens",
     "labelFloor": "Floor",
@@ -182,7 +188,7 @@
     "constructionReady": "Move-in ready",
     "constructionUnder": "Under construction",
     "constructionOffPlan": "Off plan",
-    "metaDescriptionFallback": "{type} {purpose, select, sale {for sale} other {for rent}} in {where}. Karta-verified on GezaLink.",
+    "metaDescriptionFallback": "{type} {purpose, select, sale {for sale} other {for rent}} in {where}, on Gezalink.",
     "videoTourName": "{title} — video tour",
     "videoTourDescription": "Video tour of this {type} in {where}.",
     "pricePerSqm": "{price} per m²",
@@ -197,7 +203,11 @@
     "openInMaps": "Open in Maps",
     "viewLargerMap": "View larger map",
     "mapPreviewAria": "Map of the property’s location",
-    "priceReduced": "Price reduced"
+    "priceReduced": "Price reduced",
+    "kartaGivenTitle": "A title (Karta) number was given.",
+    "kartaGivenBody": "Gezalink does not check it. Ask to see the documents at a viewing.",
+    "reportPrompt": "Something wrong with this listing?",
+    "reportAction": "Report this listing"
   },
   "listingContact": {
     "forSale": "For sale",
@@ -466,60 +476,76 @@
     "faqTitle": "Frequently Asked Questions",
     "termsTitle": "Terms of Service",
     "privacyTitle": "Privacy Policy",
-    "tagline": "Ethiopia's trusted, Karta-verified property marketplace.",
+    "tagline": "Ethiopia's property marketplace, with owners and agencies listing directly.",
     "lastUpdated": "Last updated",
-    "pillarVerifiedTitle": "Karta-verified listings",
-    "pillarVerifiedBody": "Every listing is checked against title documents before it goes live, so what you see is real.",
-    "pillarAgentTitle": "Agent-accompanied",
-    "pillarAgentBody": "Verified brokers accompany showings and handle the paperwork end-to-end.",
+    "pillarVerifiedTitle": "Checked before it goes live",
+    "pillarVerifiedBody": "Every listing passes automatic checks and a review. Badges show which listers have had an ID or a business licence checked.",
+    "pillarAgentTitle": "Direct and fair",
+    "pillarAgentBody": "You talk to the owner or agency yourself. Gezalink takes no commission and has no part in the deal.",
     "pillarAddisTitle": "Built for Addis",
     "pillarAddisBody": "Sub-city-level search, Amharic and English, and channels Ethiopians actually use.",
-    "contactListingNote": "Enquiring about a specific property? Open the listing and tap",
-    "contactListingNoteAction": "Talk to GezaLink",
+    "contactListingNote": "A question about a specific property? Open the listing and use",
+    "contactListingNoteAction": "Message",
     "faq1q": "Do I need an account to browse listings?",
-    "faq1a": "No. You can search, filter, view listings, save favorites and save searches as a guest. An account is only needed when you want to contact an agent or sync your saved items across devices.",
-    "faq2q": "What does “Karta-verified” mean?",
-    "faq2a": "Before a listing goes live, our team checks it against ownership (Karta) documentation. It’s our safeguard against fake or duplicate listings.",
-    "faq3q": "How do I contact the agent for a property?",
-    "faq3a": "Open a listing and tap “Talk to GezaLink”. You’ll sign in with your phone number, and we connect you through GezaLink’s verified WhatsApp/Telegram channel — your details are never shown publicly.",
+    "faq1a": "No. You can search, filter, view listings, save favorites and save searches as a guest. You need an account to message a lister, make an offer, book a viewing or show a phone number, and to list a property.",
+    "faq2q": "What do the badges mean?",
+    "faq2a": "Verified Owner and Verified Agency mean a moderator checked an ID or a business licence. Phone verified means the number was confirmed with a code. Pro and Agency member, Premium and Featured come from a plan or a boost, and they are not checks. The help page on badges has the full list.",
+    "faq3q": "How do I contact the lister?",
+    "faq3a": "Open a listing and use Message. You can also make an offer or ask for a viewing from the listing, and signed-in members with a confirmed phone can show the lister's number. The exact address is shown once the lister confirms a viewing.",
     "faq4q": "Will my saved favorites carry over when I sign in?",
     "faq4a": "Yes. Anything you save as a guest — favorites, saved searches, recently viewed — is merged into your profile the first time you sign in.",
     "faq5q": "How do I list my property?",
-    "faq5a": "Download the GezaLink app, verify your identity and add your property with photos. Our team reviews and publishes it, and routes enquiries to you. On the website, “List property” shows the properties you already have.",
+    "faq5a": "Sign in, confirm your phone number and choose List property. Add the details and at least three photos, then submit. After checks and a review the listing goes live. You can do this on the website or in the app.",
     "contactIntro": "Questions about the platform, a listing, or your account? We’re here to help.",
     "contactEmail": "Email",
     "contactPhone": "Phone",
     "contactHours": "Hours",
     "contactHoursValue": "Mon–Sat, 8:30–17:30 EAT",
-    "contactNoteTail": "— we’ll connect you through GezaLink’s verified channel.",
-    "aboutP1": "GezaLink is a managed property marketplace for Ethiopia. We connect renters and buyers with verified homes, and route every enquiry through a trusted channel so both sides are protected from fraud and misinformation.",
-    "aboutP2": "Owners and licensed brokers list property; our team verifies ownership before publishing; and renters browse, save and enquire — on the web or in our mobile app — without sharing personal details until they choose to.",
-    "faqIntro": "Quick answers about browsing, contacting us and listing your property.",
+    "contactNoteTail": "to write to the lister.",
+    "aboutP1": "Gezalink is a property marketplace for Ethiopia. Owners and agencies list their homes, land and commercial space themselves, and people who are looking contact them directly. Gezalink is not an agent in the deal and takes no commission on it.",
+    "aboutP2": "Every listing passes automatic checks and a review before it goes live. Badges show which listers have had an ID or a business licence checked, and you can message, make an offer or book a viewing on the web or in our mobile app.",
+    "faqIntro": "Quick answers about looking for a home, listing one, and trust.",
     "faqMoreTitle": "Still have a question?",
-    "aboutBrowseCta": "Browse verified homes",
+    "aboutBrowseCta": "Browse homes",
     "terms": {
-      "usingTitle": "Using GezaLink",
-      "usingBody": "GezaLink is a managed marketplace connecting renters and buyers with verified property listings in Ethiopia. By using the platform you agree to use it lawfully and to provide accurate information.",
-      "listingsTitle": "Listings & verification",
-      "listingsBody": "Listings are submitted by owners and licensed brokers and reviewed by our team before publishing. We take reasonable steps to verify ownership but do not guarantee the condition, availability, or legal status of any property.",
-      "contactingTitle": "Contacting agents",
-      "contactingBody": "Enquiries are routed through GezaLink’s verified channels. You agree not to attempt to bypass the platform to circumvent its protections or fees.",
+      "usingTitle": "Using Gezalink",
+      "usingBody": "Gezalink is a marketplace where owners and agencies list property and people looking for property contact them. Gezalink is not a party to any rent or sale, does not act for either side and takes no commission on it. By using the platform you agree to use it lawfully and to give accurate information.",
+      "listingsTitle": "Listings and review",
+      "listingsBody": "You may list only property you own or are allowed to list. The title, photos, price and description must be true and current, and you must mark a listing rented or sold when it is. Every listing passes automatic checks and a review before it goes live, and a change that matters to seekers is reviewed again. We may ask for changes, reject a listing, or remove it. We do not inspect property and do not guarantee its condition, availability or legal status.",
+      "contactingTitle": "Messages, offers and viewings",
+      "contactingBody": "Messages, offers and viewing times are between you and the other person. An offer or an acceptance on Gezalink records what two people intend; it is not a lease or a sale contract, and you should sign a proper agreement outside Gezalink. We keep messages so a report can be checked, and a moderator reads a conversation only after it has been reported. Each time a phone number is shown is recorded.",
       "accountsTitle": "Accounts",
-      "accountsBody": "You are responsible for activity under your account and for keeping your phone number and contact details current. We may suspend accounts that violate these terms.",
+      "accountsBody": "You need an account to list, message, make an offer, book a viewing or show a phone number, and a phone number confirmed with a one-time code to list. You are responsible for what happens under your account and for keeping your details current. An agency account speaks for a business, and the person who opens it confirms they may do so.",
       "liabilityTitle": "Liability",
-      "liabilityBody": "GezaLink provides the platform “as is”. To the extent permitted by law, we are not liable for disputes, losses, or damages arising from transactions between users.",
-      "changesTitle": "Changes",
-      "changesBody": "We may update these terms; material changes will be posted here with an updated date."
+      "liabilityBody": "Gezalink provides the platform “as is”. A badge means we checked a document, not that a property is as described or that a person will behave well. To the extent the law allows, we are not liable for disputes, losses or damages arising from dealings between users.",
+      "changesTitle": "Changes and law",
+      "changesBody": "We may update these terms; a change that matters is posted here with a new date. These terms are governed by the laws of Ethiopia.",
+      "conductTitle": "What is not allowed",
+      "conductBody": "Fake, duplicate or misleading listings; asking for money before a viewing; putting phone numbers or links in a description to avoid the platform; harassment; copying listings or photos you do not own; collecting other people's data; and trying to avoid a limit or a fee. We may remove content and suspend accounts that do.",
+      "feesTitle": "Fees and payments",
+      "feesBody": "Posting fees, boosts and plans are priced in Ethiopian birr, include VAT, and are shown before you pay. You pay by bank transfer to the company account on your order, with that order's reference, and upload the receipt. Nothing you pay for goes live until we have confirmed the payment, and we issue an invoice when we do. During the free launch period posting is free. Prices may change for later purchases, never for one already confirmed. Boosts and plans never buy a verified badge.",
+      "refundsTitle": "Refunds and credits",
+      "refundsBody": "A listing rejected in review returns its place to you as a credit to post again, not as cash. A Premium or Featured boost you cancel, or one on a listing that closes, returns its whole unused days as a credit when three or more are left. A plan is not refunded pro rata: if you cancel it runs to the end of the period you paid for. Any other refund is decided case by case and recorded. Write to us with your payment reference.",
+      "suspensionTitle": "Suspension and removal",
+      "suspensionBody": "We may suspend an account or remove content that breaks these terms or puts others at risk. A suspended account can still read but cannot post, message, pay or make offers. If you think we made a mistake, write to us and we will look again."
     },
     "privacy": {
       "collectTitle": "What we collect",
-      "collectBody": "When you contact an agent or create an account we collect your phone number and name. Property enquiries you send are stored so we can route and support them. We process personal data in line with Ethiopia’s Personal Data Protection Proclamation.",
+      "collectBody": "Your name, phone number and, if you give it, your email. What you post: listings, photos, messages, offers and viewing requests. What you send to be checked: an ID or a business licence. What you give us to bill you: payment receipts and, if you add them, a business name and TIN. We also record that a listing was seen, saved or contacted, and that a phone number was shown. We process personal data in line with Ethiopia’s Personal Data Protection Proclamation.",
       "guestTitle": "Browsing as a guest",
       "guestBody": "You can browse without an account. Your favorites, saved searches and recently-viewed listings are stored only on <em>your device</em> (in your browser), never on our servers, until you choose to sign in — at which point they are merged into your profile. Guest data is automatically cleared after 90 days of inactivity, and you can remove it at any time from your <link>Saved Homes</link> page (“Clear my saved info”).",
-      "useTitle": "How we use your data",
-      "useBody": "To operate the marketplace: verifying listings, routing enquiries to the right agent, preventing fraud and abuse, and improving the service. We do not sell your personal data.",
+      "useTitle": "How we use it",
+      "useBody": "To run the marketplace: showing your listings, passing your messages on, checking listings and documents, preventing fraud and abuse, billing you and issuing invoices, and improving the service. We send you notices about your account, payments and security; other notices follow the settings you choose, and marketing is off unless you switch it on.",
       "rightsTitle": "Your rights",
-      "rightsBody": "You may request access to, correction of, or deletion of your account data. Account deletion is available in your <settings>account settings</settings>, or contact <email></email>."
+      "rightsBody": "You may request access to, correction of, or deletion of your account data. Account deletion is available in your <settings>account settings</settings>, or contact <email></email>.",
+      "messagesTitle": "Messages, phone numbers and statistics",
+      "messagesBody": "Only the people in a conversation can read it. A moderator can read a conversation only after it has been reported, and each reading is logged. A lister's phone number is shown only to signed-in members with a confirmed phone, and each time is recorded. Listers see counts of views, contacts and phone reveals for their listings, never who they were.",
+      "documentsTitle": "Verification documents",
+      "documentsBody": "An ID or a licence you send is kept in private storage and seen only by the moderators who review it. We delete the file 90 days after a verification is rejected, revoked or expires. The badge shows that a check passed, never the document.",
+      "sharingTitle": "Who sees what, and who else processes it",
+      "sharingBody": "Your public face is your agency name, or your first name and initial, with your badges and the year you joined. Your phone number and email are never on your profile. We do not sell personal data. Providers that send our SMS and email, and host our files and servers, process data for us under our instructions.",
+      "retentionTitle": "How long we keep it",
+      "retentionBody": "While your account exists. If you delete it, your messages are deleted too, apart from a 90-day hold so a report can still be checked. Payment receipts and invoices are kept for as long as accounting law requires."
     },
     "contactFormTitle": "Send us a message",
     "contactFormIntro": "Write your question and we will open your email app (or WhatsApp) with it ready to send.",
@@ -531,19 +557,25 @@
     "contactFormSendEmail": "Send by email",
     "contactFormSendWhatsapp": "Send on WhatsApp",
     "contactFormOpened": "Your message is ready in your email app or WhatsApp. If nothing opened, write to {email} directly.",
-    "contactFormSubject": "GezaLink enquiry",
+    "contactFormSubject": "Question for Gezalink",
     "faqJumpLabel": "Jump to a topic",
     "faqGroupBrowse": "Browsing and your account",
     "faqGroupVerify": "Verification and trust",
     "faqGroupContact": "Contacting and viewing",
     "faqGroupOwners": "For owners",
-    "aboutVerifyTitle": "How verification works",
-    "aboutVerifySubmitTitle": "Owners submit documents",
-    "aboutVerifySubmitBody": "Owners and brokers add the property with photos and its ownership (Karta) documents.",
-    "aboutVerifyCheckTitle": "Our team checks them",
-    "aboutVerifyCheckBody": "We check the listing against the ownership documents before anything goes live.",
-    "aboutVerifyPublishTitle": "Published with a verified mark",
-    "aboutVerifyPublishBody": "Approved listings go live and carry the Karta-verified mark."
+    "aboutVerifyTitle": "How a listing goes live",
+    "aboutVerifySubmitTitle": "The lister submits it",
+    "aboutVerifySubmitBody": "An owner or an agency adds the property with photos, a description and a price, and pays the posting fee once the free launch period is over.",
+    "aboutVerifyCheckTitle": "We check it",
+    "aboutVerifyCheckBody": "Automatic checks look for duplicate photos, flagged words and an unusual price. A moderator reviews it, and spot-checks listings that go live automatically.",
+    "aboutVerifyPublishTitle": "It goes live",
+    "aboutVerifyPublishBody": "Approved listings go live in search. A lister who has had an ID or a licence checked carries a verified badge on their listings and their page.",
+    "faq6q": "Does Gezalink check every listing?",
+    "faq6a": "Every listing passes automatic checks (duplicate photos, flagged words, price) and a review or a spot-check by a moderator. We do not visit the property, and a badge is not a guarantee. See the safety tips before you pay anything.",
+    "faq7q": "Do you take a commission?",
+    "faq7a": "No. Gezalink takes no commission and has no part in the deal between you and the lister. Listers pay for posting, boosts or a plan; seekers pay nothing.",
+    "faq8q": "What does it cost to list?",
+    "faq8a": "Posting is free during the launch period. After it, you pay a posting fee per listing, or use a plan. Prices are in birr, include VAT, and are shown before you pay. See the pricing page."
   },
   "offers": {
     "metaTitle": "My offers",
@@ -982,7 +1014,22 @@
     "startSearching": "Start searching",
     "savedOn": "Saved {date}",
     "deleteLabel": "Delete saved search",
-    "subtitle": "Jump back into a search in one tap, or ask an advisor to look for you."
+    "subtitle": "Jump back into a search in one tap, and choose how often we tell you about new matches.",
+    "saveDialogTitle": "Save this search",
+    "saveDialogBody": "Come back to it in one tap. We can also tell you when a new home matches.",
+    "alerts": {
+      "legend": "How often should we tell you?",
+      "instant": "As they appear",
+      "daily": "Once a day",
+      "weekly": "Once a week",
+      "off": "No alerts",
+      "instantHelp": "A notice within the hour when a new home matches.",
+      "dailyHelp": "At most one notice a day, with the new matches.",
+      "weeklyHelp": "At most one notice a week, with the new matches.",
+      "offHelp": "The search is saved. You will not get alerts for it.",
+      "guestNote": "Alerts go to your account. Sign in and this search starts alerting you.",
+      "rowLabel": "How often to alert you for {name}"
+    }
   },
   "report": {
     "thanks": "Thanks — our team will review this listing.",
@@ -1042,6 +1089,25 @@
         "label": "Member since {year}",
         "tooltip": "Joined Gezalink in {year}"
       }
+    },
+    "explain": {
+      "trustTitle": "Checked by Gezalink",
+      "trustBody": "A moderator checked a document. These are the only badges that say verified.",
+      "verified_owner": "Their ID was checked. It confirms who they are, not that a property is as described.",
+      "verified_agency": "Their business licence was checked.",
+      "phone_verified": "They confirmed their phone number with a one-time code.",
+      "statusTitle": "From a plan or from activity",
+      "statusBody": "These come from a subscription or from how someone uses Gezalink. They are not checks.",
+      "pro_member": "Has an active Pro plan.",
+      "agency_member": "Has an active Agency plan.",
+      "responds_quickly": "Usually replies within a few hours, measured over the last 30 days.",
+      "member_since": "The year they joined Gezalink.",
+      "listingTitle": "On a listing",
+      "listingBody": "These describe the listing, not the person.",
+      "premium": "The lister paid to show it at the top of search. It is not a check.",
+      "featured": "The lister paid to show it on the home page. It is not a check.",
+      "price_reduced": "The price came down recently.",
+      "under_offer": "An offer has been accepted. The listing is still visible."
     }
   },
   "dashboard": {
@@ -1467,7 +1533,9 @@
     "descriptionAgency": "{name} on Gezalink: live listings, badges and contact details.",
     "titleIndividual": "{name} on Gezalink",
     "descriptionIndividual": "Live listings from {name} on Gezalink.",
-    "notice": "Contact details are shared per listing, not on this page."
+    "notice": "Contact details are shared per listing, not on this page.",
+    "listedBy": "Listed by",
+    "viewListerListings": "{count, plural, one {See their # live listing} other {See their # live listings}}"
   },
   "posting": {
     "title": "Posting fee",
@@ -2229,6 +2297,185 @@
       "notification_locked": "Billing and security notices cannot be switched off.",
       "invalid_notification_preference": "That setting does not exist. Reload the page and try again.",
       "invalid_notification_locale": "That language is not available."
+    }
+  },
+  "agencies": {
+    "title": "Agencies",
+    "subtitle": "Agencies with live listings on Gezalink. Verified Agency means Gezalink checked the business licence.",
+    "metaTitle": "Agencies",
+    "metaDescription": "Property agencies with live listings in Addis Ababa. See their badges, areas and listings.",
+    "searchLabel": "Search agencies by name",
+    "searchPlaceholder": "Agency name",
+    "searchButton": "Search",
+    "count": "{count, plural, =0 {No agencies} one {# agency} other {# agencies}}",
+    "resultsFor": "{count, plural, =0 {No agencies match “{q}”} one {# agency matches “{q}”} other {# agencies match “{q}”}}",
+    "resultsRegion": "Agencies",
+    "noMatchTitle": "No agency by that name",
+    "noMatchBody": "Check the spelling, or clear the search to see every agency.",
+    "clearSearch": "Clear search",
+    "emptyTitle": "No agencies yet",
+    "emptyBody": "An agency appears here once it has a live listing.",
+    "browseListings": "Browse listings",
+    "pagination": "Agencies pages",
+    "prev": "Previous page",
+    "next": "Next page",
+    "pageOf": "Page {page} of {count}"
+  },
+  "help": {
+    "title": "Help centre",
+    "subtitle": "How to post a listing, how payments work, and how to stay safe.",
+    "metaDescription": "Help for people who list and people who look: posting a listing, payments and invoices, safety tips and what the badges mean.",
+    "read": "Read",
+    "backToHelp": "All help topics",
+    "relatedLabel": "Related pages",
+    "stillStuck": "Still stuck?",
+    "contactUs": "Contact us",
+    "faqLink": "Read the FAQ",
+    "related": {
+      "pricing": "Plans and pricing",
+      "contact": "Contact us",
+      "safety": "Safety tips",
+      "posting": "Posting a listing",
+      "payments": "Payments and invoices",
+      "badges": "What the badges mean",
+      "dashboard": "My listings",
+      "terms": "Terms of service"
+    },
+    "topics": {
+      "posting": {
+        "title": "Posting a listing",
+        "summary": "From the first step to a live listing, and what happens when you edit, renew or close it."
+      },
+      "payments": {
+        "title": "Payments and invoices",
+        "summary": "What things cost, how to pay by bank transfer, and where your invoice is."
+      },
+      "safety": {
+        "title": "Safety tips",
+        "summary": "How to look for a home, and to list one, without being cheated."
+      },
+      "badges": {
+        "title": "What the badges mean",
+        "summary": "Who checked what, and what a plan or a boost does not buy."
+      }
+    },
+    "pages": {
+      "posting": {
+        "intro": "Anyone with an account can list. It takes seven short steps, and most listings are live the same day.",
+        "sections": [
+          {
+            "title": "Before you start",
+            "body": "You need an account and a phone number confirmed with a one-time code. Have at least three photos ready, and write the description yourself: at least 80 characters, with no phone numbers or links, because seekers reach you through Gezalink.",
+            "items": [
+              "Choose Individual or Agency. An agency has its own page and can list many properties; ask for it from My listings.",
+              "Photos should show the property as it is now. Photos copied from another listing are caught by our checks.",
+              "Set the price you really expect. A price far from similar listings is flagged for a moderator."
+            ]
+          },
+          {
+            "title": "The seven steps",
+            "body": "Purpose and type, location, details, amenities, photos, price and availability, then a review. You can save a draft at any step and finish later. Buyers see an approximate area on the map, not your exact pin."
+          },
+          {
+            "title": "Fees",
+            "body": "While the free launch period lasts, posting costs nothing. After it, you pay once per listing for the number of days you choose, or you post from a plan. You always see the price, with VAT included, before you pay. Nothing paid goes live until we have confirmed the payment."
+          },
+          {
+            "title": "Checks and review",
+            "body": "When you submit, automatic checks look for duplicate photos, flagged words and a price far from similar listings. Then a moderator reviews it. A listing from a verified lister or a plan member with clean checks can go live straight away and is spot-checked afterwards."
+          },
+          {
+            "title": "If it is rejected",
+            "body": "We tell you why and what to change. The place you used is given back to you as a credit, so you can post again; it is not refunded as cash."
+          },
+          {
+            "title": "Editing, renewing and closing",
+            "body": "A small edit goes live at once. A change that matters to seekers waits for review while the current version stays visible: a price that moves by more than 30%, a different type, purpose or location, or most of the photos replaced. We remind you 7 days and 1 day before a listing ends, and you can renew it from My listings. When an offer is accepted the listing shows Under offer; mark it Rented or Sold when the deal is done, or reopen it if it falls through."
+          }
+        ]
+      },
+      "payments": {
+        "intro": "Prices are in Ethiopian birr and include VAT. Gezalink takes no commission on a rent or a sale: you only pay for posting, boosts and plans.",
+        "sections": [
+          {
+            "title": "What you can buy",
+            "body": "A posting fee for one listing, a boost, or a plan.",
+            "items": [
+              "Posting fee: the price depends on the kind of property and on how long it stays live (30, 60 or 90 days).",
+              "Premium puts a listing in the labelled strip at the top of search. Featured shows it on the home page or for one city. Refresh moves it back to the top of the default order. None of them adds a verified badge.",
+              "A plan (Basic, Pro or Agency) gives you a number of live listings at a time and monthly boost credits, billed monthly or yearly."
+            ]
+          },
+          {
+            "title": "How to pay",
+            "body": "Pay by bank transfer. Your order shows the company bank accounts and a payment reference that belongs to that order only. Transfer the exact amount, write the reference if your bank lets you, then upload a photo or a PDF of the receipt on the order page."
+          },
+          {
+            "title": "When it starts",
+            "body": "Finance checks the receipt against the bank, usually within one working day. Only then does your listing go to review, your boost start or your plan begin. If the receipt is unclear we ask for a better one, and you can answer from the same order page."
+          },
+          {
+            "title": "Invoices",
+            "body": "When a payment is confirmed we issue an invoice with a number of the form GZ-INV-2026-000123. It is in English and in Amharic, and you can download it from Dashboard, Invoices. Add your business name and TIN under billing details before you pay if you need them on the invoice."
+          },
+          {
+            "title": "Plans: renewing and ending",
+            "body": "A week before a plan period ends we open the renewal order for you. If a payment is late, your listings stay live for 7 more days. If you cancel, the plan runs to the end of the period you paid for. Plans are not refunded pro rata."
+          },
+          {
+            "title": "Refunds and credits",
+            "body": "A listing rejected in review returns its place as a credit. A Premium or Featured boost you cancel, or one on a listing that closes, gives back its whole unused days as a credit when three or more are left. Any other refund is decided case by case and written in the record: write to us with your payment reference."
+          }
+        ]
+      },
+      "safety": {
+        "intro": "Most listings are honest. These habits keep it that way for you.",
+        "sections": [
+          {
+            "title": "If you are looking for a home",
+            "body": "Before you pay or sign anything, check these.",
+            "items": [
+              "Never pay anything, not even a small deposit or a viewing fee, before you have seen the property.",
+              "Ask for a viewing from the listing page. The exact address is shown once the lister confirms a time with you.",
+              "Go in daylight, take someone with you, and ask to see the title (Karta) and the owner's ID, or the agency's licence and the owner's written permission.",
+              "Be careful with a price far below similar homes, with someone who cannot meet, or who is in a hurry for money."
+            ]
+          },
+          {
+            "title": "Keep the conversation here",
+            "body": "Messages on Gezalink are kept, so a report can be checked. If someone asks you to move to another app, or to send money, a code or a photo of your ID in a message, do not. Gezalink staff never ask for your sign-in code."
+          },
+          {
+            "title": "Showing a phone number",
+            "body": "Only signed-in members with a confirmed phone can see a lister's number, and each time it is shown is recorded. Listers never see who looked, only how many."
+          },
+          {
+            "title": "What a badge tells you",
+            "body": "A Verified Owner or Verified Agency badge means we checked an ID or a licence. It does not mean the property is as described, or that a deal is safe. Read what each badge means on the badges page."
+          },
+          {
+            "title": "If you are listing",
+            "body": "Pay Gezalink only to the bank accounts shown on your order in Gezalink, with that order's reference. Never share a sign-in code. Do not put your phone number in the description: seekers reach you by message, and you decide who sees your number."
+          },
+          {
+            "title": "Report it",
+            "body": "Use Report this listing at the bottom of any listing, or report a message in a conversation. A moderator reads the report, and can remove a listing, suspend an account or both. You can also block someone from a conversation. If you have already lost money, tell the police first, then write to us."
+          }
+        ]
+      },
+      "badges": {
+        "intro": "A badge tells you who checked what. Only a document a moderator approved earns a verified badge, and no plan or boost can buy one.",
+        "sections": [
+          {
+            "title": "How a badge is kept honest",
+            "body": "A badge is never a setting someone can switch on. It is worked out each time from the record behind it: an approved ID or licence that has not expired, a plan that is paid up, a boost that is running, or the replies a lister has really sent. When the record ends, the badge goes with it."
+          },
+          {
+            "title": "Getting one",
+            "body": "Individuals can ask for Verified Owner from their account by sending an ID. Agencies can ask for Verified Agency by sending a business licence. A moderator reviews the document, and we remind you before it expires."
+          }
+        ]
+      }
     }
   }
 }

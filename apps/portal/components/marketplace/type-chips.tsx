@@ -57,7 +57,8 @@ export function TypeChips() {
   ];
 
   return (
-    <div className="-mx-4 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] sm:mx-0 sm:px-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
+    // The row scrolls sideways on a phone, so it must be reachable by keyboard (axe: scrollable-region-focusable).
+    <div tabIndex={0} role="region" aria-label={tListings('filters.propertyType')} className="-mx-4 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] sm:mx-0 sm:px-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
       <ChoiceGroup<ChipValue>
         multiple
         pill
@@ -68,7 +69,6 @@ export function TypeChips() {
           if (next.includes('all') && !hadAll) return go([]);
           go(next.filter((v): v is SearchPropertyType => v !== 'all'));
         }}
-        aria-label={tListings('filters.propertyType')}
         className="w-max flex-nowrap [&>*]:gap-1.5"
       />
     </div>

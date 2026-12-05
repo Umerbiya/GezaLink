@@ -102,3 +102,60 @@ Updated as each phase lands. Plan: `implementation_plan/stage-6-admin-and-experi
 ### Scratch databases (port 55432, `gezalink:devpassword`)
 
 `gezalink_s62_ci` (`roles.sql` + `migrate deploy`, 20 migrations). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s62_ci`.
+
+## S6.3 Public web UX pass
+
+**Portal and `packages/api` only; no migration, contract or endpoint.** The pass reads what S3 to S5 built (badges, boosts, listing price history, agency pages) and adds no table, column or SQL function, so a database built the way CI builds one (`roles.sql` + `migrate deploy`, 20 migrations) needs nothing new. The plan's checklist was mostly in the code already (the search hero, Featured, the Premium strip, the shared card, the sticky filter row, the map toggle, the gallery and facts, the sticky contact bar, similar listings, the pricing page); this phase filled the gaps and rewrote the words that had stopped being true.
+
+### Shipped
+
+| Layer | What |
+|---|---|
+| Shared rules | `@Gezalink/core-sdk/saved-searches`: `ALERT_FREQUENCIES` (instant, daily, weekly, off), `alertFrequencyOf`, `withAlertFrequency`, `isAlertDue`. 10 tests. |
+| Service | `public/search.ts` `getRecentlyReducedListings`; `public/lister-profile.ts` `getListingLister` (the lister card), `listAgencies` + `likePattern` (the directory), and a `db` argument on the lister reads so the rollback harness can test them; `getListingDetail` returns `lister`; `public/saved-searches.ts` `setSavedSearchAlert`; the cron `notify-saved-searches` honours the frequency. |
+| Portal, home | "Recently reduced" shelf, "What the badges mean" section (`BadgesExplainer`), the stat label "From verified listers". |
+| Portal, results | The Save-search dialog with an alert-frequency picker (guests are told alerts start when they sign in); `/saved-searches` has a frequency select on every row. |
+| Portal, listing | `ListerCard` (right column from `lg`, after the location below it), a visible "Report this listing" (`ReportLink`), the v1 Karta-verified claim replaced. |
+| Portal, new pages | `/agencies` (directory with name search and paging), `/help`, `/help/{posting,payments,safety,badges}`; Agencies and Help in the drawer, the footer and the sitemap. |
+| Words | `messages/{en,am}.json`: 179 new or changed strings (the Amharic is a draft, 11 rows in `amharic_review.md`). The terms (10 sections) and the privacy policy (8) were rewritten for posting fees, boosts, plans, bank-transfer payment, credits, messaging, phone reveal, verification documents and retention; the about page, the FAQ (now 8 questions) and the contact note lost their v1 wording. |
+| Lighthouse | `lighthouserc.cjs` measures nine pages (the detail page also in Amharic) and asserts by `assertMatrix`: the four budgets everywhere, the accessibility audits by name as errors, a 2.0 s LCP on the content pages. `lighthouse.yml` resolves a listing and a sub-city with `listing_is_discoverable` (the old query used `is_public`, which S2.3 removed, so the detail page was never measured). |
+| Docs | `CLAUDE.md` (a bullet), `docs/architecture/marketplace.md` (badge rule 9, the pages row), `docs/nov_30/amharic_review.md`. |
+
+### Skipped layers
+
+- **DB migration, contracts, `apps/api`, `pnpm generate:api`.** Nothing was added to them (`generate:api` leaves no diff). The alert frequency lives in the row's existing `filters` jsonb, like the app's `notify` switch.
+- **Portal admin.** The staff console has no part in this phase.
+- **`marketplace-app`.** S6.4 owns the app. The new frequency is invisible to it: it keeps its own on/off switch (`notify`), which the web reads as "off" or "instant".
+
+### Deviations from the plan and the spec
+
+1. **"City tiles" are the existing sub-city tiles ("Popular areas").** The search has no `city_id` filter, and adding one touches the search contract, the app and the saved-search shape. S6.6's city landing pages (`/addis-ababa/apartments-for-rent`) are where a city filter belongs.
+2. **The alert frequency is not a column.** `alert_frequency` sits in `saved_searches.filters` next to `notify`, so no migration and no contract. A build of the app that rewrites a row's `filters` when it toggles `notify` drops the key, and the row then reads as "instant" (what it was before this phase), never as "off". S6.4's parity list should carry "frequency picker in the app".
+3. **"Instant" means within the hour.** The job runs hourly at :30. Daily and weekly wait 23 hours and 6 days 23 hours since the last alert (an hour short, so the job's own jitter cannot push a daily alert to 25 hours); `last_notified_at` moves only when an alert is sent.
+4. **The help centre is four pages, not three.** Posting, payments and safety, plus badges (it is the home page's "What the badges mean" with room to explain). The pages are static params per locale; an unknown topic is a 404.
+5. **The terms and the privacy policy are a draft written from what the code does, not legal advice.** Both languages need a lawyer. Several things they state rest on the open decisions: refunds and credits (Q3's default: credit, not cash, no pro-rata plan refund), the 90-day chat hold (Q8), VAT included (Q2's default), the free launch period (Q4). Change the words with the decision, and `help-claims.test.ts` will say which sentence is now wrong.
+6. **The company pages lost their v1 claims.** "Karta-verified", "agent-accompanied", "verified channel" and "Talk to GezaLink" were false in v2; about, FAQ, contact, footer and the home copy were rewritten (the plan only asked for terms and privacy). `help-claims.test.ts` fails if one comes back.
+7. **The word "verified" appears in the explainer and the help pages.** The S6.5 copy lint ("verified only under `badges.trust.*`") needs an exception for `badges.explain.*` and `help.*`, which describe the badges; they use it only for the three trust badges. The same goes for `home.statsVerifiedListings`, which counted before this phase.
+8. **A "Karta number" is shown as given, not as checked.** `listingDetail.kartaGiven*` replaces `kartaVerified*`: only a trust badge may say verified (D17), and Gezalink does not check Karta documents in v2.
+9. **The legacy sweep gained two line-level exceptions** (`verify-legacy-sweep.sh`): the sentence "no commission" in the public English copy (D11), and `help-claims.test.ts`, which has to name the retired claims. `en.json` fell from 12 pinned hits to 8.
+
+### Tests and checks
+
+- `packages/core-sdk` `saved-searches/saved-searches.test.ts` (10): the four names, the default for an old row, `notify: false` winning, both keys written, the 23 h and 6 d 23 h gaps.
+- `packages/api`: `notify-saved-searches.test.ts` (6: which searches the hourly job reaches by frequency, `last_notified_at` moving only on a send), `saved-search-alert.test.ts` (6: only the caller's own row, both keys written, nothing written when unchanged), `public/__tests__/web-pages.db.test.ts` (10, needs a database: Recently reduced equals the `price_reduced` badge and drops a closed listing, the lister card for an agency and an individual with no contact details and a badge that goes when its document expires, the directory's order, escaping, hidden and suspended agencies, paging), `help-claims.test.ts` (7: every number the public words quote is pinned to its constant, and the retired v1 claims fail the build). The `public-actions-permissions` scan covers `setSavedSearchAlert` (an opt-out with a reason).
+- Portal: `lib/help.test.ts` (10: every topic has title, summary and sections in both languages, same shape in en and am, no exclamation mark or emoji, links point at real topics, the wizard limits quoted in the help). The existing guards (`am-parity`, `tokens-contrast`, `no-raw-controls`) caught one empty Amharic string, now fixed.
+- Whole suites: portal type-check, portal vitest, portal and api lint, core-sdk vitest and the `packages/api` suite (95 files against a database built the way CI builds one: `roles.sql` + `migrate deploy`, 20 migrations) pass; `pnpm generate:api` leaves no diff; `verify-legacy-sweep.sh` is clean.
+- **Browser, run in headless Chrome (v153) on a portal started against a scratch database with seeded listings, two agencies and an individual:** 15 page, width and theme combinations (home, results, listing, agencies, help, safety in English and Amharic, badges, terms; 320 px light and dark, 1280 px) with axe-core 4.11 (WCAG 2 A/AA, 2.1, 2.2 AA and best-practice rules): **no horizontal overflow at 320 px and no violation on any of them**. The first run found five defects in components that existed before this phase, all fixed here: the inactive purpose tab was 4.44:1 (now `text-muted-foreground`), the property-type chip row scrolled sideways with no keyboard access, `ChoiceGroup` carried `aria-orientation` on a `role="group"` (now `role="toolbar"`), and the listing's map preview put interactive controls inside `role="img"` (now `inert`).
+
+### Open
+
+- **Lighthouse has not run.** No network here, so `lhci` could not be installed; the budgets and the workflow were edited and the config loads, but the first real run is on GitHub (manual trigger), and it will probably need the small fixes the workflow's own header predicts. The workflow's seed has no listings, so a bare run leaves out the detail, filtered and Amharic URLs.
+- **Keyboard paths and screen readers were not driven by hand.** Axe covers the mechanical rules; nobody tabbed through the Save-search dialog, the directory or the help pages, and no screen reader was used. The chat thread's `aria-live` region was already there and was not changed.
+- **Not checked in a browser:** the Save-search dialog's open state and the `/saved-searches` frequency select (rendered in no test and not clicked), Amharic on the other new pages (only `/am/help/safety` was loaded), and anything signed in. The scratch listings have no photos, so cards and the gallery were seen with their empty states only.
+- **Legal and language review.** The terms, the privacy policy and every Amharic string are drafts (see deviation 5 and `amharic_review.md`). The help page says "Then a moderator reviews it" without a time, because the 24 h moderation SLA is still S6.1's assumption to confirm.
+- **For S6.4:** the app has no alert-frequency picker, and its on/off switch rewrites `filters` without `alert_frequency`. **For S6.5:** the copy lint needs exceptions for `badges.explain.*` and `help.*` (deviation 7). **For S6.6:** the directory and help pages are in the sitemap; city landing pages, `Residence` JSON-LD and the closed-listing 410 are still to do.
+- **Other v1 words remain in `en.json`** in namespaces this phase did not touch (`appointments`, `account.showings`, ...), pinned in `legacy-sweep-pending.txt` for S7.3.
+
+### Scratch databases (port 55432, `gezalink:devpassword`)
+
+`gezalink_s63_ci` (a copy of the S6.2 CI-built database, plus seeded demo data for the browser run) and `gezalink_s63_test` (the same, clean, for the database tests). Run the database tests with `DATABASE_URL=postgresql://gezalink:devpassword@localhost:55432/gezalink_s63_test`.

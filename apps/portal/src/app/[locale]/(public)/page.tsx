@@ -2,7 +2,13 @@ import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import * as Sentry from '@sentry/nextjs';
 import { ShieldCheck, ArrowRight, Search, KeyRound, Home as HomeIcon } from 'lucide-react';
-import { getFeaturedListings, getHomeFacets, getLatestListings, getMarketplaceStats } from '@Gezalink/api/public/search';
+import {
+  getFeaturedListings,
+  getHomeFacets,
+  getLatestListings,
+  getMarketplaceStats,
+  getRecentlyReducedListings,
+} from '@Gezalink/api/public/search';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { Link } from '@/i18n/navigation';
 import { HeroSearch } from '@/components/marketplace/hero-search';
@@ -10,6 +16,7 @@ import { BrowseByType } from '@/components/marketplace/browse-by-type';
 import { PopularAreas } from '@/components/marketplace/popular-areas';
 import { ListPropertyBand } from '@/components/marketplace/list-property-band';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
+import { BadgesExplainer } from '@/components/marketplace/badges-explainer';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
 import { HeroShowcase, type HeroShowcaseImage } from '@/components/marketplace/hero-showcase';
 import { Reveal } from '@/components/marketplace/reveal';
@@ -57,7 +64,7 @@ export default async function HomePage({
   // whole landing page down with it (stats already return null on error).
   // S4.5: the shelf is the live Featured listings (a boost the owner bought, rotated by hour). While none is running it is the newest
   // listings under their own heading, so the label is always true and the page is not an empty box before the first boost is sold.
-  const [shelf, stats, facets] = await Promise.all([
+  const [shelf, stats, facets, reduced] = await Promise.all([
     getFeaturedListings(8)
       .then(async (items) =>
         items.length > 0 ? { kind: 'featured' as const, items } : { kind: 'latest' as const, items: await getLatestListings(8) },
@@ -68,6 +75,11 @@ export default async function HomePage({
       }),
     getMarketplaceStats(),
     getHomeFacets(),
+    // "Recently reduced" is a bonus shelf: a failed read leaves it out rather than taking the page down.
+    getRecentlyReducedListings(4).catch((error: unknown) => {
+      Sentry.captureException(error);
+      return [];
+    }),
   ]);
 
   const featured = shelf.items;
@@ -189,6 +201,20 @@ export default async function HomePage({
         </PageContainer>
       </section>
 
+      {reduced.length > 0 && (
+        <section aria-labelledby="home-reduced-title" className="border-t border-border pb-16 pt-12 lg:pb-24 lg:pt-16">
+          <PageContainer>
+            <div className="mb-8 flex items-end justify-between gap-4">
+              <div>
+                <h2 id="home-reduced-title" className="text-2xl font-bold heading-1 sm:text-3xl">{t('reducedTitle')}</h2>
+                <p className="mt-2 max-w-lg text-muted-foreground">{t('reducedSubtitle')}</p>
+              </div>
+            </div>
+            <PropertyGrid items={reduced} priorityCount={0} />
+          </PageContainer>
+        </section>
+      )}
+
       <BrowseByType
         counts={facets ? Object.fromEntries(facets.types.map((x) => [x.type, x.count])) : null}
       />
@@ -225,6 +251,22 @@ export default async function HomePage({
               })}
             </ol>
           </Reveal>
+        </PageContainer>
+      </section>
+
+      {/* ── What the badges mean (D17) ─────────────────────────────────────── */}
+      <section aria-labelledby="home-badges-title" className="py-16 lg:py-24">
+        <PageContainer>
+          <div className="max-w-2xl">
+            <h2 id="home-badges-title" className="text-2xl font-bold heading-1 sm:text-3xl">{t('badgesTitle')}</h2>
+            <p className="mt-2 text-muted-foreground">{t('badgesSubtitle')}</p>
+          </div>
+          <BadgesExplainer className="mt-10" />
+          <p className="mt-6 text-sm">
+            <Link href="/help/badges" className={cn(buttonVariants({ variant: 'brand-link', shape: 'pill' }), 'h-auto px-0 py-0')}>
+              {t('badgesLearnMore')} <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </p>
         </PageContainer>
       </section>
 

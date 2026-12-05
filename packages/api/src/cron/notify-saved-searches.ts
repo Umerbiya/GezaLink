@@ -1,4 +1,5 @@
 import { prisma } from '@Gezalink/database';
+import { alertFrequencyOf, isAlertDue, type SavedSearchAlertFields } from '@Gezalink/core-sdk/saved-searches';
 import { buildWhere, SearchFilters } from '../public/search';
 import { sendNotification } from '../notify-core';
 
@@ -7,6 +8,11 @@ import { sendNotification } from '../notify-core';
  * listings that match its stored filters AND were activated since the last alert
  * (or since the search was saved). If any, send `saved_search.alert` (S5.5: the
  * bell row and the push, unless the person switched them off) and advance `last_notified_at`.
+ *
+ * S6.3: a search carries how often it may alert (`alert_frequency` in its filters: instant, daily, weekly or off;
+ * `@Gezalink/core-sdk/saved-searches`). The job still runs hourly, so a daily or weekly search is skipped here until its gap has
+ * passed and nothing is counted: `last_notified_at` moves only when an alert is sent, so a search with no new match is checked again
+ * the next hour and alerts as soon as a match exists and the gap is over.
  *
  * The match set is computed with a direct `listing.count` over `buildWhere(...)`
  * (the same predicate the public search uses) rather than paging `searchListings`
@@ -20,15 +26,16 @@ export async function processSavedSearchesCron() {
 
   for (const search of savedSearches) {
     try {
-      const filters = (search.filters ?? {}) as SearchFilters & { notify?: boolean };
+      const filters = (search.filters ?? {}) as SearchFilters & SavedSearchAlertFields;
 
       // Parity with mobile (`saved-searches-repo`): the `notify` flag is folded
       // into the filters jsonb and defaults to on when absent. Honour an explicit
-      // opt-out.
-      if (filters.notify === false) continue;
+      // opt-out (`alertFrequencyOf` reads it as `off`), and the chosen frequency.
+      const frequency = alertFrequencyOf(filters);
 
       // New = activated after the last alert, or after the search was saved.
       const sinceDate = search.last_notified_at ?? search.created_at;
+      if (!isAlertDue(frequency, sinceDate, new Date())) continue;
 
       const newMatchCount = await prisma.listing.count({
         where: {

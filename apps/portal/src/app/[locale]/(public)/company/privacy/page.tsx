@@ -19,7 +19,7 @@ export async function generateMetadata({
   };
 }
 
-const LAST_UPDATED = '2026-07-23';
+const LAST_UPDATED = '2026-12-05';
 const LINK_CLASS =
   'rounded-sm font-medium text-brand-text underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -46,6 +46,10 @@ export default async function PrivacyPage({
       }),
     },
     { key: 'use', body: t('privacy.useBody') },
+    { key: 'messages', body: t('privacy.messagesBody') },
+    { key: 'documents', body: t('privacy.documentsBody') },
+    { key: 'sharing', body: t('privacy.sharingBody') },
+    { key: 'retention', body: t('privacy.retentionBody') },
     {
       key: 'rights',
       body: t.rich('privacy.rightsBody', {

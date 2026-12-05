@@ -28,9 +28,9 @@ export async function generateMetadata({
  */
 const GROUPS = [
   { id: 'browse', keys: ['faq1', 'faq4'] },
-  { id: 'verify', keys: ['faq2'] },
-  { id: 'contact', keys: ['faq3'] },
-  { id: 'owners', keys: ['faq5'] },
+  { id: 'verify', keys: ['faq2', 'faq6'] },
+  { id: 'contact', keys: ['faq3', 'faq7'] },
+  { id: 'owners', keys: ['faq5', 'faq8'] },
 ] as const;
 
 const FAQ_KEYS = GROUPS.flatMap((g) => g.keys);

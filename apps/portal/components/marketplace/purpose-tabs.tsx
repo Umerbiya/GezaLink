@@ -47,7 +47,8 @@ function PurposeTab({ value, children }: { value: PurposeTabValue; children: Rea
     <TabsTrigger
       value={value}
       className={cn(
-        'rounded-full px-4 text-sm',
+        // An inactive tab is `text-foreground/60` in the shared Tabs (4.44:1 on the muted track); the token is 4.5:1 or better.
+        'rounded-full px-4 text-sm text-muted-foreground',
         'data-active:bg-primary data-active:text-primary-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground',
       )}
     >
