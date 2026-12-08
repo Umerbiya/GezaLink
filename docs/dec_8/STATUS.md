@@ -5,13 +5,13 @@
 
 Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](AUDIT_REPORT.md) · prompts: [prompt.md](prompt.md)
 
-**Modules:** `███████████░░░░░░░░░░░░░░░░░░░` 4/11 (36%)
+**Modules:** `██████████████░░░░░░░░░░░░░░░░` 5/11 (45%)
 
-**Findings closed:** `██████████░░░░░░░░░░░░░░░░░░░░` 9/27 assigned to a module (33%). Not in any module: `PERF-002`.
+**Findings closed:** `████████████░░░░░░░░░░░░░░░░░░` 11/27 assigned to a module (41%). Not in any module: `PERF-002`.
 
 | Wave | Progress | Modules done |
 |---|---|---|
-| Wave 1: independent fixes (run in parallel) | `████████░░` 80% | 4/5 |
+| Wave 1: independent fixes (run in parallel) | `██████████` 100% | 5/5 |
 | Wave 2: legacy removal (in sequence) | `░░░░░░░░░░` 0% | 0/3 |
 | Wave 3: cross-app | `░░░░░░░░░░` 0% | 0/1 |
 | Gated: needs production evidence | `░░░░░░░░░░` 0% | 0/1 |
@@ -25,7 +25,7 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 | M2 | Outbox claims become leases | ✅ Done | none | GAP-001 | 2026-12-08 | `9353a3d` `a5adadb` | [file](modules/module_02_outbox_lease.md) |
 | M3 | Moderation console for reported chat messages | ✅ Done | none | GAP-002 | 2026-12-08 | `441b6f1` `b636762` | [file](modules/module_03_chat_report_console.md) |
 | M5 | Harden the remaining legacy admin actions | ✅ Done | none | BUG-005, BUG-006, BUG-007 | 2026-12-08 | `536c89d` `3c957a9` | [file](modules/module_05_admin_legacy_hardening.md) |
-| M6 | Make feature flags mean something | ⬜ Not started | none | GAP-003, DEAD-004 |  |  | [file](modules/module_06_feature_flags.md) |
+| M6 | Make feature flags mean something | ✅ Done | none | GAP-003, DEAD-004 | 2026-12-08 | `89f1df9` `03891f0` | [file](modules/module_06_feature_flags.md) |
 
 ## Wave 2: legacy removal (in sequence)
 
@@ -39,7 +39,7 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 
 | Module | Title | Status | Depends on | Resolves | Updated | Commits | Prompt |
 |---|---|---|---|---|---|---|---|
-| M9 | Page the app feed and bound the read endpoints | ⬜ Not started (waits for M6) | M1 ✅, M2 ✅, M3 ✅, M5 ✅, M6 | PERF-001, BUG-008 |  |  | [file](modules/module_09_feed_paging.md) |
+| M9 | Page the app feed and bound the read endpoints | ⬜ Not started | M1 ✅, M2 ✅, M3 ✅, M5 ✅, M6 ✅ | PERF-001, BUG-008 |  |  | [file](modules/module_09_feed_paging.md) |
 
 ## Gated: needs production evidence
 
