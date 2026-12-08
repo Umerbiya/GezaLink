@@ -11,7 +11,11 @@ const h = vi.hoisted(() => ({
   mark: vi.fn(),
 }));
 
-vi.mock('@Gezalink/api/ratelimit', () => ({ enforceRatelimit: async () => {} }));
+vi.mock('@Gezalink/api/ratelimit', () => ({
+  enforceRatelimit: async () => {},
+  // the real one (S7.1): the last X-Forwarded-For hop, the one the edge proxy appended
+  clientIpFrom: (xff: string | null | undefined, fallback = '127.0.0.1') => (xff ?? '').split(',').map((h) => h.trim()).filter(Boolean).pop() ?? fallback,
+}));
 vi.mock('@Gezalink/api/auth-server', () => ({
   auth: {
     api: {

@@ -1,33 +1,47 @@
 #!/usr/bin/env bash
 #
-# Phase 10 — the quarterly restore drill (docs/api/migration-to-rest-api.md
-# §13.4: "schedule a quarterly restore drill: restore last night's dump into a
-# scratch DB and run the Phase 1.6 row-count check. Write down the measured
-# RTO."). An untested backup is not a backup — this is what tests it.
+# The restore drill (Phase 10 §13.4, rewritten for v2 in S7.2). An untested backup is not a backup: this restores one into a
+# throwaway postgres:17 container, proves the restored database is usable the way the apps use it, and prints the measured RTO.
+# It never touches a running stack, and it only READS the source it compares against.
 #
-# Pulls the newest daily dump out of R2, restores it into a throwaway
-# `postgres:17` container (never the production stack — this script never
-# touches infra/docker-compose.prod.yml), runs the same row-count check
-# migrate-data.sh uses, and prints the elapsed time as
-# the measured RTO. The scratch container is removed either way.
+#   # the newest nightly dump from R2 (rclone configured through RCLONE_CONFIG_R2_* as in infra/env/backup.env):
+#   R2_BACKUP_BUCKET=gezalink-backups infra/scripts/restore-drill.sh
 #
-# Run from an operator's machine or the VPS host — NOT from inside the
-# `backup` container, which deliberately has no Docker socket (§13.6:
-# "Docker socket not exposed").
+#   # a dump file you already have (a pre-migration dump, or one taken for the drill):
+#   infra/scripts/restore-drill.sh --dump /opt/gezalink-backups/pre-v2-20261202T062114Z.dump
 #
-#   R2_BACKUP_BUCKET=gezalink-backups \
-#   RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
-#   RCLONE_CONFIG_R2_ACCESS_KEY_ID=... RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=... \
-#   RCLONE_CONFIG_R2_ENDPOINT=https://<account>.r2.cloudflarestorage.com \
-#     infra/scripts/restore-drill.sh
+#   # either, and compare every table's row count with a live database (read-only; on a live source a difference can be
+#   # drift since the dump, so differences are listed but only the structural checks decide pass or fail):
+#   infra/scripts/restore-drill.sh --dump x.dump --compare-url postgres://...
+#
+# Run it from an operator machine or the VPS host, not from the `backup` container (no Docker socket there, §13.6).
+#
+# What changed in S7.2 and why:
+#   - The restore keeps owners and privileges. `--no-owner --no-privileges` threw away the grants that row security, the column
+#     grants and the SECURITY DEFINER doors rest on; a database restored that way answers `permission denied` to the app (or,
+#     through service_role, ignores the money-table revokes of S7.1). Stand-in NOLOGIN roles are made for every role the dump names.
+#   - pg_restore runs inside the postgres:17 container, so the host's client version does not matter (the host's pg_dump is 16 and
+#     cannot read a 17 dump).
+#   - The check is the v2 schema's, not the Phase 0 v1 row-count snapshot: migrations recorded, the status guard, the doors, the
+#     security model (grants, row security, SECURITY DEFINER functions) and a read as `anon` and as `authenticated`.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-EXTRACTED="$REPO/infra/postgres/extracted"
 
-: "${R2_BACKUP_BUCKET:?e.g. gezalink-backups}"
-command -v rclone >/dev/null || { echo "rclone not found on PATH — install it or run this on the backup host" >&2; exit 1; }
+DUMP=""
+COMPARE_URL=""
+PORT="${DRILL_PORT:-55434}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dump) DUMP="$2"; shift 2 ;;
+    --compare-url) COMPARE_URL="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
 command -v docker >/dev/null || { echo "docker not found on PATH" >&2; exit 1; }
 
 CONTAINER="gezalink-restore-drill-$$"
@@ -36,52 +50,124 @@ trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; rm -rf "$WORKDIR"' EXIT
 
 start_ts=$(date +%s)
 
-latest="$(rclone lsf "r2:${R2_BACKUP_BUCKET}/daily/" | sort | tail -n 1)"
-[[ -n "$latest" ]] || { echo "no dump found in r2:${R2_BACKUP_BUCKET}/daily/" >&2; exit 1; }
-echo "→ restoring r2:${R2_BACKUP_BUCKET}/daily/${latest}"
-rclone copyto "r2:${R2_BACKUP_BUCKET}/daily/${latest}" "$WORKDIR/dump"
+if [[ -z "$DUMP" ]]; then
+  : "${R2_BACKUP_BUCKET:?set R2_BACKUP_BUCKET (and RCLONE_CONFIG_R2_*), or pass --dump FILE}"
+  command -v rclone >/dev/null || { echo "rclone not found on PATH: install it, or pass --dump FILE" >&2; exit 1; }
+  latest="$(rclone lsf "r2:${R2_BACKUP_BUCKET}/daily/" | sort | tail -n 1)"
+  [[ -n "$latest" ]] || { echo "no dump found in r2:${R2_BACKUP_BUCKET}/daily/" >&2; exit 1; }
+  echo "→ fetching r2:${R2_BACKUP_BUCKET}/daily/${latest}"
+  rclone copyto "r2:${R2_BACKUP_BUCKET}/daily/${latest}" "$WORKDIR/dump"
+  DUMP="$WORKDIR/dump"
+  LABEL="r2 daily/${latest}"
+else
+  [[ -f "$DUMP" ]] || { echo "no such dump: $DUMP" >&2; exit 1; }
+  LABEL="$DUMP"
+fi
+echo "→ dump: $LABEL ($(du -h "$DUMP" | cut -f1))"
 
-echo "→ starting a scratch postgres:17 (port 55434, discarded on exit)"
-docker run -d --name "$CONTAINER" \
-  -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=gezalink \
-  -p 127.0.0.1:55434:5432 postgres:17 >/dev/null
-for _ in $(seq 1 30); do
+echo "→ starting a scratch postgres:17 on 127.0.0.1:${PORT} (removed on exit)"
+docker run -d --name "$CONTAINER" -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=gezalink \
+  -p "127.0.0.1:${PORT}:5432" postgres:17 >/dev/null
+for _ in $(seq 1 60); do
   docker exec "$CONTAINER" pg_isready -U postgres -d gezalink >/dev/null 2>&1 && break
   sleep 1
 done
+sleep 2
+docker cp "$DUMP" "$CONTAINER:/tmp/drill.dump" >/dev/null
 
-DRILL_URL="postgres://postgres:drill@localhost:55434/gezalink"
-echo "→ pg_restore"
-pg_restore -d "$DRILL_URL" --no-owner --no-privileges -j 4 "$WORKDIR/dump" \
-  || echo "  (non-fatal warnings from pg_restore are normal — role/extension ownership isn't recreated in the scratch DB)"
+psqlc() { docker exec -i "$CONTAINER" psql -U postgres -d gezalink -X -q --no-psqlrc -v ON_ERROR_STOP=1 "$@"; }
+q() { docker exec -i "$CONTAINER" psql -U postgres -d gezalink -X -q --no-psqlrc -t -A -c "$1"; }
 
-echo "→ row-count check against infra/postgres/extracted/table-rowcounts.txt"
-q() { psql "$DRILL_URL" -X -q --no-psqlrc -t -A -c "$1"; }
-diffs=0
-while IFS='|' read -r t expected; do
-  [[ -z "$t" ]] && continue
-  got="$(q "select count(*) from public.\"$t\"" 2>/dev/null || echo "ERR")"
-  if [[ "$got" == "$expected" ]]; then
-    printf '   ok    %-34s %s\n' "$t" "$got"
-  else
-    printf '   DIFF  %-34s snapshot=%s restored=%s\n' "$t" "$expected" "$got"
-    diffs=$((diffs + 1))
+echo "→ roles: roles.sql, then a NOLOGIN stand-in for every other role the dump names"
+psqlc < "$REPO/infra/postgres/ci/roles.sql" >/dev/null
+docker exec "$CONTAINER" sh -c 'pg_restore --schema-only -f - /tmp/drill.dump' \
+  | grep -oE '(OWNER TO|GRANT [A-Z, ()_a-z"]+ TO|REVOKE [A-Z, ()_a-z"]+ FROM|ROLE) "?[a-z_][a-z0-9_]*"?' \
+  | grep -oE '"?[a-z_][a-z0-9_]*"?$' | tr -d '"' | sort -u > "$WORKDIR/roles.txt" || true
+while read -r role; do
+  [[ -z "$role" || "$role" == "postgres" || "$role" == "public" ]] && continue
+  psqlc -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE \"${role}\" NOLOGIN; END IF; END \$\$;" >/dev/null </dev/null
+done < "$WORKDIR/roles.txt"
+echo "   $(wc -l < "$WORKDIR/roles.txt") role name(s) in the dump"
+
+echo "→ pg_restore (owners and privileges kept)"
+restore_start=$(date +%s)
+# roles.sql already made the `auth` schema and its functions; the dump's copies of those are the only expected errors.
+if ! docker exec "$CONTAINER" pg_restore -U postgres -d gezalink -j 4 /tmp/drill.dump > "$WORKDIR/restore.log" 2>&1; then
+  grep -E '^pg_restore: (error|warning)' "$WORKDIR/restore.log" | grep -vE 'schema "auth" already exists|function "(uid|jwt|role|email)" already exists|errors ignored on restore' > "$WORKDIR/restore-errors.log" || true
+  if [[ -s "$WORKDIR/restore-errors.log" ]]; then
+    echo "   pg_restore reported errors other than the expected auth-shim ones:" >&2
+    head -20 "$WORKDIR/restore-errors.log" >&2
+    exit 1
   fi
-done < "$EXTRACTED/table-rowcounts.txt"
+  echo "   (only the expected errors: the auth shim roles.sql already created)"
+fi
+restore_s=$(( $(date +%s) - restore_start ))
+psqlc -c "ANALYZE" >/dev/null
 
-end_ts=$(date +%s)
-elapsed=$((end_ts - start_ts))
+fail=0
+check() { # check <label> <sql returning t/f>
+  local got; got="$(q "$2" 2>&1 || true)"
+  if [[ "$got" == "t" ]]; then printf '   ok    %s\n' "$1"; else printf '   FAIL  %s (%s)\n' "$1" "$got"; fail=$((fail + 1)); fi
+}
 
-echo
-echo "→ measured RTO for this drill: ${elapsed}s (dump: ${latest})"
-if [[ "$diffs" -eq 0 ]]; then
-  echo "→ PASS — restored row counts match the Phase 0 snapshot on every table."
-  echo "  NOTE: the snapshot is a point-in-time baseline, not live — a DIFF here"
-  echo "  only means drift since extraction, not necessarily a bad dump. Cross-"
-  echo "  check against live counts before treating a DIFF as a backup failure."
+echo "→ structural checks"
+repo_migrations=$(find "$REPO/packages/database/prisma/migrations" -mindepth 1 -maxdepth 1 -type d | wc -l)
+applied=$(q "SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL")
+latest_mig=$(q "SELECT migration_name FROM public._prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name DESC LIMIT 1")
+echo "   info  migrations recorded: ${applied} (this checkout has ${repo_migrations} in migrations/), newest ${latest_mig}"
+check "no failed or half-applied migration" "SELECT NOT EXISTS (SELECT 1 FROM public._prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL)"
+check "status guard: every guarded entity in enforce" "SELECT count(*) > 0 AND bool_and(mode = 'enforce') FROM public.workflow_guard_mode"
+check "status guard: the trigger is on listings" "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.listings'::regclass AND tgname = 'trg_listing_transition_guard')"
+check "the doors exist (_move_listing, _transition_listing, _move_order, _send_message)" "SELECT count(DISTINCT proname) = 4 FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('_move_listing', '_transition_listing', '_move_order', '_send_message')"
+check "SECURITY DEFINER functions restored (at least 43)" "SELECT count(*) >= 43 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef"
+check "row security on profiles, listings, messages, orders" "SELECT bool_and(relrowsecurity) FROM pg_class WHERE oid IN ('public.profiles'::regclass, 'public.listings'::regclass, 'public.messages'::regclass, 'public.orders'::regclass)"
+check "grants kept: authenticated may run _send_message" "SELECT has_function_privilege('authenticated', 'public._send_message(uuid,text,text[],uuid)', 'EXECUTE')"
+check "grants kept: anon reads mobile_listings, not profiles" "SELECT has_table_privilege('anon', 'public.mobile_listings', 'SELECT') AND NOT has_table_privilege('anon', 'public.profiles', 'SELECT')"
+check "S7.1 money revokes kept: service_role cannot UPDATE orders" "SELECT NOT has_table_privilege('service_role', 'public.orders', 'UPDATE')"
+check "listing_events partitions attached" "SELECT count(*) >= 2 FROM pg_inherits WHERE inhparent = 'public.listing_events'::regclass"
+as_role_ok() { # as_role_ok <label> <role> <claims json> <sql returning t/f>
+  local got
+  got="$(printf "BEGIN;\nSET LOCAL ROLE %s;\nSELECT set_config('request.jwt.claims', '%s', true);\n\\pset tuples_only on\n%s;\nROLLBACK;\n" "$2" "$3" "$4" \
+    | docker exec -i "$CONTAINER" psql -U postgres -d gezalink -X -q --no-psqlrc -A 2>&1 | tail -n 1)"
+  if [[ "$got" == "t" ]]; then printf '   ok    %s\n' "$1"; else printf '   FAIL  %s (%s)\n' "$1" "$got"; fail=$((fail + 1)); fi
+}
+as_role_ok "a read as anon works (mobile_listings)" anon '{}' "SELECT count(*) >= 0 FROM public.mobile_listings"
+some_user="$(q "SELECT id FROM public.profiles WHERE role = 'user' AND status = 'active' LIMIT 1")"
+if [[ -n "$some_user" ]]; then
+  as_role_ok "a read as authenticated works (current_actor)" authenticated "{\"sub\":\"${some_user}\",\"role\":\"authenticated\"}" "SELECT (SELECT count(*) FROM public.current_actor()) = 1"
+fi
+if [[ "$(q "SELECT to_regnamespace('archive_v1') IS NOT NULL")" == "t" ]]; then
+  check "archive_v1 restored with its manifest" "SELECT count(*) > 0 FROM archive_v1._manifest"
 else
-  echo "→ $diffs table(s) differ from the snapshot — investigate before trusting this backup." >&2
+  echo "   info  no archive_v1 schema in this dump (expected for a database built from the v2 baseline)"
 fi
 
-echo "Record this run's elapsed time in the backup runbook (§13.4)."
-exit $diffs
+echo "→ row counts (public and archive_v1)"
+count_sql="SELECT n.nspname || '.' || c.relname, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND n.nspname IN ('public', 'archive_v1') ORDER BY 1"
+q "$count_sql" | tr '|' ' ' > "$WORKDIR/restored-counts.txt"
+tables=$(wc -l < "$WORKDIR/restored-counts.txt")
+rows=$(awk '{s += $2} END {print s + 0}' "$WORKDIR/restored-counts.txt")
+echo "   ${tables} tables, ${rows} rows restored"
+if [[ -n "$COMPARE_URL" ]]; then
+  docker run --rm --network host postgres:17 psql "$COMPARE_URL" -X -q -t -A -c "BEGIN READ ONLY; $count_sql; COMMIT;" | grep -v '^\(BEGIN\|COMMIT\)$' | tr '|' ' ' > "$WORKDIR/source-counts.txt"
+  diffs=$(diff <(sort "$WORKDIR/source-counts.txt") <(sort "$WORKDIR/restored-counts.txt") | grep -c '^[<>]' || true)
+  if [[ "$diffs" -eq 0 ]]; then
+    echo "   ok    every table's count equals the source"
+  else
+    echo "   DIFF  ${diffs} line(s) differ from the source (on a live source this can be drift since the dump):"
+    diff <(sort "$WORKDIR/source-counts.txt") <(sort "$WORKDIR/restored-counts.txt") | grep '^[<>]' | head -20 | sed 's/^/         /'
+  fi
+fi
+
+elapsed=$(( $(date +%s) - start_ts ))
+echo
+echo "→ measured RTO for this drill: ${elapsed}s (pg_restore ${restore_s}s), dump: ${LABEL}"
+if [[ "$fail" -eq 0 ]]; then
+  echo "→ PASS: the restored database is structurally the one the apps expect."
+else
+  echo "→ ${fail} structural check(s) FAILED: do not trust this backup until they are explained." >&2
+fi
+echo "Record the run (date, dump, RTO, result) in docs/ops/backups.md."
+exit "$fail"

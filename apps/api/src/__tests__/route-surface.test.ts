@@ -339,6 +339,40 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     });
     expect(res2.statusCode).toBe(200);
   });
+
+  // S7.2: every call leaves a cron_runs row (ok, failed, or skipped when the lock was held), and GET /internal/cron/health reads them.
+  it('records each run in cron_runs, the skipped one included', async () => {
+    const { prisma } = await import('@Gezalink/database');
+    const since = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_try_advisory_lock(2001)`;
+      try {
+        const skipped = await app.inject({ method: 'POST', url: '/internal/cron/listing-lifecycle', headers: { 'x-cron-secret': process.env.CRON_SECRET! } });
+        expect(skipped.statusCode).toBe(429);
+      } finally {
+        await tx.$executeRaw`SELECT pg_advisory_unlock(2001)`;
+      }
+    });
+    const ran = await app.inject({ method: 'POST', url: '/internal/cron/listing-lifecycle', headers: { 'x-cron-secret': process.env.CRON_SECRET! } });
+    expect(ran.statusCode).toBe(200);
+
+    const rows = await prisma.$queryRaw<Array<{ outcome: string }>>`
+      SELECT outcome FROM public.cron_runs WHERE job = 'listing-lifecycle' AND started_at >= ${since} ORDER BY started_at`;
+    expect(rows.map((r) => r.outcome)).toEqual(['skipped', 'ok']);
+  });
+
+  it('reports cron health with the cron secret only', async () => {
+    expect((await app.inject({ method: 'GET', url: '/internal/cron/health' })).statusCode).toBe(401);
+    const res = await app.inject({ method: 'GET', url: '/internal/cron/health', headers: { 'x-cron-secret': process.env.CRON_SECRET! } });
+    expect(res.statusCode).toBe(200);
+    const report = res.json().data;
+    expect(typeof report.healthy).toBe('boolean');
+    const { CRON_JOB_NAMES } = await import('../routes/internal/index.ts');
+    expect(report.jobs.map((j: { job: string }) => j.job).sort()).toEqual([...CRON_JOB_NAMES].sort());
+    const lifecycle = report.jobs.find((j: { job: string }) => j.job === 'listing-lifecycle');
+    expect(lifecycle.status).toBe('ok');
+    expect(lifecycle.last_ok_at).not.toBeNull();
+  });
 });
 
 /**

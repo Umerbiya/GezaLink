@@ -2,8 +2,7 @@ import 'server-only';
 import { prisma } from '@Gezalink/database';
 
 import { LISTING_DISCOVERABLE } from '../listing-visibility';
-import { loadCardBadges } from './listing-badges';
-import { buildOrderBy, SEARCH_SELECT, serialize, type SearchListingResult } from './search';
+import { buildOrderBy, SEARCH_SELECT, serializeCards, type SearchListingResult } from './search';
 
 // Not a 'use server' module: plain reads the public pages call on the server (S3.5).
 //
@@ -83,9 +82,8 @@ export async function getListerListings(profileId: string, page = 1): Promise<Li
     }),
     prisma.listing.count({ where }),
   ]);
-  const badges = await loadCardBadges(rows.map((r) => r.id));
   return {
-    items: rows.map((r) => serialize(r, badges.get(r.id))),
+    items: await serializeCards(rows),
     total,
     page: safePage,
     page_count: Math.max(1, Math.ceil(total / LISTER_PAGE_SIZE)),

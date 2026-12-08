@@ -13,6 +13,8 @@ export type Env = {
   cronSecret: string;
   requestTimeoutMs: number;
   logLevel: string;
+  /** S7.2: where cron health alerts are POSTed as `{ "text": ... }` (a Slack, Mattermost or Discord-style incoming webhook). Optional: without it alerts are log lines only. */
+  alertWebhookUrl: string | null;
 };
 
 const FATAL: Array<[string, string]> = [
@@ -43,5 +45,6 @@ export function loadEnv(): Env {
     cronSecret: process.env.CRON_SECRET!,
     requestTimeoutMs: Number(process.env.SCHEDULER_REQUEST_TIMEOUT_MS ?? 30_000),
     logLevel: process.env.LOG_LEVEL ?? 'info',
+    alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || null,
   };
 }

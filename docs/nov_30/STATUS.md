@@ -106,7 +106,7 @@
 | Phase | Title | Status | Updated | Commits |
 |---|---|---|---|---|
 | S7.1 | Security review | ✅ Done | 2026-12-08 | `2f62f24` `0afe48e` |
-| S7.2 | Performance and reliability | ⬜ Not started |  |  |
+| S7.2 | Performance and reliability | 🟡 In progress | 2026-12-08 | `0db5f50` |
 | S7.3 | Remove compatibility shims | ⬜ Not started |  |  |
 | S7.4 | Store releases and communication | ⬜ Not started |  |  |
 | S7.5 | Switch on monetization (D19) | ⬜ Not started |  |  |

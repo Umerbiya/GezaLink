@@ -13,11 +13,49 @@ function apiCronJobNames(): string[] {
     new URL('../../../api/src/routes/internal/index.ts', import.meta.url),
     'utf8',
   );
-  const body = source.slice(source.indexOf('const CRON_JOBS'), source.indexOf('\n};\n'));
+  const start = source.indexOf('const CRON_JOBS');
+  const body = source.slice(start, source.indexOf('\n};\n', start));
   return [...body.matchAll(/^ {2}(?:'([\w-]+)'|(\w+)):\s*\{/gm)].map((m) => m[1] ?? m[2]);
 }
 
+/** S7.2: each job's `maxGapMinutes` in apps/api's CRON_JOBS, read as text like the names above. */
+function apiMaxGaps(): Record<string, number> {
+  const source = readFileSync(new URL('../../../api/src/routes/internal/index.ts', import.meta.url), 'utf8');
+  const start = source.indexOf('const CRON_JOBS');
+  const body = source.slice(start, source.indexOf('\n};\n', start));
+  const out: Record<string, number> = {};
+  for (const m of body.matchAll(/^ {2}(?:'([\w-]+)'|(\w+)):\s*\{\n\s*lockId: \d+,\n\s*maxGapMinutes: (\d+),/gm)) {
+    out[m[1] ?? m[2]] = Number(m[3]);
+  }
+  return out;
+}
+
+/** The longest wait between two firings of a cron expression of the shapes SCHEDULE uses, in minutes. */
+function intervalMinutes(expr: string): number {
+  const [minute, hour] = expr.split(' ');
+  if (hour !== '*') return 24 * 60;
+  if (minute === '*') return 1;
+  const step = minute.match(/\/(\d+)$/);
+  if (step) return Number(step[1]);
+  const marks = minute.split(',').map(Number).sort((a, b) => a - b);
+  if (marks.length === 1) return 60;
+  return Math.max(...marks.map((m, i) => (i === 0 ? m + 60 - marks[marks.length - 1] : m - marks[i - 1])));
+}
+
 describe('schedule', () => {
+  it('gives every job a cron-health gap that one late run cannot trip (S7.2)', () => {
+    const gaps = apiMaxGaps();
+    expect(Object.keys(gaps).sort()).toEqual([...SCHEDULED_JOB_NAMES].sort());
+    for (const entry of SCHEDULE) {
+      for (const t of entry.targets) {
+        if (t.kind !== 'job') continue;
+        // two intervals, or (daily jobs) one interval plus an hour: one missed day alerts, a slow run does not
+        const every = intervalMinutes(entry.cron);
+        expect(gaps[t.job], t.job).toBeGreaterThanOrEqual(Math.min(2 * every, every + 60));
+      }
+    }
+  });
+
   it('dispatches every job apps/api serves, and no others', () => {
     const apiJobs = apiCronJobNames();
     expect(new Set(SCHEDULED_JOB_NAMES)).toEqual(new Set(apiJobs));

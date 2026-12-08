@@ -22,7 +22,8 @@
 
 import cron from 'node-cron';
 
-import { dispatch } from './dispatch.ts';
+import { HEALTH_CRON, planAlerts, type AlertState } from './alerts.ts';
+import { dispatch, fetchHealth, postAlert } from './dispatch.ts';
 import { loadEnv } from './env.ts';
 import { SCHEDULE } from './schedule.ts';
 
@@ -56,9 +57,24 @@ const tasks = SCHEDULE.map((entry) =>
   cron.schedule(entry.cron, () => void runEntry(entry.cron), { name: entry.cron }),
 );
 
+// v2 S7.2: cron health alerts. The state lives in this process: a restart forgets what it already reported, so a problem that
+// persists across a restart alerts once more, which errs on the side of telling someone.
+let alertState: AlertState = new Map();
+async function checkHealth(): Promise<void> {
+  const { report, error } = await fetchHealth(env);
+  const planned = planAlerts(alertState, report, Date.now(), error);
+  alertState = planned.state;
+  for (const alert of planned.alerts) {
+    const delivered = await postAlert(env, alert.text);
+    log(alert.level, alert.level === 'error' ? 'cron health alert' : 'cron health recovered', { subject: alert.subject, text: alert.text, delivered });
+  }
+}
+tasks.push(cron.schedule(HEALTH_CRON, () => void checkHealth(), { name: 'cron-health' }));
+
 log('info', 'scheduler started', {
   apiBaseUrl: env.apiBaseUrl,
   entries: SCHEDULE.length,
+  alertWebhook: env.alertWebhookUrl ? 'set' : 'unset (alerts are log lines only)',
   jobs: SCHEDULE.flatMap((e) => e.targets.map((t) => (t.kind === 'job' ? t.job : 'jobs/drain'))),
 });
 

@@ -116,9 +116,8 @@ export const SEARCH_SELECT = {
     orderBy: { created_at: 'asc' as const },
     take: 6, // cover + up to 5 more for the card carousel (L3)
   },
-  _count: {
-    select: { media: true },
-  },
+  // No `_count: { media }` here (S7.2): Prisma joins it as a count of EVERY listing's media before the sort and the limit, which
+  // turned a 25-row page into a scan of the whole media table. `image_count` comes from `loadMediaCounts`, over the page's ids.
   property_metadata: {
     select: {
       bedrooms: true,
@@ -132,7 +131,7 @@ export const SEARCH_SELECT = {
 
 type RawSearchListing = Prisma.ListingGetPayload<{ select: typeof SEARCH_SELECT }>;
 
-export function serialize(raw: RawSearchListing, badges: CardBadges = NO_BADGES): SearchListingResult {
+export function serialize(raw: RawSearchListing, badges: CardBadges = NO_BADGES, mediaCount: number = raw.media.length): SearchListingResult {
   return {
     id: raw.id,
     title: raw.title,
@@ -147,7 +146,7 @@ export function serialize(raw: RawSearchListing, badges: CardBadges = NO_BADGES)
     city_name: raw.sub_city.city.name,
     primary_image_url: raw.media[0]?.watermarked_url ?? null,
     image_urls: raw.media.map((m) => m.watermarked_url).filter((u): u is string => Boolean(u)),
-    image_count: raw._count.media,
+    image_count: mediaCount,
     bedrooms: raw.property_metadata?.bedrooms ?? 0,
     bathrooms: raw.property_metadata?.bathrooms ?? 0,
     kitchens: raw.property_metadata?.kitchens ?? null,
@@ -156,6 +155,23 @@ export function serialize(raw: RawSearchListing, badges: CardBadges = NO_BADGES)
     activated_at: raw.activated_at?.toISOString() ?? null,
     status: raw.status,
   };
+}
+
+/** Every media row of each listing on a page of cards (what `image_count` says): one grouped read over the page's ids. */
+export async function loadMediaCounts(ids: readonly string[], db: Pick<SearchDb, '$queryRaw'> = prisma): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (ids.length === 0) return out;
+  const rows = await db.$queryRaw<{ id: string; n: number }[]>`
+    SELECT listing_id::text AS id, count(*)::integer AS n FROM public.listing_media WHERE listing_id = ANY(${ids as string[]}::uuid[]) GROUP BY listing_id`;
+  for (const r of rows) out.set(r.id, Number(r.n));
+  return out;
+}
+
+/** A page of card rows as the cards: the badges and the media counts in two reads over the page's ids, run together. */
+export async function serializeCards<T extends RawSearchListing>(rows: readonly T[], db: Pick<SearchDb, '$queryRaw'> = prisma): Promise<SearchListingResult[]> {
+  const ids = rows.map((r) => r.id);
+  const [badges, counts] = await Promise.all([loadCardBadges(ids, db), loadMediaCounts(ids, db)]);
+  return rows.map((r) => serialize(r, badges.get(r.id), counts.get(r.id) ?? 0));
 }
 
 // ============================================================================
@@ -341,10 +357,10 @@ export async function runSearch(db: SearchDb, filters: SearchFilters, cursor?: s
 
   const hasMore = organicRows.length > PAGE_SIZE;
   const pageItems = hasMore ? organicRows.slice(0, PAGE_SIZE) : organicRows;
-  const badges = await loadCardBadges([...premiumRows, ...pageItems].map((r) => r.id), db);
+  const cards = await serializeCards([...premiumRows, ...pageItems], db);
   return {
-    items: pageItems.map((r) => serialize(r, badges.get(r.id))),
-    premium: premiumRows.map((r) => serialize(r, badges.get(r.id))),
+    items: cards.slice(premiumRows.length),
+    premium: cards.slice(0, premiumRows.length),
     nextCursor: hasMore ? encodeCursor({ after: pageItems[pageItems.length - 1].id, exclude: stripIds }) : null,
     total,
   };
@@ -468,8 +484,7 @@ export async function runFeatured(
   const rows = await db.listing.findMany({ where: { id: { in: picked } }, select: SEARCH_SELECT });
   const byId = new Map(rows.map((r) => [r.id, r]));
   const ordered = picked.flatMap((id) => byId.get(id) ?? []);
-  const badges = await loadCardBadges(ordered.map((r) => r.id), db);
-  return ordered.map((r) => serialize(r, badges.get(r.id)));
+  return serializeCards(ordered, db);
 }
 
 /**
@@ -483,8 +498,7 @@ export async function getLatestListings(limit = 8): Promise<SearchListingResult[
     orderBy: organicOrderBy('newest'),
     take: limit,
   });
-  const badges = await loadCardBadges(rows.map((r) => r.id));
-  return rows.map((r) => serialize(r, badges.get(r.id)));
+  return serializeCards(rows);
 }
 
 /**
@@ -507,8 +521,7 @@ export async function getRecentlyReducedListings(limit = 8, db: SearchDb = prism
   });
   const byId = new Map(rows.map((r) => [r.id, r]));
   const ordered = ids.flatMap((r) => byId.get(r.id) ?? []);
-  const badges = await loadCardBadges(ordered.map((r) => r.id), db);
-  return ordered.map((r) => serialize(r, badges.get(r.id)));
+  return serializeCards(ordered, db);
 }
 
 // ============================================================================

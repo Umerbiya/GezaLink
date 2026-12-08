@@ -2316,6 +2316,21 @@ model ListingEvent {
   @@schema("public")
 }
 
+/// One row per scheduled cron run (S7.2): `ok`, `failed` (the job threw) or `skipped` (its advisory lock was held). Written by apps/api's
+/// POST /internal/cron/:job after the run; read by GET /internal/cron/health, which the scheduler polls for its alerts. service_role only.
+model CronRun {
+  id          BigInt   @id @default(autoincrement())
+  job         String
+  started_at  DateTime @db.Timestamptz(6)
+  finished_at DateTime @db.Timestamptz(6)
+  outcome     String
+  error       String?
+
+  @@index([job, started_at(sort: Desc)], map: "cron_runs_job_started_idx")
+  @@map("cron_runs")
+  @@schema("public")
+}
+
 /// Per listing, per Addis Ababa day and source. Rebuilt for the last days by `_stats_rollup` (cron `stats-rollup`).
 model ListingDailyStats {
   listing_id    String             @db.Uuid

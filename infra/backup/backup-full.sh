@@ -16,8 +16,13 @@ dom="$(date -u +%d)"
 
 dump_file="/tmp/gezalink-${stamp}.dump"
 
-log "dumping public + auth schemas from \$BACKUP_DATABASE_URL"
-pg_dump -Fc --schema=public --schema=auth "$BACKUP_DATABASE_URL" -f "$dump_file"
+# The whole database, not a schema list (v2 S7.2). The Phase 10 dump named `public` and `auth`, which was the
+# whole schema then; v2 S2.2 added `archive_v1` (the read-only v1 archive, kept on purpose and read by S4.1's
+# migration), and a schema list silently leaves out whatever is added next. Roles are cluster objects and are
+# never in a dump: infra/postgres/ci/roles.sql and provision-selfhost-db.sh create them, and restore-drill.sh
+# makes stand-ins for every role the dump names so its grants restore.
+log "dumping the whole database from \$BACKUP_DATABASE_URL"
+pg_dump -Fc "$BACKUP_DATABASE_URL" -f "$dump_file"
 
 log "uploading to r2:${R2_BACKUP_BUCKET}/daily/"
 rclone copyto "$dump_file" "r2:${R2_BACKUP_BUCKET}/daily/gezalink-${stamp}.dump"

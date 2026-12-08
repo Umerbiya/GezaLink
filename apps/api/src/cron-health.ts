@@ -1,0 +1,125 @@
+/**
+ * Cron health (v2 S7.2): is every scheduled job still running, and running well?
+ *
+ * `POST /internal/cron/:job` writes one `cron_runs` row per call (`ok`, `failed`, `skipped` when its advisory lock was held), and
+ * `GET /internal/cron/health` reads them back through `evaluateCronHealth`. The scheduler polls that route and alerts (see
+ * `apps/scheduler/src/alerts.ts`); nothing here sends anything.
+ *
+ * A job is unhealthy when it is:
+ *   - `stale`: no successful run within its `maxGapMinutes` (about two schedule intervals plus slack), counted from the later of its
+ *     last success and the moment the log began, so a fresh deploy does not alert before a daily job has had its first chance;
+ *   - `failing`: its latest run that was not skipped threw;
+ *   - `stuck`: its advisory lock has been held longer than STUCK_LOCK_MINUTES, or its last STUCK_SKIP_STREAK runs were all skipped (the
+ *     lock is held and nothing finishes).
+ * The outbox is checked the same way: work that waited longer than OUTBOX_MAX_WAIT_MINUTES means the drain is not keeping up.
+ */
+
+export const STUCK_LOCK_MINUTES = 15;
+export const STUCK_SKIP_STREAK = 3;
+export const OUTBOX_MAX_WAIT_MINUTES = 30;
+/** How long `cron_runs` keeps a row. The health read prunes older ones. */
+export const CRON_RUNS_KEEP_DAYS = 30;
+
+export type CronRunOutcome = 'ok' | 'failed' | 'skipped';
+export type CronRunRow = { job: string; started_at: Date; outcome: CronRunOutcome; error: string | null };
+export type HeldLock = { lock_id: number; held_since: Date };
+
+export type JobStatus = 'ok' | 'stale' | 'failing' | 'stuck';
+export type JobHealth = {
+  job: string;
+  status: JobStatus;
+  last_ok_at: string | null;
+  last_run_at: string | null;
+  last_error: string | null;
+  /** Failed runs in a row, newest first, skipped runs not counted either way. */
+  consecutive_failures: number;
+  /** Skipped runs in a row, newest first. */
+  consecutive_skips: number;
+  lock_held_minutes: number | null;
+  max_gap_minutes: number;
+};
+
+export type CronHealthReport = {
+  healthy: boolean;
+  checked_at: string;
+  /** When `cron_runs` has its first row (in the window read); `null` when it has none yet. */
+  log_since: string | null;
+  jobs: JobHealth[];
+  outbox: { oldest_pending_at: string | null; waiting_minutes: number | null; healthy: boolean };
+};
+
+export type CronHealthInput = {
+  jobs: ReadonlyArray<{ job: string; lockId: number; maxGapMinutes: number }>;
+  /** The recent runs of every job, any order. */
+  runs: readonly CronRunRow[];
+  locks: readonly HeldLock[];
+  logSince: Date | null;
+  oldestPendingOutbox: Date | null;
+  now: Date;
+};
+
+const minutesBetween = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 60_000;
+
+export function evaluateCronHealth(input: CronHealthInput): CronHealthReport {
+  const { now } = input;
+  const byJob = new Map<string, CronRunRow[]>();
+  for (const run of input.runs) {
+    const list = byJob.get(run.job) ?? [];
+    list.push(run);
+    byJob.set(run.job, list);
+  }
+
+  const jobs = input.jobs.map(({ job, lockId, maxGapMinutes }): JobHealth => {
+    const runs = (byJob.get(job) ?? []).slice().sort((a, b) => b.started_at.getTime() - a.started_at.getTime());
+    const lastOk = runs.find((r) => r.outcome === 'ok') ?? null;
+    const lastRun = runs[0] ?? null;
+
+    let consecutiveSkips = 0;
+    while (consecutiveSkips < runs.length && runs[consecutiveSkips].outcome === 'skipped') consecutiveSkips++;
+    const attempted = runs.filter((r) => r.outcome !== 'skipped');
+    let consecutiveFailures = 0;
+    while (consecutiveFailures < attempted.length && attempted[consecutiveFailures].outcome === 'failed') consecutiveFailures++;
+    const lastError = attempted[0]?.outcome === 'failed' ? attempted[0].error : null;
+
+    const lock = input.locks.find((l) => l.lock_id === lockId) ?? null;
+    const lockHeldMinutes = lock ? Math.floor(minutesBetween(lock.held_since, now)) : null;
+
+    // The clock for "stale" starts at the last success, or at the start of the log if the job has none in it yet.
+    const clockFrom = lastOk?.started_at ?? input.logSince;
+    const stale = clockFrom !== null && minutesBetween(clockFrom, now) > maxGapMinutes;
+
+    let status: JobStatus = 'ok';
+    if ((lockHeldMinutes !== null && lockHeldMinutes > STUCK_LOCK_MINUTES) || consecutiveSkips >= STUCK_SKIP_STREAK) status = 'stuck';
+    else if (consecutiveFailures > 0) status = 'failing';
+    else if (stale) status = 'stale';
+
+    return {
+      job,
+      status,
+      last_ok_at: lastOk?.started_at.toISOString() ?? null,
+      last_run_at: lastRun?.started_at.toISOString() ?? null,
+      last_error: lastError,
+      consecutive_failures: consecutiveFailures,
+      consecutive_skips: consecutiveSkips,
+      lock_held_minutes: lockHeldMinutes,
+      max_gap_minutes: maxGapMinutes,
+    };
+  });
+
+  const waiting = input.oldestPendingOutbox ? Math.floor(minutesBetween(input.oldestPendingOutbox, now)) : null;
+  const outboxHealthy = waiting === null || waiting <= OUTBOX_MAX_WAIT_MINUTES;
+
+  return {
+    healthy: outboxHealthy && jobs.every((j) => j.status === 'ok'),
+    checked_at: now.toISOString(),
+    log_since: input.logSince?.toISOString() ?? null,
+    jobs,
+    outbox: { oldest_pending_at: input.oldestPendingOutbox?.toISOString() ?? null, waiting_minutes: waiting, healthy: outboxHealthy },
+  };
+}
+
+/** A run's error as stored: the message only, one line, at most 500 characters (the column's CHECK). */
+export function cronErrorText(error: unknown): string {
+  const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return text.replace(/\s+/g, ' ').trim().slice(0, 500);
+}

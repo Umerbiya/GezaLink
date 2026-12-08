@@ -18,7 +18,7 @@
  * ---------------------------------------------------------------------------
  * Two things carried over from those portal routes
  * ---------------------------------------------------------------------------
- * - **The advisory lock.** Every job takes a distinct `pg_try_advisory_lock(<id>)`
+ * - **The advisory lock.** Every job takes a distinct `pg_try_advisory_xact_lock(<id>)` (S7.2; a session lock until then)
  *   and returns 429 if it cannot. That is what makes a double-fire safe. The ids
  *   were originally copied from the portal routes; with those gone they are just
  *   this file's own constants. Keep them distinct per job.
@@ -38,6 +38,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
 
 import { INTERNAL_ERROR } from '../../errors.ts';
+import { CRON_RUNS_KEEP_DAYS, cronErrorText, evaluateCronHealth, type CronRunOutcome, type CronRunRow, type HeldLock } from '../../cron-health.ts';
 
 /**
  * Job name → { advisory lock id, the `@Gezalink/api/cron/*` entry point }.
@@ -58,11 +59,21 @@ import { INTERNAL_ERROR } from '../../errors.ts';
  * silently, until `docs/api/phase-9-findings.md` §0.1 caught it with a real
  * request instead of the auth-only assertions `route-surface.test.ts` had.
  */
-type CronJob = { lockId: number; load: () => Promise<() => Promise<unknown>> };
+type CronJob = {
+  lockId: number;
+  /**
+   * S7.2: the longest wait between two successful runs before GET /internal/cron/health calls the job `stale`. About two of its
+   * schedule's intervals (apps/scheduler/src/schedule.ts) plus slack: 20 for every five minutes, 45 for every fifteen, 130 for
+   * hourly, and 1500 (25 hours: one missed day) for daily. `schedule.test.ts` holds each to at least min(2 intervals, interval + 1 h).
+   */
+  maxGapMinutes: number;
+  load: () => Promise<() => Promise<unknown>>;
+};
 
 const CRON_JOBS: Record<string, CronJob> = {
   'listing-lifecycle': {
     lockId: 2001,
+    maxGapMinutes: 1500,
     load: async () => (await import('@Gezalink/api/cron/listing-lifecycle')).processListingLifecycleCron,
   },
   // 2005 was `sla-breach`, deleted in Phase 2.9 (the intake SLA is derived at read
@@ -70,61 +81,72 @@ const CRON_JOBS: Record<string, CronJob> = {
   // portal's legacy route and any in-flight scheduler build still know it.
   'notify-saved-searches': {
     lockId: 2006,
+    maxGapMinutes: 130,
     load: async () => (await import('@Gezalink/api/cron/notify-saved-searches')).processSavedSearchesCron,
   },
   // 2007 was `mirror-to-r2` (Supabase → R2 catch-up sweep), deleted in Phase 12.
   // The id is retired, not reused.
   'media-reconcile': {
     lockId: 2008,
+    maxGapMinutes: 1500,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
   },
   // v2 S3.4: the daily badge cache ("responds quickly"; trust badges are derived on read) and the document end dates.
   'badge-refresh': {
     lockId: 2015,
+    maxGapMinutes: 1500,
     load: async () => (await import('@Gezalink/api/cron/badge-refresh')).processBadgeRefreshCron,
   },
   'verification-expiry': {
     lockId: 2016,
+    maxGapMinutes: 1500,
     load: async () => (await import('@Gezalink/api/cron/verification-expiry')).processVerificationExpiryCron,
   },
   // v2 S4.2: the order payment window (72h default) and the manual-bank receipt flow's expiry side.
   'order-expiry': {
     lockId: 2017,
+    maxGapMinutes: 130,
     load: async () => (await import('@Gezalink/api/cron/order-expiry')).processOrderExpiryCron,
   },
   // v2 S4.5: the returning boost-expiry job: ends and starts boosts, warns before one ends, and (folded in from S4.3's
   // entitlement-expiry) expires unspent stock. Its own lock id: 2002 is the retired v1 job and is never reused.
   'boost-expiry': {
     lockId: 2019,
+    maxGapMinutes: 20,
     load: async () => (await import('@Gezalink/api/cron/boost-expiry')).processBoostExpiryCron,
   },
   // v2 S4.6: periods that ended (past due, cancelled), grace that ran out (lapsed, overflow listings paused), downgrades, the
   // month's boost credits, and the T-7 / T-1 renewal orders and reminders.
   'subscription-cycle': {
     lockId: 2020,
+    maxGapMinutes: 130,
     load: async () => (await import('@Gezalink/api/cron/subscription-cycle')).processSubscriptionCycleCron,
   },
   // v2 S5.1: the email digest of chat messages unread for 12 hours, and the 90-day purge of a deleted account's messages (decision Q8).
   'message-digest': {
     lockId: 2021,
+    maxGapMinutes: 130,
     load: async () => (await import('@Gezalink/api/cron/message-digest')).processMessageDigestCron,
   },
   // v2 S5.2: open offers whose other side did not move in `offer_response_hours` (72 by default) expire, and the thread says so. The v1 job of the
   // same name (2011) is retired; this one has its own lock id.
   'offer-expiry': {
     lockId: 2022,
+    maxGapMinutes: 45,
     load: async () => (await import('@Gezalink/api/cron/offer-expiry')).processOfferExpiryCron,
   },
   // v2 S5.3: the viewings' clock. Expires requests that can no longer be confirmed, sends the T-24h and T-1h reminders to both people and
   // asks the lister to record the outcome. It replaces the retired v1 reminder job (2010); this one has its own lock id.
   'viewing-reminder': {
     lockId: 2023,
+    maxGapMinutes: 20,
     load: async () => (await import('@Gezalink/api/cron/viewing-reminder')).processViewingReminderCron,
   },
   // v2 S5.4: folds the last days of the append-only `listing_events` into `listing_daily_stats` (the lister analytics) and keeps the month
   // partitions of the event log ahead of the clock.
   'stats-rollup': {
     lockId: 2024,
+    maxGapMinutes: 130,
     load: async () => (await import('@Gezalink/api/cron/stats-rollup')).processStatsRollupCron,
   },
   /**
@@ -154,6 +176,7 @@ const CRON_JOBS: Record<string, CronJob> = {
    */
   notifications: {
     lockId: 1001,
+    maxGapMinutes: 45,
     load: async () => (await import('@Gezalink/api/cron/notification-retry')).processNotificationRetries,
   },
 };
@@ -196,6 +219,20 @@ const prismaDrainStore: DrainStore = {
 };
 
 export const CRON_JOB_NAMES = Object.keys(CRON_JOBS);
+
+/**
+ * One `cron_runs` row per call (S7.2), written after the run and outside its transaction, so a job that threw (and rolled back) still
+ * leaves its row. A failure to write it is logged and never fails the call: the run itself already happened.
+ */
+async function recordCronRun(req: FastifyRequest, job: string, startedAt: Date, outcome: CronRunOutcome, error: unknown = null): Promise<void> {
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO public.cron_runs (job, started_at, finished_at, outcome, error)
+      VALUES (${job}, ${startedAt}, now(), ${outcome}, ${error === null ? null : cronErrorText(error)})`;
+  } catch (err) {
+    req.log.warn({ err, job }, 'cron run not recorded');
+  }
+}
 
 /**
  * Constant-time secret comparison.
@@ -251,6 +288,10 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
     }
 
     /**
+     * (History: until S7.2 the lock was `pg_try_advisory_lock`/`pg_advisory_unlock`;
+     * it is now transaction-scoped, see below. The reasoning about pinning one
+     * connection still applies to the transaction that holds it.)
+     *
      * `pg_try_advisory_lock`/`pg_advisory_unlock` are session-scoped: the lock
      * belongs to whichever physical backend connection ran the `SELECT`, and
      * only that same connection's `pg_advisory_unlock` releases it. The lock
@@ -277,30 +318,84 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
      * `docs/api/phase-9-findings.md` §0.2 for the full story and why this
      * hardening is worth keeping regardless.)
      */
-    return prisma.$transaction(
+    const startedAt = new Date();
+    let outcome: CronRunOutcome = 'ok';
+    let failure: unknown = null;
+    const response = await prisma.$transaction(
       async (tx) => {
+        // Transaction-scoped (S7.2): the lock ends with this transaction whatever happens to it. The session lock it replaced was
+        // released by a `pg_advisory_unlock` in `finally`, inside this same transaction; a job that outlived the timeout below left
+        // that unlock to run in a dead transaction, and the lock stayed on the pooled connection, so the job answered 429 for good.
         const [{ locked }] = await tx.$queryRaw<[{ locked: boolean }]>`
-          SELECT pg_try_advisory_lock(${spec.lockId}) as locked
+          SELECT pg_try_advisory_xact_lock(${spec.lockId}) as locked
         `;
         if (!locked) {
           // Same 429 the portal routes return. A double-fire is not an error, it is
           // the scheduler being careful; the caller should not retry.
-          return reply.code(429).send({ data: null, error: 'already_running', message: 'already_running' });
+          outcome = 'skipped';
+          return { status: 429, body: { data: null, error: 'already_running', message: 'already_running' } };
         }
 
         try {
           const run = await spec.load();
           const result = await run();
-          return reply.send({ data: { job, ...(result as object) }, error: null });
+          return { status: 200, body: { data: { job, ...(result as object) }, error: null } };
         } catch (error) {
           req.log.error({ err: error, job }, 'cron job failed');
-          return reply.code(INTERNAL_ERROR.status).send(INTERNAL_ERROR.body);
-        } finally {
-          await tx.$executeRaw`SELECT pg_advisory_unlock(${spec.lockId})`;
+          outcome = 'failed';
+          failure = error;
+          return { status: INTERNAL_ERROR.status, body: INTERNAL_ERROR.body };
         }
       },
       { maxWait: 10_000, timeout: 300_000 },
-    );
+    ).catch((error: unknown) => {
+      // The transaction itself failed (no connection in `maxWait`, or the job outlived `timeout`).
+      req.log.error({ err: error, job }, 'cron job failed');
+      outcome = 'failed';
+      failure = error;
+      return { status: INTERNAL_ERROR.status, body: INTERNAL_ERROR.body };
+    });
+    await recordCronRun(req, job, startedAt, outcome, failure);
+    return reply.code(response.status).send(response.body);
+  });
+
+  /**
+   * Cron health (S7.2), for the scheduler's alerts: per job `ok`, `stale`, `failing` or `stuck` (rules in `../../cron-health.ts`), and
+   * the outbox's oldest waiting row. Always 200 when it could be computed; `healthy` is the verdict. Cron-secret only. It also prunes
+   * `cron_runs` past CRON_RUNS_KEEP_DAYS.
+   */
+  app.get('/cron/health', async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!isAuthorizedCron(req)) return reply.code(401).send(UNAUTHORIZED);
+    try {
+      await prisma.$executeRaw`DELETE FROM public.cron_runs WHERE started_at < now() - make_interval(days => ${CRON_RUNS_KEEP_DAYS}::integer)`;
+      // The last 20 runs of each job are enough for every rule; the last success is read on its own, however old.
+      const runs = await prisma.$queryRaw<CronRunRow[]>`
+        SELECT job, started_at, outcome, error FROM (
+          SELECT r.*, row_number() OVER (PARTITION BY r.job ORDER BY r.started_at DESC) AS n FROM public.cron_runs r) x
+         WHERE n <= 20
+        UNION
+        SELECT DISTINCT ON (job) job, started_at, outcome, error FROM public.cron_runs WHERE outcome = 'ok' ORDER BY job, started_at DESC`;
+      const [{ since }] = await prisma.$queryRaw<[{ since: Date | null }]>`SELECT min(started_at) AS since FROM public.cron_runs`;
+      const locks = await prisma.$queryRaw<HeldLock[]>`
+        SELECT l.objid::integer AS lock_id, coalesce(a.xact_start, a.backend_start) AS held_since
+          FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+         WHERE l.locktype = 'advisory' AND l.granted AND l.classid = 0 AND l.objsubid = 1
+           AND l.objid = ANY(${Object.values(CRON_JOBS).map((j) => j.lockId)}::integer[])`;
+      const [{ oldest }] = await prisma.$queryRaw<[{ oldest: Date | null }]>`
+        SELECT min(created_at) AS oldest FROM public.job_outbox WHERE done_at IS NULL AND deferred_at IS NULL`;
+      const report = evaluateCronHealth({
+        jobs: Object.entries(CRON_JOBS).map(([job, spec]) => ({ job, lockId: spec.lockId, maxGapMinutes: spec.maxGapMinutes })),
+        runs,
+        locks,
+        logSince: since,
+        oldestPendingOutbox: oldest,
+        now: new Date(),
+      });
+      return reply.send({ data: report, error: null });
+    } catch (error) {
+      req.log.error({ err: error }, 'cron health failed');
+      return reply.code(INTERNAL_ERROR.status).send(INTERNAL_ERROR.body);
+    }
   });
 
   /**

@@ -1,4 +1,5 @@
 import type { Env } from './env.ts';
+import type { HealthReport } from './alerts.ts';
 import type { ScheduleTarget } from './schedule.ts';
 
 export type DispatchResult = {
@@ -43,6 +44,45 @@ export async function dispatch(env: Env, target: ScheduleTarget): Promise<Dispat
       body: null,
       error: error instanceof Error ? error.message : String(error),
     };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** S7.2: reads `GET /internal/cron/health`. Never throws: an unreadable report is `{ report: null, error }`, which is itself an alert. */
+export async function fetchHealth(env: Env): Promise<{ report: HealthReport | null; error: string | null }> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), env.requestTimeoutMs);
+  try {
+    const response = await fetch(`${env.apiBaseUrl}/internal/cron/health`, {
+      headers: { 'x-cron-secret': env.cronSecret },
+      signal: controller.signal,
+    });
+    const body = (await response.json().catch(() => null)) as { data?: HealthReport } | null;
+    if (!response.ok || !body?.data) return { report: null, error: `HTTP ${response.status}` };
+    return { report: body.data, error: null };
+  } catch (error) {
+    return { report: null, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** S7.2: POSTs one alert to `ALERT_WEBHOOK_URL` as `{ text }`. Returns whether it was delivered; never throws. */
+export async function postAlert(env: Env, text: string): Promise<boolean> {
+  if (!env.alertWebhookUrl) return false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), env.requestTimeoutMs);
+  try {
+    const response = await fetch(env.alertWebhookUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
   } finally {
     clearTimeout(timeout);
   }

@@ -88,7 +88,8 @@ scripts/
   export-auth-users.sh      identity + password-hash export for the Phase 2 import.
                             Writes OUTSIDE the repo; run it at CUTOVER, not now
   export-auth-users.sh      identity rows, written OUTSIDE the repo
-  restore-drill.sh          Phase 10 — the quarterly restore drill (§13.4)
+  restore-drill.sh          the quarterly restore drill (Phase 10, rewritten for v2 in S7.2:
+                            keeps privileges, checks the v2 security model; docs/ops/backups.md)
   init-tls.sh               Phase 10 — first-time TLS bootstrap for the VPS
   rehearse-cutover.sh       Phase 11 — runs §14.1's rehearsal (migrate-data.sh +
                             export-auth-users.sh + migrate-auth-users.ts dry-run)
@@ -196,7 +197,9 @@ docker compose -f infra/docker-compose.prod.yml up -d
 ```
 
 Quarterly after that: `infra/scripts/restore-drill.sh` against the live R2
-backup bucket, and record the measured RTO (§13.4).
+backup bucket, and record the measured RTO in `docs/ops/backups.md`.
+
+Load tests (S7.2): `infra/load/` (k6 scripts, the SSE soak and the fixture; see its README).
 
 Phase 1 left two things open on purpose, both recorded in
 [`phase-1-findings.md`](../docs/api/phase-1-findings.md) §6: the data load has
