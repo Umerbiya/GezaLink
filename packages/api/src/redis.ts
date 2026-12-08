@@ -29,13 +29,19 @@
  * `profiles.status` suspended/deleted immediate — so it must fail closed. Same
  * infrastructure, opposite policy, on purpose.
  *
+ * The exception is a window that guards a request which costs money (an SMS or an
+ * email: the auth rules in `auth-limits.ts` marked `failClosed`). There the same
+ * outage would let anyone text any number without bound, so `slidingWindowAllow`
+ * takes `{ failClosed: true }` and answers `false` when Redis cannot be asked.
+ *
  * ---------------------------------------------------------------------------
  * No `REDIS_URL` → no limiting, silently
  * ---------------------------------------------------------------------------
  * That is the behaviour `enforceRatelimit` has always had without Upstash
  * configured, and §3.6 says to keep it: it is what lets `pnpm dev` run with no
- * Redis container. The one loud complaint lives in `apps/api/src/env.ts`, at boot,
- * in production only.
+ * Redis container. In production `apps/api` refuses to boot without it
+ * (`apps/api/src/env.ts`) and the portal exits (`boot-env.ts`); a `failClosed`
+ * window also refuses there if it ever is unset, and stays open in dev.
  *
  * Historical note: before Phase 7 moved the portal off Cloudflare Workers, this
  * also meant Workers got no rate limiting at all — `ioredis` is a TCP client,
@@ -49,6 +55,8 @@
 type RedisLike = {
   eval(script: string, numKeys: number, ...args: Array<string | number>): Promise<unknown>;
   quit(): Promise<unknown>;
+  status?: string;
+  once?(event: 'ready', listener: () => void): unknown;
 };
 
 const SLIDING_WINDOW = `
@@ -94,6 +102,18 @@ export async function getRedis(): Promise<RedisLike | null> {
         console.warn(`[redis] error (rate limits failing open): ${error.message}`);
       });
       client = instance as unknown as RedisLike;
+      // `enableOfflineQueue: false` makes a command sent before the socket is up throw, so the first request after a boot would
+      // look like an outage (and a `failClosed` window would refuse it). Give the connection its own timeout to come up.
+      if (client.status !== 'ready' && client.once) {
+        const once = client.once.bind(client);
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 1_500);
+          once('ready', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
       return client;
     } catch (error) {
       console.warn(
@@ -115,16 +135,19 @@ export async function getRedis(): Promise<RedisLike | null> {
  * One sliding-window check.
  *
  * Returns `true` when the request is admitted — including when Redis is absent or
- * unreachable, which is the fail-open policy above. Callers turn `false` into
+ * unreachable, which is the fail-open policy above. With `failClosed` it returns
+ * `false` when Redis errors, or when it is absent in production; absent in dev
+ * stays open so `pnpm dev` works with no container. Callers turn `false` into
  * whatever error their surface expects.
  */
 export async function slidingWindowAllow(
   key: string,
   limit: number,
   windowMs: number,
+  opts: { failClosed?: boolean } = {},
 ): Promise<boolean> {
   const redis = await getRedis();
-  if (!redis) return true;
+  if (!redis) return opts.failClosed ? process.env.NODE_ENV !== 'production' : true;
 
   const now = Date.now();
   // A unique member per request: two requests in the same millisecond must both
@@ -135,11 +158,11 @@ export async function slidingWindowAllow(
     return (await redis.eval(SLIDING_WINDOW, 1, key, now, windowMs, limit, member)) !== 0;
   } catch (error) {
     console.warn(
-      `[redis] sliding-window check failed for ${key} (failing open): ${
+      `[redis] sliding-window check failed for ${key} (failing ${opts.failClosed ? 'closed' : 'open'}): ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
-    return true;
+    return !opts.failClosed;
   }
 }
 

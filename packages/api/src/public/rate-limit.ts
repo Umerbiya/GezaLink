@@ -42,6 +42,7 @@
 
 import { slidingWindowAllow } from '../redis';
 import { clientIpFrom } from '../ratelimit';
+import { AUTH_WINDOWS } from '../auth-limits';
 
 /**
  * A window, not a client. `null` means "Redis is not configured, bypass" — the
@@ -62,13 +63,16 @@ const configured = (): boolean => Boolean(process.env.REDIS_URL);
 const limit = (key: string, count: number, windowMs: number): Limit | null =>
   configured() ? { key, limit: count, windowMs } : null;
 
-export const getOtpRequestLimit = (): Limit | null => limit('otp-request', 3, 10 * MINUTE);
-export const getOtpVerifyLimit = (): Limit | null => limit('otp-verify', 5, 10 * MINUTE);
+// The auth windows are defined once, in `auth-limits.ts`, which the REST and portal auth handlers also read (dec-8 M1, COMP-002).
+const shared = ({ key, limit: count, windowMs }: { key: string; limit: number; windowMs: number }): Limit | null => limit(key, count, windowMs);
+
+export const getOtpRequestLimit = (): Limit | null => shared(AUTH_WINDOWS.otpRequest);
+export const getOtpVerifyLimit = (): Limit | null => shared(AUTH_WINDOWS.otpVerify);
 export const getFileUploadLimit = (): Limit | null => limit('file-upload', 10, HOUR);
 export const getSearchApiLimit = (): Limit | null => limit('search-api', 60, MINUTE);
-export const getAccountCreateLimit = (): Limit | null => limit('account-create', 2, HOUR);
-export const getPasswordSignInLimit = (): Limit | null => limit('password-signin', 10, 10 * MINUTE);
-export const getPasswordResetLimit = (): Limit | null => limit('password-reset', 3, 15 * MINUTE);
+export const getAccountCreateLimit = (): Limit | null => shared(AUTH_WINDOWS.accountCreate);
+export const getPasswordSignInLimit = (): Limit | null => shared(AUTH_WINDOWS.passwordSignIn);
+export const getPasswordResetLimit = (): Limit | null => shared(AUTH_WINDOWS.passwordReset);
 
 /**
  * Max 5 inquiry submissions per IP per hour.

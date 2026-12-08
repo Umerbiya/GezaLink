@@ -46,6 +46,12 @@ const FATAL_IN_PRODUCTION: Array<[string, string]> = [
       'scheduler that silently does nothing.',
   ],
   [
+    'REDIS_URL',
+    'the shared store behind the rate limits. The auth limits guard the SMS and email senders and refuse a ' +
+      'code-sending request when it is unset (dec-8 M1); the rest of the limiters in packages/api would be ' +
+      'silently disabled. The portal refuses to start without it too (apps/portal/src/boot-env.ts).',
+  ],
+  [
     'PORTAL_ORIGIN',
     'the CORS allow-list. Absent, no browser origin is permitted and the portal ' +
       'cannot call this API at all.',
@@ -53,20 +59,17 @@ const FATAL_IN_PRODUCTION: Array<[string, string]> = [
 ];
 
 /**
- * `REDIS_URL` is deliberately **not** fatal.
+ * `REDIS_URL` is fatal in production (dec-8 M1) and optional elsewhere.
  *
- * `enforceRatelimit()` has always no-opped without a configured store, and §3.6
- * says to keep "the same silent-no-op-in-dev behaviour". Making it fatal here
- * would also make it fatal for the portal, which does not run Redis locally. It
- * is warned about loudly in production instead, because rate limiting silently
- * off is a security-relevant difference and nobody reads a log line that is not
- * shouting.
+ * `enforceRatelimit()` still no-opps without a configured store in dev (§3.6: "the same silent-no-op-in-dev behaviour"), so a
+ * developer runs `pnpm dev` with no Redis container. In production the auth limits in front of Better Auth refuse any request
+ * that sends an SMS or an email when the store is missing, so the service would boot and then answer every sign-up and password
+ * reset with a 429; failing at boot names the variable instead.
  *
- * `DIRECT_URL` (Phase 5, `realtime/bus.ts`) is the same shape of decision, not
- * fatal here either — but for a different reason: `GET /v1/events` already
+ * `DIRECT_URL` (Phase 5, `realtime/bus.ts`) is not fatal, for a different reason: `GET /v1/events` already
  * fails loud per-request (503) when it is missing, via `realtimeBus.ready()`,
  * so a boot-time crash would only turn one already-loud failure into two. It
- * still gets the same production warning, because "the bell never updates" is
+ * still gets a production warning, because "the bell never updates" is
  * exactly the kind of silent-looking failure this file exists to prevent
  * someone from discovering by accident.
  */
@@ -80,13 +83,6 @@ export function loadEnv(): Env {
         `[api] refusing to start. Missing required environment:\n${missing
           .map(([name, why]) => `  - ${name}: ${why}`)
           .join('\n')}`,
-      );
-    }
-    if (!process.env.REDIS_URL) {
-      console.warn(
-        '[api] WARNING: REDIS_URL is unset, so enforceRatelimit() is a no-op and every ' +
-          'rate limit in packages/api is disabled. Set it, or accept that this deployment ' +
-          'has no application-level rate limiting.',
       );
     }
     if (!process.env.DIRECT_URL) {

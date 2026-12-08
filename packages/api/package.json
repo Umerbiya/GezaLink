@@ -25,6 +25,7 @@
     "./rpc-core": "./src/rpc-core.ts",
     "./rpc-error": "./src/rpc-error.ts",
     "./redis": "./src/redis.ts",
+    "./auth-limits": "./src/auth-limits.ts",
     "./ratelimit": "./src/ratelimit.ts",
     "./login-lockout": "./src/login-lockout.ts",
     "./system-settings": "./src/system-settings.ts",

@@ -471,7 +471,12 @@ export function createGezalinkAuth(transports: AuthTransports) {
         '/sign-in/email': { window: 60, max: 10 },
         '/phone-number/send-otp': { window: 60, max: 3 },
         '/email-otp/send-verification-otp': { window: 60, max: 3 },
-        '/forget-password': { window: 60, max: 3 },
+        // Better Auth 1.7.30 paths (dec-8 M1): there is no `/forget-password`; the real reset-request routes follow.
+        '/request-password-reset': { window: 60, max: 3 },
+        '/phone-number/request-password-reset': { window: 60, max: 3 },
+        '/email-otp/request-password-reset': { window: 60, max: 3 },
+        '/email-otp/request-email-change': { window: 60, max: 3 },
+        '/send-verification-email': { window: 60, max: 3 },
       },
     },
   });

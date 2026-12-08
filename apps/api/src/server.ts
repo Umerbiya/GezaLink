@@ -128,7 +128,7 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
    */
   app.all('/v1/auth/*', async (req, reply) => {
     const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
-    // S7.1: per-phone / per-email / per-IP windows on Redis before the OTP, sign-up and sign-in endpoints (`auth-limits.ts`)
+    // S7.1 / dec-8 M1: per-phone / per-email / per-IP windows on Redis before every POST (`@Gezalink/api/auth-limits`, one table shared with the portal)
     if (req.method === 'POST' && !(await authRequestAllowed(url.pathname.replace(/^\/v1\/auth/, ''), req.body, req.ip))) {
       return reply.code(429).send({ data: null, error: 'rate_limited', message: 'rate_limited' });
     }
