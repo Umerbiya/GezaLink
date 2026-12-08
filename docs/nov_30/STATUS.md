@@ -107,7 +107,7 @@
 |---|---|---|---|---|
 | S7.1 | Security review | ✅ Done | 2026-12-08 | `2f62f24` `0afe48e` |
 | S7.2 | Performance and reliability | ✅ Done | 2026-12-08 | `0db5f50` `4987e4a` |
-| S7.3 | Remove compatibility shims | ⬜ Not started |  |  |
+| S7.3 | Remove compatibility shims | ⛔ Blocked | 2026-12-08 | `fd67e5c` |
 | S7.4 | Store releases and communication | ⬜ Not started |  |  |
 | S7.5 | Switch on monetization (D19) | ⬜ Not started |  |  |
 | S7.6 | Close-out | ⬜ Not started |  |  |
