@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isStaffRole } from '@Gezalink/core-sdk/roles';
-import { enforceRatelimit } from '@Gezalink/api/ratelimit';
+import { clientIpFrom, enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { verifyCredentialByEmail } from '@Gezalink/auth/admin';
 import { requiresSecondFactor } from '@Gezalink/auth/two-factor-policy';
@@ -56,8 +56,8 @@ export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
   try {
-    // First hop only: the header is a comma-separated chain once a proxy appends.
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    // S7.1: the hop the edge proxy appended (the last); the first one is whatever the client sent.
+    const ip = clientIpFrom(request.headers.get('x-forwarded-for'));
     await enforceRatelimit(`login:${ip}`);
 
     const formData = await request.formData();

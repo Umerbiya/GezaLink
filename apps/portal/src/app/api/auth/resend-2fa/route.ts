@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isStaffRole } from '@Gezalink/core-sdk/roles';
-import { enforceRatelimit } from '@Gezalink/api/ratelimit';
+import { clientIpFrom, enforceRatelimit } from '@Gezalink/api/ratelimit';
 import { auth } from '@Gezalink/api/auth-server';
 import { findAuthUserByEmail } from '@Gezalink/auth/admin';
 import { prisma } from '@Gezalink/database';
@@ -31,7 +31,7 @@ const isPortalStaff = (role: string): boolean => isStaffRole(role);
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get('x-forwarded-for') || '127.0.0.1';
+    const ip = clientIpFrom(request.headers.get('x-forwarded-for'));
     await enforceRatelimit(`login-2fa-resend:${ip}`);
 
     const formData = await request.formData();

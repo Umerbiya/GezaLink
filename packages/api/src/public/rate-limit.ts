@@ -41,6 +41,7 @@
  */
 
 import { slidingWindowAllow } from '../redis';
+import { clientIpFrom } from '../ratelimit';
 
 /**
  * A window, not a client. `null` means "Redis is not configured, bypass" — the
@@ -92,7 +93,7 @@ async function getIp(): Promise<string> {
   try {
     const { headers } = await import('next/headers');
     const h = await headers();
-    return h.get('x-forwarded-for') ?? '127.0.0.1';
+    return clientIpFrom(h.get('x-forwarded-for')); // S7.1: the hop the edge proxy appended, not the client-supplied first one
   } catch {
     return 'unknown';
   }

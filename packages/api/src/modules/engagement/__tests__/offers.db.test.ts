@@ -219,10 +219,17 @@ d('submitOffer', () => {
       expect(sent.message.body).toBe('Is it still available?');
     }));
 
+  it('spends the message allowance (S7.1): with the 30-a-minute window full it is rate_limited and nothing is written', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      const deps = fakeDeps({ allow: async (key) => !key.startsWith('chat:msg:') });
+      expect(await refused(w, () => offerAs(w, s.seeker, s.listing, 90_000, {}, deps))).toBe('rate_limited');
+    }));
+
   it('a new thread counts against the new-thread limit; an existing one does not', () =>
     inWorld(async (w) => {
       const s = await scene(w);
-      const deps = fakeDeps({ allow: async () => false });
+      const deps = fakeDeps({ allow: async (key) => !key.startsWith('chat:conv:') }); // only the thread limits are full (S7.1 also spends the message window)
       expect(await refused(w, () => offerAs(w, s.seeker, s.listing, 90_000, {}, deps))).toBe('conversation_limit_reached');
       // with a thread already there, the same limiter is not asked
       const { openConversation } = await import('../conversations');

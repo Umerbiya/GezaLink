@@ -20,7 +20,7 @@ export const VIEWING_ERROR_CODES: readonly string[] = [
   'forbidden', 'account_suspended', 'viewing_not_found', 'viewing_not_open', 'viewing_not_your_turn', 'viewing_already_open',
   'viewing_slots_invalid', 'viewing_slot_too_soon', 'viewing_slot_too_far', 'viewing_slot_not_offered', 'viewing_slot_passed',
   'viewing_not_over', 'viewing_not_confirmed', 'invalid_viewing', 'listing_not_found', 'listing_unavailable', 'cannot_view_own_listing',
-  'phone_not_verified', 'conversation_blocked', 'conversation_limit_reached', 'network_error', 'unauthenticated',
+  'phone_not_verified', 'conversation_blocked', 'conversation_limit_reached', 'rate_limited', 'network_error', 'unauthenticated',
 ];
 
 /** The contracts the copy above covers: every `engagement.*` endpoint about viewings. */

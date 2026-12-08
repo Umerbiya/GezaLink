@@ -28,7 +28,7 @@ describe('offer error copy', () => {
   });
 
   it('holds no code that no offer contract can answer, except the sign-in one', () => {
-    expect(Object.keys(OFFER_ERROR_MESSAGES).filter((c) => !codes.includes(c) && c !== 'unauthenticated')).toEqual([]);
+    expect(Object.keys(OFFER_ERROR_MESSAGES).filter((c) => !codes.includes(c) && c !== 'unauthenticated' && c !== 'rate_limited')).toEqual([]); // rate_limited is universal (never listed per contract); S7.1 spends the message window
   });
 
   it('follows the copy guidelines: no exclamation mark, no emoji (both languages)', () => {

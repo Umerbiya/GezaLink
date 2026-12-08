@@ -119,6 +119,8 @@ services:
         NEXT_PUBLIC_MEDIA_CDN_BASE: ${NEXT_PUBLIC_MEDIA_CDN_BASE:?set in infra/.env}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?set in infra/.env}
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?set in infra/.env}
+        # S7.1: the R2 S3 endpoint origin, for the CSP (presigned uploads and reads of private objects)
+        STORAGE_PRESIGN_ORIGIN: ${STORAGE_PRESIGN_ORIGIN:?set in infra/.env}
     restart: unless-stopped
     env_file: [./env/portal.env]
     depends_on:

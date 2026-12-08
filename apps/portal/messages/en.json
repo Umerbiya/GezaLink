@@ -717,6 +717,7 @@
       "phone_not_verified": "Verify your phone number before you make or answer an offer.",
       "conversation_blocked": "Offers cannot be sent between you and this person.",
       "conversation_limit_reached": "You have started many conversations today. Try again later.",
+      "rate_limited": "You are doing this too often. Wait a minute and try again.",
       "network_error": "The connection failed. Check your internet and try again.",
       "unauthenticated": "Sign in to continue.",
       "generic": "Something went wrong. Try again."
@@ -864,6 +865,7 @@
       "phone_not_verified": "Verify your phone number before you ask for or answer a viewing.",
       "conversation_blocked": "Viewings cannot be arranged between you and this person.",
       "conversation_limit_reached": "You have started many conversations today. Try again later.",
+      "rate_limited": "You are doing this too often. Wait a minute and try again.",
       "network_error": "We could not reach the server. Check your connection and try again.",
       "unauthenticated": "Sign in to continue.",
       "generic": "Something went wrong. Try again."

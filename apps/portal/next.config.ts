@@ -22,6 +22,21 @@ const mediaCdnHostname = (() => {
   }
 })();
 
+// The origin presigned URLs point at (S7.1). Private objects (a message photo, a receipt, a verification document, an invoice PDF)
+// are read and uploaded straight from the browser through a short-lived presigned URL on the R2 S3 endpoint
+// (`packages/api/src/storage/r2.ts`: path-style, so the host is `R2_ENDPOINT`'s). Without it in `img-src` and `connect-src`
+// the CSP blocks the inbox photo PUT and every receipt, evidence and message image. A build arg like the CDN host, because
+// `headers()` is baked into the standalone build.
+const presignOrigin = (() => {
+  const raw = process.env.STORAGE_PRESIGN_ORIGIN || process.env.R2_ENDPOINT;
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
   // Node standalone container (docs/api/migration-to-rest-api.md Phase 7) — emits
   // .next/standalone, a self-contained server bundle copied into the runtime image.
@@ -117,13 +132,18 @@ const nextConfig: NextConfig = {
               "default-src 'self'",
               // Dev only: allow Unsplash so seed/sample listing imagery renders.
               // Production stays locked to the media CDN.
-              `img-src 'self' blob: data: https://tiles.openfreemap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
+              `img-src 'self' blob: data: https://tiles.openfreemap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${presignOrigin ? ` ${presignOrigin}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
               // openfreemap.org: MapLibre vector basemap — style JSON, vector tiles, glyph PBFs, sprite JSON.
-              `connect-src 'self' https://tiles.openfreemap.org`,
+              // the presign origin: a message photo is PUT straight to the private bucket (components/inbox/upload.ts)
+              `connect-src 'self' https://tiles.openfreemap.org${presignOrigin ? ` ${presignOrigin}` : ''}`,
               "frame-ancestors 'none'",
+              // S7.1: no plugins, no <base> hijack, forms post only to this origin (Server Actions included)
+              "object-src 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
               "worker-src blob:",  // required by react-dropzone and maplibre-gl
             ].join('; '),
           },

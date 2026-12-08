@@ -39,6 +39,8 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { auth } from '@Gezalink/api/auth-server';
 
+import { authRequestAllowed } from './auth-limits.ts';
+
 import { resolveIdentity, toWebHeaders } from './context.ts';
 import { loadEnv, type Env } from './env.ts';
 import { registerEndpointUsage } from './observability/endpoint-usage.ts';
@@ -67,7 +69,9 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
       // sessions to disk.
       redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-cron-secret"]'],
     },
-    trustProxy: true, // behind Nginx
+    // S7.1: ONE trusted hop (Traefik or the standalone Nginx). `true` trusted every hop, so `req.ip` was the left-most
+    // X-Forwarded-For entry, which the client writes: every per-IP limit could be dodged with a made-up header.
+    trustProxy: (_address: string, hop: number) => hop < 1, // `1` at runtime; the typings take no number
     bodyLimit: 2 * 1024 * 1024,
   });
 
@@ -85,7 +89,7 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
   app.register(rateLimit, {
     max: 300,
     timeWindow: '1 minute',
-    // Behind Nginx, `req.ip` is the real client because trustProxy is on.
+    // Behind the one proxy hop, `req.ip` is the address that proxy saw (trustProxy trusts one hop).
     keyGenerator: (req) => req.ip,
   });
 
@@ -124,6 +128,10 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
    */
   app.all('/v1/auth/*', async (req, reply) => {
     const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
+    // S7.1: per-phone / per-email / per-IP windows on Redis before the OTP, sign-up and sign-in endpoints (`auth-limits.ts`)
+    if (req.method === 'POST' && !(await authRequestAllowed(url.pathname.replace(/^\/v1\/auth/, ''), req.body, req.ip))) {
+      return reply.code(429).send({ data: null, error: 'rate_limited', message: 'rate_limited' });
+    }
     // Deviation 3: rewrite onto the instance's own basePath.
     url.pathname = url.pathname.replace(/^\/v1\/auth/, AUTH_BASE_PATH);
 

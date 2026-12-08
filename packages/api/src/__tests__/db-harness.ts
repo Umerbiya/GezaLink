@@ -263,6 +263,10 @@ export async function assertTransitionGuarded(
         throw e;
       }
       if (viaSanctionedWriter) await tx.query(`SELECT set_config('gezalink.transition', $1, true)`, [entity]);
+      // S7.1: the write is made as the connecting superuser (the strongest writer there is), not the session's service_role: the money
+      // tables keep no UPDATE grant for any application role, so a service_role write would fail on the grant and prove nothing about
+      // the guard. The savepoint of `attempt` rolls the role back with the row.
+      await tx.query('SET LOCAL ROLE NONE');
       await tx.query(`UPDATE public.${table} SET ${column} = $1::${colType[0].t} WHERE ${idColumn} = $2`, [to, rowId]);
     });
     if (setupFailure) throw new Error(`${label}: could not build a row in '${from}': ${(setupFailure as Error).message}`);

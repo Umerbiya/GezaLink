@@ -15,7 +15,7 @@ export function offerErrorKey(error: { code?: string; message?: string } | null 
 export const OFFER_ERROR_CODES: readonly string[] = [
   'forbidden', 'account_suspended', 'offer_not_found', 'offer_not_open', 'offer_not_your_turn', 'offer_already_open',
   'offer_counter_cap_reached', 'offer_amount_out_of_range', 'invalid_offer', 'invalid_status', 'listing_not_found', 'listing_unavailable',
-  'listing_under_offer', 'cannot_offer_own_listing', 'phone_not_verified', 'conversation_blocked', 'conversation_limit_reached',
+  'listing_under_offer', 'cannot_offer_own_listing', 'phone_not_verified', 'conversation_blocked', 'conversation_limit_reached', 'rate_limited',
   'network_error', 'unauthenticated',
 ];
 

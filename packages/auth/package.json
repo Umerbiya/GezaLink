@@ -43,9 +43,9 @@
   "dependencies": {
     "@Gezalink/core-sdk": "workspace:*",
     "@Gezalink/database": "workspace:*",
-    "@better-auth/expo": "1.7.6",
+    "@better-auth/expo": "1.7.30",
     "bcryptjs": "^3.0.2",
-    "better-auth": "1.7.6"
+    "better-auth": "1.7.30"
   },
   "devDependencies": {
     "@types/node": "^20",

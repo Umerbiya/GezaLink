@@ -24,6 +24,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   phone_not_verified: 'Verify your phone number before you make or answer an offer.',
   conversation_blocked: 'Offers cannot be sent between you and this person.',
   conversation_limit_reached: 'You have started many conversations today. Try again later.',
+  rate_limited: 'You are doing this too often. Wait a minute and try again.',
   unauthenticated: 'Sign in to continue.',
 };
 

@@ -15,8 +15,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { bucketForKey, isPublicKey, normaliseLegacyMediaRef } from '../storage';
+import { bucketForKey, isPublicKey, normaliseLegacyMediaRef, presignStorageGet, resolveStorageHref } from '../storage';
 import { isPosterKeyFor, posterKeyForVideo, splitStoragePath } from '../storage/keys';
+import { attachmentPrefix } from '../modules/engagement/rules';
+import { evidencePrefix } from '../modules/identity/rules';
 
 describe('bucketForKey / every prefix this codebase writes', () => {
   // Written by: media.ts (uploadProcessedMedia, requestVideoUpload), the
@@ -86,6 +88,48 @@ describe('bucketForKey / every prefix this codebase writes', () => {
     // letters must not inherit its visibility.
     expect(bucketForKey('listings-archive/abc.webp')).toBe('docs');
     expect(bucketForKey('avatars-old/abc.webp')).toBe('docs');
+  });
+});
+
+describe('bucketForKey / the v2 private prefixes (S7.1)', () => {
+  // The four prefixes Stages 3 to 5 added. Each holds what only its owner (and Finance or a moderator) may see, and each is read
+  // only through a short-lived presigned URL: receipts (`modules/billing/payment.ts`, `actions.ts`), verification evidence
+  // (`modules/identity/rules.ts` evidencePrefix), message photos (`modules/engagement/rules.ts` attachmentPrefix) and invoice PDFs
+  // (`apps/api/src/jobs/render-invoice.ts` invoicePdfKey, restated here because packages/api cannot import apps/api).
+  const id = '7d0c3c1e-2b8e-4b7e-9a51-0f6f2d3a4b5c';
+  it.each([
+    [`receipts/${id}/${id}.jpg`, 'a bank transfer receipt'],
+    [`receipts/${id}/${id}.pdf`, 'a receipt uploaded as a PDF'],
+    [`${evidencePrefix(id)}${id}.jpg`, 'an identity document or business licence'],
+    [`${attachmentPrefix(id)}${id}.webp`, 'a photo sent in a conversation'],
+    ['invoices/2026/GZ-INV-2026-000001.en.pdf', 'an English invoice PDF'],
+    ['invoices/2026/GZ-INV-2026-000001.am.pdf', 'an Amharic invoice PDF'],
+  ])('%s is PRIVATE (%s)', (key) => {
+    expect(bucketForKey(key)).toBe('docs');
+    expect(isPublicKey(key)).toBe(false);
+  });
+
+  it('no public prefix is a prefix of a private one, so no private key can be routed to the CDN bucket', () => {
+    for (const key of [`receipts/x`, `verifications/x`, `messages/x`, `invoices/x`]) {
+      for (const lookalike of [key, `/${key}`, `//${key}`]) expect(bucketForKey(lookalike), lookalike).toBe('docs');
+    }
+  });
+
+  it('is presign-only: with no private bucket a private key resolves to nothing, never to a CDN URL', async () => {
+    const saved = process.env.R2_DOCS_BUCKET;
+    delete process.env.R2_DOCS_BUCKET;
+    try {
+      for (const key of [`receipts/${id}/a.jpg`, `${evidencePrefix(id)}a.jpg`, `${attachmentPrefix(id)}a.jpg`, 'invoices/2026/a.en.pdf']) {
+        expect(await presignStorageGet(key), key).toBeNull();
+        expect(await resolveStorageHref(key), key).toBeNull();
+      }
+    } finally {
+      if (saved !== undefined) process.env.R2_DOCS_BUCKET = saved;
+    }
+  });
+
+  it('never presigns a public key (the CDN serves it)', async () => {
+    expect(await presignStorageGet('listings/abc/photo.webp')).toBeNull();
   });
 });
 

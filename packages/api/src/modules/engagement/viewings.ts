@@ -358,6 +358,12 @@ export async function requestViewing(
     }
   }
 
+  // S7.1: the request posts a card into the thread, so it spends the sender's message allowance (30 a minute). A withdraw-and-resubmit
+  // loop on one listing is otherwise bounded by nothing but the one-open-per-listing index.
+  if (!(await deps.allow(rateKeys.messages(actor.id), RATE_WINDOWS.messages.limit, RATE_WINDOWS.messages.windowMs))) {
+    throw new DomainError('rate_limited');
+  }
+
   const rows = await door(tx, () =>
     tx.$queryRaw<Array<{ viewing_id: string; conversation_id: string }>>`
       SELECT viewing_id, conversation_id FROM public._request_viewing(

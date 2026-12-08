@@ -481,6 +481,8 @@ describe.skipIf(!hasDatabase)('contact reveal and analytics over HTTP (database)
 
   afterAll(async () => {
     await prisma.$transaction(async (tx) => {
+      // as the connecting superuser: no application role may delete a `contact_reveals` row since S7.1
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE NONE`);
       await tx.$executeRaw`DELETE FROM public.listing_daily_stats WHERE listing_id = ANY(${made.listings}::uuid[])`;
       await tx.$executeRaw`DELETE FROM public.contact_reveals WHERE listing_id = ANY(${made.listings}::uuid[])`;
       // `listing_events` is append only (no role may delete a row) and has no foreign key, so this run's few events stay as orphans.

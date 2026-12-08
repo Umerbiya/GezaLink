@@ -636,6 +636,7 @@ d('expireDue and the ledger', () => {
       const owner = await w.lister();
       const eid = await stock(w, owner, {});
       await w.asService();
+      await w.tx.$executeRawUnsafe(`SET LOCAL ROLE service_role`); // asService is the superuser since S7.1
       await w.rows(`INSERT INTO entitlement_ledger (entitlement_id, event, note) VALUES ($1::uuid, 'granted', 'x')`, eid);
       // the service role was never granted UPDATE, DELETE or TRUNCATE ...
       expect(await w.refusal(() => w.rows(`UPDATE entitlement_ledger SET note = 'y'`))).toMatch(/permission denied/);

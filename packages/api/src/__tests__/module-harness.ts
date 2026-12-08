@@ -23,9 +23,13 @@ let savepoints = 0;
 export class World {
   constructor(readonly tx: Tx) {}
 
-  /** Back to the privileged startup role, for fixtures and for reading what the user under test cannot. */
+  /**
+   * Back to a privileged role, for fixtures and for reading what the user under test cannot. Since S7.1 that is the connecting superuser
+   * (`ROLE NONE`), not `service_role`: the money tables keep no UPDATE / DELETE grant for any application role, and a fixture that moves
+   * an order's or a boost's clock needs one. Row security is bypassed either way; a test about `service_role` itself sets it explicitly.
+   */
   async asService(): Promise<void> {
-    await this.tx.$executeRawUnsafe(`SET LOCAL ROLE service_role`);
+    await this.tx.$executeRawUnsafe(`SET LOCAL ROLE NONE`);
     await this.tx.$queryRawUnsafe(`SELECT set_config('request.jwt.claims', '', true)`);
   }
 

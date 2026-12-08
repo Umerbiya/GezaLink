@@ -129,6 +129,9 @@ const NOT_FOUND = new Set([
   'offer_not_found',
   // v2 S5.3: a viewing that is not the caller's reads back as absent
   'viewing_not_found',
+  // v2 S7.1 (IDOR sweep): an invoice or a plan subscription that is not the caller's reads back as absent too, not as bad input
+  'invoice_not_found',
+  'subscription_not_found',
   'lead_not_found',
   'profile_not_found',
   'unknown_code',

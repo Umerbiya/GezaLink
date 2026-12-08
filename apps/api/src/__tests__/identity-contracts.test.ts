@@ -65,12 +65,17 @@ const call = async (as: string | null, method: 'GET' | 'POST', url: string, payl
 };
 
 describe('identity contracts (no database)', () => {
-  it('declares the four endpoints', () => {
+  it('declares the four endpoints of S3.4 and the five of S6.4 (agency and lister card)', () => {
     expect(IDENTITY.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
+      'GET /agency-slugs/:slug',
+      'GET /listings/:id/lister',
+      'GET /me/agency',
       'GET /me/verifications',
       'GET /profiles/:id/badges',
+      'POST /me/agency',
       'POST /me/verifications',
       'POST /me/verifications/uploads',
+      'PUT /me/agency',
     ]);
   });
 

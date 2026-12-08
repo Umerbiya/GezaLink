@@ -80,6 +80,9 @@ export async function reportListing(input: {
     if (error || !data) {
       if (error?.message === 'not_found') return err('NOT_FOUND', 'This listing is no longer available.');
       if (error?.message === 'empty_report') return err('VALIDATION_ERROR', 'Choose what is wrong with this listing.');
+      // S7.1: the RPC refuses the listing's own lister and staff (the seeker cell of listing.report) and a suspended account
+      if (error?.message === 'forbidden') return err('FORBIDDEN', 'You cannot report this listing.');
+      if (error?.message === 'account_suspended') return err('FORBIDDEN', 'Your account is suspended.');
       console.error('[reportListing] report_listing failed:', error);
       return err('INTERNAL', 'Could not send your report. Please try again.');
     }

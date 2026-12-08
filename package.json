@@ -39,5 +39,14 @@
     "@tailwindcss/oxide-linux-x64-gnu": "4.3.0",
     "@Gezalink/auth": "workspace:*",
     "@Gezalink/database": "workspace:*"
+  },
+  "pnpm": {
+    "overrides": {
+      "next": "16.4.6",
+      "proxy-addr": "^2.0.8",
+      "qs": "^6.16.1",
+      "body-parser": "^2.4.0",
+      "ip-address": "^10.7.4"
+    }
   }
 }
