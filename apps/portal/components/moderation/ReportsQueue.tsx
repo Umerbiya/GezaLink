@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { REPORT_TABS, reasonLabel, type ReportTabKey } from '@/lib/reports';
+import { REPORT_TABS, reasonLabel, reportsHref, type ReportTabKey } from '@/lib/reports';
 
 const STATUS_STYLE: Record<string, string> = {
   pending: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
@@ -30,10 +30,16 @@ export function ReportsQueue({
   reports,
   counts,
   tab,
+  nextCursor = null,
+  paged = false,
 }: {
   reports: ListingReportRow[];
   counts: Record<ReportTabKey, number>;
   tab: ReportTabKey;
+  /** The service's cursor for the next page of this tab, or null on the last one. */
+  nextCursor?: string | null;
+  /** True when this page was reached through a cursor (so "First page" is offered). */
+  paged?: boolean;
 }) {
   return (
     <div className="space-y-6">
@@ -61,7 +67,7 @@ export function ReportsQueue({
             return (
               <Link
                 key={t.key}
-                href={t.key === 'pending' ? '/admin/moderation/reports' : `/admin/moderation/reports?status=${t.key}`}
+                href={reportsHref(t.key)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex items-center gap-2 whitespace-nowrap pb-3 text-sm font-medium transition-colors',
@@ -103,6 +109,25 @@ export function ReportsQueue({
           ))}
         </ul>
       )}
+
+      {paged || nextCursor ? (
+        <nav aria-label="Report pages" className="flex items-center justify-between gap-3 border-t border-border pt-4 text-sm">
+          {paged ? (
+            <Link href={reportsHref(tab)} className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-foreground hover:bg-muted">
+              First page
+            </Link>
+          ) : (
+            <span />
+          )}
+          {nextCursor ? (
+            <Link href={reportsHref(tab, nextCursor)} className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-foreground hover:bg-muted">
+              Older reports
+            </Link>
+          ) : (
+            <span className="text-xs text-muted-foreground">End of the list</span>
+          )}
+        </nav>
+      ) : null}
     </div>
   );
 }

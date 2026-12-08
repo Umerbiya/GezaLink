@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chronological, conversationErrorMessage, messageReasonLabel, oldestFirst, parseReportKind, parseReportTab, reportKindHref, senderLabels,
+  chronological, conversationErrorMessage, countReports, messageReasonLabel, oldestFirst, parseReportKind, parseReportTab, reportKindHref, reportsHref, senderLabels,
 } from './reports';
 
 describe('parseReportKind', () => {
@@ -49,5 +49,18 @@ describe('copy', () => {
   });
   it('names every message-report reason', () => {
     for (const r of ['spam', 'harassment', 'scam', 'inappropriate', 'other']) expect(messageReasonLabel(r)).not.toBe(r);
+  });
+});
+
+describe('listing-report pagination (M5)', () => {
+  it('reads the tab counts from the grouped count, not from the loaded page', () => {
+    expect(countReports({ pending: 120, reviewed: 3, all: 130 })).toEqual({ pending: 120, reviewed: 3, action_taken: 0, dismissed: 0, all: 130 });
+    expect(countReports(null)).toEqual({ pending: 0, reviewed: 0, action_taken: 0, dismissed: 0, all: 0 });
+  });
+  it('links a tab and a cursor page', () => {
+    expect(reportsHref('pending')).toBe('/admin/moderation/reports');
+    expect(reportsHref('dismissed')).toBe('/admin/moderation/reports?status=dismissed');
+    expect(reportsHref('pending', 'abc')).toBe('/admin/moderation/reports?cursor=abc');
+    expect(reportsHref('all', 'abc')).toBe('/admin/moderation/reports?status=all&cursor=abc');
   });
 });

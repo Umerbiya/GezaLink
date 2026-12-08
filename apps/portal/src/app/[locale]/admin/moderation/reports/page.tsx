@@ -9,7 +9,7 @@ export const metadata = { title: 'Reports | Gezalink Portal' };
 export default async function ModerationReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; kind?: string }>;
+  searchParams: Promise<{ status?: string; kind?: string; cursor?: string }>;
 }) {
   const sp = await searchParams;
   const kind = parseReportKind(sp.kind);
@@ -32,7 +32,11 @@ export default async function ModerationReportsPage({
   }
 
   const tab = parseReportTab(sp.status);
-  const [{ data: reports, error }, chat] = await Promise.all([getListingReports(), listReportedConversationsAction()]);
+  const cursor = typeof sp.cursor === 'string' && sp.cursor ? sp.cursor : undefined;
+  const [{ data: reports, nextCursor, counts, error }, chat] = await Promise.all([
+    getListingReports({ status: tab, cursor }),
+    listReportedConversationsAction(),
+  ]);
 
   if (error || !reports) {
     return (
@@ -43,11 +47,10 @@ export default async function ModerationReportsPage({
     );
   }
 
-  const shown = tab === 'all' ? reports : reports.filter((r) => r.status === tab);
   return (
     <div className="mx-auto max-w-5xl animate-in fade-in slide-in-from-bottom-4 space-y-6 py-2 duration-500">
       <ReportKindNav kind="listings" chatCount={chat.data ? chat.data.items.length : null} />
-      <ReportsQueue reports={shown} counts={countReports(reports)} tab={tab} />
+      <ReportsQueue reports={reports} counts={countReports(counts)} tab={tab} nextCursor={nextCursor} paged={Boolean(cursor)} />
     </div>
   );
 }

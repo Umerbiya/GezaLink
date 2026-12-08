@@ -2,14 +2,14 @@
 import { err, appError } from './errors';
 
 import { prisma, Prisma } from '@Gezalink/database';
-import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
-import { authorizeFor } from './domain/authorize';
+import { authorizeCould, authorizeFor } from './domain/authorize';
+import { applyListingReportStatus, REPORT_STATUSES, tallyReportStatuses } from './listing-report-status';
 
-/** The v2 roles that triage reports (matrix `report.resolve`). v2 has no geographic scope, so they see every report. */
-const REVIEW_ROLES = ['admin', 'moderator'];
-const VALID_STATUSES = ['pending', 'reviewed', 'action_taken', 'dismissed'];
+const LISTING_REPORTS_PAGE_SIZE = 50;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ListingReportRow {
   id: string;
@@ -26,31 +26,46 @@ export interface ListingReportRow {
 }
 
 /**
- * List user-filed listing reports for triage, newest first. Admins and moderators see every report: the v2
- * roles carry no geographic scope (R8). A read, so a suspended moderator keeps it (`report.resolve` is the
- * write key).
+ * List user-filed listing reports for triage, newest first, one cursor page at a time (50 a page). Admins and
+ * moderators see every report: the v2 roles carry no geographic scope (R8). The tab counts are a grouped count over the whole table,
+ * not a tally of the loaded page.
+ *
+ * Authorization is the matrix. `report.resolve` is a write key, which a suspended moderator loses, but this is a read and a suspended
+ * moderator keeps reads, so it asks `conversation.read_reported`: the one `read` key whose audience is exactly Admin and Moderator
+ * (Finance and every user column are denied). No new key; see `docs/dec_8/deviations.md` (M5).
  */
-export async function getListingReports(filters?: { status?: string }) {
+export async function getListingReports(filters?: { status?: string; cursor?: string; pageSize?: number }) {
   try {
-    const { data: actor } = await getMyProfile();
-    if (!actor || !(REVIEW_ROLES as readonly string[]).includes(actor.role)) {
-      return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
-    }
+    const auth = await authorizeCould('conversation.read_reported');
+    if (auth.error) return { data: null, nextCursor: null, counts: null, error: auth.error };
 
+    const pageSize = Math.min(Math.max(filters?.pageSize ?? LISTING_REPORTS_PAGE_SIZE, 1), 200);
     const where: Prisma.ListingReportWhereInput = {};
-    if (filters?.status && filters.status !== '__all__') {
+    if (filters?.status && filters.status !== '__all__' && filters.status !== 'all') {
+      if (!(REPORT_STATUSES as readonly string[]).includes(filters.status)) {
+        return { data: null, nextCursor: null, counts: null, error: appError('VALIDATION_ERROR', `Invalid status '${filters.status}'`) };
+      }
       where.status = filters.status as Prisma.EnumListingReportStatusFilter['equals'];
     }
+    if (filters?.cursor && !UUID.test(filters.cursor)) {
+      return { data: null, nextCursor: null, counts: null, error: appError('VALIDATION_ERROR', 'Invalid cursor') };
+    }
 
-    const reports = await prisma.listingReport.findMany({
-      where,
-      include: {
-        listing: { select: { id: true, title: true, sub_city: { select: { name: true } } } },
-      },
-      // Pending first (alphabetically 'action_taken' < 'dismissed' < 'pending' < 'reviewed'
-      // is NOT the desired order), so sort by created_at and let the UI badge convey status.
-      orderBy: { created_at: 'desc' },
-    });
+    const [page, groups] = await Promise.all([
+      prisma.listingReport.findMany({
+        where,
+        include: {
+          listing: { select: { id: true, title: true, sub_city: { select: { name: true } } } },
+        },
+        // One more than a page, to know whether there is a next one without a trailing empty page.
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+        take: pageSize + 1,
+        ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
+      }),
+      prisma.listingReport.groupBy({ by: ['status'], _count: { _all: true } }),
+    ]);
+    const reports = page.slice(0, pageSize);
+    const nextCursor = page.length > pageSize ? reports[reports.length - 1].id : null;
 
     // reporter_id is a bare uuid (no relation), so resolve names in one batch.
     const reporterIds = Array.from(
@@ -78,10 +93,11 @@ export async function getListingReports(filters?: { status?: string }) {
       createdAt: r.created_at.toISOString(),
     }));
 
-    return { data: serialized, error: null };
+    const counts = tallyReportStatuses(groups.map((g) => ({ status: g.status, count: g._count._all })));
+    return { data: serialized, nextCursor, counts, error: null };
   } catch (e: unknown) {
     console.error('[getListingReports]', e);
-    return err('INTERNAL', 'An unexpected error occurred');
+    return { nextCursor: null, counts: null, ...err('INTERNAL', 'An unexpected error occurred') };
   }
 }
 
@@ -94,39 +110,12 @@ export async function updateListingReportStatus(reportId: string, status: string
     const auth = await authorizeFor('report.resolve');
     if (auth.error) return { data: null, error: auth.error };
     const actor = auth.data;
-    if (!VALID_STATUSES.includes(status)) {
+    if (!(REPORT_STATUSES as readonly string[]).includes(status)) {
       return { data: null, error: appError('VALIDATION_ERROR', `Invalid status '${status}'`) };
     }
 
-    const report = await prisma.listingReport.findUnique({
-      where: { id: reportId },
-    });
-    if (!report) return { data: null, error: appError('NOT_FOUND', 'Report not found') };
-
-    const reviewed = status !== 'pending';
-    await prisma.listingReport.update({
-      where: { id: reportId },
-      data: {
-        status: status as Prisma.ListingReportUpdateInput['status'],
-        review_note: note?.trim() || null,
-        reviewed_by_id: reviewed ? actor.id : null,
-        reviewed_at: reviewed ? new Date() : null,
-        updated_at: new Date(),
-      },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        // Reuse the generic status_change action (no dedicated enum value needed);
-        // entity_type scopes it to listing reports.
-        action: 'status_change',
-        entity_type: 'listing_report',
-        entity_id: reportId,
-        actor_id: actor.id,
-        note: `Report set to ${status}${note?.trim() ? `. Note: ${note.trim()}` : ''}`,
-        new_value: { status, note: note?.trim() || null } as Prisma.InputJsonValue,
-      },
-    });
+    const found = await applyListingReportStatus(prisma, { reportId, status, note, actorId: actor.id });
+    if (!found) return { data: null, error: appError('NOT_FOUND', 'Report not found') };
 
     revalidatePath('/admin/moderation/reports');
     return { data: { success: true }, error: null };

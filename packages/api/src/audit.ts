@@ -1,9 +1,10 @@
 'use server';
 import { appError } from './errors';
 
-import { prisma, type UserRole } from '@Gezalink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { isStaffRole } from '@Gezalink/core-sdk/roles';
 import { getMyProfile } from './profile';
+import { addisDayEnd, addisDayStart } from './modules/admin/rules';
 
 export interface AuditLogFilters {
   action?: string;
@@ -17,17 +18,32 @@ export interface AuditLogFilters {
   pageSize?: number;
 }
 
-/** Intersect an accumulating allow-list of actor ids (null = unconstrained). */
-function intersectIds(current: string[] | null, next: string[]): string[] {
-  if (current === null) return next;
-  const set = new Set(next);
-  return current.filter((id) => set.has(id));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface AuditRow {
+  id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  actor_id: string | null;
+  old_value: unknown;
+  new_value: unknown;
+  ip_address: string | null;
+  note: string | null;
+  created_at: Date;
+  p_id: string | null;
+  p_full_name: string | null;
+  p_role: string | null;
 }
 
 /**
  * Audit Log Explorer (pr.web-portal §1.8). Cursor-paginated, filterable by action,
  * entity type/id, actor, actor role and date range. `audit.read`: an admin sees the global log;
  * a moderator and finance see their own actions only (roles-and-permissions §3).
+ *
+ * `audit_logs.actor_id` is a bare uuid (no foreign key, so no Prisma relation), so the actor, and the
+ * actor-role filter, are one `LEFT JOIN profiles` in the same statement: nothing is loaded into memory to
+ * build an `IN` list (BUG-006). The date range is a range of Addis Ababa days (`addisDayStart` / `addisDayEnd`).
  */
 export async function getAuditLogs(filters?: AuditLogFilters) {
   try {
@@ -37,66 +53,54 @@ export async function getAuditLogs(filters?: AuditLogFilters) {
     }
 
     const pageSize = Math.min(Math.max(filters?.pageSize ?? 50, 1), 200);
+    const invalid = (what: string) => ({ data: null, nextCursor: null, error: appError('VALIDATION_ERROR', `Invalid ${what}`) });
 
-    const whereClause: Record<string, unknown> = {};
-    if (filters?.action && filters.action !== '__all__') whereClause.action = filters.action;
-    if (filters?.entity_type && filters.entity_type !== '__all__') whereClause.entity_type = filters.entity_type;
-    if (filters?.entity_id) whereClause.entity_id = filters.entity_id;
-
-    // Date range on created_at.
-    if (filters?.date_from || filters?.date_to) {
-      const range: Record<string, Date> = {};
-      if (filters.date_from) range.gte = new Date(filters.date_from);
-      if (filters.date_to) {
-        // inclusive end-of-day
-        const to = new Date(filters.date_to);
-        to.setHours(23, 59, 59, 999);
-        range.lte = to;
-      }
-      whereClause.created_at = range;
+    const conds: Prisma.Sql[] = [];
+    if (filters?.action && filters.action !== '__all__') conds.push(Prisma.sql`a.action = ${filters.action}`);
+    if (filters?.entity_type && filters.entity_type !== '__all__') conds.push(Prisma.sql`a.entity_type = ${filters.entity_type}`);
+    if (filters?.entity_id) {
+      if (!UUID.test(filters.entity_id)) return invalid('entity_id');
+      conds.push(Prisma.sql`a.entity_id = ${filters.entity_id}::uuid`);
     }
 
-    // Build the actor-id allow-list from scoping + filters (all intersected).
-    let allowedActorIds: string[] | null = null;
+    // Date range on created_at, in Addis Ababa days (inclusive of both ends).
+    if (filters?.date_from) {
+      const from = addisDayStart(filters.date_from);
+      if (!from) return invalid('date_from');
+      conds.push(Prisma.sql`a.created_at >= ${from}`);
+    }
+    if (filters?.date_to) {
+      const to = addisDayEnd(filters.date_to);
+      if (!to) return invalid('date_to');
+      conds.push(Prisma.sql`a.created_at <= ${to}`);
+    }
 
     // Only an admin reads the global log; the other staff roles read their own actions.
-    if (actor.role !== 'admin') {
-      allowedActorIds = intersectIds(allowedActorIds, [actor.id]);
-    }
-
-    if (filters?.actor_role && filters.actor_role !== '__all__') {
-      const roleProfiles = await prisma.profile.findMany({
-        where: { role: filters.actor_role as UserRole },
-        select: { id: true },
-      });
-      allowedActorIds = intersectIds(allowedActorIds, roleProfiles.map((p) => p.id));
-    }
-
+    if (actor.role !== 'admin') conds.push(Prisma.sql`a.actor_id = ${actor.id}::uuid`);
     if (filters?.actor_id) {
-      allowedActorIds = intersectIds(allowedActorIds, [filters.actor_id]);
+      if (!UUID.test(filters.actor_id)) return invalid('actor_id');
+      conds.push(Prisma.sql`a.actor_id = ${filters.actor_id}::uuid`);
+    }
+    if (filters?.actor_role && filters.actor_role !== '__all__') conds.push(Prisma.sql`p.role::text = ${filters.actor_role}`);
+
+    if (filters?.cursor) {
+      if (!UUID.test(filters.cursor)) return invalid('cursor');
+      conds.push(Prisma.sql`(a.created_at, a.id) < (SELECT c.created_at, c.id FROM public.audit_logs c WHERE c.id = ${filters.cursor}::uuid)`);
     }
 
-    if (allowedActorIds !== null) {
-      whereClause.actor_id = { in: allowedActorIds };
-    }
+    const where = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.empty;
+    const logs = await prisma.$queryRaw<AuditRow[]>`
+      SELECT a.id, a.action, a.entity_type, a.entity_id, a.actor_id, a.old_value, a.new_value, a.ip_address, a.note, a.created_at,
+             p.id AS p_id, p.full_name AS p_full_name, p.role::text AS p_role
+        FROM public.audit_logs a
+        LEFT JOIN public.profiles p ON p.id = a.actor_id
+        ${where}
+       ORDER BY a.created_at DESC, a.id DESC
+       LIMIT ${pageSize}`;
 
-    const logs = await prisma.auditLog.findMany({
-      where: whereClause,
-      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-      take: pageSize,
-      ...(filters?.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
-    });
-
-    const actorIds = Array.from(new Set(logs.map((l) => l.actor_id).filter(Boolean))) as string[];
-    const actors = await prisma.profile.findMany({
-      where: { id: { in: actorIds } },
-      select: { id: true, full_name: true, role: true },
-    });
-    const actorMap = Object.fromEntries(actors.map((a) => [a.id, a]));
-
-    const serializedLogs = logs.map((log) => ({
+    const serializedLogs = logs.map(({ p_id, p_full_name, p_role, ...log }) => ({
       ...log,
-      actor: log.actor_id ? actorMap[log.actor_id] : { full_name: 'System', role: 'system' },
+      actor: log.actor_id ? (p_id ? { id: p_id, full_name: p_full_name, role: p_role } : undefined) : { full_name: 'System', role: 'system' },
     }));
 
     const nextCursor = logs.length === pageSize ? logs[logs.length - 1].id : null;

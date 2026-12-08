@@ -60,14 +60,13 @@ const INLINE_ROLE_CHECK_DEBT = [
   'audit.ts#getAuditLogs',
   'geography.ts#listCities',
   'geography.ts#listSubCitiesByCity',
-  'listing-reports.ts#getListingReports',
   'listings.ts#ensureListingActor',
   'media.ts#getListingMedia',
   'media.ts#getListingVideo',
   'notifications.ts#getNotificationLogs',
   'notifications.ts#retryNotification',
 ];
-const MAX_DEBT = 9; // set to the list's length when this file is written; lower it as entries go
+const MAX_DEBT = 8; // set to the list's length when this file is written; lower it as entries go
 
 /** Names that mean "deliver something to a recipient": never a Server Action. */
 const SENDER_NAMES = ['sendExpoPush', 'dispatchNotification', 'dispatchMultiChannel', 'notifyInApp', 'getCurrentSystemConfig'];

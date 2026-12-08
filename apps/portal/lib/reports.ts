@@ -14,11 +14,24 @@ export function parseReportTab(value: string | string[] | undefined): ReportTabK
   return REPORT_TABS.find((t) => t.key === v)?.key ?? 'pending';
 }
 
-/** Per-tab counts for a list of reports (`all` is every report). */
-export function countReports(reports: readonly { status: string }[]): Record<ReportTabKey, number> {
-  const out: Record<ReportTabKey, number> = { pending: 0, reviewed: 0, action_taken: 0, dismissed: 0, all: reports.length };
-  for (const r of reports) if (r.status in out && r.status !== 'all') out[r.status as ReportTabKey]++;
-  return out;
+/** Per-tab counts from the service's grouped count over every report (`all` is every report), a missing status counting as 0. */
+export function countReports(counts: Readonly<Record<string, number>> | null | undefined): Record<ReportTabKey, number> {
+  return {
+    pending: counts?.pending ?? 0,
+    reviewed: counts?.reviewed ?? 0,
+    action_taken: counts?.action_taken ?? 0,
+    dismissed: counts?.dismissed ?? 0,
+    all: counts?.all ?? 0,
+  };
+}
+
+/** The address of one page of a tab: the first page of Pending is the bare route, a later page carries the service's `cursor`. */
+export function reportsHref(tab: ReportTabKey, cursor?: string | null): string {
+  const q = new URLSearchParams();
+  if (tab !== 'pending') q.set('status', tab);
+  if (cursor) q.set('cursor', cursor);
+  const qs = q.toString();
+  return qs ? `/admin/moderation/reports?${qs}` : '/admin/moderation/reports';
 }
 
 const REASON_LABELS: Record<string, string> = {
