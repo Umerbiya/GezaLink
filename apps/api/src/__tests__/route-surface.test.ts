@@ -373,6 +373,74 @@ describe.skipIf(!hasDatabase)('route surface / against a database', () => {
     expect(lifecycle.status).toBe('ok');
     expect(lifecycle.last_ok_at).not.toBeNull();
   });
+
+  // dec-8 M2: a claim is a lease. `listing_media.analyze` for a photo that does not exist is a real handler with no side effect (the
+  // photo is gone, so the job is finished), which makes it the safe job to run through the real drain.
+  describe('outbox lease', () => {
+    const headers = () => ({ 'x-cron-secret': process.env.CRON_SECRET! });
+    const made: bigint[] = [];
+
+    async function insertClaimed(minutesAgo: number, attempts: number): Promise<bigint> {
+      const { prisma } = await import('@Gezalink/database');
+      const [row] = await prisma.$queryRaw<[{ id: bigint }]>`
+        INSERT INTO public.job_outbox (kind, payload, claimed_at, attempts)
+        VALUES ('listing_media.analyze', ${JSON.stringify({ media_id: crypto.randomUUID() })}::jsonb,
+                now() - make_interval(mins => ${minutesAgo}::integer), ${attempts}::integer)
+        RETURNING id`;
+      made.push(row.id);
+      return row.id;
+    }
+    const readRow = async (id: bigint) => {
+      const { prisma } = await import('@Gezalink/database');
+      const [row] = await prisma.$queryRaw<Array<{ done_at: Date | null; deferred_at: Date | null; claimed_at: Date | null; attempts: number; last_error: string | null }>>`
+        SELECT done_at, deferred_at, claimed_at, attempts, last_error FROM public.job_outbox WHERE id = ${id}`;
+      return row;
+    };
+
+    afterAll(async () => {
+      if (!made.length) return;
+      const { prisma } = await import('@Gezalink/database');
+      await prisma.$executeRaw`DELETE FROM public.job_outbox WHERE id = ANY(${made}::bigint[])`;
+    });
+
+    it('takes a row claimed 11 minutes ago again, counts it as an attempt and finishes it, and leaves a claim 2 minutes old alone', async () => {
+      const stale = await insertClaimed(11, 1);
+      const fresh = await insertClaimed(2, 1);
+      const res = await app.inject({ method: 'POST', url: '/internal/jobs/drain?kinds=listing_media.analyze', headers: headers(), payload: { limit: 500 } });
+      expect(res.statusCode).toBe(200);
+      expect(await readRow(stale)).toMatchObject({ attempts: 2, last_error: null });
+      expect((await readRow(stale)).done_at).not.toBeNull();
+      expect(await readRow(fresh)).toMatchObject({ done_at: null, attempts: 1 });
+      expect((await readRow(fresh)).claimed_at).not.toBeNull();
+    });
+
+    it('parks a row on its sixth claim without running the handler', async () => {
+      const id = await insertClaimed(30, 5);
+      const res = await app.inject({ method: 'POST', url: '/internal/jobs/drain?kinds=listing_media.analyze', headers: headers(), payload: { limit: 500 } });
+      expect(res.statusCode).toBe(200);
+      expect(await readRow(id)).toMatchObject({ done_at: null, claimed_at: null, attempts: 6, last_error: 'lease expired 5 times' });
+      expect((await readRow(id)).deferred_at).not.toBeNull();
+    });
+
+    it('reports the claims past their lease in /jobs/stats and /cron/health', async () => {
+      const id = await insertClaimed(45, 1);
+      const stats = await app.inject({ method: 'GET', url: '/internal/jobs/stats', headers: headers() });
+      expect(stats.statusCode).toBe(200);
+      const kind = stats.json().data.kinds.find((k: { kind: string }) => k.kind === 'listing_media.analyze');
+      expect(kind.stale_claims).toBeGreaterThanOrEqual(1);
+
+      const health = await app.inject({ method: 'GET', url: '/internal/cron/health', headers: headers() });
+      const outbox = health.json().data.outbox;
+      expect(outbox.stale_claims).toBeGreaterThanOrEqual(1);
+      expect(outbox.oldest_stale_claim_at).not.toBeNull();
+      // 45 minutes is past two leases: nothing has taken it back
+      expect(outbox.healthy).toBe(false);
+
+      // the next drain takes it back and the report clears
+      await app.inject({ method: 'POST', url: '/internal/jobs/drain?kinds=listing_media.analyze', headers: headers(), payload: { limit: 500 } });
+      expect((await readRow(id)).done_at).not.toBeNull();
+    });
+  });
 });
 
 /**

@@ -32,7 +32,7 @@
  */
 
 import { drain, type DrainStore } from '../../jobs/drain.ts';
-import { JOB_HANDLERS } from '../../jobs/handlers.ts';
+import { JOB_HANDLERS, OUTBOX_LEASE_MINUTES } from '../../jobs/handlers.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
@@ -183,17 +183,19 @@ const CRON_JOBS: Record<string, CronJob> = {
 
 /** The Postgres side of the drain. `job_outbox` is service_role-only, so this is plain Prisma. */
 const prismaDrainStore: DrainStore = {
-  async claim(limit, kinds) {
+  async claim(limit, kinds, leaseMinutes = OUTBOX_LEASE_MINUTES) {
     return prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe<Array<{ id: bigint; kind: string; payload: Record<string, unknown>; attempts: number }>>(
         `SELECT id, kind, payload, attempts FROM public.job_outbox
-           WHERE done_at IS NULL AND claimed_at IS NULL AND deferred_at IS NULL
+           WHERE done_at IS NULL AND deferred_at IS NULL
+             AND (claimed_at IS NULL OR claimed_at < now() - make_interval(mins => $3::integer))
              AND ($2::text[] IS NULL OR kind = ANY($2::text[]))
            ORDER BY created_at
            LIMIT $1
            FOR UPDATE SKIP LOCKED`,
         limit,
         kinds ?? null,
+        leaseMinutes,
       );
       if (rows.length === 0) return [];
       await tx.$executeRawUnsafe(
@@ -383,12 +385,17 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
            AND l.objid = ANY(${Object.values(CRON_JOBS).map((j) => j.lockId)}::integer[])`;
       const [{ oldest }] = await prisma.$queryRaw<[{ oldest: Date | null }]>`
         SELECT min(created_at) AS oldest FROM public.job_outbox WHERE done_at IS NULL AND deferred_at IS NULL`;
+      // Claims past their lease: the next drain takes them again, so one that is still here a whole lease later means no drain ran.
+      const [stale] = await prisma.$queryRaw<[{ stale: number; oldest_claimed: Date | null }]>`
+        SELECT count(*)::int AS stale, min(claimed_at) AS oldest_claimed FROM public.job_outbox
+         WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at < now() - make_interval(mins => ${OUTBOX_LEASE_MINUTES}::integer)`;
       const report = evaluateCronHealth({
         jobs: Object.entries(CRON_JOBS).map(([job, spec]) => ({ job, lockId: spec.lockId, maxGapMinutes: spec.maxGapMinutes })),
         runs,
         locks,
         logSince: since,
         oldestPendingOutbox: oldest,
+        staleClaims: { count: stale.stale, oldestClaimedAt: stale.oldest_claimed, leaseMinutes: OUTBOX_LEASE_MINUTES },
         now: new Date(),
       });
       return reply.send({ data: report, error: null });
@@ -438,22 +445,25 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
 
   /**
    * Monitoring view of the outbox: per kind, how many rows are pending, in flight, done,
-   * deferred (kept for replay) and failing (released with an error). Cron-secret only.
+   * deferred (kept for replay), failing (released with an error) and `stale_claims` (in flight past the lease, so the next drain takes
+   * them again; a drain that died mid-batch leaves these). Cron-secret only.
    */
   app.get('/jobs/stats', async (req: FastifyRequest, reply: FastifyReply) => {
     if (!isAuthorizedCron(req)) return reply.code(401).send(UNAUTHORIZED);
     try {
       const rows = await prisma.$queryRawUnsafe<
-        Array<{ kind: string; pending: number; in_flight: number; done: number; deferred: number; failing: number; oldest_pending: Date | null }>
+        Array<{ kind: string; pending: number; in_flight: number; stale_claims: number; done: number; deferred: number; failing: number; oldest_pending: Date | null }>
       >(
         `SELECT kind,
                 count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at IS NULL)::int AS pending,
                 count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at IS NOT NULL)::int AS in_flight,
+                count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at < now() - make_interval(mins => $1::integer))::int AS stale_claims,
                 count(*) FILTER (WHERE done_at IS NOT NULL)::int AS done,
                 count(*) FILTER (WHERE deferred_at IS NOT NULL AND done_at IS NULL)::int AS deferred,
                 count(*) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL AND last_error IS NOT NULL)::int AS failing,
                 min(created_at) FILTER (WHERE done_at IS NULL AND deferred_at IS NULL) AS oldest_pending
            FROM public.job_outbox GROUP BY kind ORDER BY kind`,
+        OUTBOX_LEASE_MINUTES,
       );
       return reply.send({ data: { kinds: rows }, error: null });
     } catch (error) {

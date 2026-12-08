@@ -25,6 +25,17 @@ export type JobHandler = (payload: Record<string, unknown>, ctx?: { jobId: strin
 
 export const MAX_ATTEMPTS = 5;
 
+/**
+ * A claim is a lease (dec-8 M2): a row claimed longer ago than this and neither done nor released is taken again by the next drain, and the
+ * claim counts as an attempt, so a job whose process keeps dying is parked after MAX_ATTEMPTS like one that keeps throwing.
+ *
+ * It must exceed the longest a drain holds a row between its claim and its release. A drain claims its whole batch (50 rows by default,
+ * 500 at most) and runs the handlers one after another, so the last row waits for the others: the slowest single handler is
+ * `invoice.render` (two PDF renders and two private-bucket writes, seconds), and a default batch of them is well inside ten minutes. A row
+ * that does outlive the lease runs twice, which the handlers allow (they are idempotent on `ctx.jobId`), at the cost of an attempt.
+ */
+export const OUTBOX_LEASE_MINUTES = 10;
+
 /** Kinds with no integration yet. Replay later with `UPDATE job_outbox SET deferred_at = NULL`. */
 export function isDeferredKind(kind: string): boolean {
   return kind.startsWith('erpnext.');

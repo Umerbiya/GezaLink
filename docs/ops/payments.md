@@ -88,8 +88,9 @@ The queue is the `job_outbox` table, drained by `apps/api` (`POST /internal/jobs
 
 1. Check the job: `SELECT id, attempts, last_error, deferred_at FROM public.job_outbox WHERE kind = 'invoice.render' AND done_at IS NULL ORDER BY created_at;`
 2. `last_error` says what failed. The usual cause is the private bucket not being configured (`R2_DOCS_BUCKET` unset: the job refuses to write a document to the public bucket). Fix the setting.
-3. After five failed attempts the row is parked (`deferred_at` set). Replay it: `UPDATE public.job_outbox SET deferred_at = NULL, attempts = 0 WHERE kind = 'invoice.render' AND done_at IS NULL;` then wait for the next drain.
-4. The invoice itself is fine meanwhile: only its PDF is missing. Nothing needs to be re-issued.
+3. A claim is a lease of 10 minutes (`OUTBOX_LEASE_MINUTES`): if the API died mid-drain, the row is taken again by a drain after that, and the take counts as an attempt. `GET /internal/jobs/stats` shows `stale_claims` per kind and `GET /internal/cron/health` reports `outbox.stale_claims`; a claim that is still stale after 20 minutes makes the outbox unhealthy (no drain is running).
+4. After five failed attempts the row is parked (`deferred_at` set). Replay it: `UPDATE public.job_outbox SET deferred_at = NULL, attempts = 0 WHERE kind = 'invoice.render' AND done_at IS NULL;` then wait for the next drain.
+5. The invoice itself is fine meanwhile: only its PDF is missing. Nothing needs to be re-issued.
 
 ## Decision Q2 is still open
 

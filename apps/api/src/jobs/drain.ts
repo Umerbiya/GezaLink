@@ -3,8 +3,11 @@
  *
  * Pure of Fastify and Prisma: the route supplies a `Store`, tests supply a fake. Claiming
  * (`FOR UPDATE SKIP LOCKED`, which is what makes two schedulers safe) stays in the store.
+ *
+ * A claim is a lease (dec-8 M2): the store also hands out rows whose claim is older than `OUTBOX_LEASE_MINUTES`, so a drain that died
+ * between the claim and `markDone` / `release` loses nothing. The claim counts as an attempt either way.
  */
-import { isDeferredKind, MAX_ATTEMPTS, type JobHandler } from './handlers.ts';
+import { isDeferredKind, MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, type JobHandler } from './handlers.ts';
 
 export interface ClaimedJob {
   id: bigint;
@@ -15,8 +18,11 @@ export interface ClaimedJob {
 }
 
 export interface DrainStore {
-  /** `kinds` limits the claim to those job kinds (NULL / undefined: every kind). */
-  claim(limit: number, kinds?: string[]): Promise<ClaimedJob[]>;
+  /**
+   * `kinds` limits the claim to those job kinds (NULL / undefined: every kind). A row claimed more than `leaseMinutes` ago and never
+   * finished is claimable again (judged by the database clock, never the API's).
+   */
+  claim(limit: number, kinds?: string[], leaseMinutes?: number): Promise<ClaimedJob[]>;
   markDone(id: bigint): Promise<void>;
   /** Park the row: `deferred_at = now()`, never claimed again until replayed. */
   markDeferred(id: bigint, reason: string): Promise<void>;
@@ -40,7 +46,7 @@ export async function drain(
   limit: number,
   kinds?: string[],
 ): Promise<DrainResult> {
-  const jobs = await store.claim(limit, kinds);
+  const jobs = await store.claim(limit, kinds, OUTBOX_LEASE_MINUTES);
   const out: DrainResult = { claimed: jobs.length, handled: 0, failed: 0, deferred: 0, unhandled: 0, byKind: {} };
 
   for (const job of jobs) {
@@ -55,6 +61,15 @@ export async function drain(
         await store.release(job.id, `no handler registered for kind ${job.kind}`);
         out.unhandled++;
       }
+      continue;
+    }
+
+    // More claims than MAX_ATTEMPTS can only come from leases that ran out (a failed handler is parked at MAX_ATTEMPTS below), so a
+    // process that dies on this row every time stops here instead of being run for ever. Only a row with a handler: an unknown kind is
+    // released on every drain (its attempts climb) and must keep waiting for the build that handles it.
+    if (job.attempts > MAX_ATTEMPTS) {
+      await store.markDeferred(job.id, `lease expired ${job.attempts - 1} times`);
+      out.deferred++;
       continue;
     }
 

@@ -11,7 +11,9 @@
  *   - `failing`: its latest run that was not skipped threw;
  *   - `stuck`: its advisory lock has been held longer than STUCK_LOCK_MINUTES, or its last STUCK_SKIP_STREAK runs were all skipped (the
  *     lock is held and nothing finishes).
- * The outbox is checked the same way: work that waited longer than OUTBOX_MAX_WAIT_MINUTES means the drain is not keeping up.
+ * The outbox is checked the same way: work that waited longer than OUTBOX_MAX_WAIT_MINUTES means the drain is not keeping up. A claim is a
+ * lease (dec-8 M2): one older than the lease is taken again by the next drain, so a claim still standing a whole lease after it expired
+ * (older than twice the lease) means no drain has run since, and the outbox is unhealthy.
  */
 
 export const STUCK_LOCK_MINUTES = 15;
@@ -45,7 +47,15 @@ export type CronHealthReport = {
   /** When `cron_runs` has its first row (in the window read); `null` when it has none yet. */
   log_since: string | null;
   jobs: JobHealth[];
-  outbox: { oldest_pending_at: string | null; waiting_minutes: number | null; healthy: boolean };
+  outbox: {
+    oldest_pending_at: string | null;
+    waiting_minutes: number | null;
+    /** Rows claimed longer ago than the lease and not finished: the next drain takes them again. */
+    stale_claims: number;
+    /** The oldest of those claims. */
+    oldest_stale_claim_at: string | null;
+    healthy: boolean;
+  };
 };
 
 export type CronHealthInput = {
@@ -55,6 +65,8 @@ export type CronHealthInput = {
   locks: readonly HeldLock[];
   logSince: Date | null;
   oldestPendingOutbox: Date | null;
+  /** Unfinished rows whose claim is past `leaseMinutes`: how many, and the oldest claim. */
+  staleClaims: { count: number; oldestClaimedAt: Date | null; leaseMinutes: number };
   now: Date;
 };
 
@@ -107,14 +119,23 @@ export function evaluateCronHealth(input: CronHealthInput): CronHealthReport {
   });
 
   const waiting = input.oldestPendingOutbox ? Math.floor(minutesBetween(input.oldestPendingOutbox, now)) : null;
-  const outboxHealthy = waiting === null || waiting <= OUTBOX_MAX_WAIT_MINUTES;
+  const { staleClaims } = input;
+  // Expired at claim + lease; a whole lease after that and it is still there, so nothing has reclaimed it.
+  const claimOverdue = staleClaims.oldestClaimedAt !== null && minutesBetween(staleClaims.oldestClaimedAt, now) > 2 * staleClaims.leaseMinutes;
+  const outboxHealthy = (waiting === null || waiting <= OUTBOX_MAX_WAIT_MINUTES) && !claimOverdue;
 
   return {
     healthy: outboxHealthy && jobs.every((j) => j.status === 'ok'),
     checked_at: now.toISOString(),
     log_since: input.logSince?.toISOString() ?? null,
     jobs,
-    outbox: { oldest_pending_at: input.oldestPendingOutbox?.toISOString() ?? null, waiting_minutes: waiting, healthy: outboxHealthy },
+    outbox: {
+      oldest_pending_at: input.oldestPendingOutbox?.toISOString() ?? null,
+      waiting_minutes: waiting,
+      stale_claims: staleClaims.count,
+      oldest_stale_claim_at: staleClaims.oldestClaimedAt?.toISOString() ?? null,
+      healthy: outboxHealthy,
+    },
   };
 }
 

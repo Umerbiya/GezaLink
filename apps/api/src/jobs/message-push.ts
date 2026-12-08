@@ -44,7 +44,7 @@ export interface MessagePushDeps {
   /** `true` only for the first caller in the debounce window (and never for a muted thread). */
   claim(conversationId: string, recipientId: string, windowSeconds: number): Promise<boolean>;
   /** Hands the notice to `notifications.send`; the key says which template, the entity is the thread. */
-  push(recipientId: string, notice: PushNotice): Promise<void>;
+  push(recipientId: string, notice: PushNotice, dedupeKey?: string): Promise<void>;
 }
 
 export type PushNotice = { [K in NotificationKey]: { key: K; vars: NotificationVars<K>; conversationId: string } }[NotificationKey];
@@ -75,8 +75,8 @@ export const defaultMessagePushDeps: MessagePushDeps = {
       SELECT public._message_push_claim(${conversationId}::uuid, ${recipientId}::uuid, make_interval(secs => ${windowSeconds})) AS ok`;
     return rows[0]?.ok === true;
   },
-  async push(recipientId, n) {
-    await sendNotification(n.key, recipientId, n.vars as never, { entityId: n.conversationId });
+  async push(recipientId, n, dedupeKey) {
+    await sendNotification(n.key, recipientId, n.vars as never, { entityId: n.conversationId, dedupeKey });
   },
 };
 
@@ -112,7 +112,11 @@ export function pushNotice(c: PushCandidate): PushNotice {
 
 export type PushOutcome = 'sent' | 'gone' | 'read' | 'present' | 'debounced';
 
-export async function pushForMessage(payload: Record<string, unknown>, deps: MessagePushDeps = defaultMessagePushDeps): Promise<PushOutcome> {
+export async function pushForMessage(
+  payload: Record<string, unknown>,
+  deps: MessagePushDeps = defaultMessagePushDeps,
+  ctx?: { jobId: string },
+): Promise<PushOutcome> {
   const messageId = payload.message_id;
   const recipientId = payload.recipient_id;
   if (typeof messageId !== 'string' || typeof recipientId !== 'string') throw new Error('message.push: payload has no message_id / recipient_id');
@@ -123,10 +127,12 @@ export async function pushForMessage(payload: Record<string, unknown>, deps: Mes
   if (deps.isPresent(c.conversation_id, recipientId)) return 'present';
   if (!(await deps.claim(c.conversation_id, recipientId, PUSH_DEBOUNCE_SECONDS))) return 'debounced';
 
-  await deps.push(recipientId, pushNotice(c));
+  // The job's id is the idempotency key (as in `notification.send`): a job run again after its lease ran out (dec-8 M2), or retried after
+  // the push went out, finds the log row and sends nothing. The debounce claim alone cannot say that once its window has passed.
+  await deps.push(recipientId, pushNotice(c), ctx?.jobId ? `job:${ctx.jobId}` : undefined);
   return 'sent';
 }
 
-export async function messagePushJob(payload: Record<string, unknown>): Promise<void> {
-  await pushForMessage(payload);
+export async function messagePushJob(payload: Record<string, unknown>, ctx?: { jobId: string }): Promise<void> {
+  await pushForMessage(payload, defaultMessagePushDeps, ctx);
 }

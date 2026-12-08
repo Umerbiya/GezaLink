@@ -17,6 +17,7 @@ const base: PushCandidate = {
 
 function deps(over: Partial<PushCandidate> | null, o: { present?: boolean; claim?: boolean } = {}) {
   const pushed: Array<{ to: string; notice: PushNotice }> = [];
+  const keys: Array<string | undefined> = [];
   const claims: Array<[string, string, number]> = [];
   const d: MessagePushDeps = {
     load: async () => (over === null ? null : { ...base, ...over }),
@@ -25,11 +26,12 @@ function deps(over: Partial<PushCandidate> | null, o: { present?: boolean; claim
       claims.push([c, r, w]);
       return o.claim ?? true;
     },
-    push: async (to, notice) => {
+    push: async (to, notice, dedupeKey) => {
       pushed.push({ to, notice });
+      keys.push(dedupeKey);
     },
   };
-  return { d, pushed, claims };
+  return { d, pushed, claims, keys };
 }
 
 const job = { message_id: 'm1', recipient_id: 'r1' };
@@ -45,6 +47,15 @@ describe('message.push', () => {
       },
     ]);
     expect(claims).toEqual([['c1', 'r1', 120]]);
+  });
+
+  it('makes the push idempotent on the job id, so a job run again after its lease ran out sends nothing twice (dec-8 M2)', async () => {
+    const withJob = deps({});
+    await pushForMessage(job, withJob.d, { jobId: '42' });
+    expect(withJob.keys).toEqual(['job:42']);
+    const noJob = deps({});
+    await pushForMessage(job, noJob.d);
+    expect(noJob.keys).toEqual([undefined]);
   });
 
   it.each([

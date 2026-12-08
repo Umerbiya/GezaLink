@@ -26,6 +26,7 @@ function input(partial: Partial<CronHealthInput> = {}): CronHealthInput {
     locks: [],
     logSince: ago(60 * 24),
     oldestPendingOutbox: null,
+    staleClaims: { count: 0, oldestClaimedAt: null, leaseMinutes: 10 },
     now: NOW,
     ...partial,
   };
@@ -86,6 +87,29 @@ describe('evaluateCronHealth', () => {
     const late = evaluateCronHealth(input({ runs: [run(1, 'ok')], oldestPendingOutbox: ago(OUTBOX_MAX_WAIT_MINUTES + 5) }));
     expect(late.outbox.healthy).toBe(false);
     expect(late.healthy).toBe(false);
+  });
+});
+
+describe('outbox stale claims (dec-8 M2)', () => {
+  const claims = (count: number, minutesAgo: number | null) => ({ count, oldestClaimedAt: minutesAgo === null ? null : ago(minutesAgo), leaseMinutes: 10 });
+
+  it('reports the count and the oldest claim, and is healthy while there are none', () => {
+    const none = evaluateCronHealth(input({ runs: [run(1, 'ok')] }));
+    expect(none.outbox).toMatchObject({ stale_claims: 0, oldest_stale_claim_at: null, healthy: true });
+  });
+
+  it('is healthy for a claim past its lease that the next drain has not yet had a chance to take', () => {
+    const report = evaluateCronHealth(input({ runs: [run(1, 'ok')], staleClaims: claims(2, 15) }));
+    expect(report.outbox).toMatchObject({ stale_claims: 2, oldest_stale_claim_at: ago(15).toISOString(), healthy: true });
+    expect(report.healthy).toBe(true);
+    // exactly two leases is still not "more than one lease" stale
+    expect(evaluateCronHealth(input({ runs: [run(1, 'ok')], staleClaims: claims(1, 20) })).outbox.healthy).toBe(true);
+  });
+
+  it('is unhealthy when a claim has stood stale for more than one lease (no drain took it again)', () => {
+    const report = evaluateCronHealth(input({ runs: [run(1, 'ok')], staleClaims: claims(1, 21) }));
+    expect(report.outbox).toMatchObject({ stale_claims: 1, healthy: false });
+    expect(report.healthy).toBe(false);
   });
 });
 

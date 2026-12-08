@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { drain, type ClaimedJob, type DrainStore } from '../jobs/drain.ts';
-import { MAX_ATTEMPTS, isDeferredKind, JOB_HANDLERS } from '../jobs/handlers.ts';
+import { MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, isDeferredKind, JOB_HANDLERS } from '../jobs/handlers.ts';
 
 function fakeStore(jobs: ClaimedJob[]) {
   const calls = { done: [] as bigint[], deferred: [] as [bigint, string][], released: [] as [bigint, string][] };
@@ -82,5 +82,73 @@ describe('outbox drain', () => {
     expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['invoice.render', 'listing.review', 'listing_media.analyze', 'message.push', 'notification.send']);
     expect(isDeferredKind('erpnext.invoice')).toBe(true);
     expect(isDeferredKind('push.offer')).toBe(false);
+  });
+});
+
+/**
+ * A fake of the claim's contract on a clock (dec-8 M2): a row is claimable when it is unclaimed or its claim is past the lease the drain passed,
+ * and a claim counts as an attempt. The SQL itself is exercised against a real database in route-surface.test.ts.
+ */
+function leaseStore(rows: Array<{ id: bigint; kind: string; claimedMinutesAgo: number | null; attempts: number }>) {
+  const state = rows.map((r) => ({ ...r, done: false, deferred: null as string | null }));
+  const handled: bigint[] = [];
+  const store: DrainStore = {
+    claim: async (_limit, _kinds, leaseMinutes = 0) => {
+      const taken = state.filter((r) => !r.done && r.deferred === null && (r.claimedMinutesAgo === null || r.claimedMinutesAgo > leaseMinutes));
+      for (const r of taken) {
+        r.claimedMinutesAgo = 0;
+        r.attempts += 1;
+      }
+      return taken.map((r) => ({ id: r.id, kind: r.kind, payload: {}, attempts: r.attempts }));
+    },
+    markDone: async (id) => void (state.find((r) => r.id === id)!.done = true),
+    markDeferred: async (id, reason) => void (state.find((r) => r.id === id)!.deferred = reason),
+    release: async (id) => void (state.find((r) => r.id === id)!.claimedMinutesAgo = null),
+  };
+  const handlers = { 'x.job': vi.fn(async (_p: Record<string, unknown>, ctx?: { jobId: string }) => void handled.push(BigInt(ctx!.jobId))) };
+  return { store, state, handlers, handled };
+}
+
+describe('outbox claim is a lease (dec-8 M2)', () => {
+  it(`is ${OUTBOX_LEASE_MINUTES} minutes, and passed to every claim`, async () => {
+    const seen: Array<number | undefined> = [];
+    await drain({ ...fakeStore([]).store, claim: async (_l, _k, lease) => (seen.push(lease), []) }, {}, 50);
+    expect(OUTBOX_LEASE_MINUTES).toBe(10);
+    expect(seen).toEqual([OUTBOX_LEASE_MINUTES]);
+  });
+
+  it('takes a row claimed 11 minutes ago again and finishes it, and leaves one claimed 2 minutes ago alone', async () => {
+    const { store, state, handlers, handled } = leaseStore([
+      { id: 1n, kind: 'x.job', claimedMinutesAgo: 11, attempts: 1 },
+      { id: 2n, kind: 'x.job', claimedMinutesAgo: 2, attempts: 1 },
+    ]);
+    const r = await drain(store, handlers, 50);
+    expect(handled).toEqual([1n]);
+    expect(r).toMatchObject({ claimed: 1, handled: 1 });
+    expect(state[0]).toMatchObject({ done: true, attempts: 2 });
+    expect(state[1]).toMatchObject({ done: false, attempts: 1 });
+  });
+
+  it('parks the sixth claim of a row with the lease message and does not run its handler', async () => {
+    const { store, state, handlers } = leaseStore([{ id: 3n, kind: 'x.job', claimedMinutesAgo: 30, attempts: MAX_ATTEMPTS }]);
+    const r = await drain(store, handlers, 50);
+    expect(handlers['x.job']).not.toHaveBeenCalled();
+    expect(state[0]).toMatchObject({ done: false, deferred: `lease expired ${MAX_ATTEMPTS} times` });
+    expect(r).toMatchObject({ claimed: 1, handled: 0, failed: 0, deferred: 1 });
+    // parked rows are never claimed again
+    expect(await drain(store, handlers, 50)).toMatchObject({ claimed: 0 });
+  });
+
+  it('still runs the fifth claim', async () => {
+    const { store, handlers, handled } = leaseStore([{ id: 4n, kind: 'x.job', claimedMinutesAgo: 30, attempts: MAX_ATTEMPTS - 1 }]);
+    await drain(store, handlers, 50);
+    expect(handled).toEqual([4n]);
+  });
+
+  it('leaves a row of an unknown kind waiting, however often it was released, for the build that handles it', async () => {
+    const { store, state } = leaseStore([{ id: 5n, kind: 'later.kind', claimedMinutesAgo: null, attempts: MAX_ATTEMPTS + 3 }]);
+    const r = await drain(store, {}, 50);
+    expect(r).toMatchObject({ unhandled: 1, deferred: 0 });
+    expect(state[0].deferred).toBeNull();
   });
 });
