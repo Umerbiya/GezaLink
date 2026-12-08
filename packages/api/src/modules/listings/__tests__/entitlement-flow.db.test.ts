@@ -8,10 +8,17 @@
  * Here the catalog has nothing on sale (the seed is inactive, decision Q1), so there is nothing to open an order for and the answer is
  * `posting_fee_unavailable`. Either way a rejection hands the slot back as a credit and the resubmission spends it.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 import { approveListing, rejectListing, removeListing, renewListing, submitListing } from '../transitions';
+
+// dec-8 M6: every seeded flag row is off, and these tests are about what happens behind the billing gate (`flag-gate.db.test.ts` is the
+// one that proves the gate). The evaluator is the only thing replaced; the permission checks and the database are real.
+vi.mock('../../admin/flags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../admin/flags')>()),
+  isEnabled: async () => true,
+}));
 
 const d = describe.skipIf(!hasDatabase);
 const DAY = 86_400_000;

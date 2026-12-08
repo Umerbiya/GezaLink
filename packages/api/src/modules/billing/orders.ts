@@ -28,6 +28,7 @@ import type { Tx } from '../../core/tx';
 import { extractPgMessage } from '../../rpc-error';
 import { storageObjectExists } from '../../storage';
 import { quote, type CatalogKind, type QuoteItemInput } from './catalog';
+import { assertBillingOpen } from './flag-gate';
 import { fromMinor, toMinor } from './money';
 import { generateOrderReference, isUniqueViolation, REFERENCE_PATTERN } from './reference';
 import { slaState, type SlaState } from './rules';
@@ -187,6 +188,8 @@ export async function checkout(
   makeReference: () => string = generateOrderReference,
 ): Promise<OrderView> {
   assertCan(actor, 'order.create', { ownerId: actor.id });
+  // The one door every purchase goes through: with `v2_billing` off nothing is sold (dec-8 M6).
+  await assertBillingOpen(tx, actor);
 
   const quoteInput: QuoteItemInput[] = input.items.map((i) => ({ product_id: i.product_id, quantity: i.quantity ?? 1 }));
   const priced = await quote(tx, null, { items: quoteInput });

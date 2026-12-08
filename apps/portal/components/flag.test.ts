@@ -6,12 +6,12 @@ vi.mock('@/lib/flags', () => ({ getFlags }));
 import { Flag } from './flag';
 
 beforeEach(() => {
-  getFlags.mockResolvedValue({ v2_moderation: true, v2_billing: false });
+  getFlags.mockResolvedValue({ v2_messaging: true, v2_billing: false });
 });
 
 describe('<Flag>', () => {
   it('renders its children when the flag is on', async () => {
-    await expect(Flag({ name: 'v2_moderation', children: 'new' })).resolves.toBe('new');
+    await expect(Flag({ name: 'v2_messaging', children: 'new' })).resolves.toBe('new');
   });
 
   it('renders the fallback when the flag is off', async () => {

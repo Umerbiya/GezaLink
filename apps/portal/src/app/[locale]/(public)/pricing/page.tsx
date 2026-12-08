@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Tags } from 'lucide-react';
 import { getMyPlanAction } from '@Gezalink/api/modules/billing/actions';
@@ -8,6 +9,7 @@ import { Link } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader } from '@/components/marketplace/page-shell';
 import { PricingView } from '@/components/plan/pricing-view';
+import { isFlagEnabled } from '@/lib/flags';
 import { pageTitle } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
  * user also sees which plan is theirs, so the card for it says so instead of offering to buy it again.
  */
 export default async function PricingPage({ params }: { params: Promise<{ locale: string }> }) {
+  // dec-8 M6: nothing to buy, so nothing to price, while the billing kill switch or the subscriptions release is off.
+  if (!(await isFlagEnabled('v2_billing')) || !(await isFlagEnabled('v2_subscriptions'))) notFound();
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'pricing' });
   const [pricing, auth] = await Promise.all([getPricing(), getPublicAuthState()]);

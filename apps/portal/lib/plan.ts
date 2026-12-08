@@ -29,6 +29,7 @@ export const PLAN_ERROR_CODES = [
   'product_not_available',
   'account_suspended',
   'forbidden',
+  'feature_disabled',
 ] as const;
 
 /** `errors.<code>` for a code the screens have a sentence for, else `errors.generic`. The code travels in `message` (bare, stable). */

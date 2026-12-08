@@ -1758,6 +1758,7 @@
       "invalid_status": "This boost can no longer be cancelled.",
       "forbidden": "You cannot boost this listing.",
       "account_suspended": "Your account is suspended, so you cannot buy or apply boosts.",
+      "feature_disabled": "Boosts are not on sale right now. Please try again later.",
       "not_found": "We could not find that listing.",
       "product_not_available": "That boost is not on sale.",
       "product_not_found": "That boost is not on sale.",
@@ -1815,6 +1816,7 @@
       "plan_not_allowed_for_account": "That plan is for a different kind of account. Agency plans need an agency profile.",
       "product_not_available": "That plan cannot be bought for that period right now. Try the other period or come back later.",
       "account_suspended": "Your account is suspended, so you cannot change your plan.",
+      "feature_disabled": "Plans cannot be bought right now. Please try again later.",
       "forbidden": "You cannot do that.",
       "UNAUTHENTICATED": "Sign in to continue.",
       "generic": "Something went wrong. Try again in a moment."
@@ -1936,6 +1938,7 @@
       "plan_not_allowed_for_account": "That plan is for a different kind of account. Agency plans need an agency profile.",
       "product_not_available": "That plan cannot be bought for that period right now. Try the other period or come back later.",
       "account_suspended": "Your account is suspended, so you cannot change your plan.",
+      "feature_disabled": "Plans cannot be bought or changed right now. Please try again later.",
       "forbidden": "You cannot do that.",
       "UNAUTHENTICATED": "Sign in to continue.",
       "generic": "Something went wrong. Try again in a moment."

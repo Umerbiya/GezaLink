@@ -135,7 +135,9 @@ describe('the words for a refusal', () => {
    */
   const NOT_ADMIN_SCREENS = ['empty_quote', 'too_many_items', 'invalid_vat_rate', 'unknown_setting', 'invalid_input', 'not_found', 'listing_not_boostable',
     // the subscriber's own screens (S4.6): their sentences are in `pricing.errors` and `plan.errors`, pinned by `plan.test.ts`
-    'subscription_order_open', 'subscription_not_found', 'subscription_not_upgradable'];
+    'subscription_order_open', 'subscription_not_found', 'subscription_not_upgradable',
+    // a purchase refused while its release flag is off (dec-8 M6): staff cannot buy, so no admin screen meets it; the buyer screens have copy
+    'feature_disabled'];
 
   it('has copy for every code an admin screen can meet, so an admin never reads a bare snake_case word', () => {
     const missing = [...raisedCodes()].filter((c) => !(c in BILLING_ERRORS) && !NOT_ADMIN_SCREENS.includes(c));

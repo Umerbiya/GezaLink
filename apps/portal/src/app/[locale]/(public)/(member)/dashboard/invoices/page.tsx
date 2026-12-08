@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getBillingDetailsAction, listMyInvoicesAction } from '@Gezalink/api/modules/billing/actions';
 import { InvoicesView } from '@/components/invoices/invoices-view';
+import { isFlagEnabled } from '@/lib/flags';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 
 /** The signed-in buyer's invoices (S4.7): PDFs in English and Amharic, and the "billed to" details for the next ones. */
 export default async function InvoicesPage({ params }: { params: Promise<{ locale: string }> }) {
+  // dec-8 M6: dark with the billing kill switch off, like the app's Invoices screen.
+  if (!(await isFlagEnabled('v2_billing'))) notFound();
   const { locale } = await params;
   const [invoices, details] = await Promise.all([listMyInvoicesAction(), getBillingDetailsAction()]);
   if (invoices.error?.code === 'UNAUTHENTICATED') redirect(`/${locale}?signin=1&redirect=/dashboard/invoices`);

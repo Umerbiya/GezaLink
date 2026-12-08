@@ -160,7 +160,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 123 codes', () => {
+  it('the client maps between them hold 124 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -190,7 +190,8 @@ describe('error contract / every client key is producible', () => {
     // invalid_notification_preference, invalid_notification_locale); the other three it names were already in another map.
     // 100 → 123 in S6.4: `src/lib/plan-errors.ts`, the codes of the plan, invoice and agency contracts no other map names (the pin was
     // only moved in S7.1). S7.1 adds `rate_limited` to the offer and viewing maps, a code the chat map already names: no change.
-    expect(clientKeys.size).toBe(123);
+    // 123 → 124 in dec-8 M6: `feature_disabled` in `listing-errors.ts`, the refusal of any paid action while its release flag is off.
+    expect(clientKeys.size).toBe(124);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

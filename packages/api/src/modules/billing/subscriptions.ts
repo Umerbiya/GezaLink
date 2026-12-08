@@ -30,6 +30,7 @@ import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { getPriceSheet, type BillingPeriodValue } from './catalog';
 import { door } from './entitlements';
+import { assertBillingOpen } from './flag-gate';
 import { checkout, getOrder, type OrderView } from './orders';
 import type { AccountTypeValue, BoostCredits } from './plans';
 
@@ -361,6 +362,7 @@ async function openOrderFor(tx: Tx, userId: string, action: 'start' | 'upgrade' 
 /** Opens the order that, once Finance confirms it, starts a subscription. An order already waiting for that plan is handed back, not doubled. */
 export async function subscribe(tx: Tx, actor: Actor, input: { plan_id: string; billing_period: BillingPeriodValue }): Promise<OrderView> {
   assertCan(actor, 'order.create', { ownerId: actor.id });
+  await assertBillingOpen(tx, actor, 'v2_subscriptions');
   const productId = await peekProduct(tx, input.plan_id, input.billing_period, 'start');
   const waiting = await openOrderFor(tx, actor.id, 'start', null);
   if (waiting) {
@@ -380,6 +382,7 @@ export async function subscribe(tx: Tx, actor: Actor, input: { plan_id: string; 
  */
 export async function ensureRenewalOrder(tx: Tx, actor: Actor, subscriptionId?: string): Promise<OrderView> {
   assertCan(actor, 'subscription.manage', { ownerId: actor.id });
+  await assertBillingOpen(tx, actor, 'v2_subscriptions');
   const sub = await liveSubscription(tx, actor.id);
   if (!sub || (subscriptionId && sub.id !== subscriptionId)) throw new DomainError('subscription_not_found');
   const waiting = await openOrderFor(tx, actor.id, 'renew', sub.id);
@@ -405,6 +408,7 @@ export const renewSubscription = ensureRenewalOrder;
  */
 export async function upgradeSubscription(tx: Tx, actor: Actor, input: { plan_id: string }): Promise<OrderView> {
   assertCan(actor, 'subscription.manage', { ownerId: actor.id });
+  await assertBillingOpen(tx, actor, 'v2_subscriptions');
   const sub = await liveSubscription(tx, actor.id);
   if (!sub) throw new DomainError('subscription_not_found');
   if (sub.status !== 'active') throw new DomainError('subscription_not_upgradable');

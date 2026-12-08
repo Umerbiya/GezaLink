@@ -22,6 +22,7 @@ import type { Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { getPriceSheet, quote, type PriceCategory } from './catalog';
 import type { ListingSlotSource } from './entitlements';
+import { assertBillingOpen } from './flag-gate';
 import { checkout, type OrderView } from './orders';
 
 export type PostingTrigger = 'submit' | 'resubmit' | 'renew';
@@ -117,6 +118,7 @@ export async function openPostingOrder(
   input: { listing: PostingListing; duration_days: number | null | undefined; trigger: PostingTrigger },
 ): Promise<OrderView> {
   // permissions: n/a — internal seam, called by modules/listings after its own assertCan; `checkout` asks `order.create` itself.
+  await assertBillingOpen(tx, actor);
   const options = await postingFeeOptions(tx, input.listing);
   if (options.length === 0) throw new DomainError('posting_fee_unavailable');
   if (input.duration_days === null || input.duration_days === undefined) throw new DomainError('duration_required');

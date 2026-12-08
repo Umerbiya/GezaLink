@@ -52,7 +52,7 @@ export function birr(amount: string): string {
 /** Codes the sheet can see, each with copy under `boost.errors` in both message files. */
 export const BOOST_ERROR_CODES = [
   'listing_not_boostable', 'boost_already_applied', 'refresh_too_soon', 'boost_unavailable', 'invalid_duration', 'invalid_status',
-  'forbidden', 'account_suspended', 'not_found', 'product_not_available', 'product_not_found', 'price_not_set', 'reference_exhausted',
+  'forbidden', 'account_suspended', 'feature_disabled', 'not_found', 'product_not_available', 'product_not_found', 'price_not_set', 'reference_exhausted',
 ] as const;
 
 /** Codes that explain why a kind cannot be applied now, under `boost.blocked`. */

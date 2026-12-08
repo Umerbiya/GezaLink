@@ -34,9 +34,14 @@ describe('lister error copy', () => {
     expect(String(messages.am[key]).length).toBeGreaterThan(0);
   });
 
-  it('holds no code that no contract can answer, except the sign-in one', () => {
-    const extra = Object.keys(LISTING_ERROR_MESSAGES).filter((c) => !codes.includes(c) && c !== 'unauthenticated');
+  it('holds no code that no contract can answer, except the sign-in one and the release-flag one', () => {
+    const extra = Object.keys(LISTING_ERROR_MESSAGES).filter((c) => !codes.includes(c) && c !== 'unauthenticated' && c !== 'feature_disabled');
     expect(extra).toEqual([]);
+  });
+
+  it('feature_disabled (any paid action while its release flag is off) has the same English in the map and the catalog, and an Amharic line', () => {
+    expect(messages.en['listingError.feature_disabled']).toBe(LISTING_ERROR_MESSAGES.feature_disabled);
+    expect(String(messages.am['listingError.feature_disabled']).length).toBeGreaterThan(0);
   });
 });
 

@@ -56,6 +56,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   boost_already_applied: 'This listing already has this boost running.',
   refresh_too_soon: 'You can refresh a listing once every 24 hours.',
   boost_unavailable: 'You have none of that boost in stock. Buy one first.',
+  // dec-8 M6: not named in a contract's error list (every paid action can raise it), so the test below exempts it by name.
+  feature_disabled: 'Paid services are not available right now. Please try again later.',
 };
 
 export { ERROR_MESSAGES as LISTING_ERROR_MESSAGES };

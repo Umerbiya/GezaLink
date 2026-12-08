@@ -3,12 +3,19 @@
  * accounts, the listing the order is for) and the receipt upload slot (a key minted server-side under `receipts/<order>/`).
  * Allow and deny for the matrix key `payment.submit_receipt`.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 import { checkout } from '../orders';
 import { getPaymentInstructions, requestReceiptUpload, type ReceiptDeps } from '../payment';
 import { openPostingOrder, postingFeeOptions, previewListingSlot } from '../posting-fee';
+
+// dec-8 M6: every seeded flag row is off, and these tests are about what happens behind the billing gate (`flag-gate.db.test.ts` is the
+// one that proves the gate). The evaluator is the only thing replaced; the permission checks and the database are real.
+vi.mock('../../admin/flags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../admin/flags')>()),
+  isEnabled: async () => true,
+}));
 
 const d = describe.skipIf(!hasDatabase);
 

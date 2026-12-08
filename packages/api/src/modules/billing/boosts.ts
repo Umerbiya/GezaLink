@@ -35,6 +35,7 @@ import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { getPriceSheet, quote, type CatalogKind } from './catalog';
 import { door, type EntitlementSourceValue } from './entitlements';
+import { assertBillingOpen } from './flag-gate';
 import { checkout, type OrderView } from './orders';
 
 export type BoostKindValue = 'premium' | 'featured' | 'refresh';
@@ -287,6 +288,7 @@ export async function applyBoost(
 ): Promise<AppliedBoost> {
   const listing = await readListing(tx, input.listing_id);
   assertCan(actor, 'listing.boost', { listingOwnerId: listing.owner_id });
+  await assertBillingOpen(tx, actor, 'v2_boosts');
   const rows = await door(tx, () =>
     tx.$queryRaw<{ boost_id: string; status: BoostStatusValue; starts_at: Date; ends_at: Date | null; source: EntitlementSourceValue; duration_days: number | null }[]>`
       SELECT boost_id, status, starts_at, ends_at, source, duration_days
@@ -338,6 +340,7 @@ export async function openBoostOrder(
 ): Promise<OrderView> {
   const listing = await readListing(tx, input.listing_id);
   assertCan(actor, 'listing.boost', { listingOwnerId: listing.owner_id });
+  await assertBillingOpen(tx, actor, 'v2_boosts');
   if (listing.status !== 'active' && listing.status !== 'under_offer') throw new DomainError('listing_not_boostable');
   const sheet = await getPriceSheet(tx, null);
   const product = sheet.items.find((i) => i.product_id === input.product_id);

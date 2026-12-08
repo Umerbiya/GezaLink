@@ -4,7 +4,7 @@
  *
  * Needs `DATABASE_URL` pointed at a database built from the migrations (the S4.1 seed: 30 products, none priced).
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   assertTransitionGuarded,
@@ -18,6 +18,13 @@ import {
 import { codeOf, hasDatabase as hasDb2, inWorld, type World } from '../../../__tests__/module-harness';
 import { cancelOrder, checkout, confirmPayment, fulfilOrder, getOrder, listFinanceQueue, refundOrder, rejectPayment, submitReceipt } from '../orders';
 import { REFERENCE_ALPHABET } from '../reference';
+
+// dec-8 M6: every seeded flag row is off, and these tests are about what happens behind the billing gate (`flag-gate.db.test.ts` is the
+// one that proves the gate). The evaluator is the only thing replaced; the permission checks and the database are real.
+vi.mock('../../admin/flags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../admin/flags')>()),
+  isEnabled: async () => true,
+}));
 
 const d = describe.skipIf(!hasDb2);
 const RENT_RES_30 = 'posting_fee_rent_residential_30d';

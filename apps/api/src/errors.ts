@@ -83,6 +83,8 @@ const FORBIDDEN = new Set([
   'forbidden',
   // v2 (S1.6, spec roles-and-permissions §1): a suspended user can read their own data; every write is refused with this.
   'account_suspended',
+  // dec-8 M6: a paid action whose release flag (`v2_billing`, `v2_boosts`, `v2_subscriptions`) is off.
+  'feature_disabled',
   'unauthorized',
   'not_broker',
   'not_premium',

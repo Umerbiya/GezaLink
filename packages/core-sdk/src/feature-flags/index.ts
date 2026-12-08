@@ -7,11 +7,12 @@
 
 import { z } from 'zod';
 
-/** Every flag that exists. A migration seeds these (all off); adding one means a migration and a line here. */
+/**
+ * Every flag that exists. A migration seeds these (all off); adding one means a migration and a line here. A key must have a
+ * production reader (`flag-readers.test.ts` fails otherwise): a switch that gates nothing is a placebo kill switch.
+ */
 export const FLAG_KEYS = [
-  'v2_admin_console',
   'v2_listing_wizard',
-  'v2_moderation',
   'v2_verification',
   'v2_billing',
   'v2_boosts',
@@ -20,7 +21,6 @@ export const FLAG_KEYS = [
   'v2_offers',
   'v2_viewings',
   'v2_phone_reveal',
-  'v1_partner_sunset_notice',
 ] as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[number];

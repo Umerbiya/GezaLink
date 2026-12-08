@@ -10,12 +10,19 @@
  * orders that must not move a listing (a listing that left `pending_payment` first), cancel and expiry (the S4.2 flag defect), the
  * renewal path (new slot, old slot closed out, unchanged content straight to `active`), the reminders (once per expiry date).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { confirmPayment, fulfilOrder } from '../../billing/orders';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 import { getSubmitPlan } from '../plan';
 import { archiveListing, approveListing, cancelSubmission, onOrderConfirmed, rejectListing, renewListing, submitListing } from '../transitions';
+
+// dec-8 M6: every seeded flag row is off, and these tests are about what happens behind the billing gate (`flag-gate.db.test.ts` is the
+// one that proves the gate). The evaluator is the only thing replaced; the permission checks and the database are real.
+vi.mock('../../admin/flags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../admin/flags')>()),
+  isEnabled: async () => true,
+}));
 
 const d = describe.skipIf(!hasDatabase);
 const DAY = 86_400_000;
