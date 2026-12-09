@@ -31,7 +31,7 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 
 | Module | Title | Status | Depends on | Resolves | Updated | Commits | Prompt |
 |---|---|---|---|---|---|---|---|
-| M4 | Remove the legacy listing-media path | ⬜ Not started | none | BUG-003, BUG-004, DEAD-001 |  |  | [file](modules/module_04_legacy_media_removal.md) |
+| M4 | Remove the legacy listing-media path | 🟡 In progress | none | BUG-003, BUG-004, DEAD-001 | 2026-12-09 | `b5edfe4` | [file](modules/module_04_legacy_media_removal.md) |
 | M7 | Delete dead code | ⬜ Not started (waits for M4) | M4 | DEAD-001, DEAD-002, DEAD-003, DEAD-005 |  |  | [file](modules/module_07_dead_code.md) |
 | M8 | Repo hygiene and stale narrative | ⬜ Not started (waits for M4, M7) | M4, M7 | DEAD-006, DEAD-007, COMP-005 |  |  | [file](modules/module_08_repo_hygiene.md) |
 

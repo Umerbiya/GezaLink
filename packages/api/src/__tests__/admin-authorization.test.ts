@@ -23,7 +23,7 @@ const SRC = join(__dirname, '..');
 // matrix checks and refusals `users-admin.db.test.ts` runs; it is no longer scanned here.
 const MIGRATED = [
   'listing-reports.ts',
-  'geography.ts', 'listings.ts', 'media.ts',
+  'geography.ts', 'listings.ts',
 ];
 
 /**
@@ -126,7 +126,7 @@ describe('the surviving root-level call sites, on the v2 matrix', () => {
     });
   });
 
-  describe('listings.ts, media.ts: the lister’s own listing, and nobody else', () => {
+  describe('listings.ts: the lister’s own listing, and nobody else', () => {
     const own = { listingOwnerId: 'id-user' };
     const keys: Action[] = ['listing.update', 'listing.submit', 'listing.renew', 'listing.archive', 'listing.mark_rented_sold', 'listing.reopen'];
     it.each(keys)('%s: the lister is allowed, a stranger and every staff role are not', (action) => {

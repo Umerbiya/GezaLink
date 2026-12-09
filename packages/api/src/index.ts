@@ -4,7 +4,6 @@ export * from './account';
 export * from './types';
 export * from './geography';
 export * from './listings';
-export * from './media';
 // NOT re-exported here: ./system-config-core imports prisma and this barrel is imported by client components.
 // Callers inside packages/api import it by relative path. (The settings editor is `modules/admin/settings.ts`, S6.1.)
 export * from './session-security';

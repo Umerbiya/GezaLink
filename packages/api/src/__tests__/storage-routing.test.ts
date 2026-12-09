@@ -21,7 +21,7 @@ import { attachmentPrefix } from '../modules/engagement/rules';
 import { evidencePrefix } from '../modules/identity/rules';
 
 describe('bucketForKey / every prefix this codebase writes', () => {
-  // Written by: media.ts (uploadProcessedMedia, requestVideoUpload), the
+  // Written by: modules/listings/media.ts (addMedia, requestVideoSlot), the
   // presign_photo/presign_avatar routes, owner-media.ts, submit-media.ts, and the
   // seed. All are gallery-visible or profile-visible — they must be CDN-served,
   // because `resolveMediaUrl` builds their URLs from NEXT_PUBLIC_MEDIA_CDN_BASE
