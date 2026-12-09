@@ -5,14 +5,14 @@
 
 Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](AUDIT_REPORT.md) · prompts: [prompt.md](prompt.md)
 
-**Modules:** `██████████████░░░░░░░░░░░░░░░░` 5/11 (45%)
+**Modules:** `████████████████░░░░░░░░░░░░░░` 6/11 (55%)
 
-**Findings closed:** `████████████░░░░░░░░░░░░░░░░░░` 11/27 assigned to a module (41%). Not in any module: `PERF-002`.
+**Findings closed:** `██████████████░░░░░░░░░░░░░░░░` 13/27 assigned to a module (48%). Not in any module: `PERF-002`.
 
 | Wave | Progress | Modules done |
 |---|---|---|
 | Wave 1: independent fixes (run in parallel) | `██████████` 100% | 5/5 |
-| Wave 2: legacy removal (in sequence) | `░░░░░░░░░░` 0% | 0/3 |
+| Wave 2: legacy removal (in sequence) | `███░░░░░░░` 33% | 1/3 |
 | Wave 3: cross-app | `░░░░░░░░░░` 0% | 0/1 |
 | Gated: needs production evidence | `░░░░░░░░░░` 0% | 0/1 |
 | Deferred: after launch | `░░░░░░░░░░` 0% | 0/1 |
@@ -31,9 +31,9 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 
 | Module | Title | Status | Depends on | Resolves | Updated | Commits | Prompt |
 |---|---|---|---|---|---|---|---|
-| M4 | Remove the legacy listing-media path | 🟡 In progress | none | BUG-003, BUG-004, DEAD-001 | 2026-12-09 | `b5edfe4` | [file](modules/module_04_legacy_media_removal.md) |
-| M7 | Delete dead code | ⬜ Not started (waits for M4) | M4 | DEAD-001, DEAD-002, DEAD-003, DEAD-005 |  |  | [file](modules/module_07_dead_code.md) |
-| M8 | Repo hygiene and stale narrative | ⬜ Not started (waits for M4, M7) | M4, M7 | DEAD-006, DEAD-007, COMP-005 |  |  | [file](modules/module_08_repo_hygiene.md) |
+| M4 | Remove the legacy listing-media path | ✅ Done | none | BUG-003, BUG-004, DEAD-001 | 2026-12-09 | `b5edfe4` `f2df19e` | [file](modules/module_04_legacy_media_removal.md) |
+| M7 | Delete dead code | ⬜ Not started | M4 ✅ | DEAD-001, DEAD-002, DEAD-003, DEAD-005 |  |  | [file](modules/module_07_dead_code.md) |
+| M8 | Repo hygiene and stale narrative | ⬜ Not started (waits for M7) | M4 ✅, M7 | DEAD-006, DEAD-007, COMP-005 |  |  | [file](modules/module_08_repo_hygiene.md) |
 
 ## Wave 3: cross-app
 
@@ -51,7 +51,7 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 
 | Module | Title | Status | Depends on | Resolves | Updated | Commits | Prompt |
 |---|---|---|---|---|---|---|---|
-| M11 | Complexity refactors (deferred, post-launch) | ⬜ Not started (waits for M4, M7) | M4, M5 ✅, M7 | COMP-001, COMP-003, COMP-004, OPS-001 |  |  | [file](modules/module_11_complexity_refactors.md) |
+| M11 | Complexity refactors (deferred, post-launch) | ⬜ Not started (waits for M7) | M4 ✅, M5 ✅, M7 | COMP-001, COMP-003, COMP-004, OPS-001 |  |  | [file](modules/module_11_complexity_refactors.md) |
 
 ## How to update
 
