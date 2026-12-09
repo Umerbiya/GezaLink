@@ -34,7 +34,7 @@ import {
 } from './invoices';
 import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
 import { applyBoost, cancelBoost, getBoostPlan, openBoostOrder, type BoostKindValue } from './boosts';
-import { cancelOrder, confirmPayment, getOrder, listFinanceQueue, listFinanceQueuePage, refundOrder, rejectPayment, submitReceipt, type OrderStatusValue } from './orders';
+import { cancelOrder, confirmPayment, getOrder, listFinanceQueuePage, refundOrder, rejectPayment, submitReceipt } from './orders';
 import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
 import {
@@ -104,10 +104,6 @@ export async function updateBankAccountAction(input: { id: string; values: BankA
 /** The console's pages: a mutation on one order can change the queue, the orders table, the invoices and the revenue. */
 function revalidateFinance(): void {
   for (const p of ['/admin/payments', '/admin/orders', '/admin/invoices', '/admin/revenue']) revalidatePath(p);
-}
-
-export async function listFinanceQueueAction(input: { status?: OrderStatusValue; limit?: number; offset?: number } = {}) {
-  return runAsSessionActor('listFinanceQueue', (tx, actor) => listFinanceQueue(tx, actor, input));
 }
 
 export async function confirmPaymentAction(input: { orderId: string }) {

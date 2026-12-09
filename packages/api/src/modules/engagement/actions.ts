@@ -46,7 +46,6 @@ import {
   acceptOffer,
   counterOffer,
   declineOffer,
-  getOffer,
   listOffers,
   rescindOffer,
   submitOffer,
@@ -103,10 +102,6 @@ export async function submitOfferAction(input: SubmitOfferInput) {
 
 export async function listOffersAction(input: ListOffersInput) {
   return runAsSessionActor('listOffers', (tx, actor) => listOffers(tx, actor, input));
-}
-
-export async function getOfferAction(input: { id: string }) {
-  return runAsSessionActor('getOffer', (tx, actor) => getOffer(tx, actor, input));
 }
 
 export async function counterOfferAction(input: { id: string; amount: number; note?: string | null }) {

@@ -5,7 +5,6 @@ import { revalidatePath } from 'next/cache';
 import { err, ok, type ServerActionResult } from './errors';
 import { propagateAccess } from './modules/identity/access';
 import { getUserDetail, setUserStatus } from './modules/identity/users-admin';
-import { requireRecentReauth } from './session-security';
 import { runAsSessionActor } from './session-actor';
 
 /**
@@ -61,13 +60,4 @@ export async function suspendUser(profileId: string, reason: string) {
 // permissions: n/a — setUserStatus asks user.reinstate with the target's role in the transaction
 export async function reinstateUser(profileId: string) {
   return change(profileId, 'active', null);
-}
-
-/** Remove access for good (status `deleted`). Sessions are killed by `propagateAccess`. Needs a recent password confirmation. */
-// permissions: n/a — setUserStatus asks staff.manage (Admin only) with the target's role in the transaction
-export async function removeUserAccess(profileId: string, reason: string) {
-  if (!reason?.trim()) return err('VALIDATION_ERROR', 'A reason is required to remove access.');
-  const reauth = await requireRecentReauth();
-  if (reauth.error) return { data: null, error: reauth.error };
-  return change(profileId, 'deleted', reason.trim());
 }

@@ -19,7 +19,6 @@
  *     getAccountCreateLimit    slidingWindow(2,  '1 h')
  *     getPasswordSignInLimit   slidingWindow(10, '10 m')
  *     getPasswordResetLimit    slidingWindow(3,  '15 m')
- *     getInquirySubmitLimit       slidingWindow(5,  '1 h')
  *
  * Two things changed shape rather than behaviour:
  *
@@ -73,12 +72,6 @@ export const getSearchApiLimit = (): Limit | null => limit('search-api', 60, MIN
 export const getAccountCreateLimit = (): Limit | null => shared(AUTH_WINDOWS.accountCreate);
 export const getPasswordSignInLimit = (): Limit | null => shared(AUTH_WINDOWS.passwordSignIn);
 export const getPasswordResetLimit = (): Limit | null => shared(AUTH_WINDOWS.passwordReset);
-
-/**
- * Max 5 inquiry submissions per IP per hour.
- *
- */
-export const getInquirySubmitLimit = (): Limit | null => limit('inquiry-submit', 5, HOUR);
 
 /** Max 5 listing reports per user (or per IP, for a guest) per hour (P3.7). */
 export const getListingReportLimit = (): Limit | null => limit('listing-report', 5, HOUR);

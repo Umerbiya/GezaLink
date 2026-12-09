@@ -56,7 +56,6 @@ const CLIENT_MAPS = [
   ['marketplace-app/src/lib/notification-errors.ts', 'ERROR_MESSAGES'],
   // S6.4: Plan & billing, Invoices and the agency page (the codes of the plan, invoice and agency contracts).
   ['marketplace-app/src/lib/plan-errors.ts', 'ERROR_MESSAGES'],
-  ['marketplace-app/src/services/contact.ts', 'ERROR_MESSAGES'],
 ] as const;
 
 function clientErrorKeys(): Map<string, string[]> {
@@ -153,14 +152,14 @@ function raisedCodes(): Set<string> {
 // S3.4: `profile_not_found` left this list. The verification service raises it (`new DomainError('profile_not_found')`) when the
 // caller's account facts cannot be read, so it is producible again.
 // S5.2: the v1 offers screens and their map are gone, and with them nineteen of these keys; `offer_not_found` is raised again by the offer doors.
-// What is left is the one dead key of `contact.ts`.
-const DEAD_CLIENT_KEYS: string[] = ['not_high_value'];
+// dec-8 M7: `services/contact.ts` was deleted (no importer), and with it the last dead key, `not_high_value`. The list is empty.
+const DEAD_CLIENT_KEYS: string[] = [];
 
 describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 124 codes', () => {
+  it('the client maps between them hold 123 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -191,7 +190,8 @@ describe('error contract / every client key is producible', () => {
     // 100 → 123 in S6.4: `src/lib/plan-errors.ts`, the codes of the plan, invoice and agency contracts no other map names (the pin was
     // only moved in S7.1). S7.1 adds `rate_limited` to the offer and viewing maps, a code the chat map already names: no change.
     // 123 → 124 in dec-8 M6: `feature_disabled` in `listing-errors.ts`, the refusal of any paid action while its release flag is off.
-    expect(clientKeys.size).toBe(124);
+    // 124 → 123 in dec-8 M7: `services/contact.ts` was deleted, taking `not_high_value`, the one key no other map names.
+    expect(clientKeys.size).toBe(123);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

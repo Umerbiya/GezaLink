@@ -17,15 +17,3 @@ export const logger = pino({
   //   },
   // }),
 });
-
-/**
- * Hash user ID to avoid logging raw IDs but allow tracking uniqueness
- */
-export function hashUserId(userId: string): string {
-  if (!userId) return 'anonymous';
-  // simple SHA-256 hash or similar. Since we don't have crypto readily in Edge, 
-  // we can use a basic fast hash or WebCrypto
-  // In Node.js, we could use crypto.createHash('sha256').update(userId).digest('hex')
-  // For Edge compatibility, we'll just slice the UUID as a pseudo-anonymizer
-  return userId.split('-')[0] + '-xxxx-xxxx-xxxx-xxxxxxxxxxxx';
-}

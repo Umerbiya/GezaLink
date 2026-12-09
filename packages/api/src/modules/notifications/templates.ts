@@ -1104,8 +1104,6 @@ export function renderNotification(key: string, locale: NotificationLocale, vars
 
 /** Where an order's notice opens (`/orders/<id>` on mobile); kept for the callers that build the same link elsewhere. */
 export const ORDER_DEEP_LINK = (orderId: string): string => `/orders/${orderId}`;
-export const BOOST_DEEP_LINK = (listingId: string): string => `/owner/${listingId}`;
-export const SUBSCRIPTION_DEEP_LINK = '/plan';
 export const VIEWING_DEEP_LINK = (viewingId: string): string => `/viewings/${viewingId}`;
 export const VERIFICATION_DEEP_LINK = '/account/verification';
 

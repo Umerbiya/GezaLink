@@ -42,8 +42,6 @@ export const EVIDENCE_VIEW_TTL_SECONDS = 600;
 
 /** Spec §3: documents are deleted 90 days after a rejection or a revocation. Approved evidence is kept. */
 export const EVIDENCE_RETENTION_DAYS = 90;
-/** Spec §3: a licence renewal reminder at T-30d, and (this phase) a second at T-7d. */
-export const REMINDER_DAYS = [30, 7] as const;
 
 export const REJECTION_REASONS = [
   'unreadable',

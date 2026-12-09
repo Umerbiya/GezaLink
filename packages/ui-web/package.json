@@ -9,20 +9,15 @@
     "./web/ListingMap": "./src/web/ListingMap.tsx",
     "./web/geo": "./src/web/geo.ts",
     "./web/search-params": "./src/web/search-params.ts",
-    "./web/useSearchFilters": "./src/web/useSearchFilters.ts",
     "./badges": "./src/badges/index.ts"
   },
   "dependencies": {
     "@Gezalink/api": "workspace:*",
-    "autoprefixer": "^10.4.14",
-    "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "maplibre-gl": "^6.6.0",
-    "postcss": "^8.4.31",
     "supercluster": "^9.0.0",
-    "tailwind-merge": "^2.5.5",
-    "tailwindcss": "^4.0.0"
+    "tailwind-merge": "^2.5.5"
   },
   "peerDependencies": {
     "next": ">=15.0.0",

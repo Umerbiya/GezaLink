@@ -180,12 +180,6 @@ function client(which: R2BucketName): { s3: S3Client; bucket: string } {
   return { s3, bucket: cfg.bucket };
 }
 
-/** Test seam: drop the cached clients so a test can repoint the env. */
-export function __resetR2ClientsForTests(): void {
-  delete clients.media;
-  delete clients.docs;
-}
-
 const isNotFound = (err: unknown): boolean => {
   const e = err as { $metadata?: { httpStatusCode?: number }; name?: string };
   return e?.$metadata?.httpStatusCode === 404 || e?.name === 'NotFound' || e?.name === 'NoSuchKey';
@@ -295,31 +289,6 @@ export async function listR2Objects(
     keys: (res.Contents ?? []).map((o) => o.Key ?? '').filter(Boolean),
     cursor: res.IsTruncated ? (res.NextContinuationToken ?? null) : null,
   };
-}
-
-/** Like `listR2Objects` but yields sizes too — the reconcile script needs both. */
-export async function listR2ObjectsWithSize(
-  prefix: string,
-  which: R2BucketName = 'media',
-): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  const { s3, bucket } = client(which);
-  let cursor: string | undefined;
-  do {
-    const res = await s3.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: prefix,
-        MaxKeys: 1000,
-        ContinuationToken: cursor,
-      }),
-    );
-    for (const o of res.Contents ?? []) {
-      if (o.Key) out.set(o.Key, o.Size ?? 0);
-    }
-    cursor = res.IsTruncated ? res.NextContinuationToken : undefined;
-  } while (cursor);
-  return out;
 }
 
 /**

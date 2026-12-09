@@ -26,8 +26,8 @@
 4 apps/portal/lib/route-rules.test.ts
 6 apps/portal/lib/route-rules.ts
 1 apps/portal/lib/sidebar-nav.test.ts
-4 apps/portal/messages/am.json
-8 apps/portal/messages/en.json
+1 apps/portal/messages/am.json
+1 apps/portal/messages/en.json
 1 apps/portal/next.config.ts
 2 apps/portal/src/app/api/auth/login/route.test.ts
 1 apps/portal/src/app/api/auth/login/route.ts
@@ -39,7 +39,6 @@
 1 infra/postgres/ci/baseline-reference-data.sql
 5 infra/postgres/extracted/functions-index.txt
 9 infra/postgres/extracted/functions.sql
-10 marketplace-app/src/components/advisor-card.tsx
 1 marketplace-app/src/components/contact-sheet.tsx
 1 marketplace-app/src/components/navigation/tab-bar.tsx
 1 marketplace-app/src/components/save-search-sheet.tsx
@@ -52,11 +51,8 @@
 2 marketplace-app/src/lib/telemetry.ts
 5 marketplace-app/src/providers/auth-provider.tsx
 1 marketplace-app/src/providers/saved-searches-provider.tsx
-6 marketplace-app/src/services/api/showings-repo.ts
 1 marketplace-app/src/services/api/video-upload.ts
 2 marketplace-app/src/services/auth-service.ts
-4 marketplace-app/src/services/contact.test.ts
-12 marketplace-app/src/services/contact.ts
 23 packages/api-client/src/generated.ts
 4 packages/api-client/src/index.test.ts
 5 packages/api-client/src/index.ts
@@ -74,7 +70,7 @@
 2 packages/api/src/notifications.ts
 3 packages/api/src/observability.ts
 2 packages/api/src/public/listing-detail.ts
-3 packages/api/src/public/rate-limit.ts
+1 packages/api/src/public/rate-limit.ts
 1 packages/api/src/public/session-errors.ts
 1 packages/api/src/session-security.ts
 1 packages/api/src/__tests__/errors.test.ts
