@@ -8,7 +8,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Modal,
-  ScrollView,
+  type ScrollViewInstance,
   StatusBar,
   Text,
   View,
@@ -165,7 +165,7 @@ export function MediaLightbox({
 }: MediaLightboxProps) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [zoomed, setZoomed] = useState(false);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
 

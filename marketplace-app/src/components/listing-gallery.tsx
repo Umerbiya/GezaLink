@@ -10,6 +10,7 @@ import {
   type NativeSyntheticEvent,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   View,
   useWindowDimensions,
@@ -52,7 +53,7 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
   const [videoActivated, setVideoActivated] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
-  const heroRef = useRef<ScrollView>(null);
+  const heroRef = useRef<ScrollViewInstance>(null);
 
   // Poster frame for the idle video slot (uploaded alongside the video). Falls
   // back to the plain dark frame if absent or it fails to load.

@@ -9,7 +9,7 @@ property rental/sales platform: a self-serve listing marketplace (v2). It talks 
 
 ## Stack (Phase 1 — scaffolded)
 
-- **Expo SDK 57** with **Expo Router** (file-based routing under `src/app/`).
+- **Expo SDK 58** with **Expo Router** (file-based routing under `src/app/`).
 - **TypeScript** (strict), path alias `@/* -> ./src/*`.
 - **NativeWind 4** (Tailwind CSS v3.4 for RN) — styling via `className`.
   - Global stylesheet: `src/global.css` (`@tailwind` directives), wired through

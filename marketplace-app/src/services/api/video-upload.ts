@@ -76,7 +76,7 @@ export async function uploadListingVideo(
   const handle = file.open();
   let head: Uint8Array;
   try {
-    head = handle.readBytes(12);
+    head = await handle.readBytes(12);
   } finally {
     handle.close();
   }

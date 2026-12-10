@@ -395,7 +395,7 @@ export default function ThreadScreen() {
                 <View className="items-center py-3">
                   {loadingOlder ? <ActivityIndicator color={colors.brand.primary} /> : <Button label={t('inbox.loadEarlier')} variant="ghost" onPress={() => void loadEarlier()} />}
                 </View>
-              ) : null
+              ) : undefined
             }
             contentContainerStyle={{ paddingVertical: 8 }}
           />

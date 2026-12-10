@@ -8,6 +8,7 @@ import {
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -69,7 +70,7 @@ export default function OnboardingScreen() {
   const { t } = useTranslation();
   const { complete } = useOnboarding();
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [index, setIndex] = useState(0);
   const [step, setStep] = useState<'slides' | 'role'>('slides');
   const [intent, setIntent] = useState<OnboardingIntent | null>(null);

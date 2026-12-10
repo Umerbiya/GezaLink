@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import type { ImageStyle, StyleProp, ViewStyle } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
 
@@ -31,7 +31,7 @@ export function ThemedGraphic({ name, width, height, style, ...svgProps }: Theme
   const source = scheme === 'dark' ? graphic.dark : graphic.light;
   return (
     <Image
-      source={source}
+      source={source as ImageSource}
       style={[{ width, height }, style] as StyleProp<ImageStyle>}
       contentFit="contain"
     />

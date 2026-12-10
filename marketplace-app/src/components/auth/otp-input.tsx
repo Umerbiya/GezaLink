@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, TextInput, type TextInputInstance, View } from 'react-native';
 
 import { Body } from '@/components/ui/typography';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -28,7 +28,7 @@ export function OtpInput({
   onComplete,
 }: OtpInputProps) {
   const colors = useThemeColors();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
 
   const handleChange = (raw: string) => {
