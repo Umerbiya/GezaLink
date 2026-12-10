@@ -1,9 +1,8 @@
 /**
- * The schedule table — migration plan §12 (Phase 9), with two corrections
- * recorded in `docs/api/phase-9-findings.md` §1: `notifications` is included
- * (it was the plan's thirteenth, deliberately-deferred job, now portable —
- * see `packages/api/src/cron/notification-retry.ts`), and `jobs/drain` is a
- * distinct target, not a cron job name.
+ * The schedule table: which `apps/api` `/internal/*` path runs on which cron
+ * expression. `notifications` is a job like the others (its logic is in
+ * `packages/api/src/cron/notification-retry.ts`), and `jobs/drain` is a distinct
+ * target, not a cron job name.
  *
  * Every `job` here must have a matching entry in `apps/api`'s
  * `CRON_JOBS` (`apps/api/src/routes/internal/index.ts`) — `schedule.test.ts`

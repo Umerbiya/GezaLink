@@ -26,39 +26,25 @@ import { reportAlert } from '../observability';
 //     reaped. Document prefixes are never auto-cleaned.
 //
 // ---------------------------------------------------------------------------
-// Rewritten for R2 in Phase 4. Four things changed, three of them load-bearing.
+// Invariants a change here must not break
 // ---------------------------------------------------------------------------
 //
-// **1. Video posters must be treated as referenced, or this job deletes them
-// all.** `docs/r2-migration-runbook.md` flags this explicitly:
-//
-//   > A future R2-side reconcile (Phase 5) must treat `listings/**.jpg` whose
-//   > base name matches a `videos/**` object as referenced, or it will delete
-//   > posters.
-//
-// A poster has **no `listing_media` row** by design — the gallery derives its URL
-// from the video's key. So a naive DB-vs-storage sweep sees every poster as an
-// orphan and, after the 24h grace window, reaps them. Every listing with a video
+// **1. Video posters count as referenced, or this job deletes them all.**
+// A poster has **no `listing_media` row** by design: the gallery derives its URL
+// from the video's key. A naive DB-vs-storage sweep sees every poster
+// (`listings/**.jpg` whose base name matches a `videos/**` object) as an orphan
+// and, after the 24h grace window, reaps it, so every listing with a video
 // silently loses its thumbnail. `POSTER_KEYS` below is built from the video rows
 // for exactly this reason.
 //
-// **2. Videos are now in scope.** The old version filtered to
-// `media_type: 'image'` with the comment "video rows live in R2 … and would
-// otherwise be flagged broken here". That was correct when this swept Supabase.
-// Now everything is in R2, so excluding videos would mean a broken video row is
-// never reported.
-//
-// **3. Two buckets, listed separately.** A document ref must be checked against
+// **2. Two buckets, listed separately.** A document ref must be checked against
 // the private bucket; checking the public one would report every document broken.
 // `bucketForKey()` routes each ref, and the orphan pass runs *only* over the
-// public bucket's media prefixes.
+// public bucket's media prefixes. Videos are in scope for the broken-ref pass.
 //
-// **4. S3 keys are flat, so this lists by prefix rather than by folder.** The
-// Supabase version listed each parent folder and compared bare file names, with
-// manual `offset` pagination. `ListObjectsV2` is prefix-based and continuation-
-// token-based, and returns whole keys — which removes the folder/name splitting
-// and, with it, the class of bug where a key containing an unexpected `/` lands in
-// the wrong folder bucket.
+// **3. Keys are flat, so this lists by prefix, not by folder.** `ListObjectsV2`
+// is prefix- and continuation-token-based and returns whole keys, which avoids
+// splitting a key into folder and name.
 //
 // Per-item failures are non-fatal: they're counted and the batch continues.
 // The job reports counts + small samples; detailed lines go to structured logs.
@@ -169,7 +155,8 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
 
   const refs: StorageRef[] = [
     ...media.map((m) => ({
-      // A legacy row may hold a full Supabase URL; normalise to a bare key. The
+      // A legacy row may hold a full URL from the retired storage host; normalise
+      // to a bare key. The
       // 97 absolute Unsplash seed URLs normalise to '' and are filtered out —
       // they reference no object we own and must not be reported broken.
       path: normaliseLegacyMediaRef(m.storage_url),
@@ -209,8 +196,7 @@ export async function runMediaReconcileCron(): Promise<MediaReconcileResult> {
 
   // Fail-closed: a bucket we could not fully list must not drive either pass.
   // Reporting "broken" or deleting "orphans" off a partial view is worse than
-  // doing nothing, and this is the same reasoning the Supabase version applied
-  // per folder.
+  // doing nothing.
   const publicUsable = publicListing.errors === 0;
 
   let docsListing = { keys: new Map<string, number>(), errors: 0 };

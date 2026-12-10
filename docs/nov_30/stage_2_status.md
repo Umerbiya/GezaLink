@@ -127,7 +127,7 @@ Most are the v1 admin and workflow surface that Stage 1 stopped routing to, so t
 | `packages/api`, `apps/api`, `apps/portal` | The TypeScript that read archived tables or dropped columns (S2.2's list) is cleared. See "Deleted" and "Rewritten". |
 | Skipped layers | `core-sdk` contracts and `modules/<m>` services (no new endpoint: the moderation and verification services are S3.1/S3.4; the admin actions that stay are root-level and on the matrix). `marketplace-app`: nothing (the compatibility RPCs keep their JSON shape, below); it type-checks unchanged. i18n: 5 owner-status labels (en + am), appended to `amharic_review.md`. |
 
-**Row mapping, before and after** (replica `gezalink_s23`; full output in `s2_3_rehearsal.out`)
+**Row mapping, before and after** (replica `gezalink_s23`; full output in `docs/archive/nov_30_runs/s2_3_rehearsal.out`)
 
 | Rule | Mapping | before | after |
 |---|---|---:|---:|
@@ -199,7 +199,7 @@ Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and
 
 **Verification**
 
-- Full rehearsal on a fresh seeded replica (`gezalink_s24r`, `--prisma`, so `prisma migrate deploy` applied all three): verify, verify-core (with the S2.4 section), the 12-assertion guard test, restore drill, re-apply, re-verify and step 8 (unseeded copy) all PASS. Output: `s2_4_rehearsal.out`.
+- Full rehearsal on a fresh seeded replica (`gezalink_s24r`, `--prisma`, so `prisma migrate deploy` applied all three): verify, verify-core (with the S2.4 section), the 12-assertion guard test, restore drill, re-apply, re-verify and step 8 (unseeded copy) all PASS. Output: `docs/archive/nov_30_runs/s2_4_rehearsal.out`.
 - Seekers' set: the `mobile_listings` id set before and after S2.4 is identical on the seeded copy (37 = 37, none added, none removed). It has no `under_offer` rows because S2.3 mapped those to `active`.
 - `pnpm type-check`, `pnpm lint` (0 errors), `pnpm test` pass. Database suites against a CI-style schema-only database with all three migrations: `packages/api` 942 passed (9 skipped), `apps/api` 291 of 291. The new `listing-visibility.db.test.ts` cases fail against the S2.3 schema (9 failures) and pass after. `marketplace-app`: `tsc` clean, `eslint` 0 errors, 140 tests pass.
 
@@ -294,15 +294,15 @@ Profiles 23 → 23, listings 54 → 54, every one mapped by exactly one rule and
 
 ## Stage 2 exit gate (run 2026-12-02)
 
-Evidence is in `docs/nov_30/stage_2_gate/`. Verdict: **PASS, with the caveats below.**
+Evidence is in `docs/nov_30/stage_2_gate/` (the snapshots) and `docs/archive/nov_30_runs/stage_2_gate/` (the `.out` logs). Verdict: **PASS, with the caveats below.**
 
 | Gate line | Result | Evidence |
 |---|---|---|
 | `archive_v1._manifest` counts equal the pre-migration counts | **PASS** (production, 2026-12-02) | `production-verify.out`: 21 checks, 0 failures. 55 tables, manifest = snapshot source count = live archive count for every one. The 22 compatibility RPCs raise `gone_upgrade_required`. `archive_v1` closed to `anon` / `authenticated` / PUBLIC. |
 | Every profile and listing is mapped; `verify-v2-migration.sh` passes on production | **PASS** (production, 2026-12-02) | `production-verify-core.out`: 49 checks, 0 failures. 23 of 23 profiles and 54 of 54 listings mapped by exactly one rule each; every target equals its rule's. Snapshots: `production-source-counts.snapshot`, `production-core.snapshot`. |
 | A fresh DB builds in CI | **PASS** (local equivalent of `portal-ci` / `api-ci`, run on HEAD) | `fresh-db-gate.out`: `V2_GATE_DB=require infra/scripts/verify-v2-stage.sh 2`, 19 passed, 0 failed. A throwaway postgres:17 built by `roles.sql` + `prisma migrate deploy` (7 migrations, `migrate status` clean). 512 `@Gezalink/api` db tests ran, none skipped. `apps/api` boots and answers `/health`, `/v1/config`, `/v1/locations/cities`. type-check, lint, `pnpm test`, `generate:api` and the marketplace-app checks pass. |
-| The legacy sweep is clean | **PASS as a ratchet** | `legacy-sweep.out`: no new hits. 570 pending hits in 107 files stay pinned in `legacy-sweep-pending.txt`; they are owned by later phases, so the sweep is not literally empty. |
-| Seekers see the same listings (the discoverable sets diff to empty) | **PASS, but empty on production** | Before `0\|empty` (`discoverable` in the source-counts snapshot), expected `0\|empty` (`disc2`), after `0\|empty` (`mobile_listings` in verify-core). `diff` of before and after is empty. **Vacuous**: all 12 `active` listings in production are soft-deleted, so nobody could see any listing before or after. The seeded replica rehearsal is the non-empty check: S2.2 left the 34-listing set byte-identical (`s2_3_rehearsal.out`, `s2_4_rehearsal.out`). S2.3 then added the 3 `under_offer` / `reserved` listings that became `active` (37 = 34 + 3), by design. |
+| The legacy sweep is clean | **PASS as a ratchet** | `docs/archive/nov_30_runs/stage_2_gate/legacy-sweep.out`: no new hits. 570 pending hits in 107 files stay pinned in `legacy-sweep-pending.txt`; they are owned by later phases, so the sweep is not literally empty. |
+| Seekers see the same listings (the discoverable sets diff to empty) | **PASS, but empty on production** | Before `0\|empty` (`discoverable` in the source-counts snapshot), expected `0\|empty` (`disc2`), after `0\|empty` (`mobile_listings` in verify-core). `diff` of before and after is empty. **Vacuous**: all 12 `active` listings in production are soft-deleted, so nobody could see any listing before or after. The seeded replica rehearsal is the non-empty check: S2.2 left the 34-listing set byte-identical (`docs/archive/nov_30_runs/s2_3_rehearsal.out`, `docs/archive/nov_30_runs/s2_4_rehearsal.out`). S2.3 then added the 3 `under_offer` / `reserved` listings that became `active` (37 = 34 + 3), by design. |
 | `stage_2_status.md`, `marketplace.md`, CLAUDE.md updated | **PASS** | S2.6 docs commit and this section. |
 
 ### Two reds the gate found at HEAD, both fixed in `6ccef7f`

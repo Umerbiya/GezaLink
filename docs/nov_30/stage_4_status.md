@@ -459,7 +459,7 @@ The rest (portal, `apps/api`, lint, `generate:api`, the legacy sweep) is in the 
 |---|---|
 | `packages/api/src/modules/billing/__tests__/double-confirm.db.test.ts` | Two real connections confirm one order with lines (two posting-fee slots, Premium, Featured, a five-unit Refresh pack). One confirms and commits, the other waits on the order row and is refused `illegal_transition`. Exactly 9 entitlements, 9 ledger rows, 1 invoice, 1 `invoice.render` job; a later third confirm changes nothing. Commits its fixtures and removes them as the superuser, then checks every table count is back. Until now the double-confirm box was proved only by a sequential test and by an invoice-only race. |
 | `infra/scripts/v2-gates/stage-4.sh` | The stage hook (was a placeholder). 52 checks: the seven migrations, the SQL doors, the four guard entities seeded `enforce`, the test file for each box, the three crons, the Finance screens, no migration sets `billing_enforce` or seeds a flag on. Prints what only a deployed environment can show instead of passing it. |
-| `docs/nov_30/stage_4_gate/` | The evidence: `suites.out` (verbose run of the box suites), `verify-v2-stage-4.out` (the full `verify-v2-stage.sh 4` output), `invoice-en.pdf` / `invoice-am.pdf` and their page images, `claim-isolation-rerun.out`. |
+| `docs/nov_30/stage_4_gate/`, `docs/archive/nov_30_runs/stage_4_gate/` | The evidence: `suites.out` (verbose run of the box suites), `verify-v2-stage-4.out` (the full `verify-v2-stage.sh 4` output) and `claim-isolation-rerun.out` (all three under `docs/archive/nov_30_runs/stage_4_gate/`), `invoice-en.pdf` / `invoice-am.pdf` and their page images (under `docs/nov_30/stage_4_gate/`). |
 
 ### Box by box
 

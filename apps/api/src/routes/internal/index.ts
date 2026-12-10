@@ -1,34 +1,22 @@
 /**
- * `/internal/*` — the scheduler's surface. Migration plan §3.5:
+ * `/internal/*` — the scheduler's surface:
  *
  *     /internal/cron/*       scheduler only, x-cron-secret
  *     /internal/jobs/drain   job_outbox drain
  *
- * ---------------------------------------------------------------------------
- * What Phase 3 owed here, and what Phase 9 added
- * ---------------------------------------------------------------------------
- * `apps/scheduler` (Phase 9) is the caller and retires `pg_cron`. Phase 3 built
- * the surface ahead of it, because the plan puts `/internal/*` in §3.5 and
- * because the portal's old `/api/cron/*` route handlers were Next-bound.
+ * `apps/scheduler` is the caller. This is the **only** cron dispatcher (the
+ * portal has no cron routes); every job's logic lives once, in
+ * `@Gezalink/api/cron/*`.
  *
- * This is the **only** cron dispatcher. The portal's legacy `/api/cron/*` route
- * handlers were deleted 2026-10-19 (`docs/oct_19/implementation_plan.md` P1.1);
- * every job's logic lives once, in `@Gezalink/api/cron/*`.
- *
- * ---------------------------------------------------------------------------
- * Two things carried over from those portal routes
- * ---------------------------------------------------------------------------
- * - **The advisory lock.** Every job takes a distinct `pg_try_advisory_xact_lock(<id>)` (S7.2; a session lock until then)
- *   and returns 429 if it cannot. That is what makes a double-fire safe. The ids
- *   were originally copied from the portal routes; with those gone they are just
- *   this file's own constants. Keep them distinct per job.
+ * Two rules a change here must not break:
+ * - **The advisory lock.** Every job takes a distinct
+ *   `pg_try_advisory_xact_lock(<id>)` and returns 429 if it cannot. That is what
+ *   makes a double-fire safe. Keep the ids distinct per job (registry below).
  * - **`x-cron-secret`, compared in constant time.** The header or
- *   `Authorization: Bearer` is accepted.
- *
- * And one thing corrected: with `CRON_SECRET` unset these routes refuse
- * *everything* rather than allowing everything. An unauthenticated endpoint that
- * can expire offers and move money through payouts is not an acceptable
- * dev convenience.
+ *   `Authorization: Bearer` is accepted. With `CRON_SECRET` unset these routes
+ *   refuse *everything* rather than allowing everything: an unauthenticated
+ *   endpoint that can expire offers and subscriptions is not an acceptable dev
+ *   convenience.
  */
 
 import { drain, type DrainStore } from '../../jobs/drain.ts';
@@ -162,17 +150,10 @@ const CRON_JOBS: Record<string, CronJob> = {
    * S5.2 under 2022, showing-reminder as viewing-reminder in S5.3 under 2023). Next free: 2025.
    */
   /**
-   * `notifications` — the notification-retry pass, portal lock 1001 — was
-   * deliberately absent through Phase 3 because `processNotificationRetries()`
-   * lived in `packages/api/src/notifications.ts`, which carries `'use server'`
-   * and a top-level `import { revalidatePath } from 'next/cache'`: unimportable
-   * from a plain Node process, the exact constraint phase-2-findings §3.1 hit
-   * with `sendSms`. Phase 9 does the same extraction `sms.ts` did: the retry
-   * worker plus the Telegram/WhatsApp senders now live in
-   * `packages/api/src/cron/notification-retry.ts`, with no `'use server'` and
-   * no `next/*` import, and `notifications.ts` imports them back so there is
-   * one copy of each. `docs/api/phase-3-findings.md` §5 records the original
-   * constraint.
+   * `notifications` — the notification-retry pass, lock 1001. Its logic is in
+   * `packages/api/src/cron/notification-retry.ts`, which has no `'use server'`
+   * and no `next/*` import so a plain Node process can load it;
+   * `notifications.ts` imports it back, so there is one copy.
    */
   notifications: {
     lockId: 1001,

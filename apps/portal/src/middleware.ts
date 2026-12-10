@@ -29,36 +29,25 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
  *   /auth/*               → public (authed staff bounce to /{locale}/admin)
  *
  * ---------------------------------------------------------------------------
- * How identity is read — Phase 2 of docs/api/migration-to-rest-api.md (§2.6)
+ * How identity is read
  * ---------------------------------------------------------------------------
- * Everything above this line is unchanged. What changed is the three steps
- * below, and the change is a security improvement as much as a migration:
- *
- * **Before.** Base64-decode the chunked `sb-<ref>-auth-token` cookie *without
- * verifying its signature* to get a user id, then one `fetch` to the Supabase
- * REST API with the service-role key to read `profiles.role` /
- * `assignment_status`. The decode was worthless on its own — a forged cookie
- * produced a forged id — and the REST lookup was doing all the actual work.
- *
- * **Now.** One **verified** read of Better Auth's signed cookie cache
- * (HMAC-SHA256 over `{ session, user }`), which also carries `portalRole` and
- * `portalStatus` (`profiles.role` / `profiles.status`) — stamped onto the session at creation by
+ * One **verified** read of Better Auth's signed cookie cache (HMAC-SHA256 over
+ * `{ session, user }`), which also carries `portalRole` and `portalStatus`
+ * (`profiles.role` / `profiles.status`), stamped onto the session at creation by
  * `databaseHooks.session.create.before`. A tampered cookie fails the signature
- * instead of being trusted, and the network round trip is *gone* rather than
- * replaced. See `packages/auth/src/session-cookie.ts`.
+ * and there is no network round trip. See `packages/auth/src/session-cookie.ts`.
  *
  * The cost of caching the role in a cookie is staleness, bounded by the cache's
- * 5-minute max age. The plan weighs that explicitly and this code follows its
- * recommendation:
+ * 5-minute max age:
  *
- *   - a **demotion** may take up to 5 minutes to bite. Acceptable; and
- *     `syncSessionClaims()` is called by the role-changing actions so the window
- *     starts immediately rather than at the next sign-in.
+ *   - a **demotion** may take up to 5 minutes to bite; `syncSessionClaims()` is
+ *     called by the role-changing actions so the window starts immediately
+ *     rather than at the next sign-in.
  *   - a **revocation** may not wait at all, because it is a security block. It is
  *     checked against a Redis deny-list on every `/admin/*` request
  *     (`packages/auth/src/revocation.ts`), which is one ~0.2ms GET.
  *   - `assertActiveAssignment()` at the action layer still re-reads Postgres on
- *     every write. Defence in depth, as the plan puts it.
+ *     every write. Defence in depth.
  *
  * Two fail-closed paths worth finding here rather than in an incident:
  *
@@ -70,8 +59,8 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
  *   - **Redis unreachable or unconfigured** → `checkRevoked()` returns
  *     `'unknown'`, never `'allowed'`, and we fall back to the same authoritative
  *     lookup, which reads `profiles.status` from Postgres. A Redis outage
- *     degrades to the old (slower) behaviour instead of becoming a revocation
- *     bypass.
+ *     degrades to the slower authoritative path instead of becoming a
+ *     revocation bypass.
  */
 
 const handleI18n = createMiddleware(routing);
@@ -108,19 +97,14 @@ interface PortalAccess {
  * The authoritative fallback, used only when the signed cookie cache is missing
  * or has aged out.
  *
- * This is the direct replacement for the old service-role `fetch` to the
- * Supabase REST API: same cost, same shape, one hop — but to our own
- * `/api/auth/session-context` route, which runs in the Node runtime, validates
- * the session through Better Auth and reads `profiles` through Prisma. The plan
- * (§2.6) describes it as `GET /internal/session/context` on the Fastify service;
- * that service is Phase 3, and routing the portal's own middleware through a
- * second container for something it can answer itself would be a regression, so
- * it lives in the portal.
+ * One hop to the portal's own `/api/auth/session-context` route, which runs in
+ * the Node runtime, validates the session through Better Auth and reads
+ * `profiles` through Prisma. It lives in the portal, not in `apps/api`, so the
+ * middleware does not route through a second container for something it can
+ * answer itself.
  *
- * Note it forwards the incoming cookies: the route authenticates the *visitor*,
- * not the middleware, so there is no service key and nothing to leak. That is
- * strictly better than what it replaces, which sent `SUPABASE_SERVICE_ROLE_KEY`
- * as a bearer token on every admin page view.
+ * It forwards the incoming cookies: the route authenticates the *visitor*, not
+ * the middleware, so there is no service key to leak.
  */
 async function fetchAccessFromApi(request: NextRequest): Promise<PortalAccess | null> {
   try {

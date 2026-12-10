@@ -37,19 +37,14 @@
  * ---------------------------------------------------------------------------
  * No `REDIS_URL` → no limiting, silently
  * ---------------------------------------------------------------------------
- * That is the behaviour `enforceRatelimit` has always had without Upstash
- * configured, and §3.6 says to keep it: it is what lets `pnpm dev` run with no
- * Redis container. In production `apps/api` refuses to boot without it
+ * That is the behaviour `enforceRatelimit` has without `REDIS_URL`, and it is
+ * what lets `pnpm dev` run with no Redis container. In production `apps/api` refuses to boot without it
  * (`apps/api/src/env.ts`) and the portal exits (`boot-env.ts`); a `failClosed`
  * window also refuses there if it ever is unset, and stays open in dev.
  *
- * Historical note: before Phase 7 moved the portal off Cloudflare Workers, this
- * also meant Workers got no rate limiting at all — `ioredis` is a TCP client,
- * Workers cannot open a raw socket, and `REDIS_URL` was never set there. The
- * dynamic `import()` below is a leftover from that: it kept merely *loading* this
- * module on Workers from failing on Node built-ins. Now that both `apps/portal`
- * and `apps/api` are plain Node processes, it is no longer load-bearing, just
- * harmless.
+ * The dynamic `import()` below is a leftover from when this module also loaded
+ * on a runtime without Node built-ins. Both `apps/portal` and `apps/api` are
+ * plain Node processes now, so it is harmless, not load-bearing.
  */
 
 type RedisLike = {
