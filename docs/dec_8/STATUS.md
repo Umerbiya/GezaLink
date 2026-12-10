@@ -33,7 +33,7 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 |---|---|---|---|---|---|---|---|
 | M4 | Remove the legacy listing-media path | ✅ Done | none | BUG-003, BUG-004, DEAD-001 | 2026-12-09 | `b5edfe4` `f2df19e` | [file](modules/module_04_legacy_media_removal.md) |
 | M7 | Delete dead code | ✅ Done | M4 ✅ | DEAD-001, DEAD-002, DEAD-003, DEAD-005 | 2026-12-09 | `7f77b2e` `b03c749` | [file](modules/module_07_dead_code.md) |
-| M8 | Repo hygiene and stale narrative | ⛔ Blocked | M4 ✅, M7 ✅ | DEAD-006, DEAD-007, COMP-005 | 2026-12-10 | `6dd2ffd` `36d9eab` | [file](modules/module_08_repo_hygiene.md) |
+| M8 | Repo hygiene and stale narrative | ⛔ Blocked | M4 ✅, M7 ✅ | DEAD-006, DEAD-007, COMP-005 | 2026-12-10 | `6dd2ffd` `36d9eab` `784a455` | [file](modules/module_08_repo_hygiene.md) |
 
 ## Wave 3: cross-app
 
