@@ -5,15 +5,15 @@
 
 Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](AUDIT_REPORT.md) · prompts: [prompt.md](prompt.md)
 
-**Modules:** `███████████████████░░░░░░░░░░░` 7/11 (64%)
+**Modules:** `██████████████████████░░░░░░░░` 8/11 (73%)
 
-**Findings closed:** `███████████████████░░░░░░░░░░░` 17/27 assigned to a module (63%). Not in any module: `PERF-002`.
+**Findings closed:** `█████████████████████░░░░░░░░░` 19/27 assigned to a module (70%). Not in any module: `PERF-002`.
 
 | Wave | Progress | Modules done |
 |---|---|---|
 | Wave 1: independent fixes (run in parallel) | `██████████` 100% | 5/5 |
 | Wave 2: legacy removal (in sequence) | `███████░░░` 67% | 2/3 |
-| Wave 3: cross-app | `░░░░░░░░░░` 0% | 0/1 |
+| Wave 3: cross-app | `██████████` 100% | 1/1 |
 | Gated: needs production evidence | `░░░░░░░░░░` 0% | 0/1 |
 | Deferred: after launch | `░░░░░░░░░░` 0% | 0/1 |
 
@@ -39,7 +39,7 @@ Plan: [REMEDIATION_PLAN.md](REMEDIATION_PLAN.md) · findings: [AUDIT_REPORT.md](
 
 | Module | Title | Status | Depends on | Resolves | Updated | Commits | Prompt |
 |---|---|---|---|---|---|---|---|
-| M9 | Page the app feed and bound the read endpoints | ⬜ Not started | M1 ✅, M2 ✅, M3 ✅, M5 ✅, M6 ✅ | PERF-001, BUG-008 |  |  | [file](modules/module_09_feed_paging.md) |
+| M9 | Page the app feed and bound the read endpoints | ✅ Done | M1 ✅, M2 ✅, M3 ✅, M5 ✅, M6 ✅ | PERF-001, BUG-008 | 2026-12-10 | `a6932e2` `dfd5463` | [file](modules/module_09_feed_paging.md) |
 
 ## Gated: needs production evidence
 
