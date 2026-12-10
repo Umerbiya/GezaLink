@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -25,6 +25,9 @@ interface Pin {
 
 const MAP_LIGHT_BG = '#FAFAF8';
 const MAP_DARK_BG = '#0D0F0E';
+
+/** Pages are loaded until the map holds this many listings (5 pages of 50). */
+const MAP_PIN_LIMIT = 250;
 
 // Radius (metres) of the generalized-area circle for leakage-protected listings.
 const AREA_RADIUS_M = 400;
@@ -115,7 +118,11 @@ export default function MapScreen() {
   const dark = colorScheme === 'dark';
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { listings } = useListings();
+  const { listings, hasMore, loadMore } = useListings();
+  // The feed is paged; the map keeps loading pages until it has this many pins (or the feed ends).
+  useEffect(() => {
+    if (hasMore && listings.length < MAP_PIN_LIMIT) void loadMore();
+  }, [hasMore, listings.length, loadMore]);
   const { t } = useTranslation();
 
   const pins = useMemo<Pin[]>(

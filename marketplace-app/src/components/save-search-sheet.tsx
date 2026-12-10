@@ -10,7 +10,7 @@ import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { useTranslation } from '@/providers/locale-provider';
-import { useListings } from '@/providers/listings-provider';
+import { useMatchCount } from '@/hooks/use-listing-feed';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { trackEvent } from '@/lib/telemetry';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -29,13 +29,12 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
   const colors = useThemeColors();
   const { t } = useTranslation();
   const { addSearch } = useSavedSearches();
-  const { query } = useListings();
   const [name, setName] = useState(() => suggestSearchName(filters));
   const [frequency, setFrequency] = useState<AlertFrequency>(savedSearchAlerts.DEFAULT_ALERT_FREQUENCY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  const matchCount = query(filters).length;
+  const matchCount = useMatchCount(filters);
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -76,7 +75,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
               <Caption className="text-ink-secondary">Filters</Caption>
               <Body className="mt-0.5 text-[14px] font-semibold">{describeFilters(filters)}</Body>
               <Caption className="mt-1 text-brand-dark">
-                {matchCount} {matchCount === 1 ? 'property matches' : 'properties match'} right now
+                {matchCount ?? '…'} {matchCount === '1' ? 'property matches' : 'properties match'} right now
               </Caption>
             </View>
 

@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
-import { useListings } from '@/providers/listings-provider';
+import { useMatchCount } from '@/hooks/use-listing-feed';
 import { useTranslation } from '@/providers/locale-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -32,8 +32,7 @@ function SavedSearchRow({
 }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
-  const { query } = useListings();
-  const matchCount = query(search.filters).length;
+  const matchCount = useMatchCount(search.filters);
   return (
     <View className="rounded-card border border-card-border bg-card-bg p-4">
       <Pressable
@@ -52,7 +51,7 @@ function SavedSearchRow({
           <Caption numberOfLines={1}>{describeFilters(search.filters)}</Caption>
         </View>
         <View className="items-end">
-          <Body className="text-[15px] font-bold text-brand-dark">{matchCount}</Body>
+          <Body className="text-[15px] font-bold text-brand-dark">{matchCount ?? '–'}</Body>
           <Caption>{t('savedSearches.matches')}</Caption>
         </View>
       </Pressable>

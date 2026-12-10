@@ -320,6 +320,18 @@ describeDb('GET /v1/listings, the feed (S2.4, needs DATABASE_URL)', () => {
     expect(mine.find((r) => r.id === underOffer)?.listing_badges).toEqual(['under_offer']);
   });
 
+  it('a marked request filters on the server: text, type, purpose and price (the app pages, so it cannot filter locally)', async () => {
+    const ids = async (qs: string) => {
+      const res = await app.inject({ method: 'GET', url: `/v1/listings?v=2&limit=100&${qs}` });
+      expect(res.statusCode).toBe(200);
+      return (res.json() as { data: Array<{ id: string }> }).data.map((r) => r.id).filter((id) => (fixtureIds as string[]).includes(id));
+    };
+    expect(await ids('q=s24&type=apartment&purpose=rent&price_max=1000')).toEqual([older, underOffer, newer]);
+    expect(await ids('q=s24&price_max=999')).toEqual([]);
+    expect(await ids('q=s24&type=house')).toEqual([]);
+    expect(await ids('q=s24%20under_offer')).toEqual([underOffer]);
+  });
+
   it('the feed no longer carries the v1 tier and boost columns, and keeps the deal columns for installed builds', async () => {
     const res = await app.inject({ method: 'GET', url: '/v1/listings?limit=1' });
     const [row] = (res.json() as { data: Array<Record<string, unknown>> }).data;

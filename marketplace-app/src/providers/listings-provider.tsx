@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { sampleProperties } from '@/data/sample-properties';
 import { useErrorRetry } from '@/hooks/use-error-retry';
@@ -8,7 +8,7 @@ import { useMaintenance } from '@/providers/maintenance-provider';
 import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import { featuredFrom, filterListings, findListing, type ListingQuery } from '@/services/listings';
 import { loadCachedListings, saveCachedListings } from '@/services/listings-cache';
-import { fetchSupabaseListings } from '@/services/api/listings-repo';
+import { FEED_MAX_OFFSET, FEED_PAGE_SIZE, fetchListingsPage, fetchSupabaseListingById } from '@/services/api/listings-repo';
 import type { Property } from '@/types/property';
 
 interface ListingsContextValue {
@@ -21,6 +21,12 @@ interface ListingsContextValue {
    * fallback below still ran, so screens should generally only surface this
    * via their empty state (no data *and* a failure), not block a populated list. */
   errorKind: AppErrorKind | null;
+  /** Another page of the feed is there to load (the feed is paged: 50 at a time). */
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMore: () => Promise<void>;
+  /** Fetches listings outside the loaded pages (a favorite from page 9) so `getById` can answer for them. */
+  ensureListings: (ids: string[]) => Promise<void>;
   getById: (id: string) => Property | undefined;
   featured: () => Property[];
   query: (q?: ListingQuery) => Property[];
@@ -36,6 +42,7 @@ const ListingsContext = createContext<ListingsContextValue | null>(null);
 
 interface LoadResult {
   listings: Property[];
+  hasMore: boolean;
   source: 'supabase' | 'cache' | 'sample';
   /** The raw caught error, or `null` on success — classified by the caller,
    * which has access to the live `isOnline` state this pure function doesn't. */
@@ -45,18 +52,19 @@ interface LoadResult {
 /** Pure fetch with cache + sample fallback — no state, so it's safe from effects/reload. */
 async function fetchListingsWithFallback(): Promise<LoadResult> {
   try {
-    const remote = await fetchSupabaseListings();
-    if (remote.length > 0) {
-      void saveCachedListings(remote);
-      return { listings: remote, source: 'supabase', error: null };
+    const remote = await fetchListingsPage(0);
+    if (remote.items.length > 0) {
+      // The offline cache holds the first page only: a launch without a network shows the top of the feed.
+      void saveCachedListings(remote.items);
+      return { listings: remote.items, hasMore: remote.hasMore, source: 'supabase', error: null };
     }
     const cached = await loadCachedListings();
-    if (cached) return { listings: cached, source: 'cache', error: null };
-    return { listings: sampleProperties, source: 'sample', error: null };
+    if (cached) return { listings: cached, hasMore: false, source: 'cache', error: null };
+    return { listings: sampleProperties, hasMore: false, source: 'sample', error: null };
   } catch (err) {
     const cached = await loadCachedListings();
-    if (cached) return { listings: cached, source: 'cache', error: err };
-    return { listings: sampleProperties, source: 'sample', error: err };
+    if (cached) return { listings: cached, hasMore: false, source: 'cache', error: err };
+    return { listings: sampleProperties, hasMore: false, source: 'sample', error: err };
   }
 }
 
@@ -72,10 +80,22 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [source, setSource] = useState<'supabase' | 'cache' | 'sample'>('supabase');
   const [errorKind, setErrorKind] = useState<AppErrorKind | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Pages are asked by offset; a reload bumps `generation` so a page that was in flight for the old feed is dropped.
+  const pagesLoaded = useRef(1);
+  const generation = useRef(0);
+  const loadingMoreRef = useRef(false);
+  const [extras, setExtras] = useState<Map<string, Property>>(new Map());
 
   const applyResult = useCallback(
     (r: LoadResult) => {
+      generation.current += 1;
+      pagesLoaded.current = 1;
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
       setListings(r.listings);
+      setHasMore(r.hasMore);
       setSource(r.source);
       if (r.error == null) {
         setErrorKind(null);
@@ -108,7 +128,46 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const getById = useCallback((id: string) => findListing(listings, id), [listings]);
+  const loadMore = useCallback(async () => {
+    const offset = pagesLoaded.current * FEED_PAGE_SIZE;
+    if (!hasMore || loadingMoreRef.current || offset > FEED_MAX_OFFSET) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const gen = generation.current;
+    try {
+      const page = await fetchListingsPage(offset);
+      if (gen !== generation.current) return;
+      pagesLoaded.current += 1;
+      // A listing can move between pages while the feed is read; the first copy wins.
+      setListings((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...page.items.filter((p) => !seen.has(p.id))];
+      });
+      setHasMore(page.hasMore && pagesLoaded.current * FEED_PAGE_SIZE <= FEED_MAX_OFFSET);
+    } catch (err) {
+      // The pages already loaded stay; the list offers the next page again on the next scroll to its end.
+      captureError(err, { provider: 'listings', page: 'more' });
+    } finally {
+      if (gen === generation.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }, [hasMore]);
+
+  const ensureListings = useCallback(
+    async (ids: string[]) => {
+      const missing = ids.filter((id) => !findListing(listings, id) && !extras.has(id));
+      if (missing.length === 0) return;
+      const found = await Promise.all(missing.map((id) => fetchSupabaseListingById(id).catch(() => null)));
+      const fetched = found.filter((p): p is Property => p != null);
+      if (fetched.length === 0) return;
+      setExtras((prev) => new Map([...prev, ...fetched.map((p) => [p.id, p] as const)]));
+    },
+    [listings, extras],
+  );
+
+  const getById = useCallback((id: string) => findListing(listings, id) ?? extras.get(id), [listings, extras]);
   const featured = useCallback(() => featuredFrom(listings), [listings]);
   const query = useCallback((q?: ListingQuery) => filterListings(listings, q ?? {}), [listings]);
   const reload = useCallback(async () => {
@@ -132,7 +191,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
 
   return (
     <ListingsContext.Provider
-      value={{ listings, hydrated, source, errorKind, getById, featured, query, refresh, reload, retry, retrying }}
+      value={{ listings, hydrated, source, errorKind, hasMore, loadingMore, loadMore, ensureListings, getById, featured, query, refresh, reload, retry, retrying }}
     >
       {children}
     </ListingsContext.Provider>

@@ -108,10 +108,26 @@ Targets: p95 search < 400 ms, p95 send < 250 ms, 2,000 SSE connections.
 - A staging run of all four scripts on the production-shaped VPS, with two API replicas, before S7.5.
 - Free-text search (`q`): four `ILIKE`s ORed across joins, no trigram index (`pg_trgm` is not installed). Needs a search rework (a `tsvector` or trigram column on listings).
 - A selective filter with no matches ("rent, one area, 2 bedrooms") walks the whole rank index (p95 220 ms at 8 callers); it grows with the listing count.
-- The app feed's page size (finding 4) and the API's per-process ceiling (finding 5).
+- ~~The app feed's page size (finding 4)~~ done in dec-8 M9 (below); the API's per-process ceiling (finding 5) is still open.
 - `listing_events` retention (13 months) to confirm.
 - `ALERT_WEBHOOK_URL` to be set on the server, and the first production drill.
 - Nothing is on production. The migration is additive (indexes, functions, one table); on production the index builds take a lock on `listings` writes for their duration (seconds at launch size).
+
+### Dec-8 M9: the app feed pages (2026-12-10)
+
+`GET /v1/listings` now pages for a client that sends `x-app-feed: 2` (or `?v=2`): default 50, maximum 100, offset at most 5,000 (422 `invalid_input` above either); a request without the marker is unchanged (default and maximum 1000). The same marked request takes the filters the app used to apply on the phone (`city`, `subcity`, `q`, `type`, `purpose`, `price_min` / `price_max`, `min_beds`, `min_baths`, `area_min` / `area_max`, `sort=newest`), all bound parameters. `GET /v1/listings/media` refuses more than 100 ids on a marked request and more than 1000 on an unmarked one (an installed build sends its whole 1000-row feed's ids). The app sends the marker, pages 50 at a time (`onEndReached`), asks the server for its filters (search and Home) and for a saved search's match count, and caches the first page only. Nothing was run on a device.
+
+Measured on the same laptop and fixture as S7.2 (`gezalink_s72_load`, 50,000 listings, one `apps/api` process with `NODE_ENV=development`, k6 from the `grafana/k6` image on the host network, `infra/load/search.js`, guest `GET /v1/listings`), **but the laptop was not quiet**: its load average was 8 to 20 on 4 cores throughout (VS Code, Chrome and the test suite's tail), and a 50-row page ran 48 to 53 ms in `EXPLAIN ANALYZE` against the 6 ms S7.2's 125 ms per 1,000 rows implies. Read the figures as relative.
+
+| Run | Rate | p95 | Failed |
+|---|---|---|---|
+| Paged, marker, limit 50 | 10/s (warm-up, 15 s) | not recorded | 0 of 151 |
+| Paged, marker, limit 50 | 20/s, 45 s | 1.55 s (median 173 ms) | 0 of 901 |
+| Paged, marker, limit 50 | 30/s, 45 s | 3.08 s | 16.2 % (`Unable to start a transaction in the given time`) |
+| Paged, marker, limit 50 | **50/s, 60 s** | 3.47 s | 66 % |
+| Legacy, no marker, limit 1000 | 10/s, 45 s | 17.6 s | 87 % |
+
+**The criterion "50 req/s, p95 under 200 ms, no failures" was NOT met on this machine.** A 1,000-row feed fails at 10 a second here and a 50-row page at 30, so paging is roughly a threefold gain in the rate one process carries, but S7.2's "50/s at p95 57 ms" did not reproduce. Whether that is the noisy laptop or a heavier `mobile_listings` since S7.2 (S5.4 and S4.5 changed the view) is not known; re-run `RATE=50 DURATION=60s infra/load/search.js` on an idle machine or staging, with `FEED_LEGACY=1` for the comparison.
 
 ### Verification (2026-12-08)
 

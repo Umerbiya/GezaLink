@@ -47,6 +47,95 @@ const MEDIA_COLUMNS = 'listing_id, storage_url, is_primary, sort_order, media_ty
 
 const uuid = z.string().uuid();
 
+/**
+ * The feed's page size is a per-client contract (PERF-001). A request without the marker is an installed
+ * build that downloads the whole feed and filters it on the phone, so it keeps the 1000-row default.
+ * A request that sends `x-app-feed: 2` (or `?v=2`) pages: 50 by default, 100 at most. S7.2 measured a
+ * 1,000-row read at about 125 ms of database time (saturation near 15 feeds a second) against 50 rows
+ * at 50 a second and p95 57 ms. The page order is total (`ranked_at, quality_score, created_at, id`), and
+ * `offset` is capped for marked requests because the view cannot seek, so a deep page reads every row
+ * before it. A keyset cursor would change the response shape; the cap leaves it as it is.
+ */
+const FEED_LEGACY_LIMIT = 1000;
+const FEED_PAGED_DEFAULT = 50;
+const FEED_PAGED_MAX = 100;
+const FEED_PAGED_MAX_OFFSET = 5000;
+/**
+ * `/listings/media` is asked with one page of the feed's ids. An installed build sends the whole 1000-row feed's
+ * ids in one call (`listings-repo.ts`), so only a marked request is held to a marked page's size.
+ */
+const MEDIA_MAX_IDS_PAGED = 100;
+const MEDIA_MAX_IDS_LEGACY = FEED_LEGACY_LIMIT;
+
+function isPagedFeed(req: FastifyRequest): boolean {
+  const header = req.headers['x-app-feed'];
+  const query = (req.query ?? {}) as Record<string, unknown>;
+  return header === '2' || query.v === '2';
+}
+
+const FEED_PROPERTY_TYPES = ['house', 'apartment', 'condo', 'commercial', 'land'] as const;
+
+/** `%`, `_` and `\` mean something to ILIKE; a visitor's text is a literal. */
+const likeLiteral = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
+/**
+ * The filters the app used to apply on the phone, now a WHERE on the view (PERF-001: the app pages, so a filter
+ * has to run where the rest of the rows are). Every value is a bound parameter. They are optional and an
+ * unmarked request that sends none gets the same query as before.
+ */
+const feedFilters = z.object({
+  city: z.string().trim().min(1).max(100).optional(),
+  subcity: z.string().trim().min(1).max(100).optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+  type: z
+    .string()
+    .transform((v) => v.split(',').filter(Boolean))
+    .pipe(z.array(z.enum(FEED_PROPERTY_TYPES)).min(1).max(FEED_PROPERTY_TYPES.length))
+    .optional(),
+  purpose: z.enum(['rent', 'sale']).optional(),
+  price_min: z.coerce.number().min(0).optional(),
+  price_max: z.coerce.number().min(0).optional(),
+  min_beds: z.coerce.number().int().min(0).max(50).optional(),
+  min_baths: z.coerce.number().int().min(0).max(50).optional(),
+  area_min: z.coerce.number().min(0).optional(),
+  area_max: z.coerce.number().min(0).optional(),
+  sort: z.enum(['recommended', 'newest']).default('recommended'),
+});
+
+type FeedFilters = z.infer<typeof feedFilters>;
+
+export function buildFeedQuery(f: FeedFilters, limit: number, offset: number): { sql: string; args: unknown[] } {
+  const where: string[] = [];
+  const args: unknown[] = [];
+  const bind = (value: unknown) => `$${args.push(value)}`;
+  if (f.city) where.push(`city_name ILIKE ${bind(likeLiteral(f.city))}`);
+  if (f.subcity) where.push(`subcity_name ILIKE ${bind(likeLiteral(f.subcity))}`);
+  if (f.q) {
+    // Each word must appear somewhere in the title, area, city or type (what the app's own text filter did).
+    const haystack = `(title || ' ' || subcity_name || ' ' || city_name || ' ' || property_type::text)`;
+    for (const word of f.q.split(/\s+/).slice(0, 8)) where.push(`${haystack} ILIKE ${bind(likeLiteral(word))}`);
+  }
+  if (f.type) where.push(`property_type::text = ANY(${bind(f.type)}::text[])`);
+  if (f.purpose) where.push(`purpose::text = ${bind(f.purpose)}`);
+  if (f.price_min != null) where.push(`price >= ${bind(f.price_min)}::numeric`);
+  if (f.price_max != null) where.push(`price <= ${bind(f.price_max)}::numeric`);
+  if (f.min_beds != null) where.push(`COALESCE(bedrooms, 0) >= ${bind(f.min_beds)}::int`);
+  if (f.min_baths != null) where.push(`COALESCE(bathrooms, 0) >= ${bind(f.min_baths)}::int`);
+  if (f.area_min != null) where.push(`COALESCE(area_sqm, 0) >= ${bind(f.area_min)}::numeric`);
+  if (f.area_max != null) where.push(`COALESCE(area_sqm, 0) <= ${bind(f.area_max)}::numeric`);
+  // "Recommended" (S4.5): the rank clock (set at publish, renew and Refresh), then the quality score, then newest. Boosts are
+  // not a sort key: Premium and Featured placement are strips the app cuts from this order. `id` makes the page order total.
+  // "Newest" is first publish (the web's Newest sort too).
+  const order =
+    f.sort === 'newest'
+      ? 'published_at DESC NULLS LAST, created_at DESC, id'
+      : 'ranked_at DESC NULLS LAST, quality_score DESC, created_at DESC, id';
+  const sql = `SELECT * FROM public.mobile_listings${where.length ? ` WHERE ${where.join(' AND ')}` : ''}
+             ORDER BY ${order}
+             LIMIT ${bind(limit)} OFFSET ${bind(offset)}`;
+  return { sql, args };
+}
+
 function requireIdentity(req: FastifyRequest, reply: FastifyReply) {
   if (!req.identity) {
     reply.code(UNAUTHENTICATED_ERROR.status).send(UNAUTHENTICATED_ERROR.body);
@@ -63,30 +152,35 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
   // under offer, not soft-deleted) is that an anonymous reader sees only published listings. Runs as `anon` for
   // a guest, which is what PostgREST did with the anon key.
   app.get('/listings', async (req, reply) => {
-    const query = z
-      .object({
-        // PostgREST capped at 1000 rows; the app relied on that implicitly. Made
-        // explicit here so a client cannot ask for the whole table, and defaulted
-        // to the same 1000 so the feed does not change size at cutover.
-        limit: z.coerce.number().int().min(1).max(1000).default(1000),
-        offset: z.coerce.number().int().min(0).default(0),
+    const paged = isPagedFeed(req);
+    const query = feedFilters
+      .extend({
+        // PostgREST capped at 1000 rows; the app relied on that implicitly. Made explicit here so a client cannot
+        // ask for the whole table. An unmarked request keeps the 1000 default so installed builds do not change
+        // size; a marked one defaults to 50 and is refused above 100 (see FEED_PAGED_*).
+        limit: z.coerce
+          .number()
+          .int()
+          .min(1)
+          .max(paged ? FEED_PAGED_MAX : FEED_LEGACY_LIMIT)
+          .default(paged ? FEED_PAGED_DEFAULT : FEED_LEGACY_LIMIT),
+        offset: z.coerce
+          .number()
+          .int()
+          .min(0)
+          .max(paged ? FEED_PAGED_MAX_OFFSET : Number.MAX_SAFE_INTEGER)
+          .default(0),
       })
       .safeParse(req.query ?? {});
     if (!query.success) {
       return reply.code(422).send({ data: null, error: 'invalid_input', message: 'invalid_input' });
     }
+    const { limit, offset, ...filters } = query.data;
+    const built = buildFeedQuery(filters, limit, offset);
 
     try {
       const rows = await withUser(toRpcIdentity(req.identity), (tx) =>
-        tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
-          // "Recommended" (S4.5): the rank clock (set at publish, renew and Refresh), then the quality score, then newest. Boosts are
-          // not a sort key: Premium and Featured placement are strips the app cuts from this order. `id` makes the page order total.
-          `SELECT * FROM public.mobile_listings
-             ORDER BY ranked_at DESC NULLS LAST, quality_score DESC, created_at DESC, id
-             LIMIT $1 OFFSET $2`,
-          query.data.limit,
-          query.data.offset,
-        ),
+        tx.$queryRawUnsafe<Array<Record<string, unknown>>>(built.sql, ...built.args),
       );
       return reply.send({ data: rows, error: null });
     } catch (error) {
@@ -112,6 +206,12 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
         .send({ data: null, error: 'invalid_input', message: 'ids is required' });
     }
     const ids = query.data.ids.split(',');
+    const maxIds = isPagedFeed(req) ? MEDIA_MAX_IDS_PAGED : MEDIA_MAX_IDS_LEGACY;
+    if (ids.length > maxIds) {
+      return reply
+        .code(422)
+        .send({ data: null, error: 'invalid_input', message: `at most ${maxIds} ids` });
+    }
     if (!ids.every((id) => uuid.safeParse(id).success)) {
       return reply
         .code(422)

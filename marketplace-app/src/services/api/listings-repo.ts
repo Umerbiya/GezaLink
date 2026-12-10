@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media-url';
+import type { ListingQuery } from '@/services/listings';
 import type { ConstructionStatus, Property, PropertyStatus, PropertyType } from '@/types/property';
 
 /**
@@ -202,18 +203,63 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
   };
 }
 
-export async function fetchSupabaseListings(): Promise<Property[]> {
-  const listingsRes = await apiClient.request<ListingRow[]>('GET', '/listings');
+/** The paged feed (PERF-001): the server marks a request with `v=2` as one that pages, 50 rows by default and 100 at most. */
+export const FEED_PAGE_SIZE = 50;
+/** The server refuses an offset past this on a marked request, so the list stops loading here. */
+export const FEED_MAX_OFFSET = 5000;
+
+export type FeedSort = 'recommended' | 'newest';
+
+export interface FeedPage {
+  items: Property[];
+  /** A full page means there may be another; a short one is the end. */
+  hasMore: boolean;
+}
+
+/** The filters the server applies (`GET /v1/listings`), in the query string. Empty filters add nothing. */
+export function feedFilterParams(q: ListingQuery = {}, sort: FeedSort = 'recommended'): string {
+  const p = new URLSearchParams();
+  if (q.text?.trim()) p.set('q', q.text.trim());
+  if (q.types?.length) p.set('type', q.types.map((t) => t.toLowerCase()).join(','));
+  if (q.purpose) p.set('purpose', q.purpose);
+  if (q.priceMin != null) p.set('price_min', String(q.priceMin));
+  if (q.priceMax != null) p.set('price_max', String(q.priceMax));
+  if (q.areaMin != null) p.set('area_min', String(q.areaMin));
+  if (q.areaMax != null) p.set('area_max', String(q.areaMax));
+  if (q.minBeds != null) p.set('min_beds', String(q.minBeds));
+  if (q.minBaths != null) p.set('min_baths', String(q.minBaths));
+  if (q.subcity?.trim()) p.set('subcity', q.subcity.trim());
+  if (sort !== 'recommended') p.set('sort', sort);
+  return p.toString();
+}
+
+/** True when `q` narrows the feed, so a screen needs its own filtered pages instead of the unfiltered ones. */
+export function hasFeedFilters(q: ListingQuery = {}, sort: FeedSort = 'recommended'): boolean {
+  return feedFilterParams(q, sort).length > 0;
+}
+
+/** One page of the feed, filtered and ordered by the server, with the photos of exactly those listings. */
+export async function fetchListingsPage(
+  offset = 0,
+  q: ListingQuery = {},
+  sort: FeedSort = 'recommended',
+  limit = FEED_PAGE_SIZE,
+): Promise<FeedPage> {
+  const filters = feedFilterParams(q, sort);
+  const listingsRes = await apiClient.request<ListingRow[]>(
+    'GET',
+    `/listings?v=2&limit=${limit}&offset=${offset}${filters ? `&${filters}` : ''}`,
+  );
   if (listingsRes.error) throw listingsRes.error;
 
   const rows = listingsRes.data ?? [];
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { items: [], hasMore: false };
 
   // Scope the media fetch to exactly the listings we're showing — batched by
   // `?ids=`, mirroring the pre-Phase-8 comment: fetching every media row
   // globally risks hitting a row cap and silently dropping a listing's photos.
   const ids = rows.map((r) => r.id);
-  const mediaRes = await apiClient.request<MediaRow[]>('GET', `/listings/media?ids=${ids.join(',')}`);
+  const mediaRes = await apiClient.request<MediaRow[]>('GET', `/listings/media?v=2&ids=${ids.join(',')}`);
   const media = mediaRes.data ?? [];
 
   const mediaByListing = new Map<string, MediaRow[]>();
@@ -223,7 +269,26 @@ export async function fetchSupabaseListings(): Promise<Property[]> {
     mediaByListing.set(m.listing_id, list);
   }
 
-  return rows.map((r) => toProperty(r, mediaByListing));
+  return { items: rows.map((r) => toProperty(r, mediaByListing)), hasMore: rows.length >= limit };
+}
+
+const MATCH_COUNT_CAP = 100;
+
+/** How many listings match, up to 100 (a saved search's badge): one read of the rows, no photos. */
+export async function fetchMatchCount(q: ListingQuery): Promise<{ count: number; capped: boolean }> {
+  const filters = feedFilterParams(q);
+  const res = await apiClient.request<unknown[]>(
+    'GET',
+    `/listings?v=2&limit=${MATCH_COUNT_CAP}&offset=0${filters ? `&${filters}` : ''}`,
+  );
+  if (res.error) throw res.error;
+  const count = res.data?.length ?? 0;
+  return { count, capped: count >= MATCH_COUNT_CAP };
+}
+
+/** The first page of the unfiltered feed. */
+export async function fetchSupabaseListings(): Promise<Property[]> {
+  return (await fetchListingsPage(0)).items;
 }
 
 /**

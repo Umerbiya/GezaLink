@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { storageKeys } from '@/config/app-config';
 import type { Property } from '@/types/property';
 
-/** Last-known listings, so an offline launch shows real data instead of samples (D2). */
+/** Last-known listings, so an offline launch shows real data instead of samples (D2). Holds the first page of the feed only. */
 
 export async function loadCachedListings(): Promise<Property[] | null> {
   try {

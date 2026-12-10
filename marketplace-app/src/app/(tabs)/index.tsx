@@ -13,7 +13,7 @@ import {
   Trees,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -34,6 +34,7 @@ import { formatPriceCompact } from '@/lib/format';
 import { hasCoords, listingsInBounds, type MapBounds } from '@/lib/geo';
 import { useFavorites } from '@/providers/favorites-provider';
 import { withFeaturedFirst } from '@/lib/boost';
+import { useListingFeed } from '@/hooks/use-listing-feed';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -125,7 +126,7 @@ export default function DiscoveryScreen() {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useTabBarHeight();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { query, hydrated, reload } = useListings();
+  const { hydrated } = useListings();
   const colors = useThemeColors();
   const { t } = useTranslation();
 
@@ -136,11 +137,11 @@ export default function DiscoveryScreen() {
 
   // ── Shared state for both views ────────────────────────────────
 
+  // The feed is paged (50 at a time); a type chip is asked of the server, not filtered from what was downloaded.
+  const feed = useListingFeed({ types: types as PropertyType[] });
   // S4.5: this hour's Featured listings first (rotated, capped), each carrying its Featured badge; the rest keep the feed order.
-  const filtered = useMemo(
-    () => withFeaturedFirst(query({ types: types as PropertyType[] })),
-    [query, types],
-  );
+  const filtered = useMemo(() => withFeaturedFirst(feed.items), [feed.items]);
+  const feedReady = hydrated && !feed.loading;
 
   const pins = useMemo<Pin[]>(
     () =>
@@ -170,9 +171,9 @@ export default function DiscoveryScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await reload();
+    await feed.reload();
     setRefreshing(false);
-  }, [reload]);
+  }, [feed]);
 
   // ── Toggle handler ─────────────────────────────────────────────
 
@@ -279,8 +280,10 @@ export default function DiscoveryScreen() {
               paddingBottom: insets.bottom + 32,
             }}
             ItemSeparatorComponent={() => <View className="h-4" />}
+            onEndReached={() => void feed.loadMore()}
+            onEndReachedThreshold={1.5}
             ListEmptyComponent={
-              !hydrated ? (
+              !feedReady ? (
                 <View className="gap-4">
                   <PropertyCardSkeleton />
                   <PropertyCardSkeleton />
@@ -343,7 +346,7 @@ export default function DiscoveryScreen() {
         <View className="flex-row items-center justify-between px-5 pb-2">
           <Caption className="text-ink-secondary">
             {t(filtered.length === 1 ? 'discovery.listingsCountOne' : 'discovery.listingsCountOther', {
-              count: filtered.length,
+              count: feed.hasMore ? `${filtered.length}+` : filtered.length,
             })}
           </Caption>
         </View>
@@ -360,6 +363,9 @@ export default function DiscoveryScreen() {
             paddingBottom: tabBarHeight + 16,
           }}
           ItemSeparatorComponent={() => <View className="h-4" />}
+          onEndReached={() => void feed.loadMore()}
+          onEndReachedThreshold={1.5}
+          ListFooterComponent={feed.loadingMore ? <ActivityIndicator className="py-6" color={colors.brand.primary} /> : null}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -368,7 +374,7 @@ export default function DiscoveryScreen() {
             />
           }
           ListEmptyComponent={
-            !hydrated ? (
+            !feedReady ? (
               <View className="gap-4">
                 <PropertyCardSkeleton />
                 <PropertyCardSkeleton />

@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { Heart } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,7 +20,7 @@ export default function FavoritesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { favorites, isFavorite, toggleFavorite, hydrated, errorKind, retry, retrying } = useFavorites();
-  const { getById, reload } = useListings();
+  const { getById, reload, ensureListings } = useListings();
   const tabBarHeight = useTabBarHeight();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -29,6 +29,11 @@ export default function FavoritesScreen() {
     await reload();
     setRefreshing(false);
   };
+
+  // A favorite can be on a page of the feed that is not loaded (the feed pages 50 at a time): fetch those by id.
+  useEffect(() => {
+    if (favorites.length > 0) void ensureListings(favorites);
+  }, [favorites, ensureListings]);
 
   const listings = favorites
     .map((id) => getById(id))

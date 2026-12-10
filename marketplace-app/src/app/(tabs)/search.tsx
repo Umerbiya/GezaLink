@@ -12,7 +12,7 @@ import {
   Trees,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FiltersSheet } from '@/components/filters-sheet';
@@ -24,6 +24,7 @@ import { SearchBar } from '@/components/ui/search-bar';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { orderResults, withPremiumStrip, type ResultSort } from '@/lib/boost';
 import { useFavorites } from '@/providers/favorites-provider';
+import { useListingFeed } from '@/hooks/use-listing-feed';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -85,17 +86,11 @@ export default function SearchScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ filters?: string }>();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { query, listings, reload } = useListings();
+  const { listings } = useListings();
   const colors = useThemeColors();
   const { t } = useTranslation();
   const tabBarHeight = useTabBarHeight();
   const [refreshing, setRefreshing] = useState(false);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await reload();
-    setRefreshing(false);
-  };
 
   const initial = parseFiltersParam(params.filters);
   const [text, setText] = useState(initial?.text ?? '');
@@ -118,9 +113,17 @@ export default function SearchScreen() {
   }, [params.filters]);
 
   const filters: SearchFilters = { text, types: types as PropertyType[], ...advanced };
+  // The server filters and orders the pages (50 at a time); this screen no longer filters what it downloaded.
+  const feed = useListingFeed(filters, sort);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await feed.reload();
+    setRefreshing(false);
+  };
   // S4.5: the Premium strip is cut from the filtered results (so a listing that does not match can never be in it), labelled (R2),
   // and taken out of the list below; "Recommended" is the feed's own order, "Newest" is first publish.
-  const { strip: premiumStrip, organic } = withPremiumStrip(orderResults(query(filters), sort), { ...filters });
+  const { strip: premiumStrip, organic } = withPremiumStrip(orderResults(feed.items, sort), { ...filters });
   const results = [...premiumStrip, ...organic];
   const activeCount = countActiveFilters(filters);
   const canSave = !filtersAreEmpty(filters);
@@ -186,12 +189,19 @@ export default function SearchScreen() {
         // 16px card rhythm and `ListHeaderComponentStyle` restores the header/first-card gap.
         contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: tabBarHeight + 8 }}
         ItemSeparatorComponent={() => <View className="h-4" />}
+        // Next page of the server's results when the list nears its end.
+        onEndReached={() => void feed.loadMore()}
+        onEndReachedThreshold={1.5}
+        ListFooterComponent={feed.loadingMore || feed.loading ? <ActivityIndicator className="py-6" color={colors.brand.primary} /> : null}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
         }
         ListHeaderComponent={
           <View className="gap-2">
-            <Caption>{t('search.resultsCount', { count: results.length })}</Caption>
+            <Caption>
+              {t('search.resultsCount', { count: results.length })}
+              {feed.hasMore ? '+' : ''}
+            </Caption>
             <View className="flex-row gap-2">
               {(['recommended', 'newest'] as const).map((s) => (
                 <Pressable
@@ -216,11 +226,13 @@ export default function SearchScreen() {
         }
         ListHeaderComponentStyle={{ marginBottom: 16 }}
         ListEmptyComponent={
-          <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
-            <SearchX size={28} color={colors.ink.muted} strokeWidth={1.75} />
-            <Body className="font-semibold">{t('search.noResults')}</Body>
-            <Caption>{t('search.noResultsHint')}</Caption>
-          </View>
+          feed.loading ? null : (
+            <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
+              <SearchX size={28} color={colors.ink.muted} strokeWidth={1.75} />
+              <Body className="font-semibold">{t('search.noResults')}</Body>
+              <Caption>{t('search.noResultsHint')}</Caption>
+            </View>
+          )
         }
         renderItem={({ item, index }) => (
           <PropertyCard
