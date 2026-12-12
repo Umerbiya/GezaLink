@@ -36,7 +36,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '@Gezalink/database';
 
 import { hashCurrent, verifyLegacyOrCurrent } from './legacy-password';
-import { isSyntheticPhoneEmail, phoneTempEmail } from './identity';
+import { isSyntheticPhoneEmail, phoneTempEmail, suppressWelcomeFor } from './identity';
 
 export type AuthUser = {
   id: string;
@@ -464,6 +464,7 @@ export async function inviteAuthUser(input: {
   /** Path the reset page lives at. Defaults to the portal's existing route. */
   resetPath?: string;
 }): Promise<{ user: AuthUser; url: string }> {
+  suppressWelcomeFor(input.email);
   const user = await createAuthUser({
     email: input.email,
     name: input.name,

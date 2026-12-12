@@ -44,8 +44,8 @@ function buildHtml(pins: Pin[], dark: boolean, approximateAreaLabel: string): st
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.6.0/dist/maplibre-gl.css" />
-  <script src="https://unpkg.com/maplibre-gl@6.6.0/dist/maplibre-gl.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
   <style>html,body,#map{height:100%;margin:0;padding:0;background:${bg}}</style>
 </head>
 <body>
@@ -54,7 +54,7 @@ function buildHtml(pins: Pin[], dark: boolean, approximateAreaLabel: string): st
     var pins = ${data};
     var map = new maplibregl.Map({
       container: 'map',
-      style: 'https://tiles.openfreemap.org/styles/positron',
+      style: '${dark ? 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json' : 'https://tiles.openfreemap.org/styles/positron'}',
       center: [38.77, 8.995],
       zoom: 12,
       attributionControl: { compact: true }

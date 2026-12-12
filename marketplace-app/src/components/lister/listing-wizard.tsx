@@ -1,22 +1,22 @@
+import { ArrowLeft, Send } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AmenitiesStep, DetailsStep, LocationStep, PriceStep, PurposeStep } from '@/components/lister/wizard-steps';
+import { AmenitiesStep, BasicSection, DescriptionSection, emptyExtras, type Extras, FeaturesSection, joinNames, LocationStep, NeighborhoodSection, splitNames } from '@/components/lister/wizard-steps';
 import { PhotosStep } from '@/components/lister/photos-step';
 import type { PlanChoice } from '@/components/lister/posting-fee';
 import { RejectionNote, ReviewStep } from '@/components/lister/review-step';
 import { Button } from '@/components/ui/button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { IconButton } from '@/components/ui/icon-button';
 import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
-import { Body, Caption } from '@/components/ui/typography';
+import { Body, Caption, Heading } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { errorCode, listingErrorMessage } from '@/lib/listing-errors';
 import {
   emptyValues,
-  firstIncompleteStep,
   fromDetail,
   isAutosaveStatus,
   isEditableInWizard,
@@ -24,10 +24,10 @@ import {
   validateStep,
   WIZARD_STEPS,
   type FieldError,
-  type WizardStep,
   type WizardValues,
 } from '@/lib/listing-wizard';
 import { useTranslation } from '@/providers/locale-provider';
+import { useThemeColors } from '@/theme/use-theme-colors';
 import { fetchSubCities } from '@/services/api/geography-repo';
 import {
   fetchMyListing,
@@ -41,11 +41,29 @@ import {
   type SaveDraftInput,
 } from '@/services/api/my-listings-repo';
 import { fetchMyVerifications } from '@/services/api/verification-repo';
-import type { MessageKey } from '@/i18n/messages';
 import type { SubCityOption } from '@/types/listing-management';
 
+/** The old form's header: a bordered bar with a back button, a small caption and the title. */
+function FormHeader({ title, caption, onBack }: { title: string; caption: string; onBack: () => void }) {
+  const colors = useThemeColors();
+  const { t } = useTranslation();
+  return (
+    <View className="flex-row items-center gap-3 border-b border-card-border bg-card-bg px-4 py-3">
+      <IconButton accessibilityLabel={t('common.back')} onPress={onBack} icon={<ArrowLeft size={22} color={colors.ink.DEFAULT} strokeWidth={2} />} />
+      <View className="flex-1">
+        <Caption className="text-[10px] font-bold uppercase tracking-widest text-brand-primary">{caption}</Caption>
+        <Heading level="h3">{title}</Heading>
+      </View>
+    </View>
+  );
+}
+
 /** The wizard's payload is typed `string` where the contract has enums; the server validates the values either way. */
-const asInput = (payload: ReturnType<typeof toPayload>) => payload as unknown as Omit<SaveDraftInput, 'id'>;
+const asInput = (payload: ReturnType<typeof toPayload>, x?: Extras) =>
+  ({
+    ...payload,
+    ...(x ? { woreda: x.woreda.trim() || null, nearby_schools: splitNames(x.schools), nearby_hospitals: splitNames(x.hospitals), nearby_markets: splitNames(x.markets) } : {}),
+  }) as unknown as Omit<SaveDraftInput, 'id'>;
 
 /**
  * The 7-step listing wizard (S3.6), the app's twin of the web one (S3.5): purpose and type, location, details, amenities, photos
@@ -57,14 +75,16 @@ const asInput = (payload: ReturnType<typeof toPayload>) => payload as unknown as
 export function ListingWizard({ listingId: initialId }: { listingId?: string }) {
   const router = useRouter();
   const { t } = useTranslation();
+  const colors = useThemeColors();
+  const [footerHeight, setFooterHeight] = useState(0);
 
   const [values, setValues] = useState<WizardValues>(emptyValues);
+  const [extras, setExtras] = useState<Extras>(emptyExtras);
   const [listingId, setListingId] = useState<string | null>(initialId ?? null);
   const [status, setStatus] = useState<string>('draft');
   const [detail, setDetail] = useState<ListingDetail | null>(null);
   const [media, setMedia] = useState<ListingMedia[]>([]);
   const [subCities, setSubCities] = useState<SubCityOption[]>([]);
-  const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<string, FieldError>>>({});
   const [loading, setLoading] = useState(Boolean(initialId));
   const [loadError, setLoadError] = useState<string | undefined>();
@@ -78,7 +98,6 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   const [planChoice, setPlanChoice] = useState<PlanChoice | null>(null);
   const paying = planChoice?.plan.mode === 'payment';
 
-  const step: WizardStep = WIZARD_STEPS[stepIndex] ?? 'purpose';
   const autosave = isAutosaveStatus(status);
   const images = useMemo(() => media.filter((m) => m.media_type === 'image'), [media]);
   const photoCount = images.length;
@@ -102,6 +121,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
         setDetail(d);
         setStatus(d.status);
         setValues(fromDetail(d));
+        setExtras({ woreda: d.metadata?.woreda ?? '', schools: joinNames(d.metadata?.nearby_schools), hospitals: joinNames(d.metadata?.nearby_hospitals), markets: joinNames(d.metadata?.nearby_markets) });
         setMedia(m);
       } catch (err) {
         if (active) setLoadError(listingErrorMessage(err, t));
@@ -128,6 +148,12 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     });
   }, []);
 
+  const setExtra = useCallback((key: keyof Extras, value: string) => {
+    setExtras((x) => ({ ...x, [key]: value }));
+    setDirty(true);
+    setMessage(undefined);
+  }, []);
+
   // ── Saving ──────────────────────────────────────────────────────────────────
   const remember = (d: ListingDetail) => {
     setDetail(d);
@@ -135,31 +161,36 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     setListingId(d.id);
   };
 
-  /** Save what `forStep` owns. A draft or rejected listing only; a live one is saved by `saveLive`. */
-  const persist = useCallback(
-    async (forStep: WizardStep): Promise<void> => {
-      if (!autosave) return;
-      if (!listingId) {
-        // The row cannot exist without a purpose, a type and a sub-city: the draft starts when the location step is left.
-        if (forStep !== 'location') return;
-        remember(await saveDraft({ ...toPayload(values, 'purpose'), ...toPayload(values, 'location') } as unknown as SaveDraftInput));
-        setDirty(false);
-        return;
-      }
-      const payload = toPayload(values, forStep);
-      if (Object.keys(payload).length === 0) return;
-      remember(await saveDraft({ id: listingId, ...asInput(payload) }));
+  /** Save the whole form as a draft (a draft or rejected listing only; a live one is saved by `saveLive`). */
+  const persist = useCallback(async (): Promise<void> => {
+    if (!autosave) return;
+    if (!listingId) {
+      // The row cannot exist without a purpose, a type and a sub-city.
+      if (Object.keys({ ...validateStep('purpose', values), ...validateStep('location', values) }).length > 0) return;
+      remember(await saveDraft({ ...toPayload(values, 'purpose'), ...toPayload(values, 'location') } as unknown as SaveDraftInput));
       setDirty(false);
-    },
-    [autosave, listingId, values],
-  );
+      return;
+    }
+    remember(await saveDraft({ id: listingId, ...asInput(toPayload(values), extras) }));
+    setDirty(false);
+  }, [autosave, listingId, values, extras]);
+
+  // The photos need a row to attach to: create the draft as soon as purpose, type and location are filled in.
+  const creating = useRef(false);
+  useEffect(() => {
+    if (listingId || !autosave || creating.current) return;
+    if (Object.keys({ ...validateStep('purpose', values), ...validateStep('location', values) }).length > 0) return;
+    creating.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- creating the draft is the point of this effect
+    void persist().catch(() => undefined).finally(() => { creating.current = false; });
+  }, [values, listingId, autosave, persist]);
 
   const saveLive = async () => {
     if (!listingId) return;
     setBusy(true);
     setMessage(undefined);
     try {
-      const saved = await updateListing(listingId, asInput(toPayload(values)));
+      const saved = await updateListing(listingId, asInput(toPayload(values), extras));
       remember(saved);
       setDirty(false);
       setMessage({ tone: 'info', text: saved.pending_revision ? t('wizard.review.revisionSent') : t('wizard.nav.changesSaved') });
@@ -171,15 +202,10 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   };
 
   // ── Navigation ──────────────────────────────────────────────────────────────
-  const goTo = (target: WizardStep) => {
-    setStepIndex(WIZARD_STEPS.indexOf(target));
-    setMessage(undefined);
-  };
-
   const verifyPhone = () => router.push('/verify-phone');
 
-  // The phone gate is read when the review step is entered, and again when the lister comes back from the OTP screen.
-  const reviewing = step === 'review';
+  // The phone gate is read once the draft exists, and again when the lister comes back from the OTP screen.
+  const reviewing = Boolean(listingId);
   useFocusEffect(
     useCallback(() => {
       if (!reviewing || !autosave) return;
@@ -193,47 +219,29 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     }, [reviewing, autosave]),
   );
 
-  const next = async () => {
-    if (step === 'review') return submit();
-    const found = validateStep(step, values, { photoCount });
+  /** Validate every section; returns true when the form is complete, else shows the errors. */
+  const validateAll = () => {
+    const found: Partial<Record<string, FieldError>> = {};
+    for (const s of WIZARD_STEPS) Object.assign(found, validateStep(s, values, { photoCount }));
+    setErrors(found);
     if (Object.keys(found).length > 0) {
-      setErrors(found);
-      return;
+      setMessage({ tone: 'error', text: t('wizard.error.fixHighlighted') });
+      return false;
     }
-    setErrors({});
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      await persist(step);
-      setStepIndex((i) => Math.min(i + 1, WIZARD_STEPS.length - 1));
-    } catch (err) {
-      setMessage({ tone: 'error', text: listingErrorMessage(err, t) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const back = async () => {
-    setErrors({});
-    setMessage(undefined);
-    // Going back keeps what was typed; a failed save must not trap the lister on a step.
-    await persist(step).catch(() => undefined);
-    setStepIndex((i) => Math.max(i - 1, 0));
+    return true;
   };
 
   const submit = async () => {
-    if (!listingId) return;
-    const incomplete = firstIncompleteStep(values, photoCount);
-    if (incomplete) {
-      setErrors(validateStep(incomplete, values, { photoCount }));
-      goTo(incomplete);
-      return;
-    }
+    if (!validateAll()) return;
     if (!autosave) return saveLive();
     setBusy(true);
     setMessage(undefined);
     try {
-      remember(await saveDraft({ id: listingId, ...asInput(toPayload(values)) }));
+      if (!listingId) {
+        setMessage({ tone: 'error', text: t('wizard.photos.needDraft') });
+        return;
+      }
+      remember(await saveDraft({ id: listingId, ...asInput(toPayload(values), extras) }));
       const result = await submitListing(listingId, paying ? planChoice?.duration : null);
       // billing on and nothing in stock: the listing waits for payment, and the next screen says how to pay
       if (result.order) {
@@ -254,7 +262,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
 
   /** Leave: a draft keeps what was typed on this step; unsaved changes to a live listing are asked about. */
   const exit = useCallback(async () => {
-    if (dirty && autosave && listingId) await persist(step).catch(() => undefined);
+    if (dirty && autosave && listingId) await persist().catch(() => undefined);
     if (dirty && !autosave) {
       Alert.alert(t('wizard.leaveTitle'), undefined, [
         { text: t('wizard.stay'), style: 'cancel' },
@@ -263,7 +271,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
       return;
     }
     router.back();
-  }, [autosave, dirty, listingId, persist, router, step, t]);
+  }, [autosave, dirty, listingId, persist, router, t]);
 
   const exitRef = useRef(exit);
   useEffect(() => {
@@ -279,6 +287,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
 
   // ── Render ──────────────────────────────────────────────────────────────────
   const title = initialId ? t('wizard.editTitle') : t('wizard.title');
+  const caption = initialId ? t('wizard.editTitle') : t('wizard.newCaption');
   const subCityLabel = (() => {
     const s = subCities.find((x) => x.id === values.sub_city_id);
     return s ? `${s.subcityName}, ${s.cityName}` : '';
@@ -287,7 +296,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   if (loading || loadError || (initialId && !isEditableInWizard(status))) {
     return (
       <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-        <ScreenHeader title={title} onBack={() => router.back()} />
+        <FormHeader title={title} caption={caption} onBack={() => router.back()} />
         <View className="flex-1 items-center justify-center gap-3 px-8">
           {loading ? <ActivityIndicator /> : <Body className="text-center">{loadError ?? t('wizard.notEditable')}</Body>}
         </View>
@@ -296,42 +305,36 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   }
 
   const stepProps = { values, errors, set };
-  const last = step === 'review';
-  const primaryLabel = last
-    ? autosave ? (paying ? t('posting.continue') : status === 'rejected' ? t('wizard.review.resubmit') : t('wizard.review.submit')) : t('wizard.nav.saveChanges')
-    : t('wizard.nav.continue');
+  const primaryLabel = autosave
+    ? paying ? t('posting.continue') : status === 'rejected' ? t('wizard.review.resubmit') : t('wizard.review.submit')
+    : t('wizard.nav.saveChanges');
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <ScreenHeader
-        title={title}
-        subtitle={`${t('wizard.stepOf', { step: stepIndex + 1, count: WIZARD_STEPS.length })} · ${t(`wizard.step.${step}` as MessageKey)}`}
-        onBack={() => void exit()}
-      />
-      <View className="flex-row gap-1 px-5 pb-1 pt-3" accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: WIZARD_STEPS.length, now: stepIndex + 1 }}>
-        {WIZARD_STEPS.map((s, i) => (
-          <View key={s} className={cn('h-1 flex-1 rounded-full', i <= stepIndex ? 'bg-brand-primary' : 'bg-card-border')} />
-        ))}
-      </View>
+      <FormHeader title={title} caption={caption} onBack={() => void exit()} />
 
-      <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 24 }}>
-        {step !== 'review' && autosave && status === 'rejected' && detail?.rejection_reason ? <RejectionNote stored={detail.rejection_reason} /> : null}
-        {!autosave && step !== 'review' && detail?.pending_revision ? <Caption>{t('wizard.review.revisionSent')}</Caption> : null}
+      <FormScrollView
+        style={{ flex: 1 }}
+        bottomOffset={footerHeight + 16}
+        extraKeyboardSpace={footerHeight + 16}
+        contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}
+      >
+        {autosave && status === 'rejected' && detail?.rejection_reason ? <RejectionNote stored={detail.rejection_reason} /> : null}
+        {!autosave && detail?.pending_revision ? <Caption>{t('wizard.review.revisionSent')}</Caption> : null}
 
-        {step === 'purpose' ? <PurposeStep {...stepProps} /> : null}
-        {step === 'location' ? <LocationStep {...stepProps} subCities={subCities} /> : null}
-        {step === 'details' ? <DetailsStep {...stepProps} /> : null}
-        {step === 'amenities' ? <AmenitiesStep {...stepProps} /> : null}
-        {step === 'photos' ? (
-          <PhotosStep
-            listingId={listingId}
-            media={media}
-            onMediaChange={setMedia}
-            photoError={errors.photos ? t('wizard.error.photosFew', { min: 3 }) : undefined}
-          />
-        ) : null}
-        {step === 'price' ? <PriceStep {...stepProps} /> : null}
-        {step === 'review' && listingId ? (
+        <BasicSection {...stepProps} />
+        <LocationStep {...stepProps} subCities={subCities} extras={extras} setExtra={setExtra} />
+        <PhotosStep
+          listingId={listingId}
+          media={media}
+          onMediaChange={setMedia}
+          photoError={errors.photos ? t('wizard.error.photosFew', { min: 3 }) : undefined}
+        />
+        <FeaturesSection {...stepProps} />
+        <AmenitiesStep {...stepProps} />
+        <NeighborhoodSection extras={extras} setExtra={setExtra} />
+        <DescriptionSection {...stepProps} />
+        {listingId ? (
           <ReviewStep
             listingId={listingId}
             values={values}
@@ -341,7 +344,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
             phoneVerified={phoneVerified}
             refreshKey={checksKey}
             rejection={detail?.rejection_reason ?? null}
-            onGoToStep={(s) => { setErrors(validateStep(s, values, { photoCount })); goTo(s); }}
+            onGoToStep={() => undefined}
             onChecks={setChecks}
             onPlan={setPlanChoice}
             onVerifyPhone={verifyPhone}
@@ -355,17 +358,16 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
         ) : null}
       </FormScrollView>
 
-      <StickyFormFooter className="flex-row gap-3 border-t border-card-border bg-neutral-bg px-5 pt-3">
-        {stepIndex > 0 ? <Button label={t('wizard.nav.back')} variant="secondary" onPress={() => void back()} disabled={busy} /> : null}
-        <View className="flex-1">
-          <Button
-            label={busy ? t('wizard.nav.saving') : primaryLabel}
-            onPress={() => void next()}
-            loading={busy}
-            disabled={busy || (last && autosave && (phoneVerified === false || (paying && planChoice?.duration == null)))}
-            fullWidth
-          />
-        </View>
+      <StickyFormFooter className="border-t border-card-border bg-card-bg px-4 pt-4" onHeightChange={setFooterHeight}>
+        <Button
+          size="lg"
+          leftIcon={<Send size={18} color={colors.white} strokeWidth={2.4} />}
+          label={busy ? t('wizard.nav.saving') : primaryLabel}
+          onPress={() => void submit()}
+          loading={busy}
+          disabled={busy || (autosave && (phoneVerified === false || (paying && planChoice?.duration == null)))}
+          fullWidth
+        />
       </StickyFormFooter>
     </SafeAreaView>
   );

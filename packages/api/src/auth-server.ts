@@ -21,7 +21,9 @@
 import { consumePasswordProof } from './login-lockout';
 import { createGezalinkAuth, type GezalinkAuth } from '@Gezalink/auth';
 
-import { sendAuthOtpEmail, sendPasswordResetEmail, sendVerifyEmailLink } from './email';
+import {
+  sendAuthOtpEmail, sendEmailChangeConfirmation, sendPasswordChangedEmail, sendPasswordResetEmail, sendVerifyEmailLink, sendWelcomeEmail,
+} from './email';
 import { sendAuthOtpSms } from './sms';
 
 declare const globalThis: {
@@ -45,6 +47,9 @@ export const auth: GezalinkAuth =
     sendOtpEmail: sendAuthOtpEmail,
     sendPasswordResetEmail,
     sendVerifyEmailLink,
+    sendWelcomeEmail,
+    sendPasswordChangedEmail,
+    sendEmailChangeConfirmation,
     // P4.1: second-factor roles only get a session from the code step, after the
     // login route proved the password.
     consumePasswordProof,

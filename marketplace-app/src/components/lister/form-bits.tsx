@@ -1,4 +1,4 @@
-import { Check, Search } from 'lucide-react-native';
+import { Check, Minus, Plus, Search } from 'lucide-react-native';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,15 +8,52 @@ import { cn } from '@/lib/cn';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-/** Section wrapper with a title and card surface. */
-export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+/** Section wrapper with an icon, a title and a card surface. */
+export function Section({ icon, title, hint, children }: { icon?: ReactNode; title: string; hint?: string; children: ReactNode }) {
   return (
     <View className="gap-4 rounded-card border border-card-border bg-card-bg p-5">
-      <View>
-        <Body className="text-[15px] font-semibold">{title}</Body>
-        {hint ? <Caption className="mt-0.5 text-ink-secondary">{hint}</Caption> : null}
+      <View className="flex-row items-center gap-3">
+        {icon ? <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-tint">{icon}</View> : null}
+        <View className="flex-1">
+          <Body className="text-[15px] font-semibold">{title}</Body>
+          {hint ? <Caption className="mt-0.5 text-ink-secondary">{hint}</Caption> : null}
+        </View>
       </View>
       <View className="gap-4">{children}</View>
+    </View>
+  );
+}
+
+/** Numeric +/- stepper with an inline icon. */
+export function Stepper({ icon, label, value, onChange, min = 0, max = 50 }: { icon: ReactNode; label: string; value: number; onChange: (n: number) => void; min?: number; max?: number }) {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-1 rounded-field border border-card-border bg-neutral-bg p-3">
+      <View className="mb-2 flex-row items-center gap-2">
+        {icon}
+        <Caption className="font-medium text-ink-secondary">{label}</Caption>
+      </View>
+      <View className="flex-row items-center justify-between">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`- ${label}`}
+          onPress={() => onChange(Math.max(min, value - 1))}
+          className="h-9 w-9 items-center justify-center rounded-full border border-card-border bg-card-bg"
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+        >
+          <Minus size={16} color={colors.ink.DEFAULT} strokeWidth={2.4} />
+        </Pressable>
+        <Body className="text-[17px] font-semibold">{value}</Body>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`+ ${label}`}
+          onPress={() => onChange(Math.min(max, value + 1))}
+          className="h-9 w-9 items-center justify-center rounded-full border border-card-border bg-card-bg"
+          style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
+        >
+          <Plus size={16} color={colors.ink.DEFAULT} strokeWidth={2.4} />
+        </Pressable>
+      </View>
     </View>
   );
 }

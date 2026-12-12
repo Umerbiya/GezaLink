@@ -106,3 +106,15 @@ export function profileDefaultsFor(user: {
     status: 'active',
   };
 }
+
+/** Addresses an admin just invited: the invite email is their welcome, so no second one is sent. In-process, short-lived. */
+const invited = new Map<string, number>();
+export function suppressWelcomeFor(email: string): void {
+  invited.set(email.toLowerCase(), Date.now() + 60_000);
+}
+export function consumeWelcomeSuppression(email: string): boolean {
+  const k = email.toLowerCase();
+  const until = invited.get(k);
+  invited.delete(k);
+  return !!until && until > Date.now();
+}

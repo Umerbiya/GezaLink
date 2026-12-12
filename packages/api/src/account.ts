@@ -20,6 +20,7 @@ import type { ServerActionResult } from './errors';
 import { headers } from 'next/headers';
 
 import { setUserPassword } from '@Gezalink/auth/admin';
+import { sendPasswordChangedEmail } from './email';
 
 import { getServerSession } from './auth';
 import { auth } from './auth-server';
@@ -174,6 +175,7 @@ export async function changeMyPassword(
       const current = await auth.api.getSession({ headers: await headers() });
       if (!current?.user?.id) return err('UNAUTHORIZED', 'You are not signed in.');
       await setUserPassword(current.user.id, newPassword, { keepSessionToken: current.session?.token });
+      if (current.user.email) void sendPasswordChangedEmail(current.user.email);
     } catch (updateError: unknown) {
       const message = getErrorBodyMessage(updateError) ?? maybeErrorMessage(updateError);
       return err('VALIDATION_ERROR', message || 'Could not update password.');

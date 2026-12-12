@@ -49,7 +49,7 @@ export interface SendDeps {
   /** Best effort and never throws (`push.ts`). */
   push(profileIds: string[], message: PushMessage): Promise<void>;
   /** Throws on a provider failure. */
-  email(message: { to: string; subject: string; text: string }): Promise<unknown>;
+  email(message: { to: string; subject: string; text: string; body?: string; link?: string }): Promise<unknown>;
   /** The portal's origin, for the link in an email. */
   origin(): string;
 }
@@ -186,7 +186,7 @@ export async function send<K extends NotificationKey>(
         providerId = `PUSH-${log.slice(0, 8)}`;
       } else {
         const link = `${deps.origin()}/${locale}${note.web_path}`;
-        const sent = (await deps.email({ to: person.email as string, subject: note.title, text: `${note.body}\n\n${link}` })) as { messageId?: string } | undefined;
+        const sent = (await deps.email({ to: person.email as string, subject: note.title, text: `${note.body}\n\n${link}`, body: note.body, link })) as { messageId?: string } | undefined;
         providerId = sent?.messageId ?? `EMAIL-${log.slice(0, 8)}`;
       }
       await db.$queryRaw`

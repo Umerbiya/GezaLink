@@ -166,7 +166,7 @@ export function validateStep(step: WizardStep, v: WizardValues, ctx: { photoCoun
   const intField = (key: 'bedrooms' | 'bathrooms' | 'floor_count', max: number) => {
     const n = asNum(v[key]);
     if (v[key].trim() === '') e[key] = 'required';
-    else if (n === null || !Number.isInteger(n) || n < 0 || n > max) e[key] = 'number';
+    else if (n === null || !Number.isInteger(n) || n < (key === 'floor_count' ? -3 : 0) || n > max) e[key] = 'number';
   };
   switch (step) {
     case 'purpose':

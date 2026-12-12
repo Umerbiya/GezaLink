@@ -47,7 +47,7 @@
     "./push": "./src/push.ts",
     "./notify-core": "./src/notify-core.ts",
     "./sms": "./src/sms.ts",
-    "./email": "./src/email.ts",
+    "./email": "./src/email/index.ts",
     "./sanitize": "./src/sanitize.ts",
     "./media-url": "./src/media-url.ts",
     "./storage/r2": "./src/storage/r2.ts",
@@ -77,7 +77,8 @@
     "test:watch": "vitest",
     "lint": "eslint src/",
     "generate:notification-seed": "tsx scripts/generate-notification-seed.ts",
-    "generate:notification-links": "tsx scripts/generate-notification-links.ts"
+    "generate:notification-links": "tsx scripts/generate-notification-links.ts",
+    "email:test": "tsx scripts/email-test.ts"
   },
   "devDependencies": {
     "@types/pg": "^8.20.0",
@@ -98,6 +99,7 @@
     "decimal.js": "^10.6.0",
     "ioredis": "^5.4.2",
     "libphonenumber-js": "^1.13.6",
+    "nodemailer": "^7.0.0",
     "pdf-lib": "^1.17.1",
     "pino": "^9.5.0",
     "server-only": "^0.0.1",

@@ -43,7 +43,7 @@ import { prisma } from '@Gezalink/database';
 import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 import { recordSignIn } from './admin';
 import { hashCurrent, verifyLegacyOrCurrent } from './legacy-password';
-import { phoneTempEmail, profileDefaultsFor } from './identity';
+import { consumeWelcomeSuppression, isSyntheticPhoneEmail, phoneTempEmail, profileDefaultsFor } from './identity';
 import { ensurePhoneVerificationFor, recordPhoneVerified } from './phone-verification';
 import { requiresSecondFactor, SECOND_FACTOR_SESSION_PATH } from './two-factor-policy';
 
@@ -67,6 +67,11 @@ export type AuthTransports = {
    * tests) means no proof is demanded.
    */
   consumePasswordProof?: (email: string) => Promise<boolean>;
+  /** Side-effect mails. Optional, and must never throw (they use `sendEmailSafe`). */
+  sendWelcomeEmail?: (email: string, name?: string | null) => Promise<unknown>;
+  sendPasswordChangedEmail?: (email: string) => Promise<unknown>;
+  /** Goes to the CURRENT address: approve moving the account to `newEmail`. */
+  sendEmailChangeConfirmation?: (currentEmail: string, newEmail: string, url: string) => Promise<void>;
 };
 
 function requireSecret(): string {
@@ -149,6 +154,15 @@ export function createGezalinkAuth(transports: AuthTransports) {
     // Model names are prefixed so Better Auth's five tables can never collide
     // with the 59 domain models in `schema.prisma`. Mirrored there exactly.
     user: {
+      changeEmail: {
+        enabled: true,
+        // Sent to the current address; following the link approves the move to `newEmail`.
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+          if (user.email && !isSyntheticPhoneEmail(user.email)) {
+            await transports.sendEmailChangeConfirmation?.(user.email, newEmail, url);
+          }
+        },
+      },
       modelName: 'ba_user',
       additionalFields: {
         /**
@@ -223,6 +237,9 @@ export function createGezalinkAuth(transports: AuthTransports) {
        * action for a compromised account rather than a cosmetic one.
        */
       revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        if (user.email && !isSyntheticPhoneEmail(user.email)) await transports.sendPasswordChangedEmail?.(user.email);
+      },
       sendResetPassword: async ({ user, url }) => {
         if (!user.email) return;
         await transports.sendPasswordResetEmail(user.email, url);
@@ -387,6 +404,9 @@ export function createGezalinkAuth(transports: AuthTransports) {
                 update: {},
                 create: profileDefaultsFor(u),
               });
+              if (u.email && !isSyntheticPhoneEmail(u.email) && !consumeWelcomeSuppression(u.email)) {
+                void transports.sendWelcomeEmail?.(u.email, u.name);
+              }
             } catch (error) {
               console.error(`[auth] profile creation failed for ${(user as { id: string }).id}`, error);
             }

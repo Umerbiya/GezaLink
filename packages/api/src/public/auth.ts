@@ -1,6 +1,7 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
+import { sendPasswordChangedEmail } from '../email';
 import { findAuthUserByEmail, findAuthUserByPhone, setUserPassword } from '@Gezalink/auth/admin';
 import { headers } from 'next/headers';
 
@@ -431,6 +432,7 @@ export async function setNewPassword(password: string): Promise<Result> {
     const current = await auth.api.getSession({ headers: await headers() });
     if (!current?.user?.id) return fail('unauthorized');
     await setUserPassword(current.user.id, password, { keepSessionToken: current.session?.token });
+    if (current.user.email) void sendPasswordChangedEmail(current.user.email);
     return { success: true };
   } catch (err: unknown) {
     const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);

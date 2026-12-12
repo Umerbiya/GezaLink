@@ -10,7 +10,7 @@
 // drain in `apps/api`, the crons).
 import { prisma } from '@Gezalink/database';
 
-import { portalOrigin, sendEmail } from './email';
+import { portalOrigin, sendEmail, templates } from './email';
 import { send, type SendDeps, type SendOptions, type SendResult } from './modules/notifications/send';
 import type { NotificationKey, NotificationVars } from './modules/notifications/templates';
 import { sendExpoPush } from './push';
@@ -18,7 +18,12 @@ import { sendExpoPush } from './push';
 export const defaultSendDeps: SendDeps = {
   db: prisma,
   push: (profileIds, message) => sendExpoPush(profileIds, message),
-  email: sendEmail,
+  // Branded HTML for the domain notices; the plain-text part stays the fallback.
+  email: (m) =>
+    sendEmail({
+      to: m.to,
+      ...(m.body !== undefined ? templates.notice(m.subject, m.body, m.link) : { subject: m.subject, text: m.text }),
+    }),
   origin: portalOrigin,
 };
 

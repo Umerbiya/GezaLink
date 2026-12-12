@@ -43,10 +43,11 @@ interface TabBarDescriptor {
 export interface CustomTabBarProps {
   state: { index: number; routes: TabRoute[] };
   descriptors: Record<string, TabBarDescriptor>;
-  navigation: {
+  // expo-router 58's tab navigator passes `emitter` + `navigateToTab`, not a `navigation` prop.
+  emitter: {
     emit: (event: { type: string; target: string; canPreventDefault?: boolean }) => { defaultPrevented: boolean };
-    navigate: (name: string, params?: object) => void;
   };
+  navigateToTab: (routeKey: string) => void;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -212,7 +213,7 @@ function DetachedFAB() {
 
 // ─── Main Tab Bar ─────────────────────────────────────────────────────────────
 
-export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarProps) {
+export function CustomTabBar({ state, descriptors, emitter, navigateToTab }: CustomTabBarProps) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   // Brokers list exclusively via partner-app — no "Add Listing" affordance here.
@@ -268,18 +269,18 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
       if (!icon) return null;
 
       const onPress = () => {
-        const event = navigation.emit({
+        const event = emitter.emit({
           type: 'tabPress',
           target: route.key,
           canPreventDefault: true,
         });
         if (!isFocused && !event.defaultPrevented) {
-          navigation.navigate(route.name, route.params);
+          navigateToTab(route.key);
         }
       };
 
       const onLongPress = () => {
-        navigation.emit({ type: 'tabLongPress', target: route.key });
+        emitter.emit({ type: 'tabLongPress', target: route.key });
       };
 
       return (
@@ -295,7 +296,7 @@ export function CustomTabBar({ state, descriptors, navigation }: CustomTabBarPro
         />
       );
     },
-    [activeIndex, descriptors, navigation],
+    [activeIndex, descriptors, emitter, navigateToTab],
   );
 
   // Animate the whole row in on mount.

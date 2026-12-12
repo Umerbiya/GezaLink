@@ -47,7 +47,7 @@ const metadata = {
   bathrooms: z.number().int().min(0).max(50).optional(),
   kitchens: z.number().int().min(0).max(50).nullable().optional(),
   area_sqm: z.number().min(0).max(1_000_000).nullable().optional(),
-  floor_count: z.number().int().min(0).max(200).optional(),
+  floor_count: z.number().int().min(-3).max(200).optional(),
   is_furnished: z.boolean().optional(),
   woreda: z.string().max(120).nullable().optional(),
   has_parking: z.boolean().optional(),
