@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 import { authClient } from '@Gezalink/auth/client';
 import { updateMemberProfile, requestAccountDeletion } from '@Gezalink/api/public/member-account';
@@ -10,6 +10,19 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/i18n/navigation';
 import { useAuthStore } from '@/stores/auth';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * R2.5 (AUD-006): what the change-email call answered, as a message key. `email_in_use` and `invalid_email` come from the guard in
+ * `packages/auth`; Better Auth's own "Email is the same" has no code. Anything else is the generic failure.
+ */
+export function emailChangeErrorKey(message: string | undefined): 'emailInUse' | 'emailInvalid' | 'emailSame' | 'emailChangeError' {
+  if (message === 'email_in_use') return 'emailInUse';
+  if (message === 'invalid_email') return 'emailInvalid';
+  if (message && /same/i.test(message)) return 'emailSame';
+  return 'emailChangeError';
+}
 
 export function ProfileForm({
   id,
@@ -25,33 +38,46 @@ export function ProfileForm({
   const t = useTranslations('profileForm');
   const router = useRouter();
   const [name, setName] = useState(fullName);
-  const [email, setEmail] = useState(initialEmail);
+  const locale = useLocale();
+  const [newEmail, setNewEmail] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const dirty = name.trim() !== fullName || email.trim() !== initialEmail;
+  const dirty = name.trim() !== fullName;
 
   const save = async () => {
     setSaving(true);
     setSaved(false);
     setError(null);
-    const res = await updateMemberProfile(id, name.trim(), email.trim());
+    const res = await updateMemberProfile(id, name.trim());
     setSaving(false);
     if (res.error) {
-      setError(
-        res.error === 'EMAIL_IN_USE'
-          ? t('emailInUse')
-          : res.error === 'INVALID_EMAIL'
-            ? t('emailInvalid')
-            : t('saveError'),
-      );
+      setError(t('saveError'));
     } else {
       setSaved(true);
       router.refresh();
     }
+  };
+
+  /** The address is never written here: Better Auth mails a link to the NEW address and nothing moves until it is opened. */
+  const changeEmail = async () => {
+    const wanted = newEmail.trim().toLowerCase();
+    setEmailSent(false);
+    setEmailError(null);
+    if (!EMAIL_RE.test(wanted)) return setEmailError(t('emailInvalid'));
+    if (wanted === initialEmail.toLowerCase()) return setEmailError(t('emailSame'));
+    setChanging(true);
+    const res = await authClient.changeEmail({ newEmail: wanted, callbackURL: `/${locale}/account/profile` }).catch(() => null);
+    setChanging(false);
+    if (!res || res.error) return setEmailError(t(emailChangeErrorKey(res?.error?.message)));
+    setNewEmail('');
+    setEmailSent(true);
   };
 
   const del = async () => {
@@ -84,13 +110,7 @@ export function ProfileForm({
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium">{t('email')}</label>
-          <Input
-            type="email"
-            inputMode="email"
-            placeholder={t('emailPlaceholder')}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+          <Input type="email" value={initialEmail} placeholder={t('emailNone')} disabled readOnly />
           <p className="mt-1 text-xs text-muted-foreground">{t('emailHint')}</p>
         </div>
         <div className="flex items-center gap-3">
@@ -106,6 +126,34 @@ export function ProfileForm({
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </div>
+
+      <div className="space-y-3 border-t border-border pt-6">
+        <label className="block text-sm font-medium" htmlFor="new-email">{t('newEmail')}</label>
+        <div className="flex items-center gap-3">
+          <Input
+            id="new-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder={t('emailPlaceholder')}
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+          />
+          <Button variant="outline" onClick={changeEmail} disabled={changing || !newEmail.trim()}>
+            {changing ? t('emailChanging') : t('emailChangeButton')}
+          </Button>
+        </div>
+        {emailSent && (
+          <Alert>
+            <AlertDescription>{t('emailChangeSent')}</AlertDescription>
+          </Alert>
+        )}
+        {emailError && (
+          <Alert variant="destructive">
+            <AlertDescription>{emailError}</AlertDescription>
           </Alert>
         )}
       </div>

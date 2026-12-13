@@ -26,6 +26,8 @@ export const sendEmailChangeConfirmation = (currentEmail: string, newEmail: stri
   go(currentEmail, templates.emailChangeConfirm(newEmail, url));
 
 // Side-effect mails: never throw.
+export const sendEmailChangedNotice = (oldEmail: string, newEmail: string) =>
+  sendEmailSafe({ to: oldEmail, ...templates.emailChanged(newEmail, `${portalOrigin()}/auth/forgot-password`) });
 export const sendWelcomeEmail = (email: string, name?: string | null) =>
   sendEmailSafe({ to: email, ...templates.welcome(name, portalOrigin()) });
 export const sendPasswordChangedEmail = (email: string) =>

@@ -1,6 +1,7 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
+import { isProfileEmailTaken } from '@Gezalink/auth';
 import { sendPasswordChangedEmail } from '../email';
 import { findAuthUserByEmail, findAuthUserByPhone, setUserPassword } from '@Gezalink/auth/admin';
 import { headers } from 'next/headers';
@@ -275,15 +276,16 @@ export async function completeRegistration(
     const existing = await prisma.profile.findUnique({ where: { id: userId } });
     if (existing) return { success: true };
 
-    await prisma.profile.create({
-      data: {
-        id: userId,
-        full_name: sanitizedName,
-        phone_number: phone,
-        email,
-        role: 'user',
-      },
-    });
+    const data = { id: userId, full_name: sanitizedName, phone_number: phone, email, role: 'user' as const };
+    try {
+      await prisma.profile.create({ data });
+    } catch (err: unknown) {
+      // R2.5 (AUD-006 c): another profile may hold this address (the member form used to accept any string). The phone is the person's
+      // identity here, so the profile is created without the email rather than refused; a clash on the phone still ends as `identity_taken`.
+      if (!email || !isProfileEmailTaken(err)) throw err;
+      console.warn(`[auth] completeRegistration: profiles.email is held by another profile; creating the profile of ${userId} with email NULL`);
+      await prisma.profile.create({ data: { ...data, email: null } });
+    }
     return { success: true };
   } catch (err: unknown) {
     if (getErrorCode(err) === 'P2002') {

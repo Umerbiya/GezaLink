@@ -43,3 +43,47 @@ One `## R<stage>.<n>` heading per phase. Record each decision answer (DEC-n), an
 - **Error strings:** the favorites, saved-search and recently-viewed actions now return `UNAUTHENTICATED` for a guest (was `Not authenticated`), which `isUnauthenticated()` recognises, and `account_suspended` / `account_deleted` for status. The portal's client code does not branch on the old text. A signed-in session with no profile row is `UNAUTHORIZED`.
 - **`account.ts` untouched:** `getMyAccount` / `updateMyProfile` / `changeMyPassword` serve staff too and are not in the member-data set; they keep their `// permissions: n/a`. Their status gating is not part of AUD-011's list.
 - **Mobile gap (found, NOT fixed here):** the app writes favorites and saved searches through `apps/api` `direct-reads.ts` (`PUT/DELETE /favorites/:listingId`, saved-search POST/PATCH/DELETE) as the `authenticated` role. The only authorization is the row-security policies `"own favorites"` and `"own saved searches"` (`FOR ALL ... profile_id = auth.uid()`); no policy, trigger or the route checks `profiles.status` or `deleted_at`, and `apps/api`'s request context does not either. So a suspended or deleted account that still holds a valid session can write both from the app. In-app notifications are read-only for `authenticated` (SELECT grant), so no gap there. A fix is a migration (a `RESTRICTIVE` policy `FOR INSERT/UPDATE/DELETE` requiring the caller to be `active`, plus the same for the three tables' reads for `deleted`), which this phase's Target does not allow; proposed as a follow-up.
+
+## R2.5
+
+- **DEC-8 (email change):** owner chose "yes, only through Better Auth's verified change-email flow".
+- **Step 1, the reproduction (AUD-006 c is real):** with A holding X in `profiles.email`, X's sign-up created the `ba_user` and the user-create hook's `upsert` failed with P2002 on `email`; the hook caught and logged it, so **X ended with no profile** (no role, no member area). `profile-email.db.test.ts` drives the real Better Auth instance (`signUpEmail`) and now passes: the profile is created with `email = NULL`, A keeps X.
+- **Where the mirror lives:** `databaseHooks.user.update.after` in `packages/auth/src/index.ts`. It acts only when the update came from `/verify-email` with an `updateTo` that equals the written row (`verifiedEmailChange` reads the link's already-verified token), so a name update, a sign-in stamp or an admin edit never touch `profiles.email`. Better Auth carries `emailVerified` over from the old row on a change: a phone-only account that adds its first real email stays `emailVerified = false` (a later change asks only the new address, not the old).
+- **`email_in_use` is a `hooks.before` guard on `/change-email`** (checks `profiles.email` and `ba_user.email`, case-insensitive, held by another id). It tells a signed-in member that an address is taken, where Better Auth alone answers a silent `{ status: true }`: the form already did so before this phase, and it is behind a session and the generic per-IP window. A synthetic `@phone.gezalink.invalid` target is `invalid_email`.
+- **The old address is told twice at most:** a verified old login address is asked to approve first (Better Auth's `sendChangeEmailConfirmation`, existing); after the verified change a notice (`templates.emailChanged`, the new address masked) goes to the old login address and to the previous `profiles.email` when it differed. A phone-only account has no real old address, so nothing is sent.
+- **Files outside the Target list, each needed:** `packages/api/src/auth-server.ts` (wires the new `sendEmailChangedNotice` transport), `apps/portal/messages/{en,am}.json` (the form's copy; the Amharic is mine and wants a native read), `packages/api/src/__tests__/member-actions-status.test.ts` (asserts the update writes only `full_name`), and the new tests `packages/auth/src/__tests__/email-change.test.ts`, `apps/portal/components/marketplace/profile-form.test.ts`, `packages/api/src/email/__tests__/email.test.ts` (one case). `updateMemberProfile(id, fullName)` lost its third parameter; the form is its only caller.
+- **Open, left for the owner:** (1) the victim of a pre-claim (X has a login but `profiles.email` NULL while A still holds X) cannot get X back through the form: the change-email call refuses X as `email_in_use` (A holds it) and, once A lets go, as "same" (it is their login email). Resolve with the report below (set A's email to NULL, then set the victim's `profiles.email` to their login email in one owner-approved statement). Until then their notices are in-app only. (2) `admin.ts` staff email edits do not mirror to `profiles.email` (not changed here). (3) Existing mismatching rows were not changed.
+- **Not run:** the manual mail check (change the email in the portal against a real mail provider). The flow is covered by the DB test with captured transports; no mail sandbox was available.
+
+### Mismatch report (read-only; run it against production yourself)
+
+```sql
+-- R2.5 (AUD-006) mismatch report. READ-ONLY: one SELECT, changes nothing.
+-- profiles.email is where every notice goes; ba_user.email is the login identity. They should be equal (case-insensitively), except that a
+-- phone-only account has a synthetic login address (@phone.gezalink.invalid) and a NULL profiles.email on purpose.
+--
+--   kind = email_differs        both rows exist and the two addresses differ (an address set through the old member form, or a drift)
+--   kind = login_without_profile  a login with no profile row (the sign-up lost it, as in the pre-claim case)
+--   kind = profile_without_login  a profile with no login row
+--
+-- `held_by` is set when the login address of a row is held by ANOTHER profile's `profiles.email` (a pre-claimed address): that is the
+-- row whose owner could not get a profile at sign-up, and the one to resolve first.
+SELECT 'email_differs' AS kind,
+       p.id, p.role::text AS role, p.status::text AS status, p.deleted_at IS NOT NULL AS soft_deleted,
+       p.email AS profile_email, u.email AS login_email, u."emailVerified" AS login_email_verified,
+       (SELECT o.id FROM profiles o WHERE o.id <> p.id AND lower(o.email) = lower(u.email) LIMIT 1) AS login_email_held_by
+  FROM profiles p
+  JOIN ba_user u ON u.id = p.id
+ WHERE lower(coalesce(p.email, '')) IS DISTINCT FROM
+       CASE WHEN u.email ILIKE '%@phone.gezalink.invalid' THEN '' ELSE lower(u.email) END
+UNION ALL
+SELECT 'login_without_profile', u.id, NULL, NULL, NULL, NULL, u.email, u."emailVerified",
+       (SELECT o.id FROM profiles o WHERE lower(o.email) = lower(u.email) LIMIT 1)
+  FROM ba_user u
+ WHERE NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = u.id)
+UNION ALL
+SELECT 'profile_without_login', p.id, p.role::text, p.status::text, p.deleted_at IS NOT NULL, p.email, NULL, NULL, NULL
+  FROM profiles p
+ WHERE NOT EXISTS (SELECT 1 FROM ba_user u WHERE u.id = p.id)
+ ORDER BY 1, 2;
+```

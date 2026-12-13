@@ -422,9 +422,16 @@
     "deleteError": "Could not delete your account. Please contact support.",
     "email": "Email",
     "emailPlaceholder": "you@example.com",
-    "emailHint": "Used for sign-in and password reset.",
     "emailInvalid": "Enter a valid email address.",
-    "emailInUse": "That email is already in use."
+    "emailInUse": "That email is already in use.",
+    "emailNone": "No email yet",
+    "emailHint": "Used for sign-in and for notices. To change it, we send a link to the new address. Nothing changes until you open it.",
+    "newEmail": "New email",
+    "emailChangeButton": "Send confirmation link",
+    "emailChanging": "Sending…",
+    "emailChangeSent": "Check your inbox. We sent a link to the new address, and your current email stays in use until you open it. We may also ask your current address to approve the change.",
+    "emailSame": "That is already your email.",
+    "emailChangeError": "Could not start the change. Please try again."
   },
   "owner": {
     "title": "Owner Portal",

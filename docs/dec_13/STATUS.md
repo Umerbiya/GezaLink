@@ -27,7 +27,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R2.5 Verified email change, and a profile for every sign-up (needs DEC-8)
+- R2.5 Verified email change, and a profile for every sign-up (in progress) (needs DEC-8)
 - R2.6 Non-root containers and dependency automation
 - R3.1 Account deletion: the SQL door, the service and the web flow (needs DEC-1)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
@@ -72,7 +72,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R2.2 | Stop the OTP retry storm | build | ✅ Done | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` `fc8f95c` |
 | R2.3 | Enforce upload sizes on the server | build | ✅ Done | R1.3 ✅ | DEC-10 | AUD-030 | 2026-12-13 | `a18d3ea` `0bf3223` |
 | R2.4 | Account status on every member write | build | ✅ Done | R1.3 ✅ |  | AUD-011, AUD-024 | 2026-12-13 | `e9094fd` `9658fd4` |
-| R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started | R2.4 ✅ | DEC-8 | AUD-006 |  |  |
+| R2.5 | Verified email change, and a profile for every sign-up | build | 🟡 In progress | R2.4 ✅ | DEC-8 | AUD-006 | 2026-12-13 | `b8923df` |
 | R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-033 |  |  |
 | Gate | Stage 2 exit gate | | ⬜ Not passed | | | |  | |
 

@@ -37,7 +37,7 @@ import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { expo } from '@better-auth/expo';
 import { bearer, emailOTP, jwt, phoneNumber } from 'better-auth/plugins';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { prisma } from '@Gezalink/database';
 
 import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
@@ -72,7 +72,41 @@ export type AuthTransports = {
   sendPasswordChangedEmail?: (email: string) => Promise<unknown>;
   /** Goes to the CURRENT address: approve moving the account to `newEmail`. */
   sendEmailChangeConfirmation?: (currentEmail: string, newEmail: string, url: string) => Promise<void>;
+  /** R2.5: told to the address(es) the account used to have, AFTER the new one was verified and became the account's email. Must never throw. */
+  sendEmailChangedNotice?: (oldEmail: string, newEmail: string) => Promise<unknown>;
 };
+
+/** A unique violation (P2002) on `profiles.email`, as opposed to the phone number or the id. */
+export function isProfileEmailTaken(error: unknown): boolean {
+  const e = error as { code?: string; message?: string; meta?: unknown } | null;
+  if (e?.code !== 'P2002') return false;
+  return /\bemail\b/.test(`${e.message ?? ''} ${JSON.stringify(e.meta ?? {})}`);
+}
+
+/**
+ * R2.5: what a `/verify-email` request just changed, read from the link's own signed token. The endpoint has verified the token before
+ * it writes the user, so by the time a user-update hook runs the claims can be believed; this only decodes them, and it still requires
+ * the path, the user id and the new address to agree with the row that was written. Null for any other update (a name, a sign-in
+ * stamp, an admin edit), which is why those never touch `profiles.email`.
+ */
+export function verifiedEmailChange(
+  ctx: unknown,
+  user: { id: string; email?: string | null },
+): { from: string; to: string } | null {
+  const c = ctx as { path?: string; query?: { token?: unknown } } | null;
+  if (c?.path !== '/verify-email' || typeof c.query?.token !== 'string') return null;
+  try {
+    const part = c.query.token.split('.')[1];
+    if (!part) return null;
+    const claims = JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as { email?: unknown; updateTo?: unknown; userId?: unknown };
+    if (typeof claims.updateTo !== 'string' || typeof claims.email !== 'string') return null;
+    const to = claims.updateTo.toLowerCase();
+    if (claims.userId !== user.id || to !== user.email?.toLowerCase()) return null;
+    return { from: claims.email.toLowerCase(), to };
+  } catch {
+    return null;
+  }
+}
 
 function requireSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -373,8 +407,66 @@ export function createGezalinkAuth(transports: AuthTransports) {
       }),
     ],
 
+    hooks: {
+      /**
+       * R2.5: say `email_in_use` BEFORE any mail goes out. Better Auth answers a taken address with a silent `{ status: true }` (it does not
+       * leak which addresses exist); this app has always told a signed-in member that an address is taken (the profile form did), and it
+       * must also look at `profiles.email`, which Better Auth cannot see: a pre-claimed address would otherwise get a verification mail,
+       * and the mirror would then fail on the unique index after the login identity had already moved. The call needs a session and falls
+       * under the generic per-IP window (`auth-limits.ts`).
+       */
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/change-email') return;
+        const newEmail = String((ctx.body as { newEmail?: unknown } | undefined)?.newEmail ?? '').trim().toLowerCase();
+        if (!newEmail) return; // Better Auth's own validation answers
+        const session = await getSessionFromCtx(ctx).catch(() => null);
+        if (!session) return; // and so does its 401
+        if (isSyntheticPhoneEmail(newEmail)) throw new APIError('BAD_REQUEST', { message: 'invalid_email' });
+        const [onProfile, onLogin] = await Promise.all([
+          prisma.profile.findFirst({ where: { email: { equals: newEmail, mode: 'insensitive' } }, select: { id: true } }),
+          prisma.ba_user.findFirst({ where: { email: { equals: newEmail, mode: 'insensitive' } }, select: { id: true } }),
+        ]);
+        const holder = onProfile?.id ?? onLogin?.id;
+        if (holder && holder !== session.user.id) throw new APIError('BAD_REQUEST', { message: 'email_in_use' });
+      }),
+    },
+
     databaseHooks: {
       user: {
+        update: {
+          /**
+           * R2.5 (AUD-006): the mirror. `profiles.email` (where every notice goes) follows `ba_user.email` (the login identity) only when
+           * the identity itself moved, and that happens only after the person opened the link sent to the NEW address (see
+           * `verifiedEmailChange`). A request for a change writes neither. Never throws: the login identity has already moved, and a
+           * failure here is left for the mismatch report rather than turned into a failed verification.
+           */
+          after: async (user, ctx) => {
+            try {
+              const u = user as { id: string; email?: string | null } | null;
+              if (!u?.email) return;
+              const change = verifiedEmailChange(ctx, u);
+              if (!change) return;
+              const profile = await prisma.profile.findUnique({ where: { id: u.id }, select: { email: true } });
+              if (!profile) return; // no profile row yet: the self-healing paths create it from `ba_user.email`
+              const previous = profile.email?.toLowerCase() ?? null;
+              if (previous !== change.to) {
+                try {
+                  await prisma.profile.update({ where: { id: u.id }, data: { email: change.to } });
+                } catch (error) {
+                  if (!isProfileEmailTaken(error)) throw error;
+                  // Claimed by another profile between the request and the click: keep what is there. The report lists the drift.
+                  console.warn(`[auth] profiles.email of ${u.id} was not moved: the new address is held by another profile`);
+                  return;
+                }
+              }
+              // The old login address and the address notices went to, when they were different, each learn that it has been replaced.
+              const told = new Set([change.from, previous].filter((a): a is string => Boolean(a) && !isSyntheticPhoneEmail(a) && a !== change.to));
+              for (const address of told) void transports.sendEmailChangedNotice?.(address, change.to);
+            } catch (error) {
+              console.error(`[auth] mirroring a verified email change failed for ${(user as { id?: string } | null)?.id}`, error);
+            }
+          },
+        },
         create: {
           /**
            * Replaces the `on_auth_user_created` trigger, which Phase 1 dropped
@@ -399,11 +491,17 @@ export function createGezalinkAuth(transports: AuthTransports) {
                 name?: string | null;
                 phoneNumber?: string | null;
               };
-              await prisma.profile.upsert({
-                where: { id: u.id },
-                update: {},
-                create: profileDefaultsFor(u),
-              });
+              const defaults = profileDefaultsFor(u);
+              try {
+                await prisma.profile.upsert({ where: { id: u.id }, update: {}, create: defaults });
+              } catch (error) {
+                // R2.5 (AUD-006 c): `profiles.email` is unique and another member may already hold this address (the member form used
+                // to accept any string). The owner of the address must not lose their profile over it: create it without an email
+                // (notices then stay in-app until they verify one) and leave the other row alone.
+                if (!defaults.email || !isProfileEmailTaken(error)) throw error;
+                console.warn(`[auth] profiles.email is held by another profile; creating the profile of ${u.id} with email NULL`);
+                await prisma.profile.upsert({ where: { id: u.id }, update: {}, create: { ...defaults, email: null } });
+              }
               if (u.email && !isSyntheticPhoneEmail(u.email) && !consumeWelcomeSuppression(u.email)) {
                 void transports.sendWelcomeEmail?.(u.email, u.name);
               }

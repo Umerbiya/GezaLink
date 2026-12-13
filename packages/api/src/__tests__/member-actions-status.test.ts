@@ -140,3 +140,12 @@ describe('active: unchanged', () => {
     expect((await ma.getPublicAuthState()).hasProfile).toBe(false);
   });
 });
+
+describe('R2.5 (AUD-006): the member profile update writes the name and never the email', () => {
+  it('sends exactly { full_name } to the database, whatever a caller tries to pass', async () => {
+    // a stale client (or a hand-made call) still passing a third argument: the function has no email parameter to carry it
+    await (ma.updateMemberProfile as (...a: unknown[]) => Promise<unknown>)('me', '  Abebe  ', 'someone-else@example.com');
+    expect(db.profile.update).toHaveBeenCalledTimes(1);
+    expect(db.profile.update).toHaveBeenCalledWith({ where: { id: 'me' }, data: { full_name: 'Abebe' } });
+  });
+});

@@ -5,7 +5,6 @@ import { getServerSession } from '../auth';
 import { assertCan } from '../core/permissions';
 import { requireActiveUser } from '../core/require-active-user';
 import { revalidatePath } from 'next/cache';
-import { getErrorCode } from '../errors';
 
 export type Result<T = void> = { data?: T; error?: string };
 
@@ -49,9 +48,12 @@ export async function getPublicAuthState(): Promise<{ userId: string | null; has
 }
 
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export async function updateMemberProfile(id: string, fullName: string, email?: string): Promise<Result> {
+/**
+ * R2.5 (AUD-006): the name only. The email is the login identity and the address every notice goes to, so it is never written here: a
+ * change goes through Better Auth's `changeEmail` (the link is sent to the NEW address, the old one is told) and `profiles.email`
+ * follows `ba_user.email` only once that link was opened (`packages/auth`, the user-update hook).
+ */
+export async function updateMemberProfile(id: string, fullName: string): Promise<Result> {
   const auth = await assertMemberSession({ write: true });
   if (auth.error) return { error: auth.error };
   assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
@@ -60,29 +62,14 @@ export async function updateMemberProfile(id: string, fullName: string, email?: 
   const trimmedName = fullName.trim();
   if (!trimmedName) return { error: 'INVALID_NAME' };
 
-  // Email is optional; empty clears it. Validate + normalise when present.
-  let normalizedEmail: string | null | undefined;
-  if (email !== undefined) {
-    const e = email.trim().toLowerCase();
-    if (e && !EMAIL_RE.test(e)) return { error: 'INVALID_EMAIL' };
-    normalizedEmail = e || null;
-  }
-
   try {
-    await prisma.profile.update({
-      where: { id },
-      data: {
-        full_name: trimmedName,
-        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
-      },
-    });
+    await prisma.profile.update({ where: { id }, data: { full_name: trimmedName } });
 
     revalidatePath('/account/settings');
     revalidatePath('/account');
     revalidatePath('/account/profile');
     return { data: undefined };
   } catch (err: unknown) {
-    if (getErrorCode(err) === 'P2002') return { error: 'EMAIL_IN_USE' };
     console.error('updateMemberProfile error:', err);
     return { error: 'INTERNAL_SERVER_ERROR' };
   }

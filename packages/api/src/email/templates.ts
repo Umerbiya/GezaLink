@@ -53,6 +53,15 @@ export const templates = {
       heading: 'Approve your email change', paragraphs: [`Someone asked to change the email on your account to ${newEmail}. Approve it only if it was you.`],
       cta: { label: 'Approve the change', url }, footnote: `The link expires in 1 hour and can be used once. If it was not you, ignore this email and consider changing your password.` });
   },
+  /** R2.5: to the address an account has just left, once the new one is verified. The new address is shown masked: this mail may be read by someone else. */
+  emailChanged(newEmail: string, resetUrl: string): Built {
+    const [local = '', domain = ''] = newEmail.split('@');
+    const masked = `${local.slice(0, 1)}***@${domain}`;
+    return build(`The email on your ${BRAND} account was changed`, 'auth.email_changed', {
+      heading: 'Your account email was changed', paragraphs: [`The email on your account is now ${masked}. Sign-in links and notices will go there from now on, not to this address.`,
+        'If this was you, nothing more to do. If it was not, reset your password now and contact support.'],
+      cta: { label: 'Reset my password', url: resetUrl } });
+  },
   invite(url: string, opts?: { fullName?: string | null; invitedByRole?: string | null }): Built {
     const who = opts?.fullName?.trim() ? `${opts.fullName.trim()}, an` : 'An';
     const by = opts?.invitedByRole ? ` by a ${opts.invitedByRole.replace(/_/g, ' ')}` : '';

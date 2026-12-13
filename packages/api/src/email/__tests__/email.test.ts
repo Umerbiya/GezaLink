@@ -6,6 +6,15 @@ import { templates } from '../templates';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
+describe('R2.5: the notice to the address an account left', () => {
+  it('masks the new address (the old one may be read by someone else) and offers a password reset', () => {
+    const b = templates.emailChanged('abebe@example.com', 'https://gezalink.test/auth/forgot-password');
+    expect(b.text).toContain('a***@example.com');
+    expect(b.text).not.toContain('abebe');
+    expect(b.text).toContain('https://gezalink.test/auth/forgot-password');
+  });
+});
+
 describe('email', () => {
   it('treats .env.example placeholders as unset', () => {
     for (const v of ['', 'your-smtp-host', 'changeme', '<key>']) expect(isPlaceholder(v)).toBe(true);
