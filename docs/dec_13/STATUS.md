@@ -5,14 +5,14 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `████░░░░░░░░░░░░░░░░░░░░░░░░░░` 5/37 (14%)
+**Phases:** `█████░░░░░░░░░░░░░░░░░░░░░░░░░` 6/37 (16%)
 
-**Findings closed:** `████░░░░░░░░░░░░░░░░░░░░░░░░░░` 5/35 (14%).
+**Findings closed:** `█████░░░░░░░░░░░░░░░░░░░░░░░░░` 6/35 (17%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
-| High | `███░░░░░░░` 2/8 | 6 |
+| High | `████░░░░░░` 3/8 | 5 |
 | Medium | `█░░░░░░░░░` 1/16 | 15 |
 | Low | `█░░░░░░░░░` 1/9 | 8 |
 
@@ -24,11 +24,9 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 - `AUD-006` (High) Profile email changeable without verification; notices and digests follow it; possible sign-up breakage: R2.5
 - `AUD-007` (High) Minor edits to live listings skip `text_policy`: R3.4
 - `AUD-008` (High) Photo replacement on live listings never re-reviewed: R3.5
-- `AUD-031` (High) Retry cron resends failed OTPs as "Retry: template auth_otp" SMS and alerts every admin per failure: R2.2
 
 **Ready to start** (every dependency done):
 
-- R2.2 Stop the OTP retry storm (in progress)
 - R2.3 Enforce upload sizes on the server (needs DEC-10)
 - R2.4 Account status on every member write
 - R2.6 Non-root containers and dependency automation
@@ -48,7 +46,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██░░░░░░░░` 17% | 1/6 | ⬜ |
+| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `███░░░░░░░` 33% | 2/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -71,7 +69,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
 | R2.1 | Email: no recipient override in production, and real tests | build | ✅ Done | R1.3 ✅ |  | AUD-010, AUD-028 | 2026-12-13 | `2d324c2` `e860c4e` |
-| R2.2 | Stop the OTP retry storm | build | 🟡 In progress | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` |
+| R2.2 | Stop the OTP retry storm | build | ✅ Done | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` `fc8f95c` |
 | R2.3 | Enforce upload sizes on the server | build | ⬜ Not started | R1.3 ✅ | DEC-10 | AUD-030 |  |  |
 | R2.4 | Account status on every member write | build | ⬜ Not started | R1.3 ✅ |  | AUD-011, AUD-024 |  |  |
 | R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-8 | AUD-006 |  |  |
