@@ -42,7 +42,7 @@
     "./public/auth-core": "./src/public/auth-core.ts",
     "./public/session-errors": "./src/public/session-errors.ts",
     "./public/contact-channels": "./src/public/contact-channels.ts",
-    "./public/tenant-account": "./src/public/tenant-account.ts",
+    "./public/member-account": "./src/public/member-account.ts",
     "./public/pricing": "./src/public/pricing.ts",
     "./push": "./src/push.ts",
     "./notify-core": "./src/notify-core.ts",

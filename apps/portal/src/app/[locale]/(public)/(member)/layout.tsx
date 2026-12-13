@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getPublicAuthState } from '@Gezalink/api/public/tenant-account';
+import { getPublicAuthState } from '@Gezalink/api/public/member-account';
 import { isFlagEnabled } from '@/lib/flags';
 import { AccountNav } from '@/components/marketplace/account-nav';
 import { SignOutButton } from '@/components/marketplace/sign-out-button';

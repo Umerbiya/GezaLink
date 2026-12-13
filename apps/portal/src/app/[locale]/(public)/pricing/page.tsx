@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { Tags } from 'lucide-react';
 import { getMyPlanAction } from '@Gezalink/api/modules/billing/actions';
 import { getPricing } from '@Gezalink/api/public/pricing';
-import { getPublicAuthState } from '@Gezalink/api/public/tenant-account';
+import { getPublicAuthState } from '@Gezalink/api/public/member-account';
 import { Link } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader } from '@/components/marketplace/page-shell';

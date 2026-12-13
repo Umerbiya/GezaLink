@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getPublicAuthState } from '@Gezalink/api/public/tenant-account';
+import { getPublicAuthState } from '@Gezalink/api/public/member-account';
 import { PageContainer } from '@/components/marketplace/page-shell';
 
 /**

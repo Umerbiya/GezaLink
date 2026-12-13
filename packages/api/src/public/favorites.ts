@@ -1,14 +1,14 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
-import { getServerSession } from '../auth';
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses; guests are handled client-side, not here
+import { assertCan } from '../core/permissions';
+import { requireActiveUser } from '../core/require-active-user';
 export async function toggleFavorite(listingId: string) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
-
-    const profileId = session.user.id;
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     const existing = await prisma.userFavorite.findUnique({
       where: {
@@ -38,15 +38,14 @@ export async function toggleFavorite(listingId: string) {
     return { data: null, error: 'Failed to toggle favorite' };
   }
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses; guests are handled client-side, not here
 export async function syncGuestFavorites(listingIds: string[]) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     if (!listingIds || listingIds.length === 0) return { data: { synced: 0 }, error: null };
-
-    const profileId = session.user.id;
 
     // Filter to only valid listings to avoid foreign key errors
     const validListings = await prisma.listing.findMany({
@@ -84,14 +83,15 @@ export async function syncGuestFavorites(listingIds: string[]) {
     return { data: null, error: 'Failed to sync favorites' };
   }
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses; guests are handled client-side, not here
 export async function getUserFavorites() {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: false });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     const favorites = await prisma.userFavorite.findMany({
-      where: { profile_id: session.user.id },
+      where: { profile_id: profileId },
       select: { listing_id: true }
     });
 

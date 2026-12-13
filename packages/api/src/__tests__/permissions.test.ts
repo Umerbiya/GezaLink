@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 59 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences`), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(59);
+  it('has the 60 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences` and `account.own_data` (R2.4)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(60);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -76,9 +76,9 @@ describe('structure', () => {
     expect(columnsFor('admin')).toEqual(['admin']);
   });
 
-  it('marks the six read keys, and every other key a write', () => {
+  it('marks the seven read keys, and every other key a write', () => {
     const reads = ACTIONS.filter((a) => PERMISSION_MATRIX[a].mode === 'read').sort();
-    expect(reads).toEqual(['analytics.listing', 'audit.read', 'conversation.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
+    expect(reads).toEqual(['account.own_data', 'analytics.listing', 'audit.read', 'conversation.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
   });
 
   it('denies a key that is not in the matrix', () => {
@@ -156,6 +156,10 @@ const CASES: Record<Action, Case> = {
   'notification.preferences': {
     allow: { who: 'a user, for their own preferences', actor: U, resource: { ownerId: ME } },
     deny: { who: 'a user, for somebody else’s preferences', actor: U, resource: { ownerId: OTHER } },
+  },
+  'account.own_data': {
+    allow: { who: 'a user, for their own favorites and notices', actor: U, resource: { ownerId: ME } },
+    deny: { who: 'a user, for somebody else’s favorites and notices', actor: U, resource: { ownerId: OTHER } },
   },
 
   'offer.submit': SEEKER_ONLY,

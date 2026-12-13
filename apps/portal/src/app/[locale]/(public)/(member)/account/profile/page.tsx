@@ -2,7 +2,7 @@ import { getContactPreferencesAction } from '@Gezalink/api/modules/engagement/ac
 import { ContactPreferencesForm } from '@/components/account/contact-preferences-form';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
+import { getMemberProfile } from '@Gezalink/api/public/member-account';
 import { ProfileForm } from '@/components/marketplace/profile-form';
 import { PageHeader } from '@/components/marketplace/page-shell';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function AccountProfilePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'account' });
-  const { data: profile } = await getTenantProfile();
+  const { data: profile } = await getMemberProfile();
   if (!profile) return null; // the (member) layout guards + redirects
   const { data: contact } = await getContactPreferencesAction();
 

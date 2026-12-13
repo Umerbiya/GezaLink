@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { authClient } from '@Gezalink/auth/client';
 import { runGuestSync, resetSyncMarker } from '@/lib/sync/orchestrator';
 import { useAuthStore } from '@/stores/auth';
-import { getPublicAuthState } from '@Gezalink/api/public/tenant-account';
+import { getPublicAuthState } from '@Gezalink/api/public/member-account';
 
 /**
  * Reconciles client auth state against the server (the source of truth) and

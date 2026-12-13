@@ -1,8 +1,8 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
-import { getServerSession } from '../auth';
-import { UNAUTHENTICATED } from './session-errors';
+import { assertCan } from '../core/permissions';
+import { requireActiveUser } from '../core/require-active-user';
 import { getErrorMessage } from '../errors';
 
 export type PaginatedResult<T = any> = {
@@ -20,28 +20,34 @@ export type MutationResult = { error?: string };
  * session drift from a real failure. `UNAUTHENTICATED` (no session) is what the
  * client recovers from by re-opening the auth modal; `UNAUTHORIZED` (someone
  * else's rows) is a plain error.
+ *
+ * R2.4 (AUD-011): the person's account status gates every call. A deleted account gets nothing; a suspended one keeps all of it, because
+ * reading the bell, marking a notice read and deleting one are the person's own UI state, not a write (permission-matrix.md note 20).
+ * The `recipientId` argument, where there is one, must be the session user.
  */
-async function assertUser(recipientId: string) {
-  const { data: { user }, error } = await getServerSession();
-  if (error || !user) return { user: null, error: UNAUTHENTICATED };
-  if (user.id !== recipientId) return { user: null, error: 'UNAUTHORIZED' };
-  return { user, error: undefined };
+async function assertUser(recipientId?: string) {
+  const gate = await requireActiveUser({ write: false });
+  if (!gate.ok) return { actor: null, error: gate.error };
+  if (recipientId !== undefined && recipientId !== gate.actor.id) return { actor: null, error: 'UNAUTHORIZED' as const };
+  return { actor: gate.actor, error: undefined };
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
+
 export async function markNotificationRead(id: string): Promise<MutationResult> {
-  const { data: { user } } = await getServerSession();
-  if (!user) return { error: UNAUTHENTICATED };
+  const auth = await assertUser();
+  if (auth.error) return { error: auth.error };
+  assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
 
   await prisma.inAppNotification.updateMany({
-    where: { id, recipient_id: user.id },
+    where: { id, recipient_id: auth.actor.id },
     data: { is_read: true, read_at: new Date() }
   });
   return {};
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
+
 export async function markAllNotificationsRead(recipientId: string): Promise<MutationResult> {
-  const { error } = await assertUser(recipientId);
-  if (error) return { error };
+  const auth = await assertUser(recipientId);
+  if (auth.error) return { error: auth.error };
+  assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
 
   await prisma.inAppNotification.updateMany({
     where: { recipient_id: recipientId, is_read: false },
@@ -49,23 +55,25 @@ export async function markAllNotificationsRead(recipientId: string): Promise<Mut
   });
   return {};
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
+
 export async function deleteNotification(id: string): Promise<MutationResult> {
-  const { data: { user } } = await getServerSession();
-  if (!user) return { error: UNAUTHENTICATED };
+  const auth = await assertUser();
+  if (auth.error) return { error: auth.error };
+  assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
 
   // Scope the delete to the caller's own rows — a hard delete mirrors mobile's
   // `delete_notification` RPC (marketplace-app notifications-repo.ts).
   await prisma.inAppNotification.deleteMany({
-    where: { id, recipient_id: user.id }
+    where: { id, recipient_id: auth.actor.id }
   });
   return {};
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
+
 export async function getNotifications(recipientId: string, cursor?: string): Promise<PaginatedResult> {
   try {
     const auth = await assertUser(recipientId);
     if (auth.error) return { items: [], error: auth.error };
+    assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
 
     const PAGE_SIZE = 20;
 
@@ -88,11 +96,12 @@ export async function getNotifications(recipientId: string, cursor?: string): Pr
     return { items: [], error: getErrorMessage(err) };
   }
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses (recipient_id = session user, or the id argument is checked against the session)
+
 export async function getUnreadCount(recipientId: string): Promise<number> {
   try {
-    const { error } = await assertUser(recipientId);
-    if (error) return 0;
+    const auth = await assertUser(recipientId);
+    if (auth.error) return 0;
+    assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
     return await prisma.inAppNotification.count({
       where: { recipient_id: recipientId, is_read: false }
     });

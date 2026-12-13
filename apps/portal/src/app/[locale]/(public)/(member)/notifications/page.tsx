@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/marketplace/page-shell';
 import { PRIVATE_ROBOTS } from '@/lib/seo';
 import { getTranslations } from 'next-intl/server';
-import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
+import { getMemberProfile } from '@Gezalink/api/public/member-account';
 import { getNotifications } from '@Gezalink/api/public/notifications';
 import { NotificationsList, type NotificationItem } from '@/components/marketplace/notifications-list';
 
@@ -39,7 +39,7 @@ export default async function NotificationsPage({
   // Middleware guards anonymous access; this catches a lapsed session / non-tenant
   // between the cookie check and here.
   const t = await getTranslations({ locale, namespace: 'notificationsCenter' });
-  const { data: profile } = await getTenantProfile();
+  const { data: profile } = await getMemberProfile();
   if (!profile) redirect(`/${locale}?signin=1&redirect=/notifications`);
 
   const res = await getNotifications(profile.id);

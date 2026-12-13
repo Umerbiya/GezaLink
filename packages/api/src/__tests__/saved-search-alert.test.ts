@@ -9,7 +9,10 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@Gezalink/database', () => ({
-  prisma: { savedSearch: { findFirst: h.findFirst, updateMany: h.updateMany } },
+  prisma: {
+    savedSearch: { findFirst: h.findFirst, updateMany: h.updateMany },
+    profile: { findUnique: async () => ({ id: 'me', role: 'user', status: 'active', deleted_at: null }) },
+  },
   Prisma: {},
 }));
 vi.mock('../auth', () => ({ getServerSession: async () => ({ data: h.session }) }));
@@ -58,7 +61,7 @@ describe('setSavedSearchAlert', () => {
   it('refuses a guest and a name that is not a frequency', async () => {
     expect((await setSavedSearchAlert('s1', 'hourly')).error).toBe('Invalid alert frequency');
     h.session = {};
-    expect((await setSavedSearchAlert('s1', 'daily')).error).toBe('Not authenticated');
+    expect((await setSavedSearchAlert('s1', 'daily')).error).toBe('UNAUTHENTICATED');
     expect(h.updateMany).not.toHaveBeenCalled();
   });
 

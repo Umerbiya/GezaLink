@@ -10,7 +10,7 @@
  *
  * The public surface is inconsistent by design (three envelope shapes predate
  * this module), so the detector accepts all of them:
- *   • `'UNAUTHENTICATED'`                          (showings, tenant-account)
+ *   • `'UNAUTHENTICATED'`                          (showings, member-account)
  *   • `{ error: 'UNAUTHENTICATED' }`               (Result<T>)
  *   • `{ code: 'unauthenticated' }`                (offers — raw RPC code)
  *   • `{ error: { code: 'UNAUTHENTICATED' } }`     (ServerActionResult<T>/AppError)

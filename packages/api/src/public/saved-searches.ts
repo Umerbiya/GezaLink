@@ -2,7 +2,8 @@
 
 import { prisma, Prisma } from '@Gezalink/database';
 import { alertFrequencyOf, isAlertFrequency, withAlertFrequency } from '@Gezalink/core-sdk/saved-searches';
-import { getServerSession } from '../auth';
+import { assertCan } from '../core/permissions';
+import { requireActiveUser } from '../core/require-active-user';
 
 /**
  * Saved-search sync + CRUD (web marketplace §2.6 / §3.5). Session-guarded and
@@ -14,14 +15,13 @@ interface SavedSearchDraftInput {
   name: string;
   filters: unknown;
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function syncGuestSavedSearches(drafts: SavedSearchDraftInput[]) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
     if (!drafts || drafts.length === 0) return { data: { synced: 0 }, error: null };
-
-    const profileId = session.user.id;
 
     const existing = await prisma.savedSearch.findMany({
       where: { profile_id: profileId },
@@ -53,14 +53,15 @@ export async function syncGuestSavedSearches(drafts: SavedSearchDraftInput[]) {
     return { data: null, error: 'Failed to sync saved searches' };
   }
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function listSavedSearches() {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: false });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     const rows = await prisma.savedSearch.findMany({
-      where: { profile_id: session.user.id },
+      where: { profile_id: profileId },
       orderBy: { created_at: 'desc' },
     });
     return { data: rows, error: null };
@@ -69,15 +70,16 @@ export async function listSavedSearches() {
     return { data: null, error: 'Failed to load saved searches' };
   }
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function createSavedSearch(input: { name: string; filters: unknown }) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     const row = await prisma.savedSearch.create({
       data: {
-        profile_id: session.user.id,
+        profile_id: profileId,
         name: input.name,
         filters: (input.filters ?? {}) as Prisma.InputJsonValue,
       },
@@ -88,14 +90,15 @@ export async function createSavedSearch(input: { name: string; filters: unknown 
     return { data: null, error: 'Failed to create saved search' };
   }
 }
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function deleteSavedSearch(id: string) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     // Scope the delete to the owner so a client can't remove others' rows.
-    await prisma.savedSearch.deleteMany({ where: { id, profile_id: session.user.id } });
+    await prisma.savedSearch.deleteMany({ where: { id, profile_id: profileId } });
     return { data: { ok: true }, error: null };
   } catch (e) {
     console.error('[deleteSavedSearch]', e);
@@ -106,15 +109,16 @@ export async function deleteSavedSearch(id: string) {
  * Changes how often a saved search may alert (S6.3). The choice lives in the row's `filters` (`alert_frequency`, with the app's `notify`
  * kept equal), so this reads the row, writes the two keys and leaves every other filter as it was. Another person's id matches no row.
  */
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function setSavedSearchAlert(id: string, frequency: string) {
   try {
     if (!isAlertFrequency(frequency)) return { data: null, error: 'Invalid alert frequency' };
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     const row = await prisma.savedSearch.findFirst({
-      where: { id, profile_id: session.user.id },
+      where: { id, profile_id: profileId },
       select: { filters: true },
     });
     if (!row) return { data: null, error: 'Saved search not found' };
@@ -122,7 +126,7 @@ export async function setSavedSearchAlert(id: string, frequency: string) {
     const filters = (row.filters && typeof row.filters === 'object' && !Array.isArray(row.filters) ? row.filters : {}) as object;
     if (alertFrequencyOf(filters) === frequency) return { data: { frequency }, error: null };
     await prisma.savedSearch.updateMany({
-      where: { id, profile_id: session.user.id },
+      where: { id, profile_id: profileId },
       data: { filters: withAlertFrequency(filters, frequency) as Prisma.InputJsonValue },
     });
     return { data: { frequency }, error: null };

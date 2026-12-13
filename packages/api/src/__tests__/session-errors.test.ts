@@ -10,7 +10,7 @@ describe('isUnauthenticated', () => {
     expect(isUnauthenticated('unauthenticated')).toBe(true);
   });
 
-  it('detects the Result envelope (showings, tenant-account)', () => {
+  it('detects the Result envelope (showings, member-account)', () => {
     expect(isUnauthenticated({ error: 'UNAUTHENTICATED' })).toBe(true);
   });
 

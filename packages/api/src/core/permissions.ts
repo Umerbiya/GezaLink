@@ -270,6 +270,13 @@ const MATRIX = {
     row('notification.preferences', 'write',
       [note(OWN, 'own preferences'),                       note(OWN, 'own preferences'), note(OWN, 'own preferences'), note(OWN, 'own preferences'), note(OWN, 'own preferences')]),
 
+  // R2.4 (AUD-011): a member's own favorites, saved searches, recently viewed and in-app notifications. `read` mode on purpose: a
+  // suspended account keeps them (spec §1) and `requireActiveUser({ write: true })` is what refuses its writes; marking a notice read or
+  // deleting one is the person's own UI state, so it is asked as a read. Every role has a bell, so every column is `own`.
+  'account.own_data':
+    row('account.own_data', 'read',
+      [note(OWN, 'own rows'),                              note(OWN, 'own rows'), note(OWN, 'own rows'), note(OWN, 'own rows'), note(OWN, 'own rows')]),
+
   // ── Offers ────────────────────────────────────────────────────────────────
   'offer.submit':
     row('offer.submit / offer.withdraw', 'write',

@@ -56,6 +56,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'conversation.read_reported': ['conversation.read_reported'],
   'user.block': ['user.block'],
   'notification.preferences': ['notification.preferences'],
+  'account.own_data': ['account.own_data'],
   'offer.submit / offer.withdraw': ['offer.submit', 'offer.withdraw'],
   'offer.counter (either side)': ['offer.counter'],
   'offer.accept / offer.decline': ['offer.accept', 'offer.decline'],

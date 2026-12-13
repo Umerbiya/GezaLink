@@ -1,7 +1,8 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
-import { getServerSession } from '../auth';
+import { assertCan } from '../core/permissions';
+import { requireActiveUser } from '../core/require-active-user';
 
 /**
  * Recently-viewed sync + recording (web marketplace §2.6 / §7.1). Mirrors the
@@ -14,14 +15,13 @@ import { getServerSession } from '../auth';
  * listings the profile hasn't already recorded. Existing rows are left untouched
  * (server `viewed_at` is authoritative and never downgraded).
  */
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function syncGuestRecentlyViewed(listingIds: string[]) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
     if (!listingIds || listingIds.length === 0) return { data: { synced: 0 }, error: null };
-
-    const profileId = session.user.id;
 
     const valid = await prisma.listing.findMany({
       where: { id: { in: listingIds } },
@@ -58,18 +58,19 @@ export async function syncGuestRecentlyViewed(listingIds: string[]) {
 }
 
 /** Record (or bump) a single listing view for the signed-in profile. */
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function recordView(listingId: string) {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: true });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     await prisma.recentlyViewed.upsert({
       where: {
-        profile_id_listing_id: { profile_id: session.user.id, listing_id: listingId },
+        profile_id_listing_id: { profile_id: profileId, listing_id: listingId },
       },
       update: { viewed_at: new Date() },
-      create: { profile_id: session.user.id, listing_id: listingId },
+      create: { profile_id: profileId, listing_id: listingId },
     });
     return { data: { ok: true }, error: null };
   } catch (e) {
@@ -79,14 +80,15 @@ export async function recordView(listingId: string) {
 }
 
 /** Most-recent-first listing IDs for the signed-in profile (max 50). */
-// permissions: n/a — confined to the signed-in user's own rows: the session user id is the only key the query uses
 export async function listRecentlyViewed() {
   try {
-    const { data: session } = await getServerSession();
-    if (!session?.user?.id) return { data: null, error: 'Not authenticated' };
+    const gate = await requireActiveUser({ write: false });
+    if (!gate.ok) return { data: null, error: gate.error };
+    assertCan(gate.actor, 'account.own_data', { ownerId: gate.actor.id });
+    const profileId = gate.actor.id;
 
     const rows = await prisma.recentlyViewed.findMany({
-      where: { profile_id: session.user.id },
+      where: { profile_id: profileId },
       orderBy: { viewed_at: 'desc' },
       take: 50,
       select: { listing_id: true },

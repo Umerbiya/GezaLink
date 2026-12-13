@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Tag, Calendar, Bell, Heart, Search, ArrowRight, Phone, Mail, ShieldCheck } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
-import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
+import { getMemberProfile } from '@Gezalink/api/public/member-account';
 import { Link } from '@/i18n/navigation';
 import { PageHeader } from '@/components/marketplace/page-shell';
 import { TrustBadges } from '@/components/badges/trust-badges';
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function AccountOverviewPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'account' });
-  const { data: profile } = await getTenantProfile();
+  const { data: profile } = await getMemberProfile();
   // D17: the badges are derived from approved verifications (`_profile_trust_badges`), never read from a flag on the profile.
   const trustBadges: string[] = profile?.trust_badges ?? [];
 

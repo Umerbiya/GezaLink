@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 import { authClient } from '@Gezalink/auth/client';
-import { updateTenantProfile, requestAccountDeletion } from '@Gezalink/api/public/tenant-account';
+import { updateMemberProfile, requestAccountDeletion } from '@Gezalink/api/public/member-account';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -38,7 +38,7 @@ export function ProfileForm({
     setSaving(true);
     setSaved(false);
     setError(null);
-    const res = await updateTenantProfile(id, name.trim(), email.trim());
+    const res = await updateMemberProfile(id, name.trim(), email.trim());
     setSaving(false);
     if (res.error) {
       setError(
