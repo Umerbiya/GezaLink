@@ -17,10 +17,11 @@
   "scripts": {
     "build": "pnpm db:generate",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "tsx scripts/guard-target.ts && prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:seed": "npx tsx prisma/seed.ts",
-    "db:studio": "prisma studio",
+    "db:seed": "tsx scripts/guard-target.ts && npx tsx prisma/seed.ts",
+    "db:studio": "tsx scripts/guard-target.ts && prisma studio",
+    "test": "tsx --test scripts/guard-target.test.ts",
     "clean": "rm -rf node_modules .turbo",
     "type-check": "tsc --noEmit"
   },

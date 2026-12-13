@@ -81,6 +81,9 @@ jobs:
         run: pnpm db:seed
         env:
           DATABASE_URL: ${{ env.DIRECT_URL }}
+          # The CI service container listens on 5432; the seed guard (R1.2) allows that port only
+          # when told the database is a throwaway one.
+          GEZALINK_LOCAL_DB: "1"
 
       - name: Start pgbouncer
         run: |
