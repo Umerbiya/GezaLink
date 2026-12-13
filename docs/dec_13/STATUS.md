@@ -5,15 +5,15 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `██████░░░░░░░░░░░░░░░░░░░░░░░░` 7/37 (19%)
+**Phases:** `██████░░░░░░░░░░░░░░░░░░░░░░░░` 8/37 (22%)
 
-**Findings closed:** `██████░░░░░░░░░░░░░░░░░░░░░░░░` 7/35 (20%).
+**Findings closed:** `███████░░░░░░░░░░░░░░░░░░░░░░░` 8/35 (23%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `████░░░░░░` 3/8 | 5 |
-| Medium | `█░░░░░░░░░` 2/16 | 14 |
+| Medium | `██░░░░░░░░` 3/16 | 13 |
 | Low | `█░░░░░░░░░` 1/9 | 8 |
 
 **Open Critical and High findings:**
@@ -27,8 +27,9 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R2.4 Account status on every member write (in progress)
+- R2.5 Verified email change, and a profile for every sign-up (needs DEC-8)
 - R2.6 Non-root containers and dependency automation
+- R3.1 Account deletion: the SQL door, the service and the web flow (needs DEC-1)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
 - R3.5 Replacing photos on a live listing goes through review (needs DEC-2)
 - R4.1 Outbox dead letters are visible and replayable
@@ -45,7 +46,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `█████░░░░░` 50% | 3/6 | ⬜ |
+| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `███████░░░` 67% | 4/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -70,8 +71,8 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R2.1 | Email: no recipient override in production, and real tests | build | ✅ Done | R1.3 ✅ |  | AUD-010, AUD-028 | 2026-12-13 | `2d324c2` `e860c4e` |
 | R2.2 | Stop the OTP retry storm | build | ✅ Done | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` `fc8f95c` |
 | R2.3 | Enforce upload sizes on the server | build | ✅ Done | R1.3 ✅ | DEC-10 | AUD-030 | 2026-12-13 | `a18d3ea` `0bf3223` |
-| R2.4 | Account status on every member write | build | 🟡 In progress | R1.3 ✅ |  | AUD-011, AUD-024 | 2026-12-13 | `e9094fd` |
-| R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-8 | AUD-006 |  |  |
+| R2.4 | Account status on every member write | build | ✅ Done | R1.3 ✅ |  | AUD-011, AUD-024 | 2026-12-13 | `e9094fd` `9658fd4` |
+| R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started | R2.4 ✅ | DEC-8 | AUD-006 |  |  |
 | R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-033 |  |  |
 | Gate | Stage 2 exit gate | | ⬜ Not passed | | | |  | |
 
@@ -79,7 +80,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R3.1 | Account deletion: the SQL door, the service and the web flow | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-1 | AUD-004 |  |  |
+| R3.1 | Account deletion: the SQL door, the service and the web flow | build | ⬜ Not started | R2.4 ✅ | DEC-1 | AUD-004 |  |  |
 | R3.2 | Account deletion in the mobile app | build | ⬜ Not started (waits for R3.1) | R3.1 |  | AUD-005 |  |  |
 | R3.3 | Removing an account takes its listings down | build | ⬜ Not started (waits for R3.1) | R3.1 | DEC-9 | AUD-029 |  |  |
 | R3.4 | The text policy runs on every live edit | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-007 |  |  |
