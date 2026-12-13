@@ -89,8 +89,8 @@ export type {
   ViewingView,
 } from './viewings';
 
-export { revealPhone } from './contact';
-export type { ContactChannelValue, RevealPhoneInput, RevealedPhone } from './contact';
+export { revealPhone, getContactPreferences, setContactPreferences, listingContactChannels } from './contact';
+export type { ContactChannelValue, ContactPreferences, RevealPhoneInput, RevealedPhone, SetContactPreferencesInput } from './contact';
 
 export { getListingAnalytics, listMyListingStats, recordListingEvents } from './analytics';
 export type {

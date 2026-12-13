@@ -41,7 +41,7 @@ import {
   type ListConversationsInput,
   type SendMessageInput,
 } from './conversations';
-import { revealPhone, type RevealPhoneInput } from './contact';
+import { getContactPreferences, revealPhone, setContactPreferences, type RevealPhoneInput, type SetContactPreferencesInput } from './contact';
 import {
   acceptOffer,
   counterOffer,
@@ -211,6 +211,15 @@ export async function getViewingCalendarAction(input: { id: string }) {
 /** "Show phone" on the listing page: the one way to the lister's number (the cached page carries none). */
 export async function revealPhoneAction(input: RevealPhoneInput) {
   return runAsSessionActor('revealPhone', (tx, actor) => revealPhone(tx, actor, input));
+}
+
+/** The member's own contact preferences (account settings). */
+export async function getContactPreferencesAction() {
+  return runAsSessionActor('getContactPreferences', (tx, actor) => getContactPreferences(tx, actor));
+}
+
+export async function setContactPreferencesAction(input: SetContactPreferencesInput) {
+  return runAsSessionActor('setContactPreferences', (tx, actor) => setContactPreferences(tx, actor, input));
 }
 
 export async function listMyListingStatsAction() {

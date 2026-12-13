@@ -59,13 +59,13 @@ afterAll(async () => {
 const ZERO = '00000000-0000-4000-8000-000000000001';
 const urlOf = (path: string) => path.replace(/:[a-z_]+/g, ZERO);
 type Res = { status: number; body: { data: any; error: string | null; message?: string } };
-const call = async (as: string | null, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object): Promise<Res> => {
+const call = async (as: string | null, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: object): Promise<Res> => {
   const res = await app.inject({ method, url: `/v1${url}`, headers: as ? { 'x-test-user': as } : {}, payload: method === 'GET' || method === 'DELETE' ? undefined : payload });
   return { status: res.statusCode, body: res.json() };
 };
 
 describe('engagement contracts (no database)', () => {
-  it('declares the seventeen messaging endpoints of S5.1, the eight offer endpoints of S5.2, the ten viewing endpoints of S5.3 and the four contact and analytics endpoints of S5.4', () => {
+  it('declares the seventeen messaging endpoints of S5.1, the eight offer endpoints of S5.2, the ten viewing endpoints of S5.3 and the four contact and analytics endpoints of S5.4 plus the three contact-preference endpoints', () => {
     expect(ENGAGEMENT.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
       'DELETE /messages/:id',
       'DELETE /users/:id/block',
@@ -73,7 +73,9 @@ describe('engagement contracts (no database)', () => {
       'GET /conversations/:id',
       'GET /conversations/:id/messages',
       'GET /listings/:id/analytics',
+      'GET /listings/:id/contact-channels',
       'GET /me/blocks',
+      'GET /me/contact-preferences',
       'GET /me/inbox/unread',
       'GET /me/listing-stats',
       'GET /me/offers',
@@ -106,6 +108,7 @@ describe('engagement contracts (no database)', () => {
       'POST /viewings/:id/decline',
       'POST /viewings/:id/no-show',
       'POST /viewings/:id/reschedule',
+      'PUT /me/contact-preferences',
     ]);
   });
 
@@ -150,7 +153,7 @@ describe('engagement contracts (no database)', () => {
       ['GET', '/me/viewings?box=sideways', undefined],
       ['GET', '/viewings/not-a-uuid', undefined],
       // S5.4: contact reveal and analytics
-      ['POST', `/listings/${ZERO}/reveal-phone`, { channel: 'telegram' }],
+      ['POST', `/listings/${ZERO}/reveal-phone`, { channel: 'sms' }],
       ['POST', `/listings/${ZERO}/reveal-phone`, { extra: 1 }],
       ['POST', '/listing-events', {}],
       ['POST', '/listing-events', { events: [] }],
@@ -500,7 +503,13 @@ describe.skipIf(!hasDatabase)('contact reveal and analytics over HTTP (database)
 
     const shown = await call(seeker, 'POST', `/listings/${listing}/reveal-phone`, {});
     expect(shown.status).toBe(200);
-    expect(shown.body.data).toEqual({ phone: PHONE, channel: 'phone', reveals_left: 19 });
+    expect(shown.body.data).toEqual({ phone: PHONE, telegram_username: null, channels: ['phone', 'whatsapp'], channel: 'phone', reveals_left: 19 });
+    // the page's own read names the channels, never a value
+    expect((await call(seeker, 'GET', `/listings/${listing}/contact-channels`)).body.data).toEqual({ channels: ['phone', 'whatsapp'] });
+    // a Telegram choice with no username is refused by the door, and the member's own preferences read back
+    expect((await call(lister, 'PUT', '/me/contact-preferences', { channels: ['telegram'] })).body.error).toBe('telegram_username_required');
+    expect((await call(lister, 'GET', '/me/contact-preferences')).body.data).toMatchObject({ channels: ['phone', 'whatsapp'], telegram_username: null });
+    expect((await call(moderator, 'PUT', '/me/contact-preferences', { channels: [] })).body.error).toBe('forbidden');
     const again = await call(seeker, 'POST', `/listings/${listing}/reveal-phone`, { channel: 'whatsapp' });
     expect(again.body.data).toMatchObject({ channel: 'whatsapp', reveals_left: 19 });
 

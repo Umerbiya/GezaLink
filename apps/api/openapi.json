@@ -3,7 +3,7 @@
   "info": {
     "title": "Gezalink REST API",
     "version": "1.0.0",
-    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **95 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
+    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **98 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
   },
   "servers": [
     {
@@ -25396,6 +25396,417 @@
         }
       }
     },
+    "/v1/me/contact-preferences": {
+      "get": {
+        "operationId": "engagement.getContactPreferences",
+        "summary": "Which of Call, WhatsApp and Telegram the caller offers seekers after \"Show contact\" (chat is always on).",
+        "description": "Contract-first endpoint `engagement.getContactPreferences`, served by a TypeScript module service. Endpoint errors: `unauthenticated`, `forbidden`.",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "channels": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "whatsapp",
+                              "telegram"
+                            ]
+                          }
+                        },
+                        "telegram_username": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "phone_verified": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "channels",
+                        "telegram_username",
+                        "phone_verified"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "engagement.setContactPreferences",
+        "summary": "Choose which contact channels seekers are offered. Call and WhatsApp need a verified phone; Telegram needs a username. An empty list means chat only.",
+        "description": "Contract-first endpoint `engagement.setContactPreferences`, served by a TypeScript module service. Endpoint errors: `unauthenticated`, `forbidden`, `account_suspended`, `invalid_contact_channel`, `telegram_username_required`, `telegram_username_invalid`, `phone_not_verified`.",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "channels": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "whatsapp",
+                              "telegram"
+                            ]
+                          }
+                        },
+                        "telegram_username": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "phone_verified": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "channels",
+                        "telegram_username",
+                        "phone_verified"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "channels"
+                ],
+                "properties": {
+                  "channels": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "phone",
+                        "whatsapp",
+                        "telegram"
+                      ]
+                    }
+                  },
+                  "telegram_username": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations/{id}": {
       "get": {
         "operationId": "engagement.getConversation",
@@ -26196,6 +26607,189 @@
                         "plan_analytics",
                         "totals",
                         "trend"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/contact-channels": {
+      "get": {
+        "operationId": "engagement.getListingContactChannels",
+        "summary": "Which contact channels (phone, whatsapp, telegram) the lister of a live listing offers. Names only, never a number or a username. Empty: chat only. Signed-in callers only, like the reveal itself.",
+        "description": "Contract-first endpoint `engagement.getListingContactChannels`, served by a TypeScript module service.",
+        "tags": [
+          "listings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "channels": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "whatsapp",
+                              "telegram"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "channels"
                       ],
                       "additionalProperties": false
                     },
@@ -34826,8 +35420,8 @@
     "/v1/listings/{id}/reveal-phone": {
       "post": {
         "operationId": "engagement.revealPhone",
-        "summary": "Show the lister's phone number: a signed-in member with a verified phone, on a live listing that is not their own. Logged; 20 different listings a day.",
-        "description": "Contract-first endpoint `engagement.revealPhone`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `unauthenticated`, `listing_not_found`, `listing_unavailable`, `cannot_reveal_own_listing`, `phone_not_verified`, `lister_phone_unavailable`, `reveal_limit_reached`.",
+        "summary": "Show the lister's contact (number and/or Telegram username, whichever they switched on): a signed-in member with a verified phone, on a live listing that is not their own. Logged; 20 different listings a day.",
+        "description": "Contract-first endpoint `engagement.revealPhone`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `unauthenticated`, `listing_not_found`, `listing_unavailable`, `cannot_reveal_own_listing`, `phone_not_verified`, `lister_phone_unavailable`, `contact_channel_disabled`, `reveal_limit_reached`.",
         "tags": [
           "listings"
         ],
@@ -34867,13 +35461,42 @@
                       "type": "object",
                       "properties": {
                         "phone": {
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "telegram_username": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "channels": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "phone",
+                              "whatsapp",
+                              "telegram"
+                            ]
+                          }
                         },
                         "channel": {
                           "type": "string",
                           "enum": [
                             "phone",
-                            "whatsapp"
+                            "whatsapp",
+                            "telegram"
                           ]
                         },
                         "reveals_left": {
@@ -34884,6 +35507,8 @@
                       },
                       "required": [
                         "phone",
+                        "telegram_username",
+                        "channels",
                         "channel",
                         "reveals_left"
                       ],
@@ -35023,7 +35648,8 @@
                     "type": "string",
                     "enum": [
                       "phone",
-                      "whatsapp"
+                      "whatsapp",
+                      "telegram"
                     ]
                   }
                 }

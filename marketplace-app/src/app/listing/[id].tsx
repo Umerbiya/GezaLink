@@ -30,6 +30,7 @@ import {
   Navigation,
   Percent,
   Phone,
+  Send,
   Copy,
   Share2,
   ShieldCheck,
@@ -68,7 +69,7 @@ import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import type { MessageKey } from '@/i18n/messages';
-import { buildTelUrl, buildWhatsappUrl, formatPhone, phoneDigits } from '@/lib/contact';
+import { buildTelUrl, buildTelegramUrl, buildWhatsappUrl, formatPhone, phoneDigits } from '@/lib/contact';
 import { chatErrorMessage } from '@/lib/chat-errors';
 import { daysAgoAddis } from '@/lib/date';
 import { formatFloor, formatPrice, formatPriceCompact } from '@/lib/format';
@@ -79,7 +80,7 @@ import { TrustBadges } from '@/components/badges/TrustBadges';
 import { useTranslation } from '@/providers/locale-provider';
 import { useFlag } from '@/providers/remote-config-provider';
 import { discountPercent, isDiscountActive } from '@/services/listings';
-import { revealPhone, type RevealedPhone } from '@/services/api/contact-repo';
+import { fetchListingContactChannels, revealPhone, type ContactChannel, type RevealedPhone } from '@/services/api/contact-repo';
 import { openConversation } from '@/services/api/conversations-repo';
 import { trackView } from '@/lib/listing-events';
 import { fetchSupabaseListingById } from '@/services/api/listings-repo';
@@ -213,6 +214,8 @@ export default function ListingDetailScreen() {
   const [showContact, setShowContact] = useState(false);
   const [revealed, setRevealed] = useState<RevealedPhone | null>(null);
   const [revealing, setRevealing] = useState(false);
+  // Which channels the lister offers (names only). `null` until known or if the read failed: the button stays and the reveal decides.
+  const [offered, setOffered] = useState<ContactChannel[] | null>(null);
   const [showReport, setShowReport] = useState(false);
   const linkErrorTitle = t('about.linkError');
 
@@ -231,6 +234,18 @@ export default function ListingDetailScreen() {
       trackView(viewedId); // the lister's analytics (S5.4)
     }
   }, [viewedId]);
+
+  // Which contact channels the lister offers (names only, for a signed-in member); a guest sees the button and is asked to sign in; a failure leaves the button and lets the reveal decide.
+  useEffect(() => {
+    if (!viewedId || !revealOn || !user) return;
+    let active = true;
+    fetchListingContactChannels(viewedId)
+      .then((c) => active && setOffered(c))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [viewedId, revealOn, user]);
 
   useEffect(() => {
     if (!hydrated || providerListing || typeof id !== 'string') return;
@@ -400,7 +415,7 @@ export default function ListingDetailScreen() {
     }
     setRevealing(true);
     try {
-      setRevealed(await revealPhone(listing.id, 'phone'));
+      setRevealed(await revealPhone(listing.id));
       setShowContact(true);
     } catch (err) {
       const code = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message).trim() : '';
@@ -417,44 +432,72 @@ export default function ListingDetailScreen() {
     }
   };
 
-  const contactActions: ContactSheetAction[] = revealed
-    ? [
-        {
-          key: 'call',
-          icon: Phone,
-          label: t('contact.call', { phone: formatPhone(revealed.phone) }),
-          hint: t('contact.callHint'),
-          onPress: () => {
-            const tel = buildTelUrl(revealed.phone);
-            if (tel) openUrl(tel, linkErrorTitle, t('contact.linkError', { phone: formatPhone(revealed.phone) }));
-          },
+  // Only the channels the lister switched on. The reveal's own answer is the authority; the number is shown only when a number came back.
+  const contactActions: ContactSheetAction[] = [];
+  if (revealed) {
+    const has = (c: ContactChannel) => revealed.channels.includes(c);
+    const phone = revealed.phone;
+    // A tap on a channel the reveal did not log itself: logged, free, and a failure must not stop the other app from opening.
+    const logChannel = (c: ContactChannel) => {
+      if (c !== revealed.channel) void revealPhone(listing.id, c).catch(() => {});
+    };
+    if (phone && has('phone')) {
+      contactActions.push({
+        key: 'call',
+        icon: Phone,
+        label: t('contact.call', { phone: formatPhone(phone) }),
+        hint: t('contact.callHint'),
+        onPress: () => {
+          const tel = buildTelUrl(phone);
+          if (!tel) return;
+          logChannel('phone');
+          openUrl(tel, linkErrorTitle, t('contact.linkError', { phone: formatPhone(phone) }));
         },
-        {
-          key: 'whatsapp',
-          icon: MessageCircle,
-          label: t('contact.whatsapp'),
-          hint: t('contact.whatsappHint'),
-          tone: colors.whatsapp,
-          toneBg: `${colors.whatsapp}1A`,
-          onPress: () => {
-            const wa = buildWhatsappUrl(revealed.phone, listing.title);
-            if (!wa) return;
-            // The same number on another channel: logged, free, and a failure must not stop the chat from opening.
-            void revealPhone(listing.id, 'whatsapp').catch(() => {});
-            openUrl(wa, linkErrorTitle, t('contact.linkError', { phone: formatPhone(revealed.phone) }));
-          },
+      });
+    }
+    if (phone && has('whatsapp')) {
+      contactActions.push({
+        key: 'whatsapp',
+        icon: MessageCircle,
+        label: t('contact.whatsapp'),
+        hint: t('contact.whatsappHint'),
+        tone: colors.whatsapp,
+        toneBg: `${colors.whatsapp}1A`,
+        onPress: () => {
+          const wa = buildWhatsappUrl(phone, listing.title);
+          if (!wa) return;
+          logChannel('whatsapp');
+          openUrl(wa, linkErrorTitle, t('contact.linkError', { phone: formatPhone(phone) }));
         },
-        {
-          key: 'copy',
-          icon: Copy,
-          label: t('contact.copy'),
-          hint: t('contact.copyHint'),
-          onPress: () => {
-            void Share.share({ message: `+${phoneDigits(revealed.phone) ?? revealed.phone}` }).catch(() => {});
-          },
+      });
+    }
+    const username = revealed.telegram_username;
+    if (username && has('telegram')) {
+      contactActions.push({
+        key: 'telegram',
+        icon: Send,
+        label: t('contact.telegram'),
+        hint: t('contact.telegramHint'),
+        onPress: () => {
+          const tg = buildTelegramUrl(username);
+          if (!tg) return;
+          logChannel('telegram');
+          openUrl(tg, linkErrorTitle, t('contact.linkError', { phone: `@${username}` }));
         },
-      ]
-    : [];
+      });
+    }
+    if (phone) {
+      contactActions.push({
+        key: 'copy',
+        icon: Copy,
+        label: t('contact.copy'),
+        hint: t('contact.copyHint'),
+        onPress: () => {
+          void Share.share({ message: `+${phoneDigits(phone) ?? phone}` }).catch(() => {});
+        },
+      });
+    }
+  }
 
   return (
     <View className="flex-1 bg-neutral-bg">
@@ -725,9 +768,15 @@ export default function ListingDetailScreen() {
               ) : null}
             </View>
           ) : null}
-          {revealOn ? (
+          {revealOn && !(offered && offered.length === 0) ? (
           <Button
-            label={revealing ? t('contact.revealing') : user ? t('contact.show') : t('contact.signIn')}
+            label={
+              revealing
+                ? t('contact.revealing')
+                : offered && !offered.includes('phone') && !offered.includes('whatsapp')
+                  ? user ? t('contact.showContact') : t('contact.signInContact')
+                  : user ? t('contact.show') : t('contact.signIn')
+            }
             variant={offersOn ? 'secondary' : 'primary'}
             size="lg"
             fullWidth

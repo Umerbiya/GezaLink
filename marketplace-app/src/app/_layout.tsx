@@ -148,6 +148,7 @@ function RootStack() {
         <Stack.Screen name="legal" />
         <Stack.Screen name="about" />
         <Stack.Screen name="notification-settings" />
+        <Stack.Screen name="contact-settings" />
         {/* S6.4: Plan & billing, Invoices and the agency page. */}
         <Stack.Screen name="plan" />
         <Stack.Screen name="invoices" />

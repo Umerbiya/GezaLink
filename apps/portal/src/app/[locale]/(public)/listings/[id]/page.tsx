@@ -398,6 +398,7 @@ export default async function ListingDetailPage({
               title={listing.title}
               price={listing.price}
               purpose={listing.purpose}
+              channels={listing.contact_channels}
             />
             {/* On a phone the same button sits in the bottom bar (ListingContact), so the in-flow one is for the desktop column. */}
             <div className="hidden lg:block">

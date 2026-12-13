@@ -35,6 +35,11 @@ export interface PublicListingDetail {
   /** Who is behind the listing (S6.3): name, badges, a link to their page. `null` when the owner has no public face. */
   lister: ListingLister | null;
   /**
+   * Which contact channels the lister offers (`phone`, `whatsapp`, `telegram`): names only, never a number or a username (those come from
+   * `revealPhone`). `null` when the read failed, so the page offers the button and lets the reveal decide. Empty: chat only.
+   */
+  contact_channels: Array<'phone' | 'whatsapp' | 'telegram'> | null;
+  /**
    * S6.6: set when the listing is rented, sold or expired and its page is still up (30 days from `closed_at`); the page then says "No longer
    * available" and offers no way to contact, offer or book. `null` for a live listing. Past the window there is no detail at all (the address
    * answers 410, see `getListingAvailability`).
@@ -205,8 +210,15 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
 
       // The same badges the mobile app reads (`mobile_listings`): a listing that is not discoverable has none.
       // The lister card is a nicety: a failed read leaves the card out rather than taking the listing page down.
-      const [badgeMap, lister] = await Promise.all([
+      const [badgeMap, contactChannels, lister] = await Promise.all([
         loadCardBadges([listing.id]),
+        prisma
+          .$queryRaw<Array<{ channels: Array<'phone' | 'whatsapp' | 'telegram'> | null }>>`SELECT public._listing_contact_channels(${listing.id}::uuid) AS channels`
+          .then((rows) => rows[0]?.channels ?? [])
+          .catch((err: unknown) => {
+            Sentry.captureException(err);
+            return null;
+          }),
         getListingLister(listing.owner_id).catch((err: unknown) => {
           Sentry.captureException(err);
           return null;
@@ -255,6 +267,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         trust_badges: badges.trust,
         listing_badges: badges.listing,
         lister: state.kind === 'closed' ? null : lister,
+        contact_channels: state.kind === 'closed' ? [] : contactChannels,
         closed:
           state.kind === 'closed'
             ? { closed_at: state.closedAt?.toISOString() ?? null, days_left: state.daysLeft, outcome: listing.status as 'rented' | 'sold' | 'expired' }

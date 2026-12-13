@@ -306,6 +306,10 @@ const MATRIX = {
   'contact.reveal_phone':
     row('contact.reveal_phone', 'write',
       [NOT_LISTER,                                         note(NO, 'own'), NO,             NO,       NO]),
+  // Contact preferences: which of Call / WhatsApp / Telegram a lister offers. `own` on both user columns (a seeker who lists later keeps it); staff cannot list, so NO.
+  'contact.preferences':
+    row('contact.preferences', 'write',
+      [note(OWN, 'own contact preferences'),               note(OWN, 'own contact preferences'), NO, NO,   NO]),
 
   // ── Money ─────────────────────────────────────────────────────────────────
   'order.create':

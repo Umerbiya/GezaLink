@@ -131,5 +131,47 @@
       "median": 18,
       "verdict": "similar"
     }
+  ],
+  "telegram": [
+    {
+      "input": "gezalink_lister",
+      "username": "gezalink_lister",
+      "url": "https://t.me/gezalink_lister"
+    },
+    {
+      "input": "@gezalink_lister",
+      "username": "gezalink_lister",
+      "url": "https://t.me/gezalink_lister"
+    },
+    {
+      "input": "https://t.me/Abebe_K1",
+      "username": "Abebe_K1",
+      "url": "https://t.me/Abebe_K1"
+    },
+    {
+      "input": "t.me/Abebe_K1",
+      "username": "Abebe_K1",
+      "url": "https://t.me/Abebe_K1"
+    },
+    {
+      "input": "abc",
+      "username": null,
+      "url": null
+    },
+    {
+      "input": "1abcde",
+      "username": null,
+      "url": null
+    },
+    {
+      "input": "has space",
+      "username": null,
+      "url": null
+    },
+    {
+      "input": "",
+      "username": null,
+      "url": null
+    }
   ]
 }

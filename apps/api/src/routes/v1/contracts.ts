@@ -123,6 +123,10 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'notifications.setPreference': ({ tx, actor, input }) =>
     notifications.setMyNotificationPreference(tx, need(actor), { category: input.category, channel: input.channel, enabled: input.enabled }),
   'engagement.revealPhone': ({ tx, actor, input }) => engagement.revealPhone(tx, need(actor), { listing_id: input.id, channel: input.channel }),
+  'engagement.getListingContactChannels': async ({ tx, input }) => ({ channels: await engagement.listingContactChannels(tx, input.id) }),
+  'engagement.getContactPreferences': ({ tx, actor }) => engagement.getContactPreferences(tx, need(actor)),
+  'engagement.setContactPreferences': ({ tx, actor, input }) =>
+    engagement.setContactPreferences(tx, need(actor), { channels: input.channels, telegram_username: input.telegram_username ?? null }),
   'engagement.submitOffer': ({ tx, actor, input }) =>
     engagement.submitOffer(tx, need(actor), {
       listing_id: input.id,

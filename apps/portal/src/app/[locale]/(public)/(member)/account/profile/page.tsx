@@ -1,3 +1,5 @@
+import { getContactPreferencesAction } from '@Gezalink/api/modules/engagement/actions';
+import { ContactPreferencesForm } from '@/components/account/contact-preferences-form';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { getTenantProfile } from '@Gezalink/api/public/tenant-account';
@@ -18,6 +20,7 @@ export default async function AccountProfilePage({ params }: { params: Promise<{
   const t = await getTranslations({ locale, namespace: 'account' });
   const { data: profile } = await getTenantProfile();
   if (!profile) return null; // the (member) layout guards + redirects
+  const { data: contact } = await getContactPreferencesAction();
 
   return (
     <div>
@@ -29,6 +32,11 @@ export default async function AccountProfilePage({ params }: { params: Promise<{
           phone={profile.phone_number ?? ''}
           email={profile.email ?? ''}
         />
+        {contact ? (
+          <div className="mt-8">
+            <ContactPreferencesForm channels={contact.channels} telegramUsername={contact.telegram_username} phoneVerified={contact.phone_verified} />
+          </div>
+        ) : null}
       </div>
     </div>
   );

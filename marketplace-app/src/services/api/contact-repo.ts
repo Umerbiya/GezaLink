@@ -22,8 +22,20 @@ function unwrap<T>(res: Res<T>): T {
   return res.data as T;
 }
 
-export const revealPhone = async (listingId: string, channel: ContactChannel = 'phone'): Promise<RevealedPhone> =>
+/** Show the lister's contact. No channel: the server logs the lister's first enabled one. */
+export const revealPhone = async (listingId: string, channel?: ContactChannel): Promise<RevealedPhone> =>
   unwrap(await apiClient.contract('engagement.revealPhone', { id: listingId, channel }));
+
+/** Which channels a listing's lister offers (names only, readable by a guest). Empty: chat only. */
+export const fetchListingContactChannels = async (listingId: string): Promise<ContactChannel[]> =>
+  unwrap(await apiClient.contract('engagement.getListingContactChannels', { id: listingId })).channels;
+
+export type ContactPreferences = ContractOutputs['engagement.getContactPreferences'];
+
+export const fetchContactPreferences = async (): Promise<ContactPreferences> => unwrap(await apiClient.contract('engagement.getContactPreferences', {}));
+
+export const saveContactPreferences = async (channels: ContactChannel[], telegramUsername: string | null): Promise<ContactPreferences> =>
+  unwrap(await apiClient.contract('engagement.setContactPreferences', { channels, telegram_username: telegramUsername }));
 
 export const fetchListingStats = async (): Promise<ListingStats> => unwrap(await apiClient.contract('engagement.listMyListingStats', {}));
 

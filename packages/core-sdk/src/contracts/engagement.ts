@@ -724,7 +724,7 @@ export const getViewingCalendar = defineEndpoint({
 // analytics (the lister sees counts, never who). `recordListingEvents` is how a client reports the two things only it can see (a card shown,
 // a detail page opened); the server writes every other event itself.
 
-export const contactChannel = z.enum(['phone', 'whatsapp']);
+export const contactChannel = z.enum(['phone', 'whatsapp', 'telegram']);
 export const listingEventSource = z.enum(['organic', 'premium', 'featured']);
 
 export const listingCounters = z.object({
@@ -743,11 +743,16 @@ export const revealPhone = defineEndpoint({
   auth: 'required',
   input: z.object({
     id,
-    /** Which button asked: Call and Copy use `phone`, WhatsApp uses `whatsapp`. The number is the same. */
+    /** Which button asked: Call and Copy use `phone`, WhatsApp `whatsapp`, Telegram `telegram`. Omitted: the lister's first enabled channel. */
     channel: contactChannel.optional(),
   }),
   output: z.object({
-    phone: z.string(),
+    /** The number, only when the lister offers Call or WhatsApp. */
+    phone: z.string().nullable(),
+    /** The Telegram username without `@`, only when the lister offers Telegram. */
+    telegram_username: z.string().nullable(),
+    /** Every channel the lister offers, in display order. */
+    channels: z.array(contactChannel),
     channel: contactChannel,
     /** How many more listings the member can reveal in the next 24 hours. */
     reveals_left: z.number().int(),
@@ -761,9 +766,59 @@ export const revealPhone = defineEndpoint({
     'cannot_reveal_own_listing',
     'phone_not_verified',
     'lister_phone_unavailable',
+    'contact_channel_disabled',
     'reveal_limit_reached',
   ],
-  summary: 'Show the lister\'s phone number: a signed-in member with a verified phone, on a live listing that is not their own. Logged; 20 different listings a day.',
+  summary: "Show the lister's contact (number and/or Telegram username, whichever they switched on): a signed-in member with a verified phone, on a live listing that is not their own. Logged; 20 different listings a day.",
+});
+
+export const getListingContactChannels = defineEndpoint({
+  method: 'GET',
+  path: '/listings/:id/contact-channels',
+  auth: 'required',
+  input: z.object({ id }),
+  output: z.object({ channels: z.array(contactChannel) }),
+  errors: [],
+  summary: 'Which contact channels (phone, whatsapp, telegram) the lister of a live listing offers. Names only, never a number or a username. Empty: chat only. Signed-in callers only, like the reveal itself.',
+});
+
+export const contactPreferences = z.object({
+  channels: z.array(contactChannel),
+  telegram_username: z.string().nullable(),
+  /** Call and WhatsApp need a verified phone. */
+  phone_verified: z.boolean(),
+});
+
+export const getContactPreferences = defineEndpoint({
+  method: 'GET',
+  path: '/me/contact-preferences',
+  auth: 'required',
+  input: z.object({}),
+  output: contactPreferences,
+  errors: ['unauthenticated', 'forbidden'],
+  summary: 'Which of Call, WhatsApp and Telegram the caller offers seekers after "Show contact" (chat is always on).',
+});
+
+export const setContactPreferences = defineEndpoint({
+  method: 'PUT',
+  path: '/me/contact-preferences',
+  auth: 'required',
+  input: z.object({
+    channels: z.array(contactChannel).max(3),
+    /** Required when `telegram` is chosen: 5-32 letters, digits or underscores, starting with a letter. `@` and t.me links are accepted. */
+    telegram_username: z.string().max(100).nullable().optional(),
+  }),
+  output: contactPreferences,
+  errors: [
+    'unauthenticated',
+    'forbidden',
+    'account_suspended',
+    'invalid_contact_channel',
+    'telegram_username_required',
+    'telegram_username_invalid',
+    'phone_not_verified',
+  ],
+  summary: 'Choose which contact channels seekers are offered. Call and WhatsApp need a verified phone; Telegram needs a username. An empty list means chat only.',
 });
 
 export const recordListingEvents = defineEndpoint({

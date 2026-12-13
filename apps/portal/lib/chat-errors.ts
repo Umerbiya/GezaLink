@@ -18,5 +18,7 @@ export const CHAT_ERROR_CODES: readonly string[] = [
   'invalid_reason', 'invalid_note', 'cannot_report_own_message', 'cannot_block_self', 'profile_not_found', 'unsupported_format',
   'file_too_large', 'network_error', 'unauthenticated',
   // S5.4: contact reveal and analytics.
-  'cannot_reveal_own_listing', 'lister_phone_unavailable', 'reveal_limit_reached', 'analytics_not_in_plan', 'too_many_events',
+  'cannot_reveal_own_listing', 'lister_phone_unavailable', 'contact_channel_disabled', 'reveal_limit_reached', 'analytics_not_in_plan', 'too_many_events',
+  // Contact preferences.
+  'invalid_contact_channel', 'telegram_username_required', 'telegram_username_invalid',
 ];

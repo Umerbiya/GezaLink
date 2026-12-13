@@ -191,7 +191,9 @@ describe('error contract / every client key is producible', () => {
     // only moved in S7.1). S7.1 adds `rate_limited` to the offer and viewing maps, a code the chat map already names: no change.
     // 123 → 124 in dec-8 M6: `feature_disabled` in `listing-errors.ts`, the refusal of any paid action while its release flag is off.
     // 124 → 123 in dec-8 M7: `services/contact.ts` was deleted, taking `not_high_value`, the one key no other map names.
-    expect(clientKeys.size).toBe(123);
+    // 123 → 127 with the contact preferences: `src/lib/chat-errors.ts` names contact_channel_disabled, invalid_contact_channel,
+    // telegram_username_required and telegram_username_invalid, which no other map does.
+    expect(clientKeys.size).toBe(127);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

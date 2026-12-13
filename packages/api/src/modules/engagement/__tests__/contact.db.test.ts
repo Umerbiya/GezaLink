@@ -18,7 +18,7 @@ import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harn
 import { processStatsRollupCron } from '../../../cron/stats-rollup';
 import { processBadgeRefreshCron } from '../../../cron/badge-refresh';
 import { getListingAnalytics, listMyListingStats, recordListingEvents } from '../analytics';
-import { revealPhone } from '../contact';
+import { getContactPreferences, listingContactChannels, revealPhone, setContactPreferences } from '../contact';
 import { blockUser, openConversation } from '../conversations';
 import { submitOffer } from '../offers';
 import { requestViewing } from '../viewings';
@@ -40,7 +40,7 @@ async function givePhone(w: World, who: string, phone: string | null = PHONE): P
   await w.rows(`UPDATE profiles SET phone_number = $2 WHERE id = $1::uuid`, who, phone);
 }
 
-async function revealAs(w: World, who: string, listing: string, channel?: 'phone' | 'whatsapp') {
+async function revealAs(w: World, who: string, listing: string, channel?: 'phone' | 'whatsapp' | 'telegram') {
   const actor = await w.asUser(who);
   return revealPhone(w.tx, actor, { listing_id: listing, channel });
 }
@@ -91,6 +91,84 @@ const rollup = async (w: World) => {
   return processStatsRollupCron(new Date(), { db: w.tx as never });
 };
 
+/** A lister's saved contact settings, as the lister, through the door. */
+async function chooseChannels(w: World, who: string, channels: Array<'phone' | 'whatsapp' | 'telegram'>, telegram: string | null = null) {
+  const actor = await w.asUser(who);
+  return setContactPreferences(w.tx, actor, { channels, telegram_username: telegram });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// contact preferences: which channels a lister offers
+// ---------------------------------------------------------------------------------------------------------------------
+
+d('contact preferences', () => {
+  it('the default is Call and WhatsApp, and the cached page can read the names (never a value)', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      await givePhone(w, s.lister);
+      const actor = await w.asUser(s.lister);
+      expect(await getContactPreferences(w.tx, actor)).toMatchObject({ channels: ['phone', 'whatsapp'], telegram_username: null });
+      await w.asService();
+      await w.tx.$executeRawUnsafe(`SET LOCAL ROLE anon`);
+      expect(await listingContactChannels(w.tx, s.listing)).toEqual(['phone', 'whatsapp']);
+    }));
+
+  it('a Telegram-only lister reveals the username and NO number', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      await givePhone(w, s.lister);
+      await chooseChannels(w, s.lister, ['telegram'], '@Abebe_K1');
+      const r = await revealAs(w, s.seeker, s.listing);
+      expect(r).toEqual({ phone: null, telegram_username: 'Abebe_K1', channels: ['telegram'], channel: 'telegram', reveals_left: 19 });
+      expect(await refused(w, () => revealAs(w, s.seeker, s.listing, 'phone'))).toBe('contact_channel_disabled');
+      expect(await refused(w, () => revealAs(w, s.seeker, s.listing, 'whatsapp'))).toBe('contact_channel_disabled');
+    }));
+
+  it('every channel on: the number and the username both come back, one reveal, the Telegram tap logged free', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      await givePhone(w, s.lister);
+      await chooseChannels(w, s.lister, ['telegram', 'phone', 'whatsapp'], 't.me/Abebe_K1');
+      const r = await revealAs(w, s.seeker, s.listing);
+      expect(r).toMatchObject({ phone: PHONE, telegram_username: 'Abebe_K1', channels: ['phone', 'whatsapp', 'telegram'], reveals_left: 19 });
+      const tg = await revealAs(w, s.seeker, s.listing, 'telegram');
+      expect(tg.reveals_left).toBe(19);
+      expect(await reveals(w, s.listing)).toBe(2);
+    }));
+
+  it('chat only: nothing to reveal (lister_phone_unavailable) and the page sees no channels', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      await givePhone(w, s.lister);
+      await chooseChannels(w, s.lister, []);
+      expect(await refused(w, () => revealAs(w, s.seeker, s.listing))).toBe('lister_phone_unavailable');
+      await w.asService();
+      await w.tx.$executeRawUnsafe(`SET LOCAL ROLE anon`);
+      expect(await listingContactChannels(w.tx, s.listing)).toEqual([]);
+    }));
+
+  it('refuses a Telegram choice with no username, a bad username, an unknown channel, and Call without a verified phone', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      expect(await refused(w, () => chooseChannels(w, s.lister, ['telegram']))).toBe('telegram_username_required');
+      expect(await refused(w, () => chooseChannels(w, s.lister, ['telegram'], 'abc'))).toBe('telegram_username_invalid');
+      expect(await refused(w, () => chooseChannels(w, s.lister, ['sms' as never]))).toBe('invalid_contact_channel');
+      await w.asService();
+      const unverified = await w.lister({ phone: false });
+      expect(await refused(w, () => chooseChannels(w, unverified, ['phone']))).toBe('phone_not_verified');
+      // Telegram alone needs no verified phone
+      expect(await chooseChannels(w, unverified, ['telegram'], 'abebe_k')).toMatchObject({ channels: ['telegram'], telegram_username: 'abebe_k' });
+    }));
+
+  it('staff cannot set contact preferences', () =>
+    inWorld(async (w) => {
+      await w.asService();
+      const mod = await w.profile('moderator');
+      const staff = await w.asUser(mod);
+      expect(await refused(w, () => setContactPreferences(w.tx, staff, { channels: [] }))).toBe('forbidden');
+    }));
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // the phone gate
 // ---------------------------------------------------------------------------------------------------------------------
@@ -101,12 +179,12 @@ d('revealPhone', () => {
       const s = await scene(w);
       await givePhone(w, s.lister);
       const first = await revealAs(w, s.seeker, s.listing);
-      expect(first).toEqual({ phone: PHONE, channel: 'phone', reveals_left: 19 });
+      expect(first).toEqual({ phone: PHONE, telegram_username: null, channels: ['phone', 'whatsapp'], channel: 'phone', reveals_left: 19 });
       expect(await reveals(w, s.listing)).toBe(1);
       expect(await events(w, s.listing, 'reveal')).toBe(1);
 
       const again = await revealAs(w, s.seeker, s.listing);
-      expect(again).toEqual({ phone: PHONE, channel: 'phone', reveals_left: 19 });
+      expect(again).toEqual({ phone: PHONE, telegram_username: null, channels: ['phone', 'whatsapp'], channel: 'phone', reveals_left: 19 });
       expect(await reveals(w, s.listing)).toBe(1);
 
       // the lister of the listing is the logged `lister_id`, the viewer is the seeker

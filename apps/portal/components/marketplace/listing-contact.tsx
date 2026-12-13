@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, CircleAlert, Copy, Loader2, MessageCircle, Phone, Lock } from 'lucide-react';
+import { Check, CircleAlert, Copy, Loader2, MessageCircle, Phone, Lock, Send } from 'lucide-react';
 import { revealPhoneAction } from '@Gezalink/api/modules/engagement/actions';
-import { buildTelUrl, buildWhatsappUrl, formatPhone, phoneDigits } from '@Gezalink/core-sdk/contact';
+import { buildTelUrl, buildTelegramUrl, buildWhatsappUrl, formatPhone, phoneDigits, type ContactChannel } from '@Gezalink/core-sdk/contact';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -35,12 +35,21 @@ type ContactProps = {
   title: string;
   price: string;
   purpose: string;
+  /**
+   * Which channels the lister offers (names only; the number and the username come from the reveal). `null`: unknown, offer the button and let
+   * the reveal decide. Empty: chat only, so there is nothing to reveal.
+   */
+  channels: ContactChannel[] | null;
 };
 
-export function ListingContact({ listingId, title, price, purpose }: ContactProps) {
+/** The button says "phone" while a number is on offer, "contact" when Telegram is all there is. */
+const offersNumber = (channels: ContactChannel[] | null) => channels === null || channels.includes('phone') || channels.includes('whatsapp');
+
+export function ListingContact({ listingId, title, price, purpose, channels }: ContactProps) {
   const t = useTranslations('listingContact');
   const tCommon = useTranslations('common');
-  const [enabled, setEnabled] = useState(false);
+  const [flagOn, setEnabled] = useState(false);
+  const enabled = flagOn && (channels === null || channels.length > 0);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
@@ -59,7 +68,7 @@ export function ListingContact({ listingId, title, price, purpose }: ContactProp
 
   const unit = priceUnitForPurpose(purpose);
   const purposeLabel = purpose === 'sale' ? t('forSale') : t('forRent');
-  const panel = <RevealPanel listingId={listingId} title={title} />;
+  const panel = <RevealPanel listingId={listingId} title={title} channels={channels} />;
 
   return (
     <>
@@ -157,13 +166,13 @@ function Price({
 /**
  * "Show phone" and what it turns into. The number is held in state only: it is never in the server HTML, a URL or storage.
  */
-function RevealPanel({ listingId, title }: { listingId: string; title: string }) {
+function RevealPanel({ listingId, title, channels }: { listingId: string; title: string; channels: ContactChannel[] | null }) {
   const t = useTranslations('listingContact');
   const tAll = useTranslations();
   const gated = useGatedAction();
   const signedIn = useAuthStore((s) => Boolean(s.userId));
   const [pending, start] = useTransition();
-  const [shown, setShown] = useState<{ phone: string; left: number } | null>(null);
+  const [shown, setShown] = useState<{ phone: string | null; telegram: string | null; channels: ContactChannel[]; first: ContactChannel; left: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsPhone, setNeedsPhone] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -176,24 +185,32 @@ function RevealPanel({ listingId, title }: { listingId: string; title: string })
         setProblem(null);
         setNeedsPhone(false);
         start(async () => {
-          const res = await revealPhoneAction({ listing_id: listingId, channel: 'phone' });
+          const res = await revealPhoneAction({ listing_id: listingId });
           if (res.error || !res.data) {
             if (res.error?.message === 'phone_not_verified') return setNeedsPhone(true);
             return setProblem(say(chatErrorKey(res.error)));
           }
-          setShown({ phone: res.data.phone, left: res.data.reveals_left });
+          setShown({
+            phone: res.data.phone,
+            telegram: res.data.telegram_username,
+            channels: res.data.channels,
+            first: res.data.channel,
+            left: res.data.reveals_left,
+          });
         });
       },
       { reason: t('signInShowPhone') },
     );
 
-  // The same number on another channel: logged (free), and the person is already on their way to WhatsApp, so a failure here is silent.
-  const logWhatsapp = () => {
-    void revealPhoneAction({ listing_id: listingId, channel: 'whatsapp' }).catch(() => {});
+  // The same reveal on another channel: logged (free), and the person is already on their way to the app, so a failure here is silent.
+  // The channel the reveal itself logged (the lister's first) is not logged twice.
+  const logChannel = (channel: ContactChannel) => {
+    if (!shown || channel === shown.first) return;
+    void revealPhoneAction({ listing_id: listingId, channel }).catch(() => {});
   };
 
   const copy = async () => {
-    if (!shown) return;
+    if (!shown?.phone) return;
     try {
       await navigator.clipboard.writeText(`+${phoneDigits(shown.phone) ?? shown.phone.replace(/[^0-9]/g, '')}`);
       setCopied(true);
@@ -204,18 +221,25 @@ function RevealPanel({ listingId, title }: { listingId: string; title: string })
   };
 
   if (shown) {
-    const tel = buildTelUrl(shown.phone);
-    const wa = buildWhatsappUrl(shown.phone, title, typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : null);
+    const has = (c: ContactChannel) => shown.channels.includes(c);
+    const tel = shown.phone && has('phone') ? buildTelUrl(shown.phone) : null;
+    const wa =
+      shown.phone && has('whatsapp')
+        ? buildWhatsappUrl(shown.phone, title, typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : null)
+        : null;
+    const tg = shown.telegram && has('telegram') ? buildTelegramUrl(shown.telegram) : null;
     return (
       <div className="space-y-3">
         <p role="status" className="sr-only">{t('phoneShownAnnounce')}</p>
-        <div>
-          <p className="text-xs text-muted-foreground">{t('phoneLabel')}</p>
-          <p className="text-xl font-bold tabular-nums" dir="ltr">{formatPhone(shown.phone)}</p>
-        </div>
+        {shown.phone ? (
+          <div>
+            <p className="text-xs text-muted-foreground">{t('phoneLabel')}</p>
+            <p className="text-xl font-bold tabular-nums" dir="ltr">{formatPhone(shown.phone)}</p>
+          </div>
+        ) : null}
         <div className="flex flex-col gap-2">
           {tel ? (
-            <a href={tel} className={cn(buttonVariants({ size: 'touch', shape: 'pill' }), 'w-full')}>
+            <a href={tel} onClick={() => logChannel('phone')} className={cn(buttonVariants({ size: 'touch', shape: 'pill' }), 'w-full')}>
               <Phone aria-hidden /> {t('call')}
             </a>
           ) : null}
@@ -224,15 +248,28 @@ function RevealPanel({ listingId, title }: { listingId: string; title: string })
               href={wa}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={logWhatsapp}
+              onClick={() => logChannel('whatsapp')}
               className={cn(buttonVariants({ variant: 'whatsapp', size: 'touch', shape: 'pill' }), 'w-full')}
             >
               <MessageCircle aria-hidden /> {t('whatsapp')}
             </a>
           ) : null}
-          <Button type="button" variant="outline" size="touch" shape="pill" className="w-full" onClick={copy}>
-            {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t('copied') : t('copy')}
-          </Button>
+          {tg ? (
+            <a
+              href={tg}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => logChannel('telegram')}
+              className={cn(buttonVariants({ variant: 'outline', size: 'touch', shape: 'pill' }), 'w-full')}
+            >
+              <Send aria-hidden /> {t('telegram')}
+            </a>
+          ) : null}
+          {shown.phone ? (
+            <Button type="button" variant="outline" size="touch" shape="pill" className="w-full" onClick={copy}>
+              {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t('copied') : t('copy')}
+            </Button>
+          ) : null}
         </div>
         {shown.left <= 5 ? <p className="text-xs text-muted-foreground">{t('revealsLeft', { count: shown.left })}</p> : null}
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -263,7 +300,11 @@ function RevealPanel({ listingId, title }: { listingId: string; title: string })
       ) : null}
       <Button type="button" size="touch" shape="pill" className="w-full" disabled={pending} onClick={reveal}>
         {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Phone aria-hidden />}{' '}
-        {pending ? t('revealing') : signedIn ? t('showPhone') : t('signInShowPhone')}
+        {pending
+          ? t('revealing')
+          : signedIn
+            ? t(offersNumber(channels) ? 'showPhone' : 'showContact')
+            : t(offersNumber(channels) ? 'signInShowPhone' : 'signInShowContact')}
       </Button>
       <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
         <Lock className="size-3 shrink-0" aria-hidden /> {t('revealNote')}

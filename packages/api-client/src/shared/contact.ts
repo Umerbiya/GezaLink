@@ -13,7 +13,7 @@ export const LISTING_EVENT_LIMITS = {
   flushIntervalMs: 5_000,
 } as const;
 
-export type ContactChannel = 'phone' | 'whatsapp';
+export type ContactChannel = 'phone' | 'whatsapp' | 'telegram';
 export type ListingEventSource = 'organic' | 'premium' | 'featured';
 /** What a client may report. The server writes every other kind itself. */
 export type ClientListingEventKind = 'impression' | 'view';
@@ -73,6 +73,22 @@ export function buildWhatsappMessage(title: string, url?: string | null): string
 export function buildWhatsappUrl(phone: string, title: string, url?: string | null): string | null {
   const d = phoneDigits(phone);
   return d ? `https://wa.me/${d}?text=${encodeURIComponent(buildWhatsappMessage(title, url))}` : null;
+}
+
+export const CONTACT_CHANNELS = ['phone', 'whatsapp', 'telegram'] as const;
+
+/** A Telegram username as typed: `@name`, `t.me/name` or `https://t.me/name` all become `name`. Returns `null` for something that is not one. */
+export function normalizeTelegramUsername(input: string): string | null {
+  const u = String(input ?? '')
+    .trim()
+    .replace(/^(https?:\/\/)?(t\.me\/|telegram\.me\/)?@?/i, '');
+  return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(u) ? u : null;
+}
+
+/** `https://t.me/<username>`, or `null`. It opens the Telegram app when it is installed and the web client otherwise. */
+export function buildTelegramUrl(username: string): string | null {
+  const u = normalizeTelegramUsername(username);
+  return u ? `https://t.me/${u}` : null;
 }
 
 /** What the number looks like on screen: `+251 911 22 33 44`. A number that does not parse is shown as it is. */

@@ -18,6 +18,7 @@ import {
   Info,
   LogOut,
   Moon,
+  Phone,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -208,6 +209,12 @@ export default function AccountScreen() {
       label: t('account.notificationSettings'),
       hint: t('account.notificationSettingsHint'),
       onPress: () => router.push('/notification-settings'),
+    },
+    {
+      icon: Phone,
+      label: t('contactPrefs.entry'),
+      hint: t('contactPrefs.entryHint'),
+      onPress: () => router.push('/contact-settings'),
     },
     {
       icon: CircleHelp,

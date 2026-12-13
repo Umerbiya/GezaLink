@@ -7,6 +7,8 @@ import {
   buildTelUrl,
   buildWhatsappUrl,
   buildWhatsappMessage,
+  buildTelegramUrl,
+  normalizeTelegramUsername,
   formatPhone,
   contactsOf,
   percentOf,
@@ -18,6 +20,7 @@ const fixture = JSON.parse(readFileSync(join(__dirname, '../__fixtures__/contact
   phones: Array<{ input: string; digits: string | null; tel: string | null; formatted: string }>;
   whatsapp: Array<{ phone: string; title: string; url: string | null; message: string; link: string | null }>;
   verdicts: Array<{ mine: number; median: number; verdict: string }>;
+  telegram: Array<{ input: string; username: string | null; url: string | null }>;
 };
 
 describe('contact links (spec engagement §4)', () => {
@@ -35,6 +38,13 @@ describe('contact links (spec engagement §4)', () => {
     expect(m).toContain('Hello, I am interested in your listing "Bole flat"');
     expect(m).toMatch(/[ሀ-፿]/);
     expect(m.match(/"Bole flat"/g)).toHaveLength(2);
+  });
+});
+
+describe('telegram links', () => {
+  it.each(fixture.telegram.map((c) => [JSON.stringify(c.input), c] as const))('username %s', (_n, c) => {
+    expect(normalizeTelegramUsername(c.input)).toBe(c.username);
+    expect(buildTelegramUrl(c.input)).toBe(c.url);
   });
 });
 

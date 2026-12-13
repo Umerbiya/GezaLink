@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 58 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5)), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(58);
+  it('has the 59 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences`), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(59);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -170,6 +170,10 @@ const CASES: Record<Action, Case> = {
   'viewing.decline': LISTER_OWN,
   'viewing.reschedule': LISTER_OWN,
   'contact.reveal_phone': SEEKER_ONLY,
+  'contact.preferences': {
+    allow: { who: 'a user, for their own contact preferences', actor: U, resource: { ownerId: ME } },
+    deny: { who: 'a moderator (staff cannot list)', actor: M, resource: { ownerId: ME } },
+  },
 
   'order.create': { allow: { who: 'a user', actor: U }, deny: staffOn(F) },
   'order.cancel': { allow: { who: 'the buyer', actor: U, resource: { ownerId: ME } }, deny: { who: 'another user', actor: U, resource: { ownerId: OTHER } } },

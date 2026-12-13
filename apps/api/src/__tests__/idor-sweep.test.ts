@@ -53,6 +53,7 @@ const NOT_OWNED: ReadonlySet<ContractName> = new Set<ContractName>([
   'engagement.submitOffer', // a seeker offers on someone else's public listing
   'engagement.requestViewing',
   'engagement.revealPhone',
+  'engagement.getListingContactChannels', // names of the channels a live listing's lister offers
   'engagement.blockUser', // the id is the person blocked
   'engagement.unblockUser',
   'identity.getListingLister', // the public lister card
