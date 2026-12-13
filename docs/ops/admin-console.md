@@ -37,3 +37,7 @@ Six groups: Billing and boosts, Moderation, Offers, Rate limits, Badges, Company
 - Other servers read the new values within a minute.
 
 Your own name, phone and password are on `/admin/settings/account`, open to every staff role from the header menu.
+
+## Alerting: notification delivery (R2.2)
+
+The `notifications` cron (lock 1001, SMS delivery monitoring) re-sends only failed SMS rows that carry a body and are not `auth_*` templates; sign-in codes are never re-sent. When rows exhaust their retries it raises **one** summary per run, by email to the admins and to Sentry only (counts by channel and template and the oldest failure; no phone or email of the recipient), at most once per 6 hours per API process. Its result reports `otp_failed_last_hour`: a rising number means the SMS provider is down.

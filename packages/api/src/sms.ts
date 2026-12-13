@@ -146,7 +146,10 @@ async function logAuthOtpDelivery(opts: {
         status: opts.status,
         recipient: opts.recipient,
         template: 'auth_otp',
-        payload: { provider: opts.provider, segments: opts.segments },
+        // A sign-in code is time-limited and the row holds no body: it is never re-sent. `retry_count` at the cap and
+        // `alert_sent` keep the retry cron (and its alert) away from it; `retryable: false` says so for readers.
+        payload: { provider: opts.provider, segments: opts.segments, retryable: false },
+        ...(opts.status === 'failed' ? { retry_count: 3, alert_sent: true } : {}),
         sent_at: opts.status === 'sent' ? now : null,
         failed_at: opts.status === 'failed' ? now : null,
         failure_reason: opts.failureReason ?? null,

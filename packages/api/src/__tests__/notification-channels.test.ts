@@ -41,19 +41,4 @@ describe('channels that tell the truth (P4.2)', () => {
     await expect(sendViaChannel('telegram', '123', 'hi')).rejects.toThrow('channel_not_configured');
     await expect(sendViaChannel('whatsapp', '+2519', 'hi')).rejects.toThrow('channel_not_configured');
   });
-
-  it('exhausted SMS retries alert the super admin by email and SMS', async () => {
-    h.findMany.mockResolvedValue([
-      { id: 'l1', channel: 'sms', recipient: '+251911222333', template: 'renewal_reminder', payload: { body: 'x' }, retry_count: 2 },
-    ]);
-    const out = await processNotificationRetries();
-    expect(out).toEqual({ retried: 0, alerted: 1 });
-    expect(h.sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'root@example.com', subject: expect.stringContaining('notification') }),
-    );
-    const failedUpdate = h.update.mock.calls[0]![0].data;
-    expect(failedUpdate.alert_sent).toBe(true);
-    expect(failedUpdate.failure_reason).toBe('gateway down');
-    expect(h.alert).toHaveBeenCalled();
-  });
 });

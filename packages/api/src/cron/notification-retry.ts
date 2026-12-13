@@ -18,6 +18,10 @@ import { maybeErrorMessage } from '../errors';
 // not two drifting ones — keep the dependency one-way, this file must never
 // import `../notifications.ts`.
 //
+// Purpose today: SMS delivery monitoring. Telegram and WhatsApp have no producer (nothing writes
+// their rows), so in practice this re-sends only failed SMS notices that carry a body, and reports
+// OTP delivery health. Lock id 1001 is unchanged.
+//
 // Schedule: every 15 minutes, alongside showing-reminder/sla-breach.
 // ============================================================================
 
@@ -67,72 +71,120 @@ export async function sendViaChannel(
   }
 }
 
-/**
- * Tell every admin a notification has exhausted its retries, by SMS and
- * email (both real channels). Returns how many sends succeeded; when none did,
- * the caller still has Sentry.
- */
-export async function alertSuperAdmins(subject: string, text: string): Promise<number> {
-  const superAdmins = await prisma.profile.findMany({
-    where: { role: 'admin', status: 'active', deleted_at: null },
-    select: { phone_number: true, email: true },
-  });
+export const MAX_RETRIES = 3;
 
-  const sends: Array<Promise<unknown>> = [];
-  for (const sa of superAdmins) {
-    if (sa.phone_number) sends.push(sendSms(sa.phone_number, text));
-    if (sa.email) sends.push(sendEmail({ to: sa.email, subject, text }));
+/** Templates that are never re-sent: a sign-in code is time-limited, and its row holds no body. */
+export const NEVER_RETRY = new Set(['auth_otp']);
+export const NEVER_RETRY_PREFIX = 'auth_';
+
+export function isNeverRetry(template: string): boolean {
+  return NEVER_RETRY.has(template) || template.startsWith(NEVER_RETRY_PREFIX);
+}
+
+/** One exhausted-retries summary per this many ms (same cadence as apps/scheduler/src/alerts.ts). */
+export const SUMMARY_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+// Rate-limit state for the summary. In memory per process, like the scheduler's alert state: a restart may
+// repeat one summary, which is acceptable; `cron_runs` has no result column and this phase adds no schema.
+let lastSummaryAt = 0;
+/** Test hook. */
+export function resetRetrySummaryState(): void {
+  lastSummaryAt = 0;
+}
+
+export type ExhaustedRow = { channel: string; template: string; at: Date };
+
+/** Counts only: by channel and template, and the oldest failure. Never a recipient, a phone or an email. */
+export function buildFailureSummary(rows: ExhaustedRow[]): { subject: string; text: string; counts: Record<string, number> } {
+  const counts: Record<string, number> = {};
+  let oldest = rows[0]!.at;
+  for (const r of rows) {
+    const k = `${r.channel}/${r.template}`;
+    counts[k] = (counts[k] ?? 0) + 1;
+    if (r.at < oldest) oldest = r.at;
   }
-  const results = await Promise.allSettled(sends);
-  return results.filter((r) => r.status === 'fulfilled').length;
+  const lines = Object.entries(counts)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, n]) => `- ${k}: ${n}`);
+  const text =
+    `Gezalink: ${rows.length} notification(s) failed after ${MAX_RETRIES} retries in the last run.\n` +
+    `${lines.join('\n')}\n` +
+    `Oldest failure: ${oldest.toISOString()}\n` +
+    `Check the SMS provider and notification_logs.`;
+  return { subject: 'Gezalink: notification delivery failed', text, counts };
+}
+
+async function sendFailureSummary(rows: ExhaustedRow[], now: number): Promise<boolean> {
+  if (now - lastSummaryAt < SUMMARY_MIN_INTERVAL_MS) return false;
+  lastSummaryAt = now;
+  const { subject, text, counts } = buildFailureSummary(rows);
+  // Sentry carries counts only (no recipient), so dashboards do not depend on the email going out.
+  reportAlert('Notification delivery failed after max retries', {
+    area: 'notifications',
+    action: 'processNotificationRetries',
+    exhausted: rows.length,
+    counts: JSON.stringify(counts),
+  });
+  try {
+    const admins = await prisma.profile.findMany({
+      where: { role: 'admin', status: 'active', deleted_at: null },
+      select: { email: true },
+    });
+    await Promise.allSettled(admins.filter((a) => a.email).map((a) => sendEmail({ to: a.email!, subject, text })));
+  } catch {
+    /* Sentry already has it */
+  }
+  return true;
 }
 
 // ── Retry worker ─────────────────────────────────────────────────────────
-// Finds failed NotificationLog rows with retry_count < 3 and re-fires them.
-// After 3 consecutive failures → sets alert_sent=true and alerts every Super
-// Admin by SMS and email.
+// Re-sends failed SMS rows that carry a body (never an auth_* template). After MAX_RETRIES failures a row
+// is marked alert_sent; the run then raises ONE aggregated summary (email + Sentry, counts only).
 
 export async function processNotificationRetries(): Promise<{
   retried: number;
   alerted: number;
+  summary_sent: boolean;
+  otp_failed_last_hour: number;
 }> {
-  const MAX_RETRIES = 3;
-
   const failedLogs = await prisma.notificationLog.findMany({
     where: {
       status: 'failed',
-      // The channels this cron can re-send from a log row. A failed in-app, push or email delivery is retried by its job (`notifications.send`
-      // reuses the same log row), so it is not this cron's to retry or to alert on.
+      // The channels this cron can re-send from a log row. A failed in-app, push or email delivery is retried by its job.
       channel: { in: ['sms', 'telegram', 'whatsapp'] },
       retry_count: { lt: MAX_RETRIES },
       alert_sent: false,
-    } as any,
+      NOT: { template: { startsWith: NEVER_RETRY_PREFIX } },
+    },
     take: 50,
   });
 
   let retried = 0;
-  let alerted = 0;
+  const exhaustedRows: ExhaustedRow[] = [];
 
   for (const log of failedLogs) {
-    const payload = log.payload as any;
-    const body: string = payload?.body ?? `Retry: template ${log.template}`;
+    const payload = log.payload as { body?: unknown; retryable?: boolean } | null;
+    const body: unknown = payload?.body;
+    // Never an auth code (even if a body were present), never a row with nothing to re-send.
+    if (isNeverRetry(log.template) || payload?.retryable === false) continue;
+    if (typeof body !== 'string' || body.length === 0) {
+      // Take it out of the queue so it cannot fill the 50-row window, without alerting.
+      await prisma.notificationLog
+        .update({ where: { id: log.id }, data: { retry_count: MAX_RETRIES, alert_sent: true } })
+        .catch(() => {});
+      continue;
+    }
 
     try {
       const { messageId: msgId } = await sendViaChannel(log.channel, log.recipient, body);
 
       await prisma.notificationLog.update({
         where: { id: log.id },
-        data: {
-          status: 'sent',
-          sent_at: new Date(),
-          provider_message_id: msgId,
-          failure_reason: null,
-        },
+        data: { status: 'sent', sent_at: new Date(), provider_message_id: msgId, failure_reason: null },
       });
-
       retried++;
     } catch (err: unknown) {
-      const newCount = (log as any).retry_count + 1;
+      const newCount = (log).retry_count + 1;
       const exhausted = newCount >= MAX_RETRIES;
 
       await prisma.notificationLog.update({
@@ -142,42 +194,20 @@ export async function processNotificationRetries(): Promise<{
           failed_at: new Date(),
           retry_count: newCount,
           alert_sent: exhausted,
-        } as any,
+        },
       });
 
-      if (exhausted) {
-        const alertText =
-          `⚠️ Gezalink Notification Failure Alert\n` +
-          `Template: ${log.template}\n` +
-          `Channel: ${log.channel}\n` +
-          `Recipient: ${log.recipient}\n` +
-          `Attempts: ${newCount}/${MAX_RETRIES}\n` +
-          `Reason: ${maybeErrorMessage(err) ?? 'Unknown'}\n` +
-          `Log ID: ${log.id}\n` +
-          `Please investigate immediately.`;
-
-        const delivered = await alertSuperAdmins('Gezalink: notification delivery failed', alertText).catch(
-          () => 0,
-        );
-
-        // §6.3 — surface retry-exhaustion to Sentry too (the SMS/email fan-out can
-        // itself fail, and dashboards/alert rules shouldn't depend on it).
-        reportAlert('Notification delivery failed after max retries', {
-          area: 'notifications',
-          action: 'processNotificationRetries',
-          log_id: log.id,
-          template: log.template,
-          channel: log.channel,
-          recipient: log.recipient, // scrubbed by reportAlert
-          attempts: newCount,
-          reason: maybeErrorMessage(err) ?? 'Unknown',
-          admins_alerted: delivered,
-        });
-
-        alerted++;
-      }
+      if (exhausted) exhaustedRows.push({ channel: log.channel, template: log.template, at: (log).failed_at ?? new Date() });
     }
   }
 
-  return { retried, alerted };
+  let summary_sent = false;
+  if (exhaustedRows.length > 0) summary_sent = await sendFailureSummary(exhaustedRows, Date.now());
+
+  // OTP delivery health: the health route can alert on a threshold, so a provider outage shows without per-user messages.
+  const otp_failed_last_hour = await prisma.notificationLog
+    .count({ where: { template: 'auth_otp', status: 'failed', failed_at: { gte: new Date(Date.now() - 60 * 60 * 1000) } } })
+    .catch(() => 0);
+
+  return { retried, alerted: exhaustedRows.length, summary_sent, otp_failed_last_hour };
 }

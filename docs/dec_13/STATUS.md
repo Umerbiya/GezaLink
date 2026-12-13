@@ -28,7 +28,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R2.2 Stop the OTP retry storm
+- R2.2 Stop the OTP retry storm (in progress)
 - R2.3 Enforce upload sizes on the server (needs DEC-10)
 - R2.4 Account status on every member write
 - R2.6 Non-root containers and dependency automation
@@ -71,7 +71,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
 | R2.1 | Email: no recipient override in production, and real tests | build | ✅ Done | R1.3 ✅ |  | AUD-010, AUD-028 | 2026-12-13 | `2d324c2` `e860c4e` |
-| R2.2 | Stop the OTP retry storm | build | ⬜ Not started | R1.3 ✅ |  | AUD-031 |  |  |
+| R2.2 | Stop the OTP retry storm | build | 🟡 In progress | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` |
 | R2.3 | Enforce upload sizes on the server | build | ⬜ Not started | R1.3 ✅ | DEC-10 | AUD-030 |  |  |
 | R2.4 | Account status on every member write | build | ⬜ Not started | R1.3 ✅ |  | AUD-011, AUD-024 |  |  |
 | R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-8 | AUD-006 |  |  |

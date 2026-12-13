@@ -16,3 +16,10 @@ One `## R<stage>.<n>` heading per phase. Record each decision answer (DEC-n), an
 - **Test runner:** `packages/database` had none. The unit test uses `node:test` through `tsx --test` (no new dependency, no lockfile change) behind a new `test` script, so `pnpm test` (turbo) now runs it.
 - **Query-string overrides:** a `?host=`, `?hostaddr=` or `?port=` parameter overrides the URL in node-postgres, so each counts as part of the target (not in the plan).
 - **Not covered:** `prisma migrate reset` / `db push` run as `pnpm exec prisma ...` bypass the scripts. Closing that would need a check inside `prisma.config.ts`, which `migrate deploy` also loads; not attempted.
+
+## R2.2
+
+- Summary rate limit is in memory per `apps/api` process (like `apps/scheduler/src/alerts.ts`), not read back from `cron_runs`: that table has no result column and the phase adds no schema. A restart or a second replica may repeat one summary.
+- The cron still has no producer for telegram/whatsapp; its header now says "SMS delivery monitoring". Lock id 1001 kept.
+- Bodiless rows are marked exhausted (`alert_sent`, `retry_count` at the cap) without an alert, so they cannot fill the 50-row window. `alertSuperAdmins` was removed (no other caller). The old exhausted-alert test in `notification-channels.test.ts` moved to the new `notification-retry.test.ts`.
+- Added `docs/ops/admin-console.md` alerting note and `payload.retryable=false` on OTP failure rows.

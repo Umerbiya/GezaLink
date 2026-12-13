@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..');
 
-const AS_ANY = 10;
+const AS_ANY = 6;
 const CATCH_ANY = 0;
 
 function sources(dir: string): string[] {
