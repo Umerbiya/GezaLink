@@ -85,6 +85,20 @@ export function loadEnv(): Env {
           .join('\n')}`,
       );
     }
+    if (process.env.EMAIL_DEV_RECIPIENT_OVERRIDE?.trim()) {
+      throw new Error(
+        '[api] refusing to start. EMAIL_DEV_RECIPIENT_OVERRIDE is set in production: it would send every email ' +
+          '(sign-in codes included) to that one address. Unset it. Staging uses a provider sandbox or EMAIL_ENABLED=false.',
+      );
+    }
+    // Same reading as email/config.ts `flag()`: any non-empty value that is not 1/true/yes/on is off.
+    const emailFlag = process.env.EMAIL_ENABLED?.trim().toLowerCase();
+    if (emailFlag && !['1', 'true', 'yes', 'on'].includes(emailFlag)) {
+      console.error(
+        '[api] ERROR: EMAIL_ENABLED=false in production. No email is sent, so the staff roles (emailed sign-in code) ' +
+          'and every password reset cannot work.',
+      );
+    }
     if (!process.env.DIRECT_URL) {
       console.warn(
         '[api] WARNING: DIRECT_URL is unset, so GET /v1/events (realtime SSE) will 503 on ' +

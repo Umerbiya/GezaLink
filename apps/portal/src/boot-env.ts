@@ -16,6 +16,20 @@ export function assertPortalEnv(env: NodeJS.ProcessEnv = process.env): void {
       'rate limiting and the staff login lockout run on it; without it they silently do nothing',
     ]);
   }
+  if (env.EMAIL_DEV_RECIPIENT_OVERRIDE?.trim()) {
+    throw new Error(
+      '[portal] refusing to start. EMAIL_DEV_RECIPIENT_OVERRIDE is set in production: it would send every email ' +
+        '(sign-in codes included) to that one address. Unset it. Staging uses a provider sandbox or EMAIL_ENABLED=false.',
+    );
+  }
+  // Same reading as email/config.ts `flag()`: any non-empty value that is not 1/true/yes/on is off.
+  const emailFlag = env.EMAIL_ENABLED?.trim().toLowerCase();
+  if (emailFlag && !['1', 'true', 'yes', 'on'].includes(emailFlag)) {
+    console.error(
+      '[portal] ERROR: EMAIL_ENABLED=false in production. No email is sent, so the staff roles (emailed sign-in code) ' +
+        'and every password reset cannot work.',
+    );
+  }
   if (missing.length > 0) {
     throw new Error(
       `[portal] refusing to start. Missing required environment:\n${missing

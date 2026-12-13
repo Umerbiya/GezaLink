@@ -31,8 +31,12 @@ function flag(name: string, fallback: boolean): boolean {
 /** `EMAIL_ENABLED=false` turns delivery off everywhere (messages are logged as skipped). Default on. */
 export const emailEnabled = (): boolean => flag('EMAIL_ENABLED', true);
 
-/** Dev/test safety net: when set, EVERY message is delivered to this address instead of its real recipient. */
-export const devRecipientOverride = (): string | null => envValue('EMAIL_DEV_RECIPIENT_OVERRIDE');
+/**
+ * Dev/test safety net: when set, EVERY message is delivered to this address instead of its real recipient.
+ * Always null in production (AUD-010): a stray variable must never reroute real sign-in codes. The apps also
+ * refuse to boot in production when the variable is set (`apps/api/src/env.ts`, `apps/portal/src/boot-env.ts`).
+ */
+export const devRecipientOverride = (): string | null => (isProduction() ? null : envValue('EMAIL_DEV_RECIPIENT_OVERRIDE'));
 
 /** Print a preview (including links and codes) when nothing can be delivered. Never in production. */
 export const devPreviewEnabled = (): boolean => !isProduction() && flag('EMAIL_DEV_PREVIEW', true);
