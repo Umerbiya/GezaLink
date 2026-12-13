@@ -5,21 +5,20 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 1/37 (3%)
+**Phases:** `██░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 2/37 (5%)
 
-**Findings closed:** `█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 1/35 (3%).
+**Findings closed:** `██░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 2/35 (6%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
-| High | `░░░░░░░░░░` 0/8 | 8 |
+| High | `█░░░░░░░░░` 1/8 | 7 |
 | Medium | `░░░░░░░░░░` 0/16 | 16 |
 | Low | `░░░░░░░░░░` 0/9 | 9 |
 
 **Open Critical and High findings:**
 
 - `AUD-001` (Critical) v2 Stages 3–7 never deployed or rehearsed; no staging; 24 migrations in one window: R5.1, R5.2, R5.3, R5.6
-- `AUD-003` (High) `prisma.config.ts` loads the production `.env`; `pnpm db:migrate` = `migrate dev`: R1.2
 - `AUD-004` (High) Self-deletion is a partial soft delete: matrix paths refuse it, but sign-in, sessions, legacy paths, listings, subscription and email are untouched: R3.1
 - `AUD-005` (High) No account deletion in the mobile app: R3.2, R6.2
 - `AUD-006` (High) Profile email changeable without verification; notices and digests follow it; possible sign-up breakage: R2.5
@@ -30,14 +29,13 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R1.2 Guard the Prisma CLI against production
 - R1.3 CI green: sweep pins and the registry allow-list (needs DEC-7)
 - R1.4 Migration order cannot regress
 - R6.5 Launch content sign-off (needs DEC-6)
 
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
-| 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `███░░░░░░░` 25% | 1/4 | ⬜ |
+| 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `█████░░░░░` 50% | 2/4 | ⬜ |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
@@ -51,7 +49,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
 | R1.1 | Push the branch and land the contact-preferences work | ops | ✅ Done | none | DEC-3 | AUD-002, AUD-020 | 2026-12-13 | `a58bd0a` `7d0389c` |
-| R1.2 | Guard the Prisma CLI against production | tooling | ⬜ Not started | none |  | AUD-003 |  |  |
+| R1.2 | Guard the Prisma CLI against production | tooling | ✅ Done | none |  | AUD-003 | 2026-12-13 | `c64d586` `dcdb37c` |
 | R1.3 | CI green: sweep pins and the registry allow-list | tooling | ⬜ Not started | R1.1 ✅ | DEC-7 | AUD-009 |  |  |
 | R1.4 | Migration order cannot regress | tooling | ⬜ Not started | none |  | AUD-020 |  |  |
 | Gate | Stage 1 exit gate | | ⬜ Not passed | | | |  | |
@@ -93,7 +91,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R5.1 | Staging environment | ops | ⬜ Not started (waits for R1.2, R1.3) | R1.1 ✅, R1.2, R1.3 | DEC-4 | AUD-001 |  |  |
+| R5.1 | Staging environment | ops | ⬜ Not started (waits for R1.3) | R1.1 ✅, R1.2 ✅, R1.3 | DEC-4 | AUD-001 |  |  |
 | R5.2 | Rehearse the migration window on an anonymized production dump | ops | ⬜ Not started (waits for R5.1) | R5.1 | DEC-4 | AUD-001 |  |  |
 | R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-001, AUD-019 |  |  |
 | R5.4 | Load test and replica sizing | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-015 |  |  |
