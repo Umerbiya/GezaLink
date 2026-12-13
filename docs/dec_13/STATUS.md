@@ -5,7 +5,7 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `██░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 3/37 (8%)
+**Phases:** `███░░░░░░░░░░░░░░░░░░░░░░░░░░░` 4/37 (11%)
 
 **Findings closed:** `███░░░░░░░░░░░░░░░░░░░░░░░░░░░` 3/35 (9%).
 
@@ -28,7 +28,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R1.4 Migration order cannot regress (in progress)
 - R2.1 Email: no recipient override in production, and real tests
 - R2.2 Stop the OTP retry storm
 - R2.3 Enforce upload sizes on the server (needs DEC-10)
@@ -49,7 +48,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
-| 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `████████░░` 75% | 3/4 | ⬜ |
+| 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
@@ -65,7 +64,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R1.1 | Push the branch and land the contact-preferences work | ops | ✅ Done | none | DEC-3 | AUD-002, AUD-020 | 2026-12-13 | `a58bd0a` `7d0389c` |
 | R1.2 | Guard the Prisma CLI against production | tooling | ✅ Done | none |  | AUD-003 | 2026-12-13 | `c64d586` `dcdb37c` |
 | R1.3 | CI green: sweep pins and the registry allow-list | tooling | ✅ Done | R1.1 ✅ | DEC-7 | AUD-009 | 2026-12-13 | `55bf143` |
-| R1.4 | Migration order cannot regress | tooling | 🟡 In progress | none |  | AUD-020 | 2026-12-13 | `f3b8476` |
+| R1.4 | Migration order cannot regress | tooling | ✅ Done | none |  | AUD-020 | 2026-12-13 | `f3b8476` `3c39d8a` |
 | Gate | Stage 1 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 2: Security and privacy defects
