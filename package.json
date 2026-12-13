@@ -24,6 +24,7 @@
     "start:scheduler": "turbo run start --filter=@Gezalink/scheduler",
     "v2:status": "node --import tsx scripts/v2-status.ts",
     "dec8:status": "node --import tsx scripts/dec8-status.ts",
+    "dec13:status": "node --import tsx scripts/dec13-status.ts",
     "generate:api": "pnpm --filter @Gezalink/api-server generate:signatures && pnpm --filter @Gezalink/api-server generate:client && pnpm --filter @Gezalink/api-server generate:contracts && pnpm --filter @Gezalink/api-server generate:openapi"
   },
   "engines": {
