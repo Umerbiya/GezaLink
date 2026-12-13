@@ -5,14 +5,14 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `██████░░░░░░░░░░░░░░░░░░░░░░░░` 8/37 (22%)
+**Phases:** `███████░░░░░░░░░░░░░░░░░░░░░░░` 9/37 (24%)
 
-**Findings closed:** `███████░░░░░░░░░░░░░░░░░░░░░░░` 8/35 (23%).
+**Findings closed:** `████████░░░░░░░░░░░░░░░░░░░░░░` 9/35 (26%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
-| High | `████░░░░░░` 3/8 | 5 |
+| High | `█████░░░░░` 4/8 | 4 |
 | Medium | `██░░░░░░░░` 3/16 | 13 |
 | Low | `█░░░░░░░░░` 1/9 | 8 |
 
@@ -21,13 +21,11 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 - `AUD-001` (Critical) v2 Stages 3–7 never deployed or rehearsed; no staging; 24 migrations in one window: R5.1, R5.2, R5.3, R5.6
 - `AUD-004` (High) Self-deletion is a partial soft delete: matrix paths refuse it, but sign-in, sessions, legacy paths, listings, subscription and email are untouched: R3.1
 - `AUD-005` (High) No account deletion in the mobile app: R3.2, R6.2
-- `AUD-006` (High) Profile email changeable without verification; notices and digests follow it; possible sign-up breakage: R2.5
 - `AUD-007` (High) Minor edits to live listings skip `text_policy`: R3.4
 - `AUD-008` (High) Photo replacement on live listings never re-reviewed: R3.5
 
 **Ready to start** (every dependency done):
 
-- R2.5 Verified email change, and a profile for every sign-up (in progress) (needs DEC-8)
 - R2.6 Non-root containers and dependency automation
 - R3.1 Account deletion: the SQL door, the service and the web flow (needs DEC-1)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
@@ -46,7 +44,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `███████░░░` 67% | 4/6 | ⬜ |
+| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `████████░░` 83% | 5/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -72,7 +70,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R2.2 | Stop the OTP retry storm | build | ✅ Done | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` `fc8f95c` |
 | R2.3 | Enforce upload sizes on the server | build | ✅ Done | R1.3 ✅ | DEC-10 | AUD-030 | 2026-12-13 | `a18d3ea` `0bf3223` |
 | R2.4 | Account status on every member write | build | ✅ Done | R1.3 ✅ |  | AUD-011, AUD-024 | 2026-12-13 | `e9094fd` `9658fd4` |
-| R2.5 | Verified email change, and a profile for every sign-up | build | 🟡 In progress | R2.4 ✅ | DEC-8 | AUD-006 | 2026-12-13 | `b8923df` |
+| R2.5 | Verified email change, and a profile for every sign-up | build | ✅ Done | R2.4 ✅ | DEC-8 | AUD-006 | 2026-12-13 | `b8923df` `3472af3` |
 | R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-033 |  |  |
 | Gate | Stage 2 exit gate | | ⬜ Not passed | | | |  | |
 
