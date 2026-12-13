@@ -23,3 +23,7 @@ One `## R<stage>.<n>` heading per phase. Record each decision answer (DEC-n), an
 - The cron still has no producer for telegram/whatsapp; its header now says "SMS delivery monitoring". Lock id 1001 kept.
 - Bodiless rows are marked exhausted (`alert_sent`, `retry_count` at the cap) without an alert, so they cannot fill the 50-row window. `alertSuperAdmins` was removed (no other caller). The old exhausted-alert test in `notification-channels.test.ts` moved to the new `notification-retry.test.ts`.
 - Added `docs/ops/admin-console.md` alerting note and `payload.retryable=false` on OTP failure rows.
+
+## R2.3
+
+- **DEC-10 (upload size caps):** owner chose to keep the current constants and enforce them server-side: receipt 8 MB, verification evidence 8 MB, chat image 10 MB, listing photo 8 MB, listing video 50 MB.
