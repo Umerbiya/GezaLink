@@ -5,15 +5,15 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `█████░░░░░░░░░░░░░░░░░░░░░░░░░` 6/37 (16%)
+**Phases:** `██████░░░░░░░░░░░░░░░░░░░░░░░░` 7/37 (19%)
 
-**Findings closed:** `█████░░░░░░░░░░░░░░░░░░░░░░░░░` 6/35 (17%).
+**Findings closed:** `██████░░░░░░░░░░░░░░░░░░░░░░░░` 7/35 (20%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `████░░░░░░` 3/8 | 5 |
-| Medium | `█░░░░░░░░░` 1/16 | 15 |
+| Medium | `█░░░░░░░░░` 2/16 | 14 |
 | Low | `█░░░░░░░░░` 1/9 | 8 |
 
 **Open Critical and High findings:**
@@ -27,7 +27,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R2.3 Enforce upload sizes on the server (needs DEC-10)
 - R2.4 Account status on every member write
 - R2.6 Non-root containers and dependency automation
 - R3.4 The text policy runs on every live edit (needs DEC-2)
@@ -46,7 +45,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `███░░░░░░░` 33% | 2/6 | ⬜ |
+| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `█████░░░░░` 50% | 3/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -70,7 +69,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R2.1 | Email: no recipient override in production, and real tests | build | ✅ Done | R1.3 ✅ |  | AUD-010, AUD-028 | 2026-12-13 | `2d324c2` `e860c4e` |
 | R2.2 | Stop the OTP retry storm | build | ✅ Done | R1.3 ✅ |  | AUD-031 | 2026-12-13 | `a080d5c` `fc8f95c` |
-| R2.3 | Enforce upload sizes on the server | build | ⬜ Not started | R1.3 ✅ | DEC-10 | AUD-030 |  |  |
+| R2.3 | Enforce upload sizes on the server | build | ✅ Done | R1.3 ✅ | DEC-10 | AUD-030 | 2026-12-13 | `a18d3ea` `0bf3223` |
 | R2.4 | Account status on every member write | build | ⬜ Not started | R1.3 ✅ |  | AUD-011, AUD-024 |  |  |
 | R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-8 | AUD-006 |  |  |
 | R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-033 |  |  |
