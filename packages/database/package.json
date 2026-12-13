@@ -21,7 +21,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "tsx scripts/guard-target.ts && npx tsx prisma/seed.ts",
     "db:studio": "tsx scripts/guard-target.ts && prisma studio",
-    "test": "tsx --test scripts/guard-target.test.ts",
+    "test": "tsx --test scripts/guard-target.test.ts scripts/migration-order.test.ts",
     "clean": "rm -rf node_modules .turbo",
     "type-check": "tsc --noEmit"
   },

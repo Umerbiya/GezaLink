@@ -274,6 +274,8 @@ Private-bucket keys (documents) never go through it: use `resolveStorageHref` in
 
 **The root `.env` is production.** Never run the Prisma CLI, `extract-live-sql.sh` or anything that writes with the root `.env` loaded: set `DIRECT_URL` (and `DATABASE_URL`) inline to the target. Rehearse on the local replica (`infra/docker-compose.dev.yml`, port 55432) with `infra/scripts/rehearse-v2-core.sh`. Use a Postgres 17 `pg_dump` / `pg_restore` (the host's is 16 and cannot read a v17 dump).
 
+**Migration folder names.** A new folder in `migrations/` must sort after every existing one (several committed ones are dated after the calendar, up to `20261217…`, so today's timestamp would sort before them and Prisma would apply it out of order). Create it with `prisma migrate dev --create-only` against a scratch database, then rename the folder to a timestamp after the newest existing one. `packages/database/scripts/migration-order.test.ts` fails on a name that is not strictly increasing and, on a PR (`GITHUB_BASE_REF`, or `MIGRATION_BASE_REF=origin/<base>` locally), on an added folder that sorts before the base branch's newest. Never rename an applied migration.
+
 **Who can list.** Any active `user` can create a listing (`owner_create_listing`). The v1 restriction that kept brokers from self-listing (`broker_not_allowed`) went with the broker role: a former `local_broker` is a `user` with `account_type = 'agency'`.
 
 ## Environment Variables

@@ -5,14 +5,14 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `██░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 2/37 (5%)
+**Phases:** `██░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 3/37 (8%)
 
-**Findings closed:** `██░░░░░░░░░░░░░░░░░░░░░░░░░░░░` 2/35 (6%).
+**Findings closed:** `███░░░░░░░░░░░░░░░░░░░░░░░░░░░` 3/35 (9%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
-| High | `█░░░░░░░░░` 1/8 | 7 |
+| High | `███░░░░░░░` 2/8 | 6 |
 | Medium | `░░░░░░░░░░` 0/16 | 16 |
 | Low | `░░░░░░░░░░` 0/9 | 9 |
 
@@ -24,18 +24,32 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 - `AUD-006` (High) Profile email changeable without verification; notices and digests follow it; possible sign-up breakage: R2.5
 - `AUD-007` (High) Minor edits to live listings skip `text_policy`: R3.4
 - `AUD-008` (High) Photo replacement on live listings never re-reviewed: R3.5
-- `AUD-009` (High) CI red: `registry.test.ts`, legacy sweep (3 drifts), generated freshness: R1.3
 - `AUD-031` (High) Retry cron resends failed OTPs as "Retry: template auth_otp" SMS and alerts every admin per failure: R2.2
 
 **Ready to start** (every dependency done):
 
-- R1.3 CI green: sweep pins and the registry allow-list (needs DEC-7)
-- R1.4 Migration order cannot regress
+- R1.4 Migration order cannot regress (in progress)
+- R2.1 Email: no recipient override in production, and real tests
+- R2.2 Stop the OTP retry storm
+- R2.3 Enforce upload sizes on the server (needs DEC-10)
+- R2.4 Account status on every member write
+- R2.6 Non-root containers and dependency automation
+- R3.4 The text policy runs on every live edit (needs DEC-2)
+- R3.5 Replacing photos on a live listing goes through review (needs DEC-2)
+- R4.1 Outbox dead letters are visible and replayable
+- R4.2 Saved-search alerts: paged, bounded, and never unlocked
+- R4.3 Readiness probes
+- R4.4 Self-hosted SQL extraction
+- R5.1 Staging environment (needs DEC-4)
+- R6.3 Notification template editor
 - R6.5 Launch content sign-off (needs DEC-6)
+- R7.1 Docs and comments reality sync
+- R7.2 Remove dead code and artefacts
+- R7.4 Lint warnings to zero
 
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
-| 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `█████░░░░░` 50% | 2/4 | ⬜ |
+| 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `████████░░` 75% | 3/4 | ⬜ |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
@@ -50,20 +64,20 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R1.1 | Push the branch and land the contact-preferences work | ops | ✅ Done | none | DEC-3 | AUD-002, AUD-020 | 2026-12-13 | `a58bd0a` `7d0389c` |
 | R1.2 | Guard the Prisma CLI against production | tooling | ✅ Done | none |  | AUD-003 | 2026-12-13 | `c64d586` `dcdb37c` |
-| R1.3 | CI green: sweep pins and the registry allow-list | tooling | ⬜ Not started | R1.1 ✅ | DEC-7 | AUD-009 |  |  |
-| R1.4 | Migration order cannot regress | tooling | ⬜ Not started | none |  | AUD-020 |  |  |
+| R1.3 | CI green: sweep pins and the registry allow-list | tooling | ✅ Done | R1.1 ✅ | DEC-7 | AUD-009 | 2026-12-13 | `55bf143` |
+| R1.4 | Migration order cannot regress | tooling | 🟡 In progress | none |  | AUD-020 | 2026-12-13 | `f3b8476` |
 | Gate | Stage 1 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 2: Security and privacy defects
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R2.1 | Email: no recipient override in production, and real tests | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-010, AUD-028 |  |  |
-| R2.2 | Stop the OTP retry storm | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-031 |  |  |
-| R2.3 | Enforce upload sizes on the server | build | ⬜ Not started (waits for R1.3) | R1.3 | DEC-10 | AUD-030 |  |  |
-| R2.4 | Account status on every member write | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-011, AUD-024 |  |  |
+| R2.1 | Email: no recipient override in production, and real tests | build | ⬜ Not started | R1.3 ✅ |  | AUD-010, AUD-028 |  |  |
+| R2.2 | Stop the OTP retry storm | build | ⬜ Not started | R1.3 ✅ |  | AUD-031 |  |  |
+| R2.3 | Enforce upload sizes on the server | build | ⬜ Not started | R1.3 ✅ | DEC-10 | AUD-030 |  |  |
+| R2.4 | Account status on every member write | build | ⬜ Not started | R1.3 ✅ |  | AUD-011, AUD-024 |  |  |
 | R2.5 | Verified email change, and a profile for every sign-up | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-8 | AUD-006 |  |  |
-| R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-033 |  |  |
+| R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-033 |  |  |
 | Gate | Stage 2 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 3: Account lifecycle and trust & safety
@@ -73,25 +87,25 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R3.1 | Account deletion: the SQL door, the service and the web flow | build | ⬜ Not started (waits for R2.4) | R2.4 | DEC-1 | AUD-004 |  |  |
 | R3.2 | Account deletion in the mobile app | build | ⬜ Not started (waits for R3.1) | R3.1 |  | AUD-005 |  |  |
 | R3.3 | Removing an account takes its listings down | build | ⬜ Not started (waits for R3.1) | R3.1 | DEC-9 | AUD-029 |  |  |
-| R3.4 | The text policy runs on every live edit | build | ⬜ Not started (waits for R1.3) | R1.3 | DEC-2 | AUD-007 |  |  |
-| R3.5 | Replacing photos on a live listing goes through review | build | ⬜ Not started (waits for R1.3) | R1.3 | DEC-2 | AUD-008 |  |  |
+| R3.4 | The text policy runs on every live edit | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-007 |  |  |
+| R3.5 | Replacing photos on a live listing goes through review | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-008 |  |  |
 | Gate | Stage 3 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 4: Operability
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R4.1 | Outbox dead letters are visible and replayable | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-012 |  |  |
-| R4.2 | Saved-search alerts: paged, bounded, and never unlocked | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-013 |  |  |
-| R4.3 | Readiness probes | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-034 |  |  |
-| R4.4 | Self-hosted SQL extraction | tooling | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-035 |  |  |
+| R4.1 | Outbox dead letters are visible and replayable | build | ⬜ Not started | R1.3 ✅ |  | AUD-012 |  |  |
+| R4.2 | Saved-search alerts: paged, bounded, and never unlocked | build | ⬜ Not started | R1.3 ✅ |  | AUD-013 |  |  |
+| R4.3 | Readiness probes | build | ⬜ Not started | R1.3 ✅ |  | AUD-034 |  |  |
+| R4.4 | Self-hosted SQL extraction | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-035 |  |  |
 | Gate | Stage 4 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 5: Release rehearsal and the production release
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R5.1 | Staging environment | ops | ⬜ Not started (waits for R1.3) | R1.1 ✅, R1.2 ✅, R1.3 | DEC-4 | AUD-001 |  |  |
+| R5.1 | Staging environment | ops | ⬜ Not started | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 |  |  |
 | R5.2 | Rehearse the migration window on an anonymized production dump | ops | ⬜ Not started (waits for R5.1) | R5.1 | DEC-4 | AUD-001 |  |  |
 | R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-001, AUD-019 |  |  |
 | R5.4 | Load test and replica sizing | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-015 |  |  |
@@ -105,7 +119,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⬜ Not started (waits for R5.6) | R5.6 | DEC-6 | AUD-019 |  |  |
 | R6.2 | Mobile release candidate | build | ⬜ Not started (waits for R3.2, R5.6) | R3.2, R5.6 |  | AUD-005, AUD-021, AUD-032 |  |  |
-| R6.3 | Notification template editor | build | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-017 |  |  |
+| R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started (waits for R6.2) | R6.2 |  | AUD-016 |  |  |
 | R6.5 | Launch content sign-off | ops | ⬜ Not started | none | DEC-6 | AUD-026, AUD-027 |  |  |
 | Gate | Stage 6 exit gate | | ⬜ Not passed | | | |  | |
@@ -114,10 +128,10 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R7.1 | Docs and comments reality sync | cleanup | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-023, AUD-020 |  |  |
-| R7.2 | Remove dead code and artefacts | cleanup | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-024 |  |  |
+| R7.1 | Docs and comments reality sync | cleanup | ⬜ Not started | R1.3 ✅ |  | AUD-023, AUD-020 |  |  |
+| R7.2 | Remove dead code and artefacts | cleanup | ⬜ Not started | R1.3 ✅ |  | AUD-024 |  |  |
 | R7.3 | Drop the orphan push_subscriptions table | cleanup | ⬜ Not started (waits for R7.2) | R7.2 |  | AUD-024 |  |  |
-| R7.4 | Lint warnings to zero | cleanup | ⬜ Not started (waits for R1.3) | R1.3 |  | AUD-025 |  |  |
+| R7.4 | Lint warnings to zero | cleanup | ⬜ Not started | R1.3 ✅ |  | AUD-025 |  |  |
 | Gate | Stage 7 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 8: After launch
