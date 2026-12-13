@@ -43,6 +43,7 @@ import { splitStoragePath as splitPath } from './storage/keys';
 import { resolveMediaUrl } from './media-url';
 import {
   getR2Object,
+  getR2ObjectSize,
   isDocsBucketConfigured,
   isR2Enabled,
   presignR2Get,
@@ -135,6 +136,26 @@ export async function storageObjectExists(path: string, bucket?: R2BucketName): 
     // indistinguishable from a genuinely missing object.
     console.error('[storageObjectExists]', path, e);
     return false;
+  }
+}
+
+/**
+ * The size in bytes of a stored object, from one HEAD (no body), or `null` when it is absent **or cannot be read**.
+ *
+ * **Fail-closed, like `storageObjectExists`.** A presigned PUT cannot cap `Content-Length`, so the size a client declared proves
+ * nothing; every "the upload is done" step (a receipt, verification evidence, a message image, a listing photo) asks this and
+ * refuses a file over its kind's cap (`storage/upload-size.ts` holds the rule). A caller must read `null` as "cannot confirm",
+ * never as "small enough": an unconfigured bucket and a failed request both return it, and are logged.
+ */
+export async function storageObjectSize(path: string, bucket?: R2BucketName): Promise<number | null> {
+  if (!path) return null;
+  const which = bucket ?? bucketForKey(path);
+  try {
+    if (which === 'docs' ? !isDocsBucketConfigured() : !isR2Enabled()) return null;
+    return await getR2ObjectSize(path, which);
+  } catch (e) {
+    console.error('[storageObjectSize]', path, e);
+    return null;
   }
 }
 

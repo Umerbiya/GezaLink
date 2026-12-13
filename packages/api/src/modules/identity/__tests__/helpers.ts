@@ -3,12 +3,24 @@ import { defaultVerificationDeps, type VerificationDeps } from '../verification'
 import type { World } from '../../../__tests__/module-harness';
 
 /** Storage that holds exactly the keys put in `present`, signs everything, and has a fixed clock-free uuid sequence. */
-export function fakeDeps(present: Set<string> = new Set()): VerificationDeps & { present: Set<string> } {
+export function fakeDeps(
+  present: Set<string> = new Set(),
+): VerificationDeps & { present: Set<string>; sizes: Map<string, number>; deleted: string[] } {
   let n = 0;
+  const sizes = new Map<string, number>();
+  const deleted: string[] = [];
   return {
     ...defaultVerificationDeps,
     present,
+    /** Per-key size overrides; a present key is 1 KiB unless set here. */
+    sizes,
+    /** Every key the service asked to delete (a refused upload). */
+    deleted,
     objectExists: async (k) => present.has(k),
+    objectSize: async (k) => (present.has(k) ? (sizes.get(k) ?? 1024) : null),
+    deleteObjects: async (keys) => {
+      deleted.push(...keys);
+    },
     presignPut: async (k) => `https://r2.test/put/${k}`,
     presignGet: async (k) => `https://r2.test/get/${k}`,
     uuid: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,

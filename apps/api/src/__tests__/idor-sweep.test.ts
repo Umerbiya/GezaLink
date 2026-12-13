@@ -42,6 +42,7 @@ vi.mock('@Gezalink/api/storage', async (importOriginal) => {
     presignStorageGet: async (key: string) => `https://r2.test/get/${key}`,
     // every object "exists", so a refusal can only come from ownership, never from a missing upload
     storageObjectExists: async () => true,
+    storageObjectSize: async () => 1024,
     deleteStorageObjects: async () => undefined,
   };
 });

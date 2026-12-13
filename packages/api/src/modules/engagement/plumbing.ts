@@ -8,7 +8,7 @@ import { DomainError } from '../../core/errors';
 import type { Tx } from '../../core/tx';
 import { slidingWindowAllow } from '../../redis';
 import { extractPgMessage } from '../../rpc-error';
-import { deleteStorageObjects, presignStorageGet, presignStoragePut, storageObjectExists } from '../../storage';
+import { deleteStorageObjects, presignStorageGet, presignStoragePut, storageObjectSize } from '../../storage';
 
 const BARE_CODE = /^[a-z][a-z0-9_]{1,63}$/;
 let savepoints = 0;
@@ -41,8 +41,8 @@ export async function door<T>(tx: Tx, fn: () => Promise<T>): Promise<T> {
 export interface ConversationDeps {
   /** One sliding-window check; `false` when the limit is spent. Redis absent or down is `true` (rate limits fail open, `redis.ts`). */
   allow(key: string, limit: number, windowMs: number): Promise<boolean>;
-  /** Fail-closed: any error is `false`. */
-  objectExists(key: string): Promise<boolean>;
+  /** One HEAD, fail-closed: the object's size, or `null` when it is absent or cannot be read (a caller reads that as "not uploaded", R2.3). */
+  objectSize(key: string): Promise<number | null>;
   presignPut(key: string, contentType: string, ttlSeconds: number): Promise<string>;
   /** `null` when the object cannot be signed (no private bucket configured). */
   presignGet(key: string, ttlSeconds: number): Promise<string | null>;
@@ -52,7 +52,7 @@ export interface ConversationDeps {
 
 export const defaultConversationDeps: ConversationDeps = {
   allow: slidingWindowAllow,
-  objectExists: (key) => storageObjectExists(key),
+  objectSize: (key) => storageObjectSize(key),
   presignPut: (key, contentType, ttl) => presignStoragePut(key, contentType, ttl),
   presignGet: (key, ttl) => presignStorageGet(key, ttl),
   deleteObjects: (keys) => deleteStorageObjects(keys),

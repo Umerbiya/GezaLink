@@ -42,6 +42,7 @@ export {
   addMedia,
   deleteMedia,
   listMedia,
+  MAX_PHOTO_BYTES,
   requestVideoSlot,
   setMediaOrder,
   setPrimaryMedia,

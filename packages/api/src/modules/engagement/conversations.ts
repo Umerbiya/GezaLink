@@ -27,7 +27,8 @@ import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { slidingWindowAllow } from '../../redis';
-import { deleteStorageObjects, presignStorageGet, presignStoragePut, storageObjectExists } from '../../storage';
+import { deleteStorageObjects, presignStorageGet, presignStoragePut } from '../../storage';
+import { checkUploadedObjects } from '../../storage/upload-size';
 import { loadOfferCores, type OfferCore } from './offers';
 import { loadViewingCores, type ViewingCore } from './viewings';
 import { defaultConversationDeps, door, type ConversationDeps } from './plumbing';
@@ -42,6 +43,7 @@ import {
   imageExtension,
   INBOX_BOXES,
   isAttachmentKeyOf,
+  MESSAGE_MAX_ATTACHMENT_BYTES,
   MESSAGE_MAX_ATTACHMENTS,
   MESSAGE_MAX_LENGTH,
   MESSAGE_REPORT_REASONS,
@@ -437,8 +439,8 @@ export interface SendMessageResult {
 
 /**
  * Sends a text or image message. Refused with `conversation_closed` (the listing is no longer available), `conversation_blocked`,
- * `rate_limited` (30 a minute), `phone_not_verified`, `message_too_long`, `too_many_attachments`, `invalid_attachment_key` or
- * `attachment_not_uploaded`.
+ * `rate_limited` (30 a minute), `phone_not_verified`, `message_too_long`, `too_many_attachments`, `invalid_attachment_key`,
+ * `attachment_not_uploaded` or `file_too_large` (an image over the cap, which is deleted; R2.3).
  */
 export async function sendMessage(
   tx: Tx,
@@ -459,8 +461,10 @@ export async function sendMessage(
 
   if (!(await within(deps, rateKeys.messages(actor.id), RATE_WINDOWS.messages))) throw new DomainError('rate_limited');
   if (keys.length > 0) {
-    const present = await Promise.all(keys.map((k) => deps.objectExists(k)));
-    if (present.some((p) => !p)) throw new DomainError('attachment_not_uploaded');
+    // Measured, not trusted (R2.3, AUD-030): the HEADs run in parallel; an image over the cap is refused and deleted.
+    const stored = await checkUploadedObjects(keys, { maxBytes: MESSAGE_MAX_ATTACHMENT_BYTES, size: deps.objectSize, remove: deps.deleteObjects });
+    if (stored === 'file_too_large') throw new DomainError('file_too_large');
+    if (stored === 'missing') throw new DomainError('attachment_not_uploaded');
   }
 
   const rows = await door(tx, () =>

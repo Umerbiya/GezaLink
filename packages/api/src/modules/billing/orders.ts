@@ -18,7 +18,7 @@
  * rule is the TypeScript wall before either SQL check runs.
  *
  * Refusals: `empty_quote` / `too_many_items` / `invalid_quantity` / `product_not_found` / `product_not_available` /
- * `price_not_set` (from `quote()`), `order_not_found`, `invalid_status`, `receipt_key_mismatch`, `receipt_not_uploaded`,
+ * `price_not_set` (from `quote()`), `order_not_found`, `invalid_status`, `receipt_key_mismatch`, `receipt_not_uploaded`, `file_too_large`,
  * `invalid_sha256`, `invalid_payer_name`, `invalid_paid_at`, `reason_required`, `forbidden`, `account_suspended`.
  */
 
@@ -26,7 +26,8 @@ import { DomainError } from '../../core/errors';
 import { assertCan, assertCouldAct, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { extractPgMessage } from '../../rpc-error';
-import { storageObjectExists } from '../../storage';
+import { deleteStorageObjects, storageObjectSize } from '../../storage';
+import { checkUploadedObjects } from '../../storage/upload-size';
 import { quote, type CatalogKind, type QuoteItemInput } from './catalog';
 import { assertBillingOpen } from './flag-gate';
 import { fromMinor, toMinor } from './money';
@@ -278,6 +279,21 @@ export async function listMyOrders(tx: Tx, actor: Actor): Promise<OrderView[]> {
 
 const RECEIPT_PATH_RE = /^receipts\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/;
 
+/** The cap of one receipt file (DEC-10): a photo or a PDF. `requestReceiptUpload` refuses a bigger declared size, `submitReceipt` a bigger stored object. */
+export const MAX_RECEIPT_BYTES = 8 * 1024 * 1024;
+
+/** The storage calls `submitReceipt` makes, injectable so a unit test can use a fake bucket. */
+export interface ReceiptStorageDeps {
+  /** Fail-closed: `null` is absent or unreadable. */
+  objectSize(key: string): Promise<number | null>;
+  deleteObjects(keys: string[]): Promise<void>;
+}
+
+export const defaultReceiptStorage: ReceiptStorageDeps = {
+  objectSize: (key) => storageObjectSize(key, 'docs'),
+  deleteObjects: (keys) => deleteStorageObjects(keys),
+};
+
 export interface SubmitReceiptInput {
   order_id: string;
   storage_key: string;
@@ -295,12 +311,18 @@ export interface SubmitReceiptInput {
  * so the guard trigger never fires — spec §2's "can replace the receipt until Finance acts").
  *
  * The object must already be in the private bucket under `receipts/<order_id>/…` (checked fail-closed, the same
- * pattern `modules/identity/verification.ts` uses for evidence) — never trusted from the client. `sha256` is the hash
+ * pattern `modules/identity/verification.ts` uses for evidence) — never trusted from the client, and measured: an object over
+ * `MAX_RECEIPT_BYTES` is `file_too_large` and deleted (R2.3). `sha256` is the hash
  * of the uploaded bytes the caller computed client-side after the PUT and reports back here; S4.2 does not add a
  * server-side re-hash of the object (R2 has no cheap "give me the SHA-256" call), so a client that lies about the hash
  * only defeats its own duplicate flag, never Finance's view of the actual bytes (they still open the real file).
  */
-export async function submitReceipt(tx: Tx, actor: Actor, input: SubmitReceiptInput): Promise<OrderView> {
+export async function submitReceipt(
+  tx: Tx,
+  actor: Actor,
+  input: SubmitReceiptInput,
+  storage: ReceiptStorageDeps = defaultReceiptStorage,
+): Promise<OrderView> {
   const order = await findOwnOrder(tx, input.order_id);
   if (!order) throw new DomainError('order_not_found');
   assertCan(actor, 'payment.submit_receipt', { ownerId: actor.id });
@@ -314,7 +336,11 @@ export async function submitReceipt(tx: Tx, actor: Actor, input: SubmitReceiptIn
   const paidAt = new Date(input.paid_at);
   if (!Number.isFinite(paidAt.getTime()) || paidAt.getTime() > Date.now() + 60_000) throw new DomainError('invalid_paid_at');
 
-  if (!(await storageObjectExists(key, 'docs'))) throw new DomainError('receipt_not_uploaded');
+  // The size a client declared when it asked for the slot proves nothing (a presigned PUT cannot cap Content-Length), so the stored
+  // object is measured now (R2.3, AUD-030): over the cap, it is refused and removed; unreadable counts as not uploaded.
+  const verdict = await checkUploadedObjects([key], { maxBytes: MAX_RECEIPT_BYTES, size: storage.objectSize, remove: storage.deleteObjects });
+  if (verdict === 'file_too_large') throw new DomainError('file_too_large');
+  if (verdict === 'missing') throw new DomainError('receipt_not_uploaded');
 
   const dupRows = await tx.$queryRaw<{ id: string }[]>`
     SELECT r.id FROM public.payment_receipts r WHERE r.sha256 = ${input.sha256} LIMIT 1`;

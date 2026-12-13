@@ -34,6 +34,7 @@ import {
   unblockUser,
 } from '../conversations';
 import { listReportedConversations, readReportedConversation, resolveReportedConversation } from '../moderation';
+import { MESSAGE_MAX_ATTACHMENT_BYTES } from '../rules';
 import { fakeDeps, scene, service } from './helpers';
 
 const d = describe.skipIf(!hasDatabase);
@@ -376,6 +377,30 @@ d('image attachments', () => {
       expect(slot.upload_url).toBe(`https://put.test/${slot.key}`);
       expect(await refused(w, () => requestAttachmentUpload(w.tx, actor, { conversation_id, content_type: 'application/pdf', size_bytes: 10 }, fakeDeps()))).toBe('unsupported_format');
       expect(await refused(w, () => requestAttachmentUpload(w.tx, actor, { conversation_id, content_type: 'image/png', size_bytes: 11 * 1024 * 1024 }, fakeDeps()))).toBe('file_too_large');
+    }));
+
+  it('a send measures every image: one over the cap refuses the send and deletes that object only; an unreadable size is "not uploaded" (R2.3)', () =>
+    inWorld(async (w) => {
+      const s = await scene(w);
+      const a = await open(w, s);
+      const deps = fakeDeps();
+      const actor = await w.asUser(s.seeker);
+      const mk = () => `messages/${a.conversation_id}/${crypto.randomUUID()}.png`;
+      const [small, big] = [mk(), mk()];
+      deps.uploaded.add(small);
+      deps.uploaded.add(big);
+      deps.sizes.set(big, MESSAGE_MAX_ATTACHMENT_BYTES + 1);
+      const send = (keys: string[], d = deps) => sendMessage(w.tx, actor, { conversation_id: a.conversation_id, attachment_keys: keys }, d);
+
+      expect(await refused(w, () => send([small, big]))).toBe('file_too_large');
+      expect(deps.deleted).toEqual([big]);
+
+      deps.deleted.length = 0;
+      expect(await refused(w, () => send([small], { ...deps, objectSize: async () => null }))).toBe('attachment_not_uploaded');
+      expect(deps.deleted).toEqual([]);
+
+      deps.sizes.set(big, MESSAGE_MAX_ATTACHMENT_BYTES);
+      expect((await send([small, big])).message.kind).toBe('image');
     }));
 
   it('a send checks the keys: under this thread, up to five, uploaded', () =>

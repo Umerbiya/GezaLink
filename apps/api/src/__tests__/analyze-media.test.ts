@@ -11,12 +11,13 @@ const db = vi.hoisted(() => ({
   findUnique: vi.fn(),
   updateMany: vi.fn(async (_args: { where: Record<string, unknown>; data: Record<string, unknown> }) => ({ count: 1 })),
   getObject: vi.fn(),
+  getSize: vi.fn(),
 }));
 vi.mock('@Gezalink/database', () => ({ prisma: { listingMedia: { findUnique: db.findUnique, updateMany: db.updateMany } } }));
-vi.mock('@Gezalink/api/storage', () => ({ getStorageObject: db.getObject }));
+vi.mock('@Gezalink/api/storage', () => ({ getStorageObject: db.getObject, storageObjectSize: db.getSize }));
 
 import { analyzeImage, analyzeMediaJob } from '../jobs/analyze-media.ts';
-import { hammingDistance, PHASH_MATCH_DISTANCE } from '@Gezalink/api/modules/listings';
+import { hammingDistance, MAX_PHOTO_BYTES, PHASH_MATCH_DISTANCE } from '@Gezalink/api/modules/listings';
 
 /** A scene as an SVG, rendered at 1600 x 1200: blocks, a disc and a gradient, so it has structure like a room does. */
 const scene = (variant: number) => {
@@ -90,6 +91,8 @@ describe('analyzeMediaJob', () => {
     db.findUnique.mockReset();
     db.updateMany.mockClear();
     db.getObject.mockReset();
+    db.getSize.mockReset();
+    db.getSize.mockResolvedValue(2 * 1024 * 1024); // a normal photo; the oversize tests override it
   });
 
   it('stores the analysis, once, on an unanalysed photo', async () => {
@@ -97,6 +100,7 @@ describe('analyzeMediaJob', () => {
     db.getObject.mockResolvedValue({ body: await render(3), contentType: 'image/png' });
     await analyzeMediaJob({ media_id: 'm1', listing_id: 'l1' });
 
+    expect(db.getSize).toHaveBeenCalledWith('listings/l1/a.webp');
     expect(db.getObject).toHaveBeenCalledWith('listings/l1/a.webp');
     expect(db.updateMany).toHaveBeenCalledTimes(1);
     const arg = db.updateMany.mock.calls[0]![0];
@@ -121,9 +125,32 @@ describe('analyzeMediaJob', () => {
 
   it('throws when the object is not in the store yet, so the drain retries', async () => {
     db.findUnique.mockResolvedValue({ storage_url: 'listings/l1/a.webp', media_type: 'image', analyzed_at: null });
-    db.getObject.mockResolvedValue(null);
+    db.getSize.mockResolvedValue(null); // absent, or the HEAD failed: storageObjectSize is fail-closed
     await expect(analyzeMediaJob({ media_id: 'm1' })).rejects.toThrow(/no object at listings\/l1\/a.webp/);
+    expect(db.getObject).not.toHaveBeenCalled();
     expect(db.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('skips an oversized photo without downloading it, and records it as analysed with no dimensions so image_quality warns (R2.3)', async () => {
+    db.findUnique.mockResolvedValue({ storage_url: 'listings/l1/huge.jpg', media_type: 'image', analyzed_at: null });
+    db.getSize.mockResolvedValue(MAX_PHOTO_BYTES + 1);
+    await analyzeMediaJob({ media_id: 'm1' });
+
+    expect(db.getSize).toHaveBeenCalledWith('listings/l1/huge.jpg');
+    expect(db.getObject).not.toHaveBeenCalled(); // the API never buffers it
+    expect(db.updateMany).toHaveBeenCalledTimes(1);
+    const arg = db.updateMany.mock.calls[0]![0];
+    expect(arg.where).toEqual({ id: 'm1', analyzed_at: null });
+    expect(arg.data).toEqual({ size_bytes: MAX_PHOTO_BYTES + 1, analyzed_at: expect.any(Date) });
+    expect(arg.data).not.toHaveProperty('phash'); // no hash: the duplicate check ignores it
+  });
+
+  it('downloads a photo exactly at the cap', async () => {
+    db.findUnique.mockResolvedValue({ storage_url: 'listings/l1/a.webp', media_type: 'image', analyzed_at: null });
+    db.getSize.mockResolvedValue(MAX_PHOTO_BYTES);
+    db.getObject.mockResolvedValue({ body: await render(3), contentType: 'image/png' });
+    await analyzeMediaJob({ media_id: 'm1' });
+    expect(db.getObject).toHaveBeenCalledTimes(1);
   });
 
   it('throws on an object that is not an image, and on a payload with no media id', async () => {

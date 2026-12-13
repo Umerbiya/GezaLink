@@ -57,6 +57,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
 import { presignStoragePut } from '@Gezalink/api/storage';
 import { posterKeyForVideo } from '@Gezalink/api/storage/keys';
+import { judgeUploadSize } from '@Gezalink/api/storage/upload-size';
 import { getR2ObjectSize, removeR2Objects } from '@Gezalink/api/storage/r2';
 import { z } from 'zod';
 
@@ -190,7 +191,7 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
     identity: { id: string },
     mediaId: string,
   ): Promise<
-    | { ok: true; media: { id: string; storage_url: string; status: string; listing_id: string } }
+    | { ok: true; media: { id: string; storage_url: string; status: string; listing_id: string; size_bytes: number | null } }
     | { ok: false; code: 'not_found' | 'forbidden' }
   > {
     const media = await prisma.listingMedia.findUnique({
@@ -202,6 +203,7 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         listing_id: true,
         media_type: true,
         uploaded_by_id: true,
+        size_bytes: true,
       },
     });
     if (!media) return { ok: false, code: 'not_found' };
@@ -215,6 +217,7 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         storage_url: media.storage_url,
         status: String(media.status),
         listing_id: media.listing_id,
+        size_bytes: media.size_bytes,
       },
     };
   }
@@ -320,7 +323,8 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      if (size <= 0 || size > MAX_VIDEO_BYTES) {
+      // Over the cap, empty, or not the size the client declared when it asked for the slot (R2.3): the row holds the declared size.
+      if (judgeUploadSize(size, MAX_VIDEO_BYTES, found.media.size_bytes) === 'file_too_large') {
         await removeR2Objects([found.media.storage_url], 'media').catch(() => {});
         await prisma.listingMedia.update({
           where: { id: found.media.id },

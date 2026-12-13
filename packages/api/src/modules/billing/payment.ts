@@ -14,7 +14,7 @@ import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { presignStoragePut } from '../../storage';
-import { findOwnOrder, getOrder, type OrderView } from './orders';
+import { findOwnOrder, getOrder, MAX_RECEIPT_BYTES, type OrderView } from './orders';
 import { manualBankProvider, type ProviderBankAccount } from './providers';
 
 export interface PaymentInstructions {
@@ -50,7 +50,8 @@ export async function getPaymentInstructions(tx: Tx, actor: Actor, input: { id: 
 }
 
 export const RECEIPT_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
-export const MAX_RECEIPT_BYTES = 8 * 1024 * 1024;
+// MAX_RECEIPT_BYTES (8 MB, DEC-10) lives in `orders.ts` beside `submitReceipt`, which enforces it on the stored object (R2.3).
+export { MAX_RECEIPT_BYTES };
 export const RECEIPT_PRESIGN_TTL_SECONDS = 300;
 
 const EXTENSION: Record<(typeof RECEIPT_CONTENT_TYPES)[number], string> = {

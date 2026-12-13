@@ -16,7 +16,7 @@ import {
   type Tx,
 } from '../../../__tests__/db-harness';
 import { codeOf, hasDatabase as hasDb2, inWorld, type World } from '../../../__tests__/module-harness';
-import { cancelOrder, checkout, confirmPayment, fulfilOrder, getOrder, listFinanceQueue, refundOrder, rejectPayment, submitReceipt } from '../orders';
+import { cancelOrder, checkout, confirmPayment, fulfilOrder, getOrder, listFinanceQueue, MAX_RECEIPT_BYTES, refundOrder, rejectPayment, submitReceipt, type ReceiptStorageDeps } from '../orders';
 import { REFERENCE_ALPHABET } from '../reference';
 
 // dec-8 M6: every seeded flag row is off, and these tests are about what happens behind the billing gate (`flag-gate.db.test.ts` is the
@@ -208,6 +208,33 @@ d('submitReceipt validation (no real storage backend in this test run)', () => {
           }),
         ),
       ).toBe('receipt_not_uploaded');
+    }));
+
+  it('measures the stored receipt: over the cap is refused and deleted, a size it cannot read is "not uploaded", a normal one is accepted (R2.3)', () =>
+    inWorld(async (w) => {
+      const buyerId = await w.profile('user');
+      const orderId = await orderIn(w, buyerId, safeRef(2), 'awaiting_payment');
+      const buyer = await w.asUser(buyerId);
+      const deleted: string[] = [];
+      const bucket = (size: number | null): ReceiptStorageDeps => ({
+        objectSize: async () => size,
+        deleteObjects: async (keys) => {
+          deleted.push(...keys);
+        },
+      });
+      const key = `receipts/${orderId}/x.jpg`;
+      const submit = (storage: ReceiptStorageDeps) =>
+        submitReceipt(w.tx, buyer, { order_id: orderId, storage_key: key, sha256: SHA_A, payer_name: 'Abebe Kebede', paid_at: new Date().toISOString() }, storage);
+
+      expect(await w.refusal(() => submit(bucket(MAX_RECEIPT_BYTES + 1)))).toBe('file_too_large');
+      expect(deleted).toEqual([key]);
+
+      deleted.length = 0;
+      expect(await w.refusal(() => submit(bucket(null)))).toBe('receipt_not_uploaded');
+      expect(deleted).toEqual([]);
+
+      expect((await submit(bucket(MAX_RECEIPT_BYTES))).status).toBe('payment_submitted');
+      expect(deleted).toEqual([]);
     }));
 
   it('refuses an order that is not the caller\'s, and one that is not awaiting payment, submitted or rejected', () =>

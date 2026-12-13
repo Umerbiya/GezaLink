@@ -27,6 +27,12 @@ vi.mock('../context.ts', async (importOriginal) => {
   };
 });
 
+// No R2 in a test run: `addMedia` measures the stored photo (R2.3), so the bucket is a fake in which every object is 1 KiB.
+vi.mock('@Gezalink/api/storage', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@Gezalink/api/storage')>();
+  return { ...original, storageObjectSize: async () => 1024, deleteStorageObjects: async () => undefined };
+});
+
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const LISTINGS = CONTRACT_NAMES.filter((n) => n.startsWith('listings.'));
 

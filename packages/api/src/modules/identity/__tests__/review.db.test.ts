@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { assertTransitionGuarded, closeRolledBackTx, id, openRolledBackTx, type Tx as PgTx } from '../../../__tests__/db-harness';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
+import { MAX_EVIDENCE_BYTES } from '../rules';
 import { getListingBadges, getProfileBadges, getTrustBadges, hasTrustBadge } from '../badges';
 import { approveVerification, rejectVerification, revokeVerification } from '../transitions';
 import {
@@ -83,11 +84,24 @@ d('approveVerification', () => {
       const m = await mod(w);
       deps.present.delete(row.keys[1]!);
       expect(await w.refusal(() => approveVerification(w.tx, m.actor, { id: row.id }, deps))).toBe('evidence_missing');
-      const down = { ...deps, objectExists: async () => false };
+      const down = { ...deps, objectSize: async () => null };
       expect(await w.refusal(() => approveVerification(w.tx, m.actor, { id: row.id }, down))).toBe('evidence_missing');
       await w.asService();
       expect((await w.one<{ status: string }>(`SELECT status FROM verifications WHERE id = $1::uuid`, row.id)).status).toBe('submitted');
       expect(await notices(w, me)).toEqual([]);
+    }));
+
+  it('will not approve a file over the size cap (file_too_large), and leaves the row and the object alone (R2.3)', () =>
+    inWorld(async (w) => {
+      const me = await individual(w);
+      const deps = fakeDeps();
+      const row = await submittedRow(w, me, deps);
+      const m = await mod(w);
+      deps.sizes.set(row.keys[0]!, MAX_EVIDENCE_BYTES + 1);
+      expect(await w.refusal(() => approveVerification(w.tx, m.actor, { id: row.id }, deps))).toBe('file_too_large');
+      expect(deps.deleted).toEqual([]);
+      await w.asService();
+      expect((await w.one<{ status: string }>(`SELECT status FROM verifications WHERE id = $1::uuid`, row.id)).status).toBe('submitted');
     }));
 
   it('an admin may too; finance may not; a lister may not approve their own', () =>

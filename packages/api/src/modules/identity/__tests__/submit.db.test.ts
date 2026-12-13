@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
+import { MAX_EVIDENCE_BYTES } from '../rules';
 import { listMyVerifications, requestEvidenceUpload, submitVerification, type SubmitVerificationInput } from '../verification';
 import { agency, approvedRow, dayFromNow, fakeDeps, individual, keysFor } from './helpers';
 
@@ -210,8 +211,21 @@ d('submitVerification', () => {
         const a = await setup(w);
         const missing = keysFor(a.me, 1);
         expect(await refusedWith(w, () => submitVerification(w.tx, a.actor, idInput([a.keys[0]!, missing[0]!]), a.deps))).toBe('evidence_not_uploaded');
-        const broken = { ...a.deps, objectExists: async () => false };
+        const broken = { ...a.deps, objectSize: async () => null };
         expect(await refusedWith(w, () => submitVerification(w.tx, a.actor, idInput(a.keys), broken))).toBe('evidence_not_uploaded');
+      }));
+
+    it('measures the stored evidence: over the cap is refused and deleted, a bigger-than-8-MB file included (file_too_large, R2.3)', () =>
+      inWorld(async (w) => {
+        const a = await setup(w);
+        a.deps.sizes.set(a.keys[1]!, MAX_EVIDENCE_BYTES + 1);
+        expect(await refusedWith(w, () => submitVerification(w.tx, a.actor, idInput(a.keys), a.deps))).toBe('file_too_large');
+        expect(a.deps.deleted).toEqual([a.keys[1]]);
+        // exactly the cap is fine
+        a.deps.sizes.set(a.keys[1]!, MAX_EVIDENCE_BYTES);
+        a.deps.deleted.length = 0;
+        expect((await submitVerification(w.tx, a.actor, idInput(a.keys), a.deps)).status).toBe('submitted');
+        expect(a.deps.deleted).toEqual([]);
       }));
 
     it('a second submission while the first waits (verification_pending), but one of the other kind is fine', () =>

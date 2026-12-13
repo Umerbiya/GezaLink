@@ -4,11 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { addMedia, deleteMedia, listMedia, requestVideoSlot, setMediaOrder, setPrimaryMedia } from '../media';
+import { addMedia, deleteMedia, listMedia, MAX_PHOTO_BYTES, requestVideoSlot, setMediaOrder, setPrimaryMedia, type MediaStorageDeps } from '../media';
 import { approveRevision, rejectRevision, withdrawRevision } from '../revisions';
 import { createListing, getListing, listMyListings, updateListing } from '../service';
 import { archiveListing, markClosed, removeListing } from '../transitions';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
+
+/** A bucket in which every photo is 1 KiB: `addMedia` measures the stored object (R2.3), and no R2 exists in a test run. */
+const stored: MediaStorageDeps = { objectSize: async () => 1024, deleteObjects: async () => {} };
 
 const d = describe.skipIf(!hasDatabase);
 
@@ -321,10 +324,10 @@ d('media', () => {
       const me = await w.lister();
       const id = await w.listing(me, { status: 'draft' });
       const actor = await w.asUser(me);
-      const a = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'a') });
-      const b = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'b') });
+      const a = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'a') }, stored);
+      const b = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'b') }, stored);
       expect([a.is_primary, b.is_primary, a.sort_order, b.sort_order]).toEqual([true, false, 0, 1]);
-      const c = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'c'), is_primary: true });
+      const c = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'c'), is_primary: true }, stored);
       expect(c.is_primary).toBe(true);
       const list = await listMedia(w.tx, actor, { listing_id: id });
       expect(list.map((m) => m.is_primary)).toEqual([true, false, false]);
@@ -338,8 +341,8 @@ d('media', () => {
       const id = await w.listing(me, { status: 'draft' });
       const other = await w.listing(me, { status: 'draft', photos: 1 });
       const actor = await w.asUser(me);
-      const a = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'a') });
-      const b = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'b') });
+      const a = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'a') }, stored);
+      const b = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'b') }, stored);
       const out = await setMediaOrder(w.tx, actor, { listing_id: id, ids: [b.id, a.id] });
       const sorted = [...out].sort((x, y) => x.sort_order - y.sort_order).map((m) => m.id);
       expect(sorted).toEqual([b.id, a.id]);
@@ -347,6 +350,33 @@ d('media', () => {
       await w.asUser(me);
       expect(await w.refusal(() => setMediaOrder(w.tx, actor, { listing_id: id, ids: [foreign] }))).toBe('media_not_found');
       expect(await w.refusal(() => setMediaOrder(w.tx, actor, { listing_id: id, ids: [a.id, a.id] }))).toBe('media_not_found');
+    }));
+
+  it('measures the stored photo: over the cap is refused and deleted, an unreadable size is refused and kept, a normal one records its size (R2.3)', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const id = await w.listing(me, { status: 'draft' });
+      const actor = await w.asUser(me);
+      const deleted: string[] = [];
+      const bucket = (size: number | null): MediaStorageDeps => ({
+        objectSize: async () => size,
+        deleteObjects: async (keys) => {
+          deleted.push(...keys);
+        },
+      });
+      const k = key(id, 'big');
+      const add = (size: number | null) => w.refusal(() => addMedia(w.tx, actor, { listing_id: id, storage_url: k }, bucket(size)));
+
+      expect(await add(MAX_PHOTO_BYTES + 1)).toBe('file_too_large');
+      expect(deleted).toEqual([k]);
+      deleted.length = 0;
+      expect(await add(null)).toBe('invalid_media_key');
+      expect(deleted).toEqual([]);
+      expect(await listMedia(w.tx, actor, { listing_id: id })).toHaveLength(0);
+
+      await addMedia(w.tx, actor, { listing_id: id, storage_url: k }, bucket(MAX_PHOTO_BYTES));
+      await w.asService();
+      expect((await w.one<{ size_bytes: number }>(`SELECT size_bytes FROM listing_media WHERE listing_id = $1::uuid`, id)).size_bytes).toBe(MAX_PHOTO_BYTES);
     }));
 
   it('refuses a key outside the listing\'s own prefix, and a 21st photo', () =>
@@ -368,8 +398,8 @@ d('media', () => {
       const other = await w.listing(me, { status: 'draft' });
       const otherMedia = await w.photo(other, me);
       const actor = await w.asUser(me);
-      const a = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'a') });
-      const b = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'b') });
+      const a = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'a') }, stored);
+      const b = await addMedia(w.tx, actor, { listing_id: id, storage_url: key(id, 'b') }, stored);
       expect(await w.refusal(() => deleteMedia(w.tx, actor, { listing_id: id, media_id: otherMedia }))).toBe('media_not_found');
       await deleteMedia(w.tx, actor, { listing_id: id, media_id: a.id });
       const left = await listMedia(w.tx, actor, { listing_id: id });

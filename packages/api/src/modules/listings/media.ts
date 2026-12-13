@@ -15,10 +15,14 @@
 import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
+import { deleteStorageObjects, storageObjectSize } from '../../storage';
+import { checkUploadedObjects } from '../../storage/upload-size';
 import { findListing, mediaById, mediaOf, type ListingRecord, type MediaRecord } from './queries';
 import { EDITABLE_STATUSES, MAX_PHOTOS, type ListingStatus } from './rules';
 
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+/** The cap of one listing photo (DEC-10). Enforced on the stored object by `addMedia`, and by the analyze job before it downloads. */
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
 
 export interface MediaItem {
@@ -58,11 +62,27 @@ export async function listMedia(tx: Tx, actor: Actor, input: { listing_id: strin
   return (await mediaOf(tx, input.listing_id)).map(toItem);
 }
 
-/** Records an uploaded photo. The first photo of a listing becomes its cover. */
+/** The storage calls `addMedia` makes, injectable so a unit test can use a fake bucket. */
+export interface MediaStorageDeps {
+  /** Fail-closed: `null` is absent or unreadable. */
+  objectSize(key: string): Promise<number | null>;
+  deleteObjects(keys: string[]): Promise<void>;
+}
+
+export const defaultMediaStorage: MediaStorageDeps = {
+  objectSize: (key) => storageObjectSize(key),
+  deleteObjects: (keys) => deleteStorageObjects(keys),
+};
+
+/**
+ * Records an uploaded photo. The first photo of a listing becomes its cover. The stored object is measured first (R2.3, AUD-030): a
+ * photo over `MAX_PHOTO_BYTES` is `file_too_large` and deleted, one that is absent or cannot be read is `invalid_media_key` (the object the key names is not there).
+ */
 export async function addMedia(
   tx: Tx,
   actor: Actor,
   input: { listing_id: string; storage_url: string; is_primary?: boolean; sort_order?: number },
+  storage: MediaStorageDeps = defaultMediaStorage,
 ): Promise<MediaItem> {
   const listing = await loadEditable(tx, actor, input.listing_id);
   if (!input.storage_url.startsWith(`listings/${listing.id}/`) || input.storage_url.includes('..')) {
@@ -70,6 +90,15 @@ export async function addMedia(
   }
   const existing = await mediaOf(tx, listing.id, 'image');
   if (existing.length >= MAX_PHOTOS) throw new DomainError('too_many_photos');
+
+  let size: number | null = null;
+  const stored = await checkUploadedObjects([input.storage_url], {
+    maxBytes: MAX_PHOTO_BYTES,
+    size: async (key) => (size = await storage.objectSize(key)),
+    remove: storage.deleteObjects,
+  });
+  if (stored === 'file_too_large') throw new DomainError('file_too_large');
+  if (stored === 'missing') throw new DomainError('invalid_media_key');
 
   const makePrimary = input.is_primary === true || existing.length === 0;
   if (makePrimary) await tx.listingMedia.updateMany({ where: { listing_id: listing.id }, data: { is_primary: false } });
@@ -86,6 +115,7 @@ export async function addMedia(
       media_type: 'image',
       provider: 'r2',
       status: 'ready',
+      size_bytes: size,
     },
   });
   return toItem(row);

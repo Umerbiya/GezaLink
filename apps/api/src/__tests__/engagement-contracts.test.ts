@@ -36,6 +36,7 @@ vi.mock('@Gezalink/api/storage', async (importOriginal) => {
     },
     presignStorageGet: async (key: string) => `https://r2.test/get/${key}`,
     storageObjectExists: async (key: string) => uploaded.has(key),
+    storageObjectSize: async (key: string) => (uploaded.has(key) ? 1024 : null),
     deleteStorageObjects: async () => undefined,
   };
 });

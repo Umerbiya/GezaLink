@@ -15,7 +15,7 @@
  *
  * Evidence is uploaded straight to the PRIVATE bucket with a presigned PUT whose key this file mints
  * (`verifications/<profile>/<uuid>.<ext>`: never taken from the client, because a presigned PUT authorises exactly the key it was
- * signed for). `storageObjectExists` is asked fail-closed twice: when a lister submits (so a row never points at a file that
+ * signed for). `storageObjectSize` (a HEAD, fail-closed, R2.3) is asked twice: when a lister submits (so a row never points at a file that
  * is not there) and again before a moderator can approve (the object could have been removed since).
  *
  * Storage is injected (`VerificationDeps`) so the service is tested without R2; the default is the real thing.
@@ -26,7 +26,8 @@ import { randomUUID } from 'node:crypto';
 import { DomainError } from '../../core/errors';
 import { assertCan, assertCouldAct, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
-import { presignStorageGet, presignStoragePut, storageObjectExists } from '../../storage';
+import { deleteStorageObjects, presignStorageGet, presignStoragePut, storageObjectExists, storageObjectSize } from '../../storage';
+import { checkUploadedObjects } from '../../storage/upload-size';
 import { getProfileBadges, type ProfileBadges } from './badges';
 import {
   findLiveApproval,
@@ -65,6 +66,10 @@ import {
 export interface VerificationDeps {
   /** Fail-closed: any error is `false`. */
   objectExists(key: string): Promise<boolean>;
+  /** Fail-closed size of a stored object (one HEAD): `null` is absent or unreadable, which a caller treats as "not uploaded" (R2.3). */
+  objectSize(key: string): Promise<number | null>;
+  /** Best-effort removal of an object refused for its size. */
+  deleteObjects(keys: string[]): Promise<void>;
   presignPut(key: string, contentType: string, ttlSeconds: number): Promise<string>;
   /** `null` when the object cannot be signed (no private bucket configured). */
   presignGet(key: string, ttlSeconds: number): Promise<string | null>;
@@ -74,6 +79,8 @@ export interface VerificationDeps {
 
 export const defaultVerificationDeps: VerificationDeps = {
   objectExists: (key) => storageObjectExists(key),
+  objectSize: (key) => storageObjectSize(key),
+  deleteObjects: (keys) => deleteStorageObjects(keys),
   presignPut: (key, contentType, ttl) => presignStoragePut(key, contentType, ttl),
   presignGet: (key, ttl) => presignStorageGet(key, ttl),
   now: () => new Date(),
@@ -211,8 +218,10 @@ export async function submitVerification(
     throw new DomainError('invalid_evidence_count');
   }
   if (!keys.every((k) => isEvidenceKeyOf(actor.id, k))) throw new DomainError('invalid_evidence_key');
-  const present = await Promise.all(keys.map((k) => deps.objectExists(k)));
-  if (present.some((p) => !p)) throw new DomainError('evidence_not_uploaded');
+  // Measured, not trusted (R2.3, AUD-030): a presigned PUT cannot cap Content-Length. An oversized file is refused and deleted.
+  const stored = await checkUploadedObjects(keys, { maxBytes: MAX_EVIDENCE_BYTES, size: deps.objectSize, remove: deps.deleteObjects });
+  if (stored === 'file_too_large') throw new DomainError('file_too_large');
+  if (stored === 'missing') throw new DomainError('evidence_not_uploaded');
 
   if (await findOpenSubmission(tx, actor.id, input.kind)) throw new DomainError('verification_pending');
   if (await findLiveApproval(tx, actor.id, input.kind, now)) throw new DomainError('already_verified');

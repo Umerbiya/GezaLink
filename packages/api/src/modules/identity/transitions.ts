@@ -18,15 +18,16 @@
  * which a revoked row still counts, or a decision exists without its notice. A trust badge is derived from the row, so the badge
  * is gone the moment the revoke commits: nothing else is updated.
  *
- * Approving also asks the private bucket whether every evidence file is still there (`storageObjectExists`, fail-closed:
- * an error is "missing"), so a moderator can never approve a document nobody can open.
+ * Approving also asks the private bucket for every evidence file's size (`storageObjectSize`, a HEAD, fail-closed: an error is
+ * "missing"), so a moderator can never approve a document nobody can open, nor one over the size cap (R2.3).
  */
 
 import { DomainError } from '../../core/errors';
 import { assertCan, assertCouldAct, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
+import { checkUploadedObjects } from '../../storage/upload-size';
 import { findVerification, type VerificationRecord } from './queries';
-import { parseDay, REJECTION_REASONS, REVOCATION_REASONS, today } from './rules';
+import { MAX_EVIDENCE_BYTES, parseDay, REJECTION_REASONS, REVOCATION_REASONS, today } from './rules';
 import { defaultVerificationDeps, toItem, type VerificationDeps, type VerificationItem } from './verification';
 
 async function load(tx: Tx, id: string): Promise<VerificationRecord> {
@@ -68,8 +69,11 @@ export async function approveVerification(
     expiresOn = parseDay(input.expires_on);
     if (!expiresOn || expiresOn.getTime() < today(deps.now()).getTime()) throw new DomainError('invalid_expiry');
   }
-  const present = await Promise.all(rec.evidence_keys.map((k) => deps.objectExists(k)));
-  if (rec.evidence_keys.length === 0 || present.some((p) => !p)) throw new DomainError('evidence_missing');
+  if (rec.evidence_keys.length === 0) throw new DomainError('evidence_missing');
+  // Present AND within the cap (R2.3). Nothing is deleted here: the row still names the file, and the moderator can reject it.
+  const stored = await checkUploadedObjects(rec.evidence_keys, { maxBytes: MAX_EVIDENCE_BYTES, size: deps.objectSize, remove: async () => {} });
+  if (stored === 'file_too_large') throw new DomainError('file_too_large');
+  if (stored === 'missing') throw new DomainError('evidence_missing');
   return move(tx, rec, 'approved', { note: input.note, expiresOn });
 }
 
