@@ -5,16 +5,16 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `███░░░░░░░░░░░░░░░░░░░░░░░░░░░` 4/37 (11%)
+**Phases:** `████░░░░░░░░░░░░░░░░░░░░░░░░░░` 5/37 (14%)
 
-**Findings closed:** `███░░░░░░░░░░░░░░░░░░░░░░░░░░░` 3/35 (9%).
+**Findings closed:** `████░░░░░░░░░░░░░░░░░░░░░░░░░░` 5/35 (14%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `███░░░░░░░` 2/8 | 6 |
-| Medium | `░░░░░░░░░░` 0/16 | 16 |
-| Low | `░░░░░░░░░░` 0/9 | 9 |
+| Medium | `█░░░░░░░░░` 1/16 | 15 |
+| Low | `█░░░░░░░░░` 1/9 | 8 |
 
 **Open Critical and High findings:**
 
@@ -28,7 +28,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R2.1 Email: no recipient override in production, and real tests
 - R2.2 Stop the OTP retry storm
 - R2.3 Enforce upload sizes on the server (needs DEC-10)
 - R2.4 Account status on every member write
@@ -49,7 +48,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
+| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██░░░░░░░░` 17% | 1/6 | ⬜ |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -71,7 +70,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R2.1 | Email: no recipient override in production, and real tests | build | ⬜ Not started | R1.3 ✅ |  | AUD-010, AUD-028 |  |  |
+| R2.1 | Email: no recipient override in production, and real tests | build | ✅ Done | R1.3 ✅ |  | AUD-010, AUD-028 | 2026-12-13 | `2d324c2` `e860c4e` |
 | R2.2 | Stop the OTP retry storm | build | ⬜ Not started | R1.3 ✅ |  | AUD-031 |  |  |
 | R2.3 | Enforce upload sizes on the server | build | ⬜ Not started | R1.3 ✅ | DEC-10 | AUD-030 |  |  |
 | R2.4 | Account status on every member write | build | ⬜ Not started | R1.3 ✅ |  | AUD-011, AUD-024 |  |  |
