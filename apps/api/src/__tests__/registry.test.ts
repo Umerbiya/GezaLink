@@ -192,10 +192,18 @@ describe('registry / live catalog parity', () => {
     expect(LIVE_FUNCTIONS.has('request_showing'), 'request_showing is live again: route it').toBe(false);
     expect(RPCS.request_showing).toBeUndefined();
 
+    // Routes no current app calls but installed builds still reach. The set must EQUAL this list: a new orphan fails,
+    // and removing one forces the list to shrink. Removed by dec-13 R6.4.
+    const KEPT_FOR_INSTALLED_BUILDS = [
+      'cancel_showing',
+      'confirm_showing',
+      'create_inquiry',
+      'get_public_offer_counts',
+    ];
     const extra = RPC_NAMES.filter(
       (name) => !called.has(name) && !AHEAD_OF_APPS.includes(name),
     ).sort();
-    expect(extra, 'REST routes for RPCs no app calls').toEqual([]);
+    expect(extra, 'REST routes for RPCs no app calls').toEqual(KEPT_FOR_INSTALLED_BUILDS);
     for (const name of AHEAD_OF_APPS) {
       expect(RPCS[name], `${name} not routed`).toBeDefined();
     }

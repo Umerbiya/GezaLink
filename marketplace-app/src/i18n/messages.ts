@@ -129,7 +129,7 @@ export const messages = {
     'about.version': 'Version {version}',
     'about.mission': 'Our mission',
     'about.missionBody':
-      "Gezalink is a property marketplace for Ethiopia. Owners and agencies list their homes, land and commercial space themselves, and people who are looking contact them directly. Gezalink is not an agent in the deal and takes no commission on it.",
+      "Gezalink is a property marketplace for Ethiopia. Owners and agencies list their homes, land and commercial space themselves, and people who are looking contact them directly. Gezalink is not an agent in the deal and charges no fee on it.",
     'about.getInTouch': 'Get in touch',
     'about.callSupport': 'Call GezaLink support',
     'about.emailSupport': 'Email support',
