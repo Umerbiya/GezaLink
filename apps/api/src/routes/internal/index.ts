@@ -55,13 +55,28 @@ type CronJob = {
    * hourly, and 1500 (25 hours: one missed day) for daily. `schedule.test.ts` holds each to at least min(2 intervals, interval + 1 h).
    */
   maxGapMinutes: number;
+  /**
+   * R4.2: how long the route lets this job's transaction live (Prisma's `$transaction` `timeout`). Explicit per job, so a slow job is a
+   * decision written down here and not a default nobody looked at.
+   *
+   * **A job's own work budget must be smaller.** The job's lock is transaction-scoped (see the handler below), so it ends with this transaction. A job that
+   * does its work through the global `prisma` client (nearly all of them: they do not use the route's `tx`) is not stopped when the transaction
+   * times out: the lock is released and `cron_runs` records `failed`, while the job keeps running unlocked, and a second trigger could overlap it
+   * (dec-13 AUD-013). So a job that can run long takes a budget (`notify-saved-searches`: `SAVED_SEARCH_BUDGET_MS`, 4 minutes), stops starting
+   * work past it and reports `budget_exhausted`; `cron-timeouts.test.ts` holds each such budget under its `timeoutMs`.
+   */
+  timeoutMs: number;
   load: () => Promise<() => Promise<unknown>>;
 };
+
+/** The transaction timeout every job had before R4.2 made it explicit. */
+const DEFAULT_TIMEOUT_MS = 300_000;
 
 const CRON_JOBS: Record<string, CronJob> = {
   'listing-lifecycle': {
     lockId: 2001,
     maxGapMinutes: 1500,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/listing-lifecycle')).processListingLifecycleCron,
   },
   // 2005 was `sla-breach`, deleted in Phase 2.9 (the intake SLA is derived at read
@@ -70,6 +85,7 @@ const CRON_JOBS: Record<string, CronJob> = {
   'notify-saved-searches': {
     lockId: 2006,
     maxGapMinutes: 130,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/notify-saved-searches')).processSavedSearchesCron,
   },
   // 2007 was `mirror-to-r2` (Supabase → R2 catch-up sweep), deleted in Phase 12.
@@ -77,23 +93,27 @@ const CRON_JOBS: Record<string, CronJob> = {
   'media-reconcile': {
     lockId: 2008,
     maxGapMinutes: 1500,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/media-reconcile')).runMediaReconcileCron,
   },
   // v2 S3.4: the daily badge cache ("responds quickly"; trust badges are derived on read) and the document end dates.
   'badge-refresh': {
     lockId: 2015,
     maxGapMinutes: 1500,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/badge-refresh')).processBadgeRefreshCron,
   },
   'verification-expiry': {
     lockId: 2016,
     maxGapMinutes: 1500,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/verification-expiry')).processVerificationExpiryCron,
   },
   // v2 S4.2: the order payment window (72h default) and the manual-bank receipt flow's expiry side.
   'order-expiry': {
     lockId: 2017,
     maxGapMinutes: 130,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/order-expiry')).processOrderExpiryCron,
   },
   // v2 S4.5: the returning boost-expiry job: ends and starts boosts, warns before one ends, and (folded in from S4.3's
@@ -101,6 +121,7 @@ const CRON_JOBS: Record<string, CronJob> = {
   'boost-expiry': {
     lockId: 2019,
     maxGapMinutes: 20,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/boost-expiry')).processBoostExpiryCron,
   },
   // v2 S4.6: periods that ended (past due, cancelled), grace that ran out (lapsed, overflow listings paused), downgrades, the
@@ -108,12 +129,14 @@ const CRON_JOBS: Record<string, CronJob> = {
   'subscription-cycle': {
     lockId: 2020,
     maxGapMinutes: 130,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/subscription-cycle')).processSubscriptionCycleCron,
   },
   // v2 S5.1: the email digest of chat messages unread for 12 hours, and the 90-day purge of a deleted account's messages (decision Q8).
   'message-digest': {
     lockId: 2021,
     maxGapMinutes: 130,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/message-digest')).processMessageDigestCron,
   },
   // v2 S5.2: open offers whose other side did not move in `offer_response_hours` (72 by default) expire, and the thread says so. The v1 job of the
@@ -121,6 +144,7 @@ const CRON_JOBS: Record<string, CronJob> = {
   'offer-expiry': {
     lockId: 2022,
     maxGapMinutes: 45,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/offer-expiry')).processOfferExpiryCron,
   },
   // v2 S5.3: the viewings' clock. Expires requests that can no longer be confirmed, sends the T-24h and T-1h reminders to both people and
@@ -128,6 +152,7 @@ const CRON_JOBS: Record<string, CronJob> = {
   'viewing-reminder': {
     lockId: 2023,
     maxGapMinutes: 20,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/viewing-reminder')).processViewingReminderCron,
   },
   // v2 S5.4: folds the last days of the append-only `listing_events` into `listing_daily_stats` (the lister analytics) and keeps the month
@@ -135,6 +160,7 @@ const CRON_JOBS: Record<string, CronJob> = {
   'stats-rollup': {
     lockId: 2024,
     maxGapMinutes: 130,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/stats-rollup')).processStatsRollupCron,
   },
   /**
@@ -158,6 +184,7 @@ const CRON_JOBS: Record<string, CronJob> = {
   notifications: {
     lockId: 1001,
     maxGapMinutes: 45,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
     load: async () => (await import('@Gezalink/api/cron/notification-retry')).processNotificationRetries,
   },
 };
@@ -202,6 +229,9 @@ const prismaDrainStore: DrainStore = {
 };
 
 export const CRON_JOB_NAMES = Object.keys(CRON_JOBS);
+
+/** Each job's transaction timeout (R4.2), for `cron-timeouts.test.ts`. */
+export const CRON_JOB_TIMEOUTS_MS: Readonly<Record<string, number>> = Object.fromEntries(Object.entries(CRON_JOBS).map(([job, spec]) => [job, spec.timeoutMs]));
 
 /**
  * One `cron_runs` row per call (S7.2), written after the run and outside its transaction, so a job that threw (and rolled back) still
@@ -322,6 +352,9 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
         try {
           const run = await spec.load();
           const result = await run();
+          // R4.2: what the job reports (the saved-search alerts: scanned, due, alerted, budget_exhausted) is in the response the scheduler
+          // logs and in the server log here. `cron_runs` has no result column; a budget stop is `ok`, not `failed`.
+          req.log.info({ job, result }, 'cron job finished');
           return { status: 200, body: { data: { job, ...(result as object) }, error: null } };
         } catch (error) {
           req.log.error({ err: error, job }, 'cron job failed');
@@ -330,7 +363,7 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
           return { status: INTERNAL_ERROR.status, body: INTERNAL_ERROR.body };
         }
       },
-      { maxWait: 10_000, timeout: 300_000 },
+      { maxWait: 10_000, timeout: spec.timeoutMs },
     ).catch((error: unknown) => {
       // The transaction itself failed (no connection in `maxWait`, or the job outlived `timeout`).
       req.log.error({ err: error, job }, 'cron job failed');

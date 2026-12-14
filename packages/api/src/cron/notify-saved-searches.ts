@@ -1,4 +1,4 @@
-import { prisma } from '@Gezalink/database';
+import { prisma, Prisma } from '@Gezalink/database';
 import { alertFrequencyOf, isAlertDue, type SavedSearchAlertFields } from '@Gezalink/core-sdk/saved-searches';
 import { buildWhere, SearchFilters } from '../public/search';
 import { sendNotification } from '../notify-core';
@@ -18,13 +18,110 @@ import { sendNotification } from '../notify-core';
  * (the same predicate the public search uses) rather than paging `searchListings`
  * — so a genuinely new match can't be pushed off the first page by boosted
  * listings, and the count isn't capped at a page size.
+ *
+ * R4.2 (AUD-013): the run is bounded.
+ * - **Only due searches are read.** `dueWhere` is the SQL form of `alertFrequencyOf` + `isAlertDue` (switched-off searches and
+ *   daily / weekly ones still inside their gap never leave the database). `isAlertDue` is still asked per row, and is the authority:
+ *   the SQL is only a pre-filter, so a drift between the two costs a wasted row, never a wrong alert.
+ * - **Paged, `PAGE_SIZE` at a time, oldest alert first** (`last_notified_at` NULLS FIRST, then `id`), so a search that has waited
+ *   longest is reached first when the budget runs out. The next page is a keyset taken from the VALUES of the last row of this page,
+ *   not from a re-read of that row: an alert moves `last_notified_at`, and a cursor that followed the row would jump to the end of
+ *   the list. A row alerted in this run is also out of every later page, because every branch of `dueWhere` needs
+ *   `since <= runStart` and an alert stamps a later time.
+ * - **`CONCURRENCY` counts at once** (a row's count, send and update stay in order).
+ * - **A run budget** (`BUDGET_MS`, held below the cron route's transaction timeout by `cron-timeouts.test.ts`): past it no new row is
+ *   started, the run reports `budget_exhausted: true` and the next hour carries on. A budget stop is a normal result, not a failure.
+ *   Why it matters: the job's lock is transaction-scoped and this job works through the global client, so a run that outlives the
+ *   route's transaction loses the lock while it keeps running, and a second trigger could overlap it.
+ *
+ * Alert semantics and the dedupe key (`saved_search:<id>:<since ms>`) are unchanged, so a crash mid-run cannot alert twice.
  */
-export async function processSavedSearchesCron() {
+
+export const SAVED_SEARCH_PAGE_SIZE = 500;
+export const SAVED_SEARCH_CONCURRENCY = 8;
+/** Under the route's 5-minute transaction timeout (`CRON_JOBS['notify-saved-searches'].timeoutMs`), leaving a minute for the rows in flight. */
+export const SAVED_SEARCH_BUDGET_MS = 4 * 60_000;
+
+const HOUR_MS = 3_600_000;
+/**
+ * The shortest gap per frequency, as `@Gezalink/core-sdk/saved-searches` keeps it (`MIN_GAP_MS`, not exported). `saved-search-due.test.ts`
+ * pins each to `isAlertDue`, so a change there fails here.
+ */
+export const SAVED_SEARCH_GAP_MS = { instant: 0, daily: 23 * HOUR_MS, weekly: (7 * 24 - 1) * HOUR_MS } as const;
+
+export interface SavedSearchRunResult {
+  /** Rows read from the database (the SQL pre-filter's output). */
+  scanned: number;
+  /** Of those, the ones the run started and `isAlertDue` agrees are due (rows left unstarted when the budget ran out are only in `scanned`). */
+  due: number;
+  /** Alerts sent and recorded. */
+  alerted: number;
+  /** True when the run stopped on its budget (it is also true if the budget ran out exactly as the last page finished). */
+  budget_exhausted: boolean;
+}
+
+export interface SavedSearchRunOptions {
+  pageSize?: number;
+  concurrency?: number;
+  budgetMs?: number;
+  /** A clock in ms, for tests. */
+  clock?: () => number;
+}
+
+type Row = Awaited<ReturnType<typeof prisma.savedSearch.findMany>>[number];
+
+const key = (path: string, equals: unknown): Prisma.SavedSearchWhereInput => ({ filters: { path: [path], equals: equals as Prisma.InputJsonValue } });
+/** A JSON path that is absent (`filters #> path` is SQL NULL). `NOT (path = x)` alone drops these rows, which is why every branch below is positive. */
+const absent = (path: string): Prisma.SavedSearchWhereInput => ({ filters: { path: [path], equals: Prisma.DbNull } });
+/** `last_notified_at ?? created_at` is at or before `t`. */
+const sinceAtOrBefore = (t: Date): Prisma.SavedSearchWhereInput => ({
+  OR: [{ last_notified_at: { lte: t } }, { last_notified_at: null, created_at: { lte: t } }],
+});
+
+/** The SQL form of "this search may alert now" (see the header). */
+export function dueWhere(now: Date): Prisma.SavedSearchWhereInput {
+  const gate = (gapMs: number) => sinceAtOrBefore(new Date(now.getTime() - gapMs));
+  return {
+    AND: [
+      // `notify: false` (the app's switch) is off whatever `alert_frequency` says
+      { OR: [absent('notify'), { NOT: key('notify', false) }] },
+      {
+        OR: [
+          // instant: no frequency, or any value that is not daily, weekly or off (`alertFrequencyOf` reads those as instant)
+          { AND: [{ OR: [absent('alert_frequency'), { NOT: [key('alert_frequency', 'daily'), key('alert_frequency', 'weekly'), key('alert_frequency', 'off')] }] }, gate(SAVED_SEARCH_GAP_MS.instant)] },
+          { AND: [key('alert_frequency', 'daily'), gate(SAVED_SEARCH_GAP_MS.daily)] },
+          { AND: [key('alert_frequency', 'weekly'), gate(SAVED_SEARCH_GAP_MS.weekly)] },
+        ],
+      },
+    ],
+  };
+}
+
+const ORDER: Prisma.SavedSearchOrderByWithRelationInput[] = [{ last_notified_at: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }];
+
+/** The rows after `last` in `ORDER`, from its values (NULLs sort first). `last_notified_at` is written by this job as a JS Date, so it round-trips exactly. */
+function after(last: Pick<Row, 'id' | 'last_notified_at'> | null): Prisma.SavedSearchWhereInput {
+  if (!last) return {};
+  if (last.last_notified_at === null) return { OR: [{ last_notified_at: null, id: { gt: last.id } }, { last_notified_at: { not: null } }] };
+  return { OR: [{ last_notified_at: { gt: last.last_notified_at } }, { last_notified_at: last.last_notified_at, id: { gt: last.id } }] };
+}
+
+export async function processSavedSearchesCron(options: SavedSearchRunOptions = {}): Promise<SavedSearchRunResult> {
+  const pageSize = options.pageSize ?? SAVED_SEARCH_PAGE_SIZE;
+  const concurrency = Math.max(1, options.concurrency ?? SAVED_SEARCH_CONCURRENCY);
+  const budgetMs = options.budgetMs ?? SAVED_SEARCH_BUDGET_MS;
+  const clock = options.clock ?? Date.now;
+  const startedMs = clock();
+  const runStart = new Date(startedMs);
+  const outOfBudget = () => clock() - startedMs >= budgetMs;
+
   console.log('Starting saved search notification cron...');
 
-  const savedSearches = await prisma.savedSearch.findMany();
+  const result: SavedSearchRunResult = { scanned: 0, due: 0, alerted: 0, budget_exhausted: false };
+  const dueNow = dueWhere(runStart);
 
-  for (const search of savedSearches) {
+  /** One search: the count, the send, the advance. Never throws (a failure is logged and the search is tried again next hour). */
+  async function handle(search: Row): Promise<void> {
     try {
       const filters = (search.filters ?? {}) as SearchFilters & SavedSearchAlertFields;
 
@@ -35,7 +132,8 @@ export async function processSavedSearchesCron() {
 
       // New = activated after the last alert, or after the search was saved.
       const sinceDate = search.last_notified_at ?? search.created_at;
-      if (!isAlertDue(frequency, sinceDate, new Date())) continue;
+      if (!isAlertDue(frequency, sinceDate, runStart)) return;
+      result.due += 1;
 
       const newMatchCount = await prisma.listing.count({
         where: {
@@ -44,7 +142,7 @@ export async function processSavedSearchesCron() {
         },
       });
 
-      if (newMatchCount === 0) continue;
+      if (newMatchCount === 0) return;
 
       // The bell row, the push, the person's language and their saved-search preference are `notifications.send`'s (key `saved_search.alert`).
       // It runs first: when it throws, `last_notified_at` does not move and the next run tries this search again.
@@ -58,6 +156,7 @@ export async function processSavedSearchesCron() {
         where: { id: search.id },
         data: { last_notified_at: new Date() },
       });
+      result.alerted += 1;
 
       console.log(`Notified profile ${search.profile_id} for search ${search.id} (${newMatchCount} new matches)`);
     } catch (err) {
@@ -65,5 +164,45 @@ export async function processSavedSearchesCron() {
     }
   }
 
-  console.log('Finished saved search notification cron.');
+  let last: Row | null = null;
+  for (;;) {
+    if (outOfBudget()) {
+      result.budget_exhausted = true;
+      break;
+    }
+
+    const page: Row[] = await prisma.savedSearch.findMany({
+      where: { AND: [dueNow, after(last)] },
+      orderBy: ORDER,
+      take: pageSize,
+    });
+    if (page.length === 0) break;
+    result.scanned += page.length;
+
+    // A bounded pool over the page; a worker takes the next row only while the budget lasts.
+    let next = 0;
+    let skipped = false;
+    const worker = async () => {
+      while (next < page.length) {
+        if (outOfBudget()) {
+          skipped = true;
+          return;
+        }
+        await handle(page[next++]);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, page.length) }, worker));
+    if (skipped) {
+      result.budget_exhausted = true;
+      break;
+    }
+
+    const tail = page[page.length - 1];
+    // A short page was the last one; a page whose keyset did not move would loop (sub-millisecond `last_notified_at`, written by SQL `now()`).
+    if (page.length < pageSize || (last && tail.id === last.id)) break;
+    last = tail;
+  }
+
+  console.log(`Finished saved search notification cron: ${JSON.stringify(result)}`);
+  return result;
 }
