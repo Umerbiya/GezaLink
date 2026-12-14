@@ -30,6 +30,26 @@
 #
 #   DIRECT_URL=postgres://gezalink:devpassword@localhost:55432/<db> infra/scripts/extract-live-sql.sh --replica
 #
+# --selfhost (dec-13 R4.4, AUD-035): extract from a SELF-HOSTED Postgres 17 (production, staging, a scratch
+# database built from roles.sql + `prisma migrate deploy`). The Supabase-only parts are skipped: no `cron`
+# schema (cron-jobs.txt is written as a one-line note; scheduling is apps/scheduler), no `storage` schema, no
+# `auth.users` aggregates (storage-*.txt and auth-inventory.txt are not written and an existing copy is left
+# alone). The run needs a SUPERUSER (it reads pg_authid and every role's grants). Two ways to connect:
+#
+#   # by URL (the SSH tunnel, a published port, the scratch stack on 55433)
+#   DIRECT_URL=postgres://postgres:<pw>@localhost:55433/<db> infra/scripts/extract-live-sql.sh --selfhost --out /some/dir
+#
+#   # through docker exec, the way production is reached (no published port): the container's own psql and pg_dump
+#   infra/scripts/extract-live-sql.sh --selfhost --container gezalink-prod-postgres-1 --user postgres --db gezalink --out /some/dir
+#
+# --out DIR (any mode): write the files there instead of infra/postgres/extracted/. A selfhost run for review
+# goes to a scratch directory and is diffed with `diff -ru`; the committed files are only replaced by the
+# post-release extraction (docs/dec_13 R5.6). The generators read the same directory through EXTRACTED_DIR
+# (apps/api generate:signatures, generate-baseline.sh).
+#
+# Without a flag the script is the original Supabase extraction and needs `cron.job`; if the database has no
+# `cron` schema it stops BEFORE writing anything and says to use --selfhost.
+#
 # NOTE: this script writes NO personal data and NO secrets. The auth.users
 # export (password hashes + PII) is deliberately a separate, gitignored script
 # — see export-auth-users.sh.
@@ -37,14 +57,45 @@
 set -euo pipefail
 
 OUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../postgres/extracted" && pwd)"
-: "${DIRECT_URL:?DIRECT_URL is not set — source apps/portal/.env first}"
 
 REPLICA=0
-case "${1:-}" in
-  --replica) REPLICA=1 ;;
-  "") ;;
-  *) echo "unknown argument: $1 (the only flag is --replica)" >&2; exit 2 ;;
-esac
+SELFHOST=0
+CONTAINER=""
+PGUSER_C=postgres
+PGDB_C=gezalink
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --replica) REPLICA=1 ;;
+    --selfhost) SELFHOST=1 ;;
+    --container) CONTAINER="${2:?--container needs a container name}"; shift ;;
+    --user) PGUSER_C="${2:?--user needs a role name}"; shift ;;
+    --db) PGDB_C="${2:?--db needs a database name}"; shift ;;
+    --out) OUT="${2:?--out needs a directory}"; shift ;;
+    *) echo "unknown argument: $1 (flags: --replica, --selfhost, --container NAME, --user ROLE, --db NAME, --out DIR)" >&2; exit 2 ;;
+  esac
+  shift
+done
+if [[ "$REPLICA" == 1 && "$SELFHOST" == 1 ]]; then
+  echo "error: --replica and --selfhost are different modes; pick one" >&2; exit 2
+fi
+if [[ -n "$CONTAINER" && "$SELFHOST" != 1 ]]; then
+  echo "error: --container is a --selfhost option" >&2; exit 2
+fi
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+
+if [[ -n "$CONTAINER" ]]; then
+  command -v docker >/dev/null 2>&1 || { echo "error: --container needs docker" >&2; exit 2; }
+  # `-i` only where a file is piped in; a plain -c call must not wait on this script's stdin.
+  run_psql()       { docker exec "$CONTAINER" psql -U "$PGUSER_C" -d "$PGDB_C" -X -A -t --no-psqlrc "$@"; }
+  run_psql_stdin() { docker exec -i "$CONTAINER" psql -U "$PGUSER_C" -d "$PGDB_C" -X -A -t --no-psqlrc "$@"; }
+  DIRECT_URL="docker://$CONTAINER/$PGDB_C"   # only a label from here on; no connection string is used
+else
+  : "${DIRECT_URL:?DIRECT_URL is not set — source apps/portal/.env first (or pass --container with --selfhost)}"
+  run_psql()       { psql "$DIRECT_URL" -X -A -t --no-psqlrc "$@"; }
+  run_psql_stdin() { run_psql "$@"; }
+fi
+
 if [[ "$REPLICA" == 1 ]]; then
   host="$(printf '%s' "$DIRECT_URL" | sed -E 's#^[a-z]+://([^@/]*@)?(\[[^]]+\]|[^:/?]+).*#\2#')"
   case "$host" in localhost|127.0.0.1) ;; *) echo "error: --replica needs a local host, got '$host'" >&2; exit 2 ;; esac
@@ -55,7 +106,23 @@ fi
 EXT_OUT="$OUT/extensions.txt"
 [[ "$REPLICA" == 1 ]] && EXT_OUT=/dev/null
 
-q() { psql "$DIRECT_URL" -X -A -t --no-psqlrc -c "$1"; }
+q() { run_psql -c "$1"; }
+
+# Nothing below stops on a failed query inside `$(...)` or `echo`, so prove the connection first: otherwise
+# an unreachable database leaves empty or truncated files behind.
+if [[ "$(q 'select 1;' 2>/dev/null)" != "1" ]]; then
+  echo "error: cannot run a query against the database (check DIRECT_URL, or --container / --user / --db); nothing was written." >&2
+  exit 1
+fi
+
+# Fail before any file is written: the original (Supabase) mode needs pg_cron's job table. Against a
+# self-hosted database it used to die at the very end, after replacing every other file.
+if [[ "$REPLICA" == 0 && "$SELFHOST" == 0 ]]; then
+  if [[ "$(q "select to_regclass('cron.job') is not null;")" != "t" ]]; then
+    echo "error: this database has no cron.job (it is not a Supabase database). Re-run with --selfhost." >&2
+    exit 2
+  fi
+fi
 
 echo "→ extracting to $OUT"
 
@@ -67,6 +134,10 @@ echo "→ extracting to $OUT"
   echo "server_version   = $(q 'select version();')"
   echo "current_database = $(q 'select current_database();')"
   echo "extracted_by     = ${USER:-unknown}"
+  if [[ "$SELFHOST" == 1 ]]; then
+    echo "source           = self-hosted Postgres (${CONTAINER:+docker exec $CONTAINER, }database $(q 'select current_database();'))"
+    echo "mode             = selfhost: no cron schema, no storage schema, no auth.users aggregates; cron-jobs.txt is a note, storage-*.txt and auth-inventory.txt are not written"
+  fi
   if [[ "$REPLICA" == 1 ]]; then
     echo "source           = local replica (v2 migrations applied, no rows). SQL-surface files only."
     echo "production_measurements = extensions.txt, cron-jobs.txt, storage-*, auth-inventory.txt, table-rowcounts.txt: taken 2026-10-21T06:56:19Z from production, unchanged"
@@ -93,22 +164,38 @@ echo "→ extracting to $OUT"
 # ---------------------------------------------------------------------------
 server_major="$(q 'show server_version_num;')"
 server_major="$((server_major / 10000))"
-local_major="$(pg_dump --version 2>/dev/null | grep -oE '[0-9]+' | head -1 || echo 0)"
 
-dump_args=(--schema-only --no-owner --no-acl --no-comments
-           --schema=public --schema=auth --schema=storage)
+# Only the schemas that exist: `storage` is Supabase's, and a self-hosted database has none (pg_dump aborts on
+# a --schema that matches nothing). `auth` is the compatibility shim there.
+dump_args=(--schema-only --no-owner --no-acl --no-comments)
+for ns in $(q "select nspname from pg_namespace where nspname in ('public','auth','storage') order by 1;"); do
+  dump_args+=("--schema=$ns")
+done
 
-if [[ "${local_major:-0}" -ge "$server_major" ]]; then
-  echo "→ dumping schema with local pg_dump ${local_major}"
-  pg_dump "$DIRECT_URL" "${dump_args[@]}" > "$OUT/live-schema.sql"
-elif command -v docker >/dev/null 2>&1; then
-  echo "→ local pg_dump is ${local_major}, server is ${server_major}; using postgres:${server_major} container"
-  docker run --rm --network=host -e PGURL="$DIRECT_URL" "postgres:${server_major}" \
-    sh -c "pg_dump \"\$PGURL\" ${dump_args[*]}" > "$OUT/live-schema.sql"
+if [[ -n "$CONTAINER" ]]; then
+  echo "→ dumping schema with the pg_dump inside $CONTAINER"
+  docker exec "$CONTAINER" pg_dump -U "$PGUSER_C" -d "$PGDB_C" "${dump_args[@]}" > "$OUT/live-schema.sql"
 else
-  echo "error: need pg_dump >= ${server_major} (have ${local_major}) or docker." >&2
-  exit 1
+  local_major="$(pg_dump --version 2>/dev/null | grep -oE '[0-9]+' | head -1 || echo 0)"
+  if [[ "${local_major:-0}" -ge "$server_major" ]]; then
+    echo "→ dumping schema with local pg_dump ${local_major}"
+    pg_dump "$DIRECT_URL" "${dump_args[@]}" > "$OUT/live-schema.sql"
+  elif command -v docker >/dev/null 2>&1; then
+    echo "→ local pg_dump is ${local_major}, server is ${server_major}; using postgres:${server_major} container"
+    docker run --rm --network=host -e PGURL="$DIRECT_URL" "postgres:${server_major}" \
+      sh -c "pg_dump \"\$PGURL\" ${dump_args[*]}" > "$OUT/live-schema.sql"
+  else
+    echo "error: need pg_dump >= ${server_major} (have ${local_major}) or docker." >&2
+    exit 1
+  fi
 fi
+
+# pg_dump 17.6+ writes `\restrict <random token>` / `\unrestrict <token>` (a new key on every run) and a
+# "Dumped by pg_dump version" line (the CLIENT's version). Both made two runs against the same database differ,
+# and the second changes with whoever ran it. Neither carries schema: every consumer (generate-baseline.sh,
+# provision-selfhost-db.sh, build-dev-replica.sh) already strips or tolerates the first, and psql runs the file
+# without them. Dropped here so a re-extraction diffs only when the database changed (dec-13 R4.4).
+sed -E -i '/^\\(un)?restrict /d; /^-- Dumped by pg_dump version /d' "$OUT/live-schema.sql"
 
 # A truncated dump is worse than none — it restores cleanly and is silently
 # incomplete. pg_dump always ends with this marker.
@@ -243,6 +330,25 @@ q "select indexdef||';' from pg_indexes
 
 if [[ "$REPLICA" == 1 ]]; then
   echo "→ done (replica: production measurements left untouched). Review and commit infra/postgres/extracted/"
+  exit 0
+fi
+
+if [[ "$SELFHOST" == 1 ]]; then
+  # No pg_cron: the schedule is apps/scheduler (CRON_JOBS in apps/api/src/routes/internal/index.ts). Written
+  # as a comment so nothing mistakes an empty file for "the query ran and found no jobs".
+  echo "# self-hosted: no pg_cron, no cron schema. Scheduling is apps/scheduler -> apps/api /internal/cron/:job." > "$OUT/cron-jobs.txt"
+
+  # Row counts (no rows, no PII) are the one production measurement that carries over. `LC_ALL=C` so the
+  # order does not depend on the machine's locale.
+  run_psql -c "
+    select string_agg(
+      format('select %L as table_name, count(*) as n from public.%I', relname, relname),
+      E'\nunion all\n' order by relname)
+    from pg_class c join pg_namespace ns on ns.oid = c.relnamespace
+    where ns.nspname = 'public' and c.relkind = 'r';" \
+    | run_psql_stdin -F '|' -f - \
+    | LC_ALL=C sort > "$OUT/table-rowcounts.txt"
+  echo "→ done (selfhost: storage-*.txt and auth-inventory.txt are Supabase-only and were not written). Review the diff; do not commit it before the post-release extraction."
   exit 0
 fi
 

@@ -193,3 +193,36 @@ So about 3.9x faster here, with 30 % of the rows (the switched-off and the not-y
 ### Verification run
 
 `pnpm type-check`, `pnpm lint` (0 errors, warnings as before), `pnpm test` all pass; with `DATABASE_URL` on scratch database `r42_scratch` (roles.sql + `migrate deploy`) `@Gezalink/api` 3,862 passed and 9 skipped (122 files passed, 1 skipped; I did not check why that one skips) and `@Gezalink/api-server` 567 passed (32 files). `verify-legacy-sweep.sh` passes. `pnpm generate:api` was not needed (no contract or `http-map.ts` change). Not run: a real scheduler-to-api run of the hourly route, and a forced cron overrun (a job outliving its transaction) in a live process.
+
+## R4.4
+
+- **A mode flag, not auto-detection.** `--selfhost` is explicit. Without a flag the script is still the Supabase mode, but it now checks `to_regclass('cron.job')` and a trivial query **before writing any file** and stops with "use --selfhost" (the old behaviour replaced every other file and died at the cron query). Auto-switching would have let a mistyped URL overwrite production's measurement files (`storage-*`, `auth-inventory.txt`) with a different kind of run.
+- **`--container` (docker exec) is a `--selfhost` option, with `--user` and `--db`.** It uses the container's own `psql` and `pg_dump`, so the dump client always matches the server (the host's `pg_dump` can be older or newer than the server; CLAUDE.md notes the host's was 16). The URL mode is unchanged and has no host restriction in `--selfhost`.
+- **`--out DIR` and two env overrides were added** (`EXTRACTED_DIR` in `apps/api/scripts/generate-signatures.ts` and `infra/scripts/generate-baseline.sh`, `SIGNATURES_OUT` in the signature generator). The phase says not to commit the refreshed files, which needs somewhere else to write them and a way for the generators to read them. Defaults are unchanged; `pnpm generate:api` with no variable leaves `git diff -- packages/api-client apps/api` empty (checked).
+- **The dump is normalised: `\restrict` / `\unrestrict` and the "Dumped by pg_dump version" lines are deleted.** pg_dump 17.6+ writes a random token into every dump and the client's version into the header, so two runs against the same database were never byte-identical (the committed `live-schema.sql` carries one such token). The phase's "deterministic" check cannot pass without it. Every consumer already strips or tolerates the lines (`generate-baseline.sh`, `provision-selfhost-db.sh`, which says psql 17 is needed *because of* them; a file without them is simpler for psql, not harder). **When the committed `live-schema.sql` is replaced after production is extracted (R5.6), its first lines lose those two entries too: expected, not drift.**
+- **Selfhost mode writes `table-rowcounts.txt` and `extensions.txt`, and not `storage-*` or `auth-inventory.txt`.** Row counts are public aggregates and R5.6 wants them for the release check; the two Supabase-only files have nothing to measure on the self-hosted database (storage is R2; the `auth` schema is a shim, identity is Better Auth), so they are left alone rather than written empty. `cron-jobs.txt` is one `#` comment line, as the phase asks ("empty, with a note"); nothing parses the file (grep). `live-schema.sql` is dumped from the schemas that exist (`public`, `auth`), not the fixed list `public, auth, storage`, since pg_dump aborts on a `--schema` that matches nothing: **the committed file (a replica extraction) has a `storage` schema and the self-hosted database does not**, so that part of the diff below is expected.
+- **A smoke script was added**: `infra/scripts/verify-extract-selfhost.sh` (the Target allows "a smoke test or script check"). It runs the extraction twice into temp directories and asserts the files, the absence of the Supabase-only ones, the note, no `\restrict`, byte identity, and a deterministic `generate:signatures`. It is not wired into CI: it needs a database with `roles.sql` + all migrations, which `api-ci.yml` has, but adding a job is outside the Target.
+
+### Result against a scratch database (not committed, not production)
+
+Scratch database `r44_scratch` on the selfhost stack (Postgres 17.12, `roles.sql` + `prisma migrate deploy`, all migrations through `20261222100000_v2_outbox_dead_letters`). Both connections were run: by URL (local `pg_dump` 18) and `--container gezalink-selfhost-postgres`. **The two outputs and a repeat run are byte-identical** except `EXTRACTION.txt`. `EXTRACTED_DIR=<out> pnpm generate:api` writes 50 routes, 99 contracts and 160 operations **identical to the committed files** (`git diff --exit-code` on `packages/api-client`, `apps/api/openapi.json`, `apps/api/src/rpc`: clean), twice, once per extraction. That is expected: the 50 `HTTP_MAP` functions are all in the old extraction with the same signatures; the new functions are contract-first and need no signature.
+
+Diff against the committed `infra/postgres/extracted/` (the old S2.5 replica extraction, pre-Stage-3), for the record that R5.6 will resolve:
+
+| | committed | scratch |
+|---|---|---|
+| tables in `public` | 29 | 73 |
+| functions in `public` | 70 (43 `SECURITY DEFINER`) | 330 (275); 260 added, none removed |
+| RLS-enabled tables / policies | 28 / 4 | 71 / 61 |
+| triggers (`public`) | 6 | 63 |
+| indexes | 92 | 242 |
+| table grants / routine grants / sequence grants | 42 / 204 / 1 | 128 / 642 / 3 |
+| `views.sql` | 103 lines, 3 views | 136 lines, 5 views (new `active_listing_boosts` and `profile_badges`; the existing ones' definitions changed) |
+| `extensions.txt` | the production list (pg_cron, pg_net, pg_stat_statements, pgcrypto, supabase_vault, uuid-ossp, plpgsql) | `plpgsql` only: **the self-hosted database really has one extension** (`selfhost/README.md`), the committed file is the Supabase-era list |
+| `cron-jobs.txt` | the one Supabase `pg_cron` job | the note |
+| not written | | `storage-*`, `auth-inventory.txt`, `accepted-drift.sql` (hand-written, never generated) |
+| `table-rowcounts.txt` | the Oct 2026 production counts | scratch counts: `_prisma_migrations|30` and a few seeded rows; **meaningless until it is taken from production** |
+
+Also noticed: `README.md` in this directory still carries the pre-v2 totals (60 tables, 114 functions); it is refreshed with the files in R5.6, so only the mode documentation was added now.
+
+**Not run:** the extraction against production or staging (out of scope, and never run by me); `shellcheck` (not installed). `verify-extract-selfhost.sh` is not in CI. The scratch database `r44_scratch` was dropped afterwards.

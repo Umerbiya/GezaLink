@@ -53,8 +53,10 @@ import { HTTP_MAP } from '../src/rpc/http-map.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../..');
-const EXTRACTED = resolve(repoRoot, 'infra/postgres/extracted');
-const OUT = resolve(here, '../src/rpc/signatures.generated.ts');
+// `EXTRACTED_DIR` / `SIGNATURES_OUT` (dec-13 R4.4): read a fresh `extract-live-sql.sh --out <dir>` run and write
+// somewhere else, to see what a re-extraction would change without touching the committed files.
+const EXTRACTED = resolve(process.env.EXTRACTED_DIR ?? resolve(repoRoot, 'infra/postgres/extracted'));
+const OUT = resolve(process.env.SIGNATURES_OUT ?? resolve(here, '../src/rpc/signatures.generated.ts'));
 
 export type PgType =
   | 'uuid' | 'uuid[]' | 'text' | 'text[]' | 'integer' | 'numeric'

@@ -43,7 +43,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-EXTRACTED="$REPO/infra/postgres/extracted"
+EXTRACTED="${EXTRACTED_DIR:-$REPO/infra/postgres/extracted}"   # R4.4: a --out directory of extract-live-sql.sh
 CONTAINER="${BASELINE_CONTAINER:-gezalink-selfhost-postgres}"
 DB="baseline_src"
 OUT_DIR="$REPO/packages/database/prisma/migrations/00000000000000_baseline"
