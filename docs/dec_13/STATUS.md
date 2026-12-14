@@ -5,29 +5,29 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `███████░░░░░░░░░░░░░░░░░░░░░░░` 9/37 (24%)
+**Phases:** `████████░░░░░░░░░░░░░░░░░░░░░░` 10/37 (27%)
 
-**Findings closed:** `████████░░░░░░░░░░░░░░░░░░░░░░` 9/35 (26%).
+**Findings closed:** `█████████░░░░░░░░░░░░░░░░░░░░░` 10/35 (29%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
-| High | `█████░░░░░` 4/8 | 4 |
+| High | `██████░░░░` 5/8 | 3 |
 | Medium | `██░░░░░░░░` 3/16 | 13 |
 | Low | `█░░░░░░░░░` 1/9 | 8 |
 
 **Open Critical and High findings:**
 
 - `AUD-001` (Critical) v2 Stages 3–7 never deployed or rehearsed; no staging; 24 migrations in one window: R5.1, R5.2, R5.3, R5.6
-- `AUD-004` (High) Self-deletion is a partial soft delete: matrix paths refuse it, but sign-in, sessions, legacy paths, listings, subscription and email are untouched: R3.1
 - `AUD-005` (High) No account deletion in the mobile app: R3.2, R6.2
 - `AUD-007` (High) Minor edits to live listings skip `text_policy`: R3.4
 - `AUD-008` (High) Photo replacement on live listings never re-reviewed: R3.5
 
 **Ready to start** (every dependency done):
 
-- R2.6 Non-root containers and dependency automation
-- R3.1 Account deletion: the SQL door, the service and the web flow (needs DEC-1)
+- R2.6 Non-root containers and dependency automation (in progress)
+- R3.2 Account deletion in the mobile app
+- R3.3 Removing an account takes its listings down (needs DEC-9)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
 - R3.5 Replacing photos on a live listing goes through review (needs DEC-2)
 - R4.1 Outbox dead letters are visible and replayable
@@ -45,7 +45,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `████████░░` 83% | 5/6 | ⬜ |
-| 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
+| 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██░░░░░░░░` 20% | 1/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
@@ -71,16 +71,16 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R2.3 | Enforce upload sizes on the server | build | ✅ Done | R1.3 ✅ | DEC-10 | AUD-030 | 2026-12-13 | `a18d3ea` `0bf3223` |
 | R2.4 | Account status on every member write | build | ✅ Done | R1.3 ✅ |  | AUD-011, AUD-024 | 2026-12-13 | `e9094fd` `9658fd4` |
 | R2.5 | Verified email change, and a profile for every sign-up | build | ✅ Done | R2.4 ✅ | DEC-8 | AUD-006 | 2026-12-13 | `b8923df` `3472af3` |
-| R2.6 | Non-root containers and dependency automation | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-033 |  |  |
+| R2.6 | Non-root containers and dependency automation | tooling | 🟡 In progress | R1.3 ✅ |  | AUD-033 | 2026-12-14 | `c19e17c` |
 | Gate | Stage 2 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 3: Account lifecycle and trust & safety
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R3.1 | Account deletion: the SQL door, the service and the web flow | build | ⬜ Not started | R2.4 ✅ | DEC-1 | AUD-004 |  |  |
-| R3.2 | Account deletion in the mobile app | build | ⬜ Not started (waits for R3.1) | R3.1 |  | AUD-005 |  |  |
-| R3.3 | Removing an account takes its listings down | build | ⬜ Not started (waits for R3.1) | R3.1 | DEC-9 | AUD-029 |  |  |
+| R3.1 | Account deletion: the SQL door, the service and the web flow | build | ✅ Done | R2.4 ✅ | DEC-1 | AUD-004 | 2026-12-14 | `9701442` `27b5bb3` |
+| R3.2 | Account deletion in the mobile app | build | ⬜ Not started | R3.1 ✅ |  | AUD-005 |  |  |
+| R3.3 | Removing an account takes its listings down | build | ⬜ Not started | R3.1 ✅ | DEC-9 | AUD-029 |  |  |
 | R3.4 | The text policy runs on every live edit | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-007 |  |  |
 | R3.5 | Replacing photos on a live listing goes through review | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-008 |  |  |
 | Gate | Stage 3 exit gate | | ⬜ Not passed | | | |  | |
