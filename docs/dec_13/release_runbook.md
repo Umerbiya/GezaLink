@@ -15,7 +15,9 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 
 ## Part A. Staging environment (R5.1, AUD-001)
 
-**Decision DEC-4: a separate host** (owner, 2026-12-14). Nothing is shared with production: not the machine, the Docker daemon, a volume, a network, a secret, an R2 bucket, a Redis or an Upstash database. The production VPS (`161.97.86.152`, project `gezalink-prod`) is never touched by any step below.
+**Decision DEC-4: the compose project `gezalink-staging` on the VPS `161.97.86.152`** (owner, 2026-12-14; first answered "separate host", then the owner named this VPS as the only host and said production holds test data only, so the plan's fallback applies). The domain is `gezalink.et`; staging is `staging.gezalink.et` and `api.staging.gezalink.et`.
+
+Shared with production, knowingly: the machine (CPU, RAM, disk), Docker, Traefik, and the parent domain. **Not shared:** any volume, network (except the Traefik edge), secret, R2 bucket, Redis or Upstash database. Because the machine is shared, the rule on this host is: **touch only `gezalink-staging-*`**. Never run `docker compose` without `-p gezalink-staging`, never `docker system prune` or `docker volume prune`, never edit `/opt/gezalink-deploy` (production's checkout and env files). Staging gets its own checkout, `/opt/gezalink-staging`.
 
 Files: `infra/docker-compose.staging.override.yml` (on top of `infra/docker-compose.prod.yml`), the `STAGING` blocks at the top of `infra/env/*.env.example`.
 
@@ -24,13 +26,16 @@ Files: `infra/docker-compose.staging.override.yml` (on top of `infra/docker-comp
 | | Production | Staging |
 |---|---|---|
 | Project name | `gezalink-prod` | `gezalink-staging` (always pass `-p gezalink-staging`) |
-| Edge | Traefik on the shared VPS | Caddy (own certificate), in the override |
+| Edge | Traefik, routers `gezalink-*` | the same Traefik, routers `gezalink-staging-*`, `/internal` not routed |
+| Resources | the whole machine; Postgres `shared_buffers` 4GB | memory ceilings per service; Postgres 256MB, 50 connections, WAL archiving off |
 | Email | Resend | Mailpit: catches everything, delivers nothing |
 | SMS | Africa's Talking | none: empty keys make a send throw, and the gateway host is also blackholed |
 | Push | Expo | none: `exp.host` is blackholed in `api`, `portal` and `scheduler` |
-| Postgres | not published | published on `127.0.0.1:55434` of the staging host only, for `ssh -L` |
-| Backup | on | off until `--profile backup` (R5.5) |
+| Postgres | not published | published on `127.0.0.1:55434` of the host only, for `ssh -L` |
+| Backup | on | off until `--profile backup` (R5.5; it must also turn `archive_mode` back on) |
 | Database owner | `gezalink_owner` | **`postgres`** on the empty R5.1 database (the CI way). R5.2 replaces the database with a restore that carries production's ownership, so draw no ownership conclusion from R5.1. |
+
+**Consequences of sharing the host:** R5.4's load numbers say nothing about production's sizing while both run (and a load test can slow production), so R5.4 needs its own plan; and the production session cookie (`gezalink.session_token`, domain `.gezalink.et`) is also sent to `staging.gezalink.et`, so **sign in to staging in a private window**, or the two cookies of the same name can make the login flaky.
 
 `sendExpoPush` has no kill switch (it calls Expo whenever `device_push_tokens` has a row), and R5.2's restore will carry real tokens, so the blackhole is the control. R5.2's anonymization step must also empty `device_push_tokens` and null every phone number and email.
 
@@ -38,13 +43,12 @@ Files: `infra/docker-compose.staging.override.yml` (on top of `infra/docker-comp
 
 Tick each one; paste nothing secret.
 
-- [ ] A new host (Ubuntu LTS), SSH key access, Docker Engine and the Compose plugin **2.24 or newer** (`docker compose version`; the Caddyfile is an inline `configs: content:`).
-- [ ] Firewall: inbound 22, 80 and 443 only. Nothing else on the host listens on 80 or 443.
-- [ ] A domain for staging. **Assumed below: `staging.gezalink.et`** (portal) and `api.staging.gezalink.et` (API), both with an A record to the new host. Say if it differs. A name outside `gezalink.et` is also fine. The cookie domain is then `.staging.gezalink.et`, never `.gezalink.et`.
+- [ ] SSH access to `161.97.86.152`, and room: `free -h` (about 3 GB free for staging plus the build) and `df -h` (about 15 GB free).
+- [ ] DNS A records `staging.gezalink.et` and `api.staging.gezalink.et` to `161.97.86.152`. (The existing Traefik gets the certificates on its own.) The cookie domain is `.staging.gezalink.et`, never `.gezalink.et`.
+- [ ] `ss -ltn | grep -E ':(55434|18025)\b'` prints nothing (the two loopback ports the override publishes are free).
 - [ ] R2: a **new** bucket pair `gezalink-staging-media` (public, with its own custom domain, assumed `cdn.staging.gezalink.et`) and `gezalink-staging-docs` (private), and an R2 API token scoped to those two buckets only. (A third, `gezalink-staging-backups`, for R5.5.)
 - [ ] R2 CORS on the staging media and docs buckets allows `PUT` from `https://staging.gezalink.et` (photos and receipts upload straight from the browser).
 - [ ] Upstash: a **new** free database (REST URL and token). Without it, suspending or removing a user fails in production mode, and R5.3 does that.
-- [ ] An email for Let's Encrypt (`STAGING_ACME_EMAIL`).
 - [ ] The release-candidate commit: the head after Stages 1 to 4 are merged, **and containing R5.1's files**. Record it: `RC = ________`.
 
 ### A.3 Env checklist
@@ -81,7 +85,6 @@ Each file is copied from its `*.env.example` and edited on the staging host. The
 
 ```
 STAGING_DOMAIN=staging.gezalink.et
-STAGING_ACME_EMAIL=<ops email>
 NEXT_PUBLIC_SITE_URL=https://staging.gezalink.et
 NEXT_PUBLIC_API_BASE_URL=https://api.staging.gezalink.et
 NEXT_PUBLIC_MEDIA_CDN_BASE=https://cdn.staging.gezalink.et
@@ -92,16 +95,26 @@ Note: `infra/.env.example` still shows production's CDN host (`cdn.dangts.et`). 
 
 ### A.4 Bring-up
 
-All commands on the staging host, in the repository checkout (`/opt/gezalink-staging`), unless it says "workstation". Define once per shell:
+All commands on `161.97.86.152`, in the staging checkout `/opt/gezalink-staging` (a new directory; not `/opt/gezalink-deploy`), unless it says "workstation". Define once per shell:
 
 ```bash
 export DC="docker compose -p gezalink-staging -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml"
 export D=staging.gezalink.et
 ```
 
-**1. Code.** Check out the release candidate.
+**0. Production baseline.** The host is shared, so record that production is healthy before staging starts, and again after steps 4 and 6 (paste the three outputs):
 
 ```bash
+docker ps --filter name=gezalink-prod --format '{{.Names}} {{.Status}}'
+curl -fsS -o /dev/null -w 'prod portal %{http_code}\n' https://gezalink.et/api/ready; curl -fsS -o /dev/null -w 'prod api %{http_code}\n' https://api.gezalink.et/ready
+free -h | head -2
+```
+
+**1. Code.** Clone and check out the release candidate into the new directory.
+
+```bash
+sudo mkdir -p /opt/gezalink-staging && sudo chown "$USER" /opt/gezalink-staging
+git clone <repo-url> /opt/gezalink-staging && cd /opt/gezalink-staging   # skip the clone if it exists
 git fetch origin && git checkout --detach <RC> && git rev-parse HEAD
 ls infra/docker-compose.staging.override.yml      # must exist
 ```
@@ -133,14 +146,16 @@ diff <(grep '^BETTER_AUTH_SECRET=' infra/env/api.env) <(grep '^BETTER_AUTH_SECRE
 (The last two print one confirming line each. Do not paste the secrets.) Then confirm the merged config:
 
 ```bash
-$DC config --services | tr '\n' ' '     # expect: postgres pgbouncer redis api portal scheduler caddy mailpit walarchive-init (no nginx, certbot, backup)
+$DC config --services | tr '\n' ' '     # expect: walarchive-init postgres pgbouncer redis api portal scheduler mailpit (no nginx, certbot, backup)
+$DC config | grep -E 'container_name|gezalink-(prod|deploy)'   # must print nothing: no production name in the merged config
 ```
 
 **4. Postgres alone.**
 
 ```bash
 $DC up -d postgres && sleep 20 && $DC ps postgres        # (healthy)
-ss -ltn | grep -E ':(5432|55434)\b'                      # 127.0.0.1:55434 only
+ss -ltn | grep -E ':55434\b'                            # 127.0.0.1:55434 only
+$DC exec -T postgres psql -U postgres -d gezalink -Atc "show shared_buffers; show archive_mode"   # 256MB, off
 ```
 
 **5. Roles, then the schema.** Roles and the `auth` shim first (the same files production and CI use), run inside the container:
@@ -156,10 +171,10 @@ The migrations run from **your workstation** over a tunnel to the staging host. 
 
 ```bash
 # workstation, terminal 1 (leave open; stop any other tunnel first)
-ssh -N -L 55434:127.0.0.1:55434 <user>@<staging-host>
+ssh -N -L 55434:127.0.0.1:55434 <user>@161.97.86.152
 
 # workstation, terminal 2, repo root
-PGPW="$(ssh <user>@<staging-host> 'cat /opt/gezalink-staging/infra/secrets/pg_password')"
+PGPW="$(ssh <user>@161.97.86.152 'cat /opt/gezalink-staging/infra/secrets/pg_password')"
 export DIRECT_URL="postgres://postgres:${PGPW}@localhost:55434/gezalink"
 export DATABASE_URL="$DIRECT_URL"
 echo "$DIRECT_URL" | sed 's/:[^:@]*@/:***@/'                         # must say localhost:55434
@@ -168,11 +183,13 @@ pnpm --filter @Gezalink/database exec prisma migrate status         # "Database 
 unset DIRECT_URL DATABASE_URL PGPW
 ```
 
-**6. The rest of the stack** (builds the three images from the checkout; the first build is slow):
+**6. The rest of the stack.** The Next.js build is the heavy part and this machine also serves production, so build one image at a time, at low priority, and watch memory:
 
 ```bash
-$DC up -d --build
+for s in api scheduler portal; do nice -n 19 $DC build $s; free -h | head -2; done   # stop and tell me if "available" drops under ~1 GB
+$DC up -d
 $DC ps
+getent hosts api; $DC exec -T scheduler getent hosts api    # (see S12) the scheduler must resolve exactly one address
 ```
 
 **7. The first staff account.** The empty database has no staff, and phone sign-up needs SMS (off on staging), so the first admin is created in SQL, once, as the superuser. **Unverified:** this was written from the schema and not run. Run it, paste the output, and if the password step fails, tell me and I adjust it. Use an address you can read in Mailpit's UI (any address works: Mailpit takes everything).
@@ -196,11 +213,11 @@ Then set its password through the app: open `https://$D/en/auth/forgot-password`
 
 ### A.5 Reading Mailpit
 
-Its UI is on `127.0.0.1:8025` of the staging host only (it shows sign-in codes: never publish it).
+Its UI is on `127.0.0.1:18025` of the host only (it shows sign-in codes: never publish it).
 
 ```bash
 # workstation
-ssh -N -L 8025:127.0.0.1:8025 <user>@<staging-host>      # then open http://localhost:8025
+ssh -N -L 8025:127.0.0.1:18025 <user>@161.97.86.152      # then open http://localhost:8025
 ```
 
 ### A.6 Smoke list
@@ -209,29 +226,31 @@ Run in order. Paste each command's output (or a screenshot for S8). **R5.1 is do
 
 | # | Check | Command or action | Pass when | Result |
 |---|---|---|---|---|
-| S1 | Services up | `$DC ps` | `postgres`, `pgbouncer`, `api`, `portal` are `healthy`; `redis`, `scheduler`, `caddy`, `mailpit` are `running`; no `nginx`, `certbot` or `backup` | |
+| S1 | Services up | `$DC ps` | `postgres`, `pgbouncer`, `api`, `portal` are `healthy`; `redis`, `scheduler`, `mailpit` are `running`; no `nginx`, `certbot` or `backup` | |
 | S2 | API liveness and readiness | `curl -fsS https://api.$D/health; echo; curl -fsS https://api.$D/ready; echo` | both 200; `/ready` reports Postgres and Redis ok | |
 | S3 | Portal readiness | `curl -fsS https://$D/api/ready; echo` | 200, Postgres and Redis ok | |
 | S4 | `/v1/config` | `curl -fsS https://api.$D/v1/config` | `{"data":{"flags":{…},"min_supported_version":…,"billing_enforce":false},"error":null}` | |
 | S5 | Portal home, both languages, valid TLS | `curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://$D/en` and `…/am` | `200 0` twice | |
-| S6 | Internal routes are not public | `curl -sS -o /dev/null -w '%{http_code}\n' https://api.$D/internal/cron/health` | `403` | |
+| S6 | Internal routes are not public | `curl -sS -o /dev/null -w '%{http_code}\n' https://api.$D/internal/cron/health` | `404` (Traefik has no router for `/internal`) | |
 | S7 | Scheduler reaches the API | `$DC logs --tail 40 scheduler` and `$DC exec -T api sh -c 'wget -qO- --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/health'` | no 401s in the scheduler log; the health call returns JSON (a stale job in the first hour is expected, note it) | |
 | S8 | **Staff sign-in with an emailed code** | open `https://$D/en/auth/login`, sign in as the admin of A.4 step 7; read the code in Mailpit (A.5); enter it | the code arrives in Mailpit from `no-reply@staging…`, and you land on `/en/admin` | |
 | S9 | Nothing leaves by SMS, push or Resend | `for s in api portal scheduler; do $DC exec -T $s getent hosts exp.host smsethiopia.et api.africastalking.com api.resend.com; done` | every name resolves to `0.0.0.0` | |
-| S10 | Only staging runs here, and only the edge is public | `docker ps --format '{{.Names}}' \| sort`; `ss -ltnp \| grep -vE '127\.0\.0\.1\|::1'` | every container is `gezalink-staging-*`; public listeners are 22, 80 and 443 | |
+| S10 | Staging is its own project, and only the edge is public | `docker ps --filter name=gezalink-staging --format '{{.Names}} {{.Ports}}'` | every staging container is `gezalink-staging-*`; the only host ports are `127.0.0.1:55434` and `127.0.0.1:18025` | |
 | S11 | Migrations complete | the `migrate status` line of A.4 step 5 | "Database schema is up to date!" | |
+| S12 | Production untouched and no name crossover | the three step-0 commands again; `$DC exec -T scheduler getent hosts api` | the same `gezalink-prod-*` containers up, the same two 200s; the scheduler resolves **one** address (staging's `api`, not production's, which shares the Traefik network) | |
 
 Record in this file, under the table, the RC commit, the date, and the image build time. Anything not run is written as **not run**.
 
 ### A.7 Teardown and rebuild
 
-A rebuild is cheap, so prefer it to repairing: `$DC down -v` removes the staging volumes (the staging data only) and the next run starts at A.4 step 4. `down -v` on the staging host cannot reach production, which is on another machine; do not run it with `-p gezalink-prod` on any host.
+A rebuild is cheap, so prefer it to repairing: `$DC down -v` removes the volumes of the project `gezalink-staging` (the staging data only) and the next run starts at A.4 step 4. **The host is shared with production:** `$DC` must always carry `-p gezalink-staging`; run `echo "$DC"` first. Without `-p`, the name comes from `name:` in the first file, which is `gezalink-prod`.
 
 ### A.8 Hand-offs
 
 - R5.2 restores an anonymized production dump into this database (`pg_restore` with a Postgres 17 client, then the migrations newer than the dump) and must also empty `device_push_tokens` and scrub phone numbers, emails and sessions.
 - R5.3 needs a way to mark a test phone verified without SMS (`_record_phone_verification`, service role); not built here.
-- R5.5 adds `--profile backup` with `gezalink-staging-backups` and its own token.
+- R5.4 must not run k6 against staging while production serves anyone, and its sizing result is not valid on a shared host.
+- R5.5 adds `--profile backup` with `gezalink-staging-backups` and its own token, and sets `archive_mode=on` again for the staging Postgres.
 
 
 ---
@@ -272,12 +291,13 @@ chmod 600 /opt/gezalink-backups/rehearsal-$ts.dump && sha256sum /opt/gezalink-ba
 docker exec -i gezalink-prod-postgres-1 psql -U postgres -d gezalink -X -A -t -c "select 'migrations recorded: ' || count(*) || ', newest ' || max(migration_name) from _prisma_migrations where finished_at is not null"
 docker exec -i gezalink-prod-postgres-1 psql -U postgres -d gezalink -X -A -t -c "select pg_size_pretty(pg_database_size('gezalink')), version()"
 nproc; free -m | sed -n 2p; df -h /var/lib/docker | tail -1
-scp /opt/gezalink-backups/rehearsal-$ts.dump <user>@<staging-host>:~/rehearsal-$ts.dump     # over ssh only; or through your workstation, never to a disk that is not encrypted
+# staging is on THIS host (DEC-4 revised), so it is a local copy, no network hop; the original in /opt/gezalink-backups is shredded in B.3
+cp /opt/gezalink-backups/rehearsal-$ts.dump ~/rehearsal-$ts.dump && chmod 600 ~/rehearsal-$ts.dump
 ```
 
 ### B.3 Restore it on staging (you; destroys the empty R5.1 database, staging only)
 
-On the **staging** host, repository checkout at `RC`. `DC` as in A.4. `docker compose -p gezalink-staging` only; never `-p gezalink-prod` on this host or any other.
+Still on `161.97.86.152`, in the **staging** checkout (a different directory and project from production's), at `RC`. `DC` as in A.4. `docker compose -p gezalink-staging` only; never `-p gezalink-prod` on this host or any other.
 
 ```bash
 cd /opt/gezalink-staging
@@ -312,7 +332,7 @@ time docker exec $PGC pg_restore -U postgres -d gezalink -j 4 /tmp/prod.dump 2>&
 # expected, and nothing else: 5 errors (schema "auth" and the functions uid, jwt, role, email already exist) and "errors ignored on restore: 5"
 $PGSU -d gezalink -c "ANALYZE"
 $PGSU -d gezalink -A -t -c "select 'owner of listings: ' || (select tableowner from pg_tables where tablename = 'listings'), 'profiles: ' || (select count(*) from profiles), 'newest migration: ' || (select max(migration_name) from _prisma_migrations where finished_at is not null)"
-docker exec $PGC rm /tmp/prod.dump; shred -u ~/rehearsal-$TS.dump          # the real data is now only in the database
+docker exec $PGC rm /tmp/prod.dump; shred -u ~/rehearsal-$TS.dump /opt/gezalink-backups/rehearsal-$TS.dump   # the real data is now only in the database
 ```
 
 Paste: the restore `time`, the error summary, and the last line. Any other `pg_restore` error: stop and paste it. The expected owner of `listings` is `gezalink_owner`, the newest migration `20261130110000_feature_flags` (production's state on 2026-12-02; if it differs, the pending list in B.5 will say so).
@@ -334,9 +354,9 @@ time $PGSU -d gezalink -f - < infra/scripts/anonymize-dump.sql | tee ~/anonymize
 Two runs of the script: the migrations first with nothing connected, then the drain once the new API is up on the migrated schema.
 
 ```bash
-# terminal 1 (leave open): ssh -N -L 55434:127.0.0.1:55434 <user>@<staging-host>
+# terminal 1 (leave open): ssh -N -L 55434:127.0.0.1:55434 <user>@161.97.86.152
 # terminal 2, repo root
-export REHEARSE_DIRECT_URL="postgres://postgres:$(ssh <user>@<staging-host> 'cat /opt/gezalink-staging/infra/secrets/pg_password')@localhost:55434/gezalink"
+export REHEARSE_DIRECT_URL="postgres://postgres:$(ssh <user>@161.97.86.152 'cat /opt/gezalink-staging/infra/secrets/pg_password')@localhost:55434/gezalink"
 export REHEARSE_TARGET=localhost:55434/gezalink
 infra/scripts/rehearse-release.sh --skip-drain          # prints its output directory; exit 0 means every check passed
 ```
@@ -353,7 +373,7 @@ Then bring the **new** API up on the migrated copy and drain (the scheduler stay
 # staging host
 $DC up -d pgbouncer api && $DC ps api            # healthy
 # workstation
-export REHEARSE_DRAIN_EXEC='ssh <user>@<staging-host> docker compose -p gezalink-staging -f /opt/gezalink-staging/infra/docker-compose.prod.yml -f /opt/gezalink-staging/infra/docker-compose.staging.override.yml exec -T api'
+export REHEARSE_DRAIN_EXEC='ssh <user>@161.97.86.152 docker compose -p gezalink-staging -f /opt/gezalink-staging/infra/docker-compose.prod.yml -f /opt/gezalink-staging/infra/docker-compose.staging.override.yml exec -T api'
 infra/scripts/rehearse-release.sh --drain-only
 ```
 

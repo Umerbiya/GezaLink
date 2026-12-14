@@ -1,32 +1,37 @@
-# R5.1 (dec-13, AUD-001) — the staging stack, on its OWN host (decision DEC-4: a separate host).
+# R5.1 (dec-13, AUD-001) — the staging stack, as the compose project `gezalink-staging` on the VPS that also runs
+# `gezalink-prod` (decision DEC-4, fallback branch: 161.97.86.152 is the only host; production holds test data only).
 #
 #   docker compose -p gezalink-staging \
 #     -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml up -d
 #
 # Read docs/dec_13/release_runbook.md first: it has the order of the steps, the env checklist and the smoke list.
-# Always pass `-p gezalink-staging`; `name:` below says the same, and the flag keeps a typo from creating a project
-# called anything else.
+# Always pass `-p gezalink-staging` (the `name:` below says the same; the flag keeps a typo from making another project).
+# On this shared host touch only `gezalink-staging-*`. Never run `docker compose` without `-p`, never prune volumes or
+# images, never edit anything in /opt/gezalink-deploy.
 #
 # WHAT THIS CHANGES, AND WHY
 #
-#   Edge        Caddy replaces nginx + certbot. The production topology on this repo's VPS is Traefik (the other
-#               override), and the standalone nginx path needs init-tls.sh, which is hard-wired to the
-#               `gezalink-prod_*` volumes and to gezalink.et. Caddy gets its certificate by itself, so there is no
-#               bootstrap step and no staging name in a production script. The Caddyfile is inline (`configs:`), so
-#               it lives in this one file. nginx and certbot stay off (they are in the `standalone` profile).
+#   Edge        The VPS's Traefik (the one that owns 80/443, network erpnext-v16_default) routes
+#               staging.gezalink.et and api.staging.gezalink.et, with router, service and middleware names that
+#               start `gezalink-staging-` so they cannot overwrite production's `gezalink-*`. The public edge never
+#               serves /internal/* (the scheduler uses the Compose network). nginx and certbot stay off.
+#   Resources   Production's Postgres is tuned for the whole machine (shared_buffers = 4GB, 100 connections, WAL
+#               archiving). A second one with that file would fight production for memory, so staging passes small
+#               values after the file (a later -c wins), WAL archiving off (nothing would ever clear the archive
+#               volume while `backup` is off), and every service gets a memory ceiling.
 #   Email       Mailpit catches every message (sign-in codes included) and delivers nothing. Its web UI is bound to
-#               127.0.0.1 on the host: read it through an SSH tunnel, never publish it (it shows sign-in codes).
+#               127.0.0.1 of the host: read it through an SSH tunnel, never publish it.
 #   Egress      `extra_hosts` points the push and SMS gateways at 0.0.0.0 inside api, portal and scheduler, so a
 #               restored database that holds real Expo push tokens or phone numbers cannot reach a real person even
-#               if a credential is set by mistake. (`sendExpoPush` has no kill switch of its own: it calls
-#               exp.host whenever a `device_push_tokens` row exists.)
+#               if a credential is set by mistake. (`sendExpoPush` has no kill switch of its own.)
 #   Postgres    Published on 127.0.0.1 only, so the release commands (`prisma migrate deploy`, psql) can run from a
-#               workstation over `ssh -L`. Production publishes nothing; this is the one topology difference
-#               besides the edge. The port is not 5432 or 55432/55433, so a stray DIRECT_URL cannot be mistaken
-#               for the production tunnel (localhost:5432) or the guard's allow-listed scratch ports.
-#   Backup      Off unless `--profile backup` (R5.5 turns it on, with a staging backup bucket).
+#               workstation over `ssh -L`. 55434 is not 5432 (production's tunnel) or the guard's scratch ports.
+#   Backup      Off unless `--profile backup` (R5.5 turns it on, with a staging backup bucket, and must also set
+#               archive_mode back on).
 #
-# Nothing here is shared with production: not a volume, a network, a secret, a bucket, a Redis or an Upstash database.
+# Shared with production, knowingly: the machine (CPU, RAM, disk), Docker and Traefik, and the parent domain
+# (the production session cookie, `.gezalink.et`, is also sent to staging: test in a private window).
+# Not shared: any volume, network (besides the Traefik edge), secret, bucket, Redis or Upstash database.
 
 name: gezalink-staging
 
@@ -36,19 +41,65 @@ x-no-egress: &no_egress
   - "smsethiopia.et:0.0.0.0"        # SMS_PROVIDER=smsethiopia
   - "api.resend.com:0.0.0.0"        # EMAIL_PROVIDER=resend (staging uses smtp -> mailpit)
 
+networks:
+  default: {}
+  edge:
+    name: erpnext-v16_default
+    external: true
+
 services:
   postgres:
     # Loopback only. 55434 is staging's; production's tunnel is localhost:5432.
     ports: ["127.0.0.1:55434:5432"]
+    # The file's settings are sized for production; these come after it and win.
+    command: >-
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+      -c shared_buffers=256MB -c effective_cache_size=768MB -c work_mem=8MB
+      -c maintenance_work_mem=64MB -c max_wal_size=1GB -c min_wal_size=80MB
+      -c max_connections=50 -c archive_mode=off
+    mem_limit: 1g
+
+  pgbouncer:
+    mem_limit: 128m
+
+  redis:
+    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    mem_limit: 256m
 
   api:
     extra_hosts: *no_egress
+    mem_limit: 768m
+    networks: [default, edge]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=erpnext-v16_default"
+      - "traefik.http.routers.gezalink-staging-api.rule=Host(`api.${STAGING_DOMAIN:?set in infra/.env}`) && !PathPrefix(`/internal`)"
+      - "traefik.http.routers.gezalink-staging-api.entrypoints=websecure"
+      - "traefik.http.routers.gezalink-staging-api.tls.certresolver=myresolver"
+      - "traefik.http.services.gezalink-staging-api.loadbalancer.server.port=4000"
+      - "traefik.http.routers.gezalink-staging-api-http.rule=Host(`api.${STAGING_DOMAIN:?set in infra/.env}`)"
+      - "traefik.http.routers.gezalink-staging-api-http.entrypoints=web"
+      - "traefik.http.routers.gezalink-staging-api-http.middlewares=gezalink-staging-redirect-to-https"
 
   portal:
     extra_hosts: *no_egress
+    mem_limit: 1g
+    networks: [default, edge]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=erpnext-v16_default"
+      - "traefik.http.routers.gezalink-staging-portal.rule=Host(`${STAGING_DOMAIN:?set in infra/.env}`)"
+      - "traefik.http.routers.gezalink-staging-portal.entrypoints=websecure"
+      - "traefik.http.routers.gezalink-staging-portal.tls.certresolver=myresolver"
+      - "traefik.http.services.gezalink-staging-portal.loadbalancer.server.port=3000"
+      - "traefik.http.routers.gezalink-staging-portal-http.rule=Host(`${STAGING_DOMAIN:?set in infra/.env}`)"
+      - "traefik.http.routers.gezalink-staging-portal-http.entrypoints=web"
+      - "traefik.http.routers.gezalink-staging-portal-http.middlewares=gezalink-staging-redirect-to-https"
+      - "traefik.http.middlewares.gezalink-staging-redirect-to-https.redirectscheme.scheme=https"
 
   scheduler:
     extra_hosts: *no_egress
+    mem_limit: 192m
 
   backup:
     profiles: [backup]
@@ -60,53 +111,7 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
       MP_MAX_MESSAGES: "5000"
-    # The UI only; SMTP (1025) is reached by name on the Compose network and is not published.
-    ports: ["127.0.0.1:8025:8025"]
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    configs:
-      - source: caddyfile
-        target: /etc/caddy/Caddyfile
-    volumes:
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      portal: { condition: service_started }
-      api: { condition: service_started }
-
-configs:
-  caddyfile:
-    # STAGING_DOMAIN is the portal's host (for example staging.gezalink.et); the API is api.<it>. Both come from
-    # infra/.env on the staging host, which Compose reads on its own.
-    content: |
-      {
-        email ${STAGING_ACME_EMAIL:?set in infra/.env}
-      }
-
-      ${STAGING_DOMAIN:?set in infra/.env} {
-        request_body {
-          max_size 10MB
-        }
-        reverse_proxy portal:3000
-      }
-
-      api.${STAGING_DOMAIN:?set in infra/.env} {
-        # apps/scheduler reaches /internal/* over the Compose network; the public edge never serves it.
-        @internal path /internal/*
-        respond @internal 403
-
-        request_body {
-          max_size 10MB
-        }
-        # flush_interval -1: GET /v1/events is server-sent events and must not be buffered.
-        reverse_proxy api:4000 {
-          flush_interval -1
-        }
-      }
-
-volumes:
-  caddy-data:
-  caddy-config:
+    # The UI only; SMTP (1025) is reached by name on the staging network and is not published. 18025 is not
+    # 8025 so it cannot collide with anything else on this shared host (`ss -ltn` first, see the runbook).
+    ports: ["127.0.0.1:18025:8025"]
+    mem_limit: 128m
