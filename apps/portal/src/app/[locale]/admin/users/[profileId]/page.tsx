@@ -28,6 +28,7 @@ export default async function UserProfilePage({ params }: { params: Promise<{ pr
         id={profileId}
         name={detail.profile.full_name || 'this person'}
         activeListings={detail.listings_active}
+        openListings={detail.listings_open}
         can={detail.can}
         canRemove={canRemove}
       />

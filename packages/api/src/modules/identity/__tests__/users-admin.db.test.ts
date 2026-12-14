@@ -230,6 +230,93 @@ d('setUserStatus', () => {
   });
 });
 
+d('removing access takes the listings down (R3.3, DEC-9)', () => {
+  const states = (w: Parameters<Parameters<typeof inWorld>[0]>[0], owner: string) =>
+    w.rows<{ id: string; status: string; discoverable: boolean }>(
+      `SELECT id, status::text AS status, listing_is_discoverable(status, deleted_at) AS discoverable FROM listings WHERE owner_id = $1::uuid ORDER BY created_at, id`, owner);
+
+  it('an Admin removes a user with 2 live listings, a listing under offer, a draft and a rented one: nothing is discoverable, the closed one is left', async () => {
+    await inWorld(async (w) => {
+      const admin = await w.profile('admin');
+      const user = await w.lister();
+      const live1 = await w.listing(user, { status: 'active' });
+      const live2 = await w.listing(user, { status: 'active' });
+      const held = await w.listing(user, { status: 'under_offer' });
+      const draft = await w.listing(user, { status: 'draft' });
+      const rented = await w.listing(user, { status: 'rented' });
+      const other = await w.lister();
+      const othersListing = await w.listing(other, { status: 'active' });
+
+      const asAdmin = await w.asUser(admin);
+      expect((await getUserDetail(w.tx, asAdmin, { id: user })).listings_open).toBe(4);
+      const done = await setUserStatus(w.tx, asAdmin, { id: user, status: 'deleted', reason: 'Fraud ring' });
+      expect(done).toMatchObject({ status: 'deleted', listings_archived: 4 });
+
+      await w.asService();
+      const rows = await states(w, user);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      for (const id of [live1, live2, held, draft]) expect(byId.get(id)).toMatchObject({ status: 'archived', discoverable: false });
+      expect(byId.get(rented)).toMatchObject({ status: 'rented' });
+      expect(rows.filter((r) => r.discoverable)).toHaveLength(0);
+      // somebody else's listing is not touched
+      expect((await w.one<{ status: string }>(`SELECT status::text FROM listings WHERE id = $1::uuid`, othersListing)).status).toBe('active');
+
+      const audit = await w.one<{ new_value: { listings_archived: number; reason: string }; note: string }>(
+        `SELECT new_value, note FROM audit_logs WHERE action = 'user_access_removed' AND entity_id = $1::uuid`, user);
+      expect(audit.new_value).toMatchObject({ listings_archived: 4, reason: 'Fraud ring' });
+      expect(audit.note).toContain('4 listings archived');
+    });
+  });
+
+  it('a removal with nothing to archive says so in the audit row', async () => {
+    await inWorld(async (w) => {
+      const admin = await w.profile('admin');
+      const user = await w.profile('user');
+      const done = await setUserStatus(w.tx, await w.asUser(admin), { id: user, status: 'deleted', reason: 'Duplicate account' });
+      expect(done.listings_archived).toBe(0);
+      await w.asService();
+      expect((await w.one<{ new_value: { listings_archived: number } }>(
+        `SELECT new_value FROM audit_logs WHERE action = 'user_access_removed' AND entity_id = $1::uuid`, user)).new_value.listings_archived).toBe(0);
+    });
+  });
+
+  it('a suspension leaves every listing as it was', async () => {
+    await inWorld(async (w) => {
+      const mod = await w.profile('moderator');
+      const user = await w.lister();
+      await w.listing(user, { status: 'active' });
+      await w.listing(user, { status: 'active' });
+      await w.listing(user, { status: 'draft' });
+      const before = await states(w, user);
+      const done = await setUserStatus(w.tx, await w.asUser(mod), { id: user, status: 'suspended', reason: 'Misleading photos' });
+      expect(done.listings_archived).toBeUndefined();
+      await w.asService();
+      const after = await states(w, user);
+      expect(after).toEqual(before);
+      expect(after.filter((r) => r.discoverable)).toHaveLength(2);
+      expect((await w.one<{ new_value: Record<string, unknown> }>(
+        `SELECT new_value FROM audit_logs WHERE action = 'user_suspended' AND entity_id = $1::uuid`, user)).new_value).not.toHaveProperty('listings_archived');
+    });
+  });
+
+  it('a refused removal archives nothing (a Moderator; an Admin without a reason)', async () => {
+    await inWorld(async (w) => {
+      const admin = await w.profile('admin');
+      const mod = await w.profile('moderator');
+      const user = await w.lister();
+      await w.listing(user, { status: 'active' });
+
+      await w.asUser(mod);
+      expect(codeOf(await w.refusal(() => w.tx.$queryRaw`SELECT public._set_profile_status(${user}::uuid, 'deleted', 'x')`))).toMatch(/forbidden|P0001/);
+      await w.asUser(admin);
+      expect(codeOf(await w.refusal(() => w.tx.$queryRaw`SELECT public._set_profile_status(${user}::uuid, 'deleted', ' ')`))).toContain('reason_required');
+
+      await w.asService();
+      expect((await states(w, user)).filter((r) => r.discoverable)).toHaveLength(1);
+    });
+  });
+});
+
 d('the staff console', () => {
   it('lists the staff to Admin only', async () => {
     await inWorld(async (w) => {

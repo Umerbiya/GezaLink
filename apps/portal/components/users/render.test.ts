@@ -17,7 +17,7 @@ vi.mock('@Gezalink/api/modules/identity/actions', () => {
 import type { StaffRow, UserDetail, UserSearchResult } from '@Gezalink/api/modules/identity';
 import { StaffConsole } from '@/components/staff/StaffConsole';
 import { UserAuditTrail, UserDetailView } from '@/components/users/UserDetailView';
-import { UserStatusControls } from '@/components/users/UserStatusControls';
+import { RemovalImpact, UserStatusControls } from '@/components/users/UserStatusControls';
 import { UsersListView } from '@/components/users/UsersListView';
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);
@@ -40,6 +40,7 @@ const detail = (over: Partial<UserDetail> = {}): UserDetail => ({
   listings: [{ id: 'l1', title: '2-bed apartment, Bole', status: 'active', created_at: '2026-11-10T08:00:00Z', expires_at: '2026-12-30T08:00:00Z' }],
   listings_total: 1,
   listings_active: 1,
+  listings_open: 1,
   orders: [{ id: 'o1', reference: '7k3p9q', status: 'confirmed', total: '1150', currency: 'ETB', created_at: '2026-11-11T08:00:00Z' }],
   subscriptions: [{ id: 's1', plan_code: 'pro', plan_name: 'Pro', status: 'past_due', billing_period: 'monthly', current_period_end: '2026-12-01T00:00:00Z', grace_until: '2026-12-08T00:00:00Z', ended_at: null, end_reason: null }],
   reports: {
@@ -114,7 +115,7 @@ describe('a person’s page', () => {
 });
 
 describe('the status controls', () => {
-  const props = { id: ID, name: 'Sara Bekele', activeListings: 2 };
+  const props = { id: ID, name: 'Sara Bekele', activeListings: 2, openListings: 3 };
   it('offers only what the matrix allows this caller on this person', () => {
     const suspendOnly = html(createElement(UserStatusControls, { ...props, can: { suspend: true, reinstate: false }, canRemove: false }));
     expect(suspendOnly).toContain('>Suspend<');
@@ -124,6 +125,20 @@ describe('the status controls', () => {
     expect(reinstate).toContain('>Reinstate<');
     expect(reinstate).toContain('Remove access');
     expect(html(createElement(UserStatusControls, { ...props, can: { suspend: false, reinstate: false }, canRemove: false }))).toBe('');
+  });
+});
+
+describe('the remove-access dialog (DEC-9)', () => {
+  it('says how many listings will be archived, and that the archive is final', () => {
+    const t = text(html(createElement(RemovalImpact, { openListings: 3 })));
+    expect(t).toContain('3 listings');
+    expect(t).toContain('will be archived');
+    expect(t).toContain('cannot be brought back');
+    expect(text(html(createElement(RemovalImpact, { openListings: 1 })))).toContain('1 listing (');
+  });
+
+  it('says so when there is nothing to archive', () => {
+    expect(text(html(createElement(RemovalImpact, { openListings: 0 })))).toContain('no listings to archive');
   });
 });
 

@@ -130,6 +130,8 @@ export interface UserDetail {
   listings_total: number;
   /** Live listings: they stay up while the account is suspended (a moderator removes one on its own). */
   listings_active: number;
+  /** Listings a removal of the account would archive: every one that is not closed (rented, sold, removed, archived), drafts included (DEC-9). */
+  listings_open: number;
   orders: { id: string; reference: string; status: string; total: string; currency: string; created_at: string }[] | null;
   subscriptions:
     | { id: string; plan_code: string; plan_name: string; status: string; billing_period: string; current_period_end: string; grace_until: string | null; ended_at: string | null; end_reason: string | null }[]
@@ -171,6 +173,8 @@ export interface SetUserStatusResult {
   status: 'active' | 'suspended' | 'deleted';
   previous: string;
   role: string;
+  /** Only on a removal (`deleted`): how many listings the door archived in the same transaction. */
+  listings_archived?: number;
 }
 
 /**

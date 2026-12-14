@@ -39,6 +39,8 @@ export interface BlockImpact {
   role: string;
   /** Live listings this account has: they stay up while it is suspended (the console can remove one on its own). */
   activeListings: number;
+  /** Listings that removing the account would archive (not closed, drafts included): the removal dialog names this number. */
+  openListings: number;
 }
 
 /** Preview what suspending an account touches, for the confirmation dialog. Reading it is part of suspending: the same staff read. */
@@ -46,7 +48,7 @@ export interface BlockImpact {
 export async function getBlockImpact(profileId: string): Promise<ServerActionResult<BlockImpact>> {
   const detail = await runAsSessionActor('getBlockImpact', (tx, actor) => getUserDetail(tx, actor, { id: profileId }));
   if (detail.error) return detail;
-  return ok({ role: detail.data.profile.role, activeListings: detail.data.listings_active });
+  return ok({ role: detail.data.profile.role, activeListings: detail.data.listings_active, openListings: detail.data.listings_open });
 }
 
 /** Suspend an account (reversible; reason required). */

@@ -8,7 +8,7 @@ import { PasswordReentryDialog } from '@/components/security/PasswordReentryDial
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { REASON_MAX, usersErrorText } from '@/lib/users-console';
+import { REASON_MAX, removalImpactText, usersErrorText } from '@/lib/users-console';
 
 type Mode = 'suspend' | 'remove' | null;
 
@@ -20,12 +20,15 @@ export function UserStatusControls({
   id,
   name,
   activeListings,
+  openListings,
   can,
   canRemove,
 }: {
   id: string;
   name: string;
   activeListings: number;
+  /** What a removal archives (not closed, drafts included). */
+  openListings: number;
   can: { suspend: boolean; reinstate: boolean };
   canRemove: boolean;
 }) {
@@ -94,10 +97,11 @@ export function UserStatusControls({
             <DialogTitle>{mode === 'remove' ? `Remove access for ${name}` : `Suspend ${name}`}</DialogTitle>
             <DialogDescription>
               {mode === 'remove'
-                ? 'This cannot be undone. The person is signed out everywhere and every action is refused. They are not sent a notice.'
+                ? 'This cannot be undone. The person is signed out everywhere and every action is refused. They are not sent a notice. Their listings leave the marketplace.'
                 : 'They can still sign in and read their data, but every write is refused until you reinstate them. They are sent a notice with your reason.'}
             </DialogDescription>
           </DialogHeader>
+          {mode === 'remove' ? <RemovalImpact openListings={openListings} /> : null}
           {mode === 'suspend' && activeListings > 0 ? (
             <p className="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
               {activeListings} live {activeListings === 1 ? 'listing stays' : 'listings stay'} up. Remove a listing from its own moderation page if it breaks the rules.
@@ -143,10 +147,25 @@ export function UserStatusControls({
         onConfirmed={async () => {
           const res = await setUserStatusAction({ id, status: 'deleted', reason: trimmed });
           if (res.error) throw new Error(usersErrorText(res.error));
+          const archived = res.data.listings_archived ?? 0;
+          setMessage({
+            tone: 'ok',
+            text: `${name} no longer has access.${archived > 0 ? ` ${archived} ${archived === 1 ? 'listing was' : 'listings were'} archived.` : ''}`,
+          });
           close();
           router.refresh();
         }}
       />
     </div>
+  );
+}
+
+/** The line the remove dialog shows about the person's listings: how many are archived, or that there are none to take down. */
+export function RemovalImpact({ openListings }: { openListings: number }) {
+  const text = removalImpactText(openListings);
+  return (
+    <p className="rounded-md bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300" data-testid="removal-impact">
+      {text ?? 'They have no listings to archive.'}
+    </p>
   );
 }

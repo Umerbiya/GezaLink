@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock('@Gezalink/api', () => ({
   errorMessage: String,
-  getBlockImpact: async () => ({ data: { activeListings: 0 } }),
+  getBlockImpact: async () => ({ data: { activeListings: 0, openListings: 0 } }),
   suspendUser: async () => ({ data: {}, error: null }),
   updateListingReportStatus: async () => ({ data: {}, error: null }),
 }));

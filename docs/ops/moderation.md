@@ -92,7 +92,7 @@ Use it when a person must stop acting on the platform while you look, or as the 
 
 1. Open the person and press **Suspend**.
 2. Write the reason. **The person is sent it** (in the app, by push and by email) together with the fact that they can still sign in and read their data. Write what they did, not what you think of them. Do not name who reported them.
-3. Confirm. The account stays readable and every write is refused (`account_suspended`): they cannot post, message, offer, book or pay. Their live listings stay up while it lasts. If a listing breaks the rules, remove it on its own page.
+3. Confirm. The account stays readable and every write is refused (`account_suspended`): they cannot post, message, offer, book or pay. Their live listings stay up while it lasts (only **Remove access** archives them). If a listing breaks the rules, remove it on its own page.
 
 A suspension does not end by itself. Look at it again when the person writes in, and when the reason was a pending investigation.
 
@@ -103,6 +103,12 @@ Press **Reinstate** once the cause is dealt with. The person is told, and every 
 ### Remove access (Admin only)
 
 For an account that must never come back: a confirmed scam ring, an account that was taken over. It is final, it signs the person out everywhere, it asks for your password, and it sends no notice. A removed account cannot be reinstated. If you are unsure, suspend.
+
+**What happens to their listings.** Removing access **archives every listing the person has that is not already closed** (rented, sold, removed or archived), in the same step, drafts and listings under offer included. An archived listing leaves search, the map and the feed at once, its open offers are declined, its viewings are cancelled and its chats are closed, and **it cannot be brought back**. A suspension is the opposite: the listings stay up. The dialog says how many listings will be archived before you confirm; read that number. If one of the listings is worth keeping for the record, note its id before you confirm: archived listings stay in the database and in the audit trail but cannot be reopened.
+
+After the removal, the page shows how many listings were archived, and the audit row (`user_access_removed`) records the same count (`listings_archived`) with your reason. To check later: the person's page lists their listings with the status `archived`.
+
+What a removal does **not** do: it does not end the person's subscription, close their offers and viewings on other people's listings, or revoke their verifications (a member who deletes their own account gets all of that). Raise it with an engineer if a removed account still has a plan.
 
 ### Grant stock (Admin and Finance)
 

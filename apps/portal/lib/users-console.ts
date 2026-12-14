@@ -132,6 +132,18 @@ export function auditDetail(row: { note: string | null; new_value: unknown }): s
 
 export const REASON_MAX = 500;
 
+/**
+ * What removing access does to the person's listings (DEC-9): every one that is not closed is archived in the same transaction, drafts
+ * included, and an archive is final. `null` when there is nothing to archive. A suspension is the opposite (the listings stay up), so
+ * the suspend dialog has its own line.
+ */
+export function removalImpactText(openListings: number): string | null {
+  if (openListings <= 0) return null;
+  return openListings === 1
+    ? '1 listing (drafts and live ones alike) will be archived with the account, and an archived listing cannot be brought back.'
+    : `${openListings} listings (drafts and live ones alike) will be archived with the account, and an archived listing cannot be brought back.`;
+}
+
 /** The words for every refusal the user and staff doors give, by the bare code. `FORBIDDEN` and the like are by `error.code`. */
 const ERROR_COPY: Record<string, string> = {
   reason_required: 'Write a reason. The person is shown it.',
