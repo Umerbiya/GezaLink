@@ -1,0 +1,112 @@
+# R5.1 (dec-13, AUD-001) — the staging stack, on its OWN host (decision DEC-4: a separate host).
+#
+#   docker compose -p gezalink-staging \
+#     -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml up -d
+#
+# Read docs/dec_13/release_runbook.md first: it has the order of the steps, the env checklist and the smoke list.
+# Always pass `-p gezalink-staging`; `name:` below says the same, and the flag keeps a typo from creating a project
+# called anything else.
+#
+# WHAT THIS CHANGES, AND WHY
+#
+#   Edge        Caddy replaces nginx + certbot. The production topology on this repo's VPS is Traefik (the other
+#               override), and the standalone nginx path needs init-tls.sh, which is hard-wired to the
+#               `gezalink-prod_*` volumes and to gezalink.et. Caddy gets its certificate by itself, so there is no
+#               bootstrap step and no staging name in a production script. The Caddyfile is inline (`configs:`), so
+#               it lives in this one file. nginx and certbot stay off (they are in the `standalone` profile).
+#   Email       Mailpit catches every message (sign-in codes included) and delivers nothing. Its web UI is bound to
+#               127.0.0.1 on the host: read it through an SSH tunnel, never publish it (it shows sign-in codes).
+#   Egress      `extra_hosts` points the push and SMS gateways at 0.0.0.0 inside api, portal and scheduler, so a
+#               restored database that holds real Expo push tokens or phone numbers cannot reach a real person even
+#               if a credential is set by mistake. (`sendExpoPush` has no kill switch of its own: it calls
+#               exp.host whenever a `device_push_tokens` row exists.)
+#   Postgres    Published on 127.0.0.1 only, so the release commands (`prisma migrate deploy`, psql) can run from a
+#               workstation over `ssh -L`. Production publishes nothing; this is the one topology difference
+#               besides the edge. The port is not 5432 or 55432/55433, so a stray DIRECT_URL cannot be mistaken
+#               for the production tunnel (localhost:5432) or the guard's allow-listed scratch ports.
+#   Backup      Off unless `--profile backup` (R5.5 turns it on, with a staging backup bucket).
+#
+# Nothing here is shared with production: not a volume, a network, a secret, a bucket, a Redis or an Upstash database.
+
+name: gezalink-staging
+
+x-no-egress: &no_egress
+  - "exp.host:0.0.0.0"              # Expo push (packages/api/src/push.ts)
+  - "api.africastalking.com:0.0.0.0" # SMS_PROVIDER=africastalking
+  - "smsethiopia.et:0.0.0.0"        # SMS_PROVIDER=smsethiopia
+  - "api.resend.com:0.0.0.0"        # EMAIL_PROVIDER=resend (staging uses smtp -> mailpit)
+
+services:
+  postgres:
+    # Loopback only. 55434 is staging's; production's tunnel is localhost:5432.
+    ports: ["127.0.0.1:55434:5432"]
+
+  api:
+    extra_hosts: *no_egress
+
+  portal:
+    extra_hosts: *no_egress
+
+  scheduler:
+    extra_hosts: *no_egress
+
+  backup:
+    profiles: [backup]
+
+  mailpit:
+    image: axllent/mailpit:latest   # pin the digest in the runbook after the first pull
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "5000"
+    # The UI only; SMTP (1025) is reached by name on the Compose network and is not published.
+    ports: ["127.0.0.1:8025:8025"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      portal: { condition: service_started }
+      api: { condition: service_started }
+
+configs:
+  caddyfile:
+    # STAGING_DOMAIN is the portal's host (for example staging.gezalink.et); the API is api.<it>. Both come from
+    # infra/.env on the staging host, which Compose reads on its own.
+    content: |
+      {
+        email ${STAGING_ACME_EMAIL:?set in infra/.env}
+      }
+
+      ${STAGING_DOMAIN:?set in infra/.env} {
+        request_body {
+          max_size 10MB
+        }
+        reverse_proxy portal:3000
+      }
+
+      api.${STAGING_DOMAIN:?set in infra/.env} {
+        # apps/scheduler reaches /internal/* over the Compose network; the public edge never serves it.
+        @internal path /internal/*
+        respond @internal 403
+
+        request_body {
+          max_size 10MB
+        }
+        # flush_interval -1: GET /v1/events is server-sent events and must not be buffered.
+        reverse_proxy api:4000 {
+          flush_interval -1
+        }
+      }
+
+volumes:
+  caddy-data:
+  caddy-config:

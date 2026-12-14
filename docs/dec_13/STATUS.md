@@ -23,7 +23,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R5.1 Staging environment (needs DEC-4)
+- R5.1 Staging environment (in progress) (needs DEC-4)
 - R6.3 Notification template editor
 - R6.5 Launch content sign-off (needs DEC-6)
 - R7.1 Docs and comments reality sync
@@ -88,7 +88,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R5.1 | Staging environment | ops | ⬜ Not started | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 |  |  |
+| R5.1 | Staging environment | ops | 🟡 In progress | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 | 2026-12-14 | `de1b2e1` |
 | R5.2 | Rehearse the migration window on an anonymized production dump | ops | ⬜ Not started (waits for R5.1) | R5.1 | DEC-4 | AUD-001 |  |  |
 | R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-001, AUD-019 |  |  |
 | R5.4 | Load test and replica sizing | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-015 |  |  |
