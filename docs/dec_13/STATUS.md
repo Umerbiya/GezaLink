@@ -25,7 +25,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R3.3 Removing an account takes its listings down (needs DEC-9)
+- R3.3 Removing an account takes its listings down (in progress) (needs DEC-9)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
 - R3.5 Replacing photos on a live listing goes through review (needs DEC-2)
 - R4.1 Outbox dead letters are visible and replayable
@@ -78,7 +78,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R3.1 | Account deletion: the SQL door, the service and the web flow | build | ✅ Done | R2.4 ✅ | DEC-1 | AUD-004 | 2026-12-14 | `9701442` `27b5bb3` |
 | R3.2 | Account deletion in the mobile app | build | ✅ Done | R3.1 ✅ |  | AUD-005 | 2026-12-14 | `8817d21` `e3491cd` |
-| R3.3 | Removing an account takes its listings down | build | ⬜ Not started | R3.1 ✅ | DEC-9 | AUD-029 |  |  |
+| R3.3 | Removing an account takes its listings down | build | 🟡 In progress | R3.1 ✅ | DEC-9 | AUD-029 | 2026-12-14 | `6f2c20d` |
 | R3.4 | The text policy runs on every live edit | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-007 |  |  |
 | R3.5 | Replacing photos on a live listing goes through review | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-008 |  |  |
 | Gate | Stage 3 exit gate | | ⬜ Not passed | | | |  | |
