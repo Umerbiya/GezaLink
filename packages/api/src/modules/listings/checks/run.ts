@@ -19,8 +19,8 @@ import { checkRequiredFields } from './required-fields';
 import { checkTextPolicy } from './text-policy';
 import { CHECK_NAMES, type CheckFacts, type CheckResult, type CheckStatus, type ListingSnapshot } from './types';
 
-/** What started the run. `recheck` is a moderator asking again. */
-export type CheckTrigger = 'submit' | 'resubmit' | 'renew' | 'material_edit' | 'recheck';
+/** What started the run. `recheck` is a moderator asking again; `live_edit` is a wording edit of a live listing that the text policy warned about. */
+export type CheckTrigger = 'submit' | 'resubmit' | 'renew' | 'material_edit' | 'recheck' | 'live_edit';
 
 export interface CheckSummary {
   pass: number;
@@ -73,4 +73,16 @@ export async function runChecks(
                                               ${opts.revision?.id ?? null}::uuid, ${JSON.stringify(results)}::jsonb)`;
   }
   return run;
+}
+
+/**
+ * A wording edit of a live listing came back `warn`: record a run of the checks as the listing now reads (the moderator's evidence)
+ * and ask for one spot check. `_request_live_edit_spot_check` queues at most one open spot check per listing, so a lister who
+ * edits again before a moderator looks adds a run and no queue row. Returns whether a row was queued.
+ */
+export async function requestLiveEditSpotCheck(tx: Tx, rec: ListingRecord): Promise<boolean> {
+  const run = await runChecks(tx, rec, { trigger: 'live_edit', record: true });
+  const rows = await tx.$queryRaw<{ queued: boolean }[]>`
+    SELECT public._request_live_edit_spot_check(${rec.id}::uuid, ${run.run_id}::uuid) AS queued`;
+  return rows[0]?.queued === true;
 }

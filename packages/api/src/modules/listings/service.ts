@@ -20,7 +20,8 @@ import {
   listOwned,
   type ListingRecord,
 } from './queries';
-import { runChecks } from './checks';
+import { changedWording, checkLiveWording, requestLiveEditSpotCheck, runChecks } from './checks';
+import { loadTextPolicy } from './checks/facts';
 import { withdrawRevisionRow, proposeRevision } from './revisions';
 import { assessMaterialChange, EDITABLE_STATUSES, MAX_TITLE_CHARS, MIN_TITLE_CHARS, type ListingContent, type ListingStatus } from './rules';
 import { toDetail, toMyListing, type ListingDetail, type MyListing } from './shape';
@@ -208,6 +209,11 @@ export async function saveDraft(tx: Tx, actor: Actor, input: SaveDraftInput): Pr
  *    the material ones (a price change over 30 %, purpose, type, location) become a pending `listing_revisions` row while the
  *    old version stays visible (`assessMaterialChange`).
  *
+ * The wording of a live listing is held to the text policy that a submission is (dec-13 R3.4, DEC-2): wording the edit changes
+ * that holds a banned term is refused whole (`text_policy_violation`, with the fields and the contact-free text; nothing is
+ * written), and wording with a phone number, a link or a flagged word is written and queues one spot check for a moderator.
+ * Wording the edit leaves as it was is not judged again.
+ *
  * A price change that applies writes its `listing_price_history` row by trigger, whoever wrote it.
  */
 export async function updateListing(tx: Tx, actor: Actor, input: UpdateListingInput): Promise<ListingDetail> {
@@ -223,7 +229,16 @@ export async function updateListing(tx: Tx, actor: Actor, input: UpdateListingIn
 
   let immediate: ListingContent = content;
   let revised = false;
+  let spotCheck = false;
   if (rec.status === 'active' || rec.status === 'under_offer') {
+    const changed = changedWording(rec, content);
+    if (Object.keys(changed).length > 0) {
+      const verdict = checkLiveWording(changed, await loadTextPolicy(tx));
+      if (verdict.outcome.status === 'fail') {
+        throw new DomainError('text_policy_violation', { data: { fields: verdict.bannedFields, stripped: verdict.stripped } });
+      }
+      spotCheck = verdict.outcome.status === 'warn';
+    }
     const split = await splitMaterial(tx, rec, content);
     immediate = split.immediate;
     revised = split.revised;
@@ -240,6 +255,10 @@ export async function updateListing(tx: Tx, actor: Actor, input: UpdateListingIn
     });
   }
   if (revised) await checkPendingRevision(tx, rec.id);
+  if (spotCheck) {
+    const fresh = await findListing(tx, rec.id);
+    if (fresh) await requestLiveEditSpotCheck(tx, fresh);
+  }
   return detailOf(tx, rec.id);
 }
 

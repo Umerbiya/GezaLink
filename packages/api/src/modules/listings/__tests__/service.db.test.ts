@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import { addMedia, deleteMedia, listMedia, MAX_PHOTO_BYTES, requestVideoSlot, setMediaOrder, setPrimaryMedia, type MediaStorageDeps } from '../media';
 import { approveRevision, rejectRevision, withdrawRevision } from '../revisions';
-import { createListing, getListing, listMyListings, updateListing } from '../service';
+import { createListing, getListing, listMyListings, saveDraft, updateListing } from '../service';
+import { isDomainError } from '../../../core/errors';
 import { archiveListing, markClosed, removeListing } from '../transitions';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 
@@ -179,6 +180,92 @@ d('updateListing', () => {
       const actor = await w.asUser(me);
       expect(await w.refusal(() => updateListing(w.tx, actor, { id, title: 'A new title for the listing' }))).toBe('account_suspended');
       expect((await getListing(w.tx, actor, { id })).id).toBe(id);
+    }));
+});
+
+d('updateListing: the text policy on a live edit (dec-13 R3.4, DEC-2)', () => {
+  const openSpotChecks = async (w: World, id: string) => {
+    await w.asService();
+    return w.rows<{ trigger: string }>(
+      `SELECT c.trigger FROM listing_spot_checks s
+         JOIN LATERAL (SELECT DISTINCT trigger FROM listing_moderation_checks WHERE listing_id = s.listing_id AND run_id = s.run_id) c ON true
+        WHERE s.listing_id = $1::uuid AND s.reviewed_at IS NULL`, id);
+  };
+
+  it('a phone number takes the warn path: the wording is written and one live_edit spot check is queued, never a second', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const id = await w.listing(me, { status: 'active' });
+      const actor = await w.asUser(me);
+      const out = await updateListing(w.tx, actor, { id, description: 'Sunny flat near the park. Call 0911 234 567 any time. '.repeat(2) });
+      expect(out.status).toBe('active');
+      expect(out.description).toContain('0911 234 567');
+      expect(await openSpotChecks(w, id)).toEqual([{ trigger: 'live_edit' }]);
+
+      const again = await w.asUser(me);
+      await updateListing(w.tx, again, { id, description: 'Still sunny. Ring 0922 111 222 or write to me. '.repeat(2) });
+      expect(await openSpotChecks(w, id)).toHaveLength(1);
+    }));
+
+  it('a banned term is refused with the fields and the contact-free text, and nothing is written', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const id = await w.listing(me, { status: 'active', description: 'The original wording of the listing. '.repeat(3) });
+      const actor = await w.asUser(me);
+      let caught: unknown;
+      try {
+        await updateListing(w.tx, actor, { id, title: 'Two bedrooms, western union deposit', description: 'Call 0911 234 567 for the flat. '.repeat(2), price: 90000 });
+      } catch (e) {
+        caught = e;
+      }
+      expect(isDomainError(caught) && caught.code).toBe('text_policy_violation');
+      const data = (caught as { data: { fields: string[]; stripped: Record<string, string> } }).data;
+      expect(data.fields).toEqual(['title']);
+      expect(data.stripped.description).not.toMatch(/0911/);
+
+      await w.asService();
+      const row = await w.one<{ title: string; description: string; price: string }>(`SELECT title, description, price::text FROM listings WHERE id = $1::uuid`, id);
+      expect(row).toEqual({ title: 'A two bedroom apartment in Bole', description: 'The original wording of the listing. '.repeat(3), price: '100000.00' });
+      expect(await openSpotChecks(w, id)).toHaveLength(0);
+      expect(await w.rows(`SELECT 1 FROM listing_moderation_checks WHERE listing_id = $1::uuid AND trigger = 'live_edit'`, id)).toHaveLength(0);
+    }));
+
+  it('a clean wording change applies with no spot check, and wording the edit leaves alone is not judged again', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const withPhone = 'An old description that already says call 0911 234 567. '.repeat(2);
+      const id = await w.listing(me, { status: 'under_offer', description: withPhone });
+      const actor = await w.asUser(me);
+      const out = await updateListing(w.tx, actor, { id, title: 'A bright two bedroom apartment in Bole' });
+      expect(out.title).toBe('A bright two bedroom apartment in Bole');
+      // the description is sent back as it was: it keeps its number and nobody is asked to look
+      await updateListing(w.tx, actor, { id, description: withPhone, price: 95000 });
+      expect(await openSpotChecks(w, id)).toHaveLength(0);
+
+      const clean = await updateListing(w.tx, actor, { id, description: 'Reworded with no contact details at all. '.repeat(3) });
+      expect(clean.description).toContain('Reworded');
+      expect(await openSpotChecks(w, id)).toHaveLength(0);
+    }));
+
+  it('a listing that is not live is edited as before, and saveDraft cannot write live wording', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const paused = await w.listing(me, { status: 'paused' });
+      const live = await w.listing(me, { status: 'active' });
+      const actor = await w.asUser(me);
+      expect((await updateListing(w.tx, actor, { id: paused, description: 'Call 0911 234 567 now. '.repeat(3) })).description).toContain('0911');
+      expect(await w.refusal(() => saveDraft(w.tx, actor, { id: live, description: 'Call 0911 234 567 now. '.repeat(3) }))).toBe('invalid_status');
+      expect(await openSpotChecks(w, paused)).toHaveLength(0);
+      expect(await openSpotChecks(w, live)).toHaveLength(0);
+    }));
+
+  it('the door is the lister\'s own: another account cannot queue a spot check on the listing', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const id = await w.listing(me, { status: 'active' });
+      const other = await w.lister();
+      await w.asUser(other);
+      expect(await w.refusal(() => w.tx.$queryRaw`SELECT public._request_live_edit_spot_check(${id}::uuid, gen_random_uuid())`)).toMatch(/forbidden/);
     }));
 });
 

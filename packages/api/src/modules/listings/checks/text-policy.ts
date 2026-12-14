@@ -184,3 +184,50 @@ export function checkTextPolicy(listing: ListingSnapshot, policy: TextPolicy): C
     },
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// A wording edit to a live listing (dec-13 R3.4)
+// ---------------------------------------------------------------------------------------------
+
+/** The wording a live edit may carry (the same four fields the check reads). */
+export type WordingEdit = Partial<Record<TextField, string | null | undefined>>;
+
+const clean = (v: string | null | undefined): string | null => {
+  const t = (v ?? '').trim();
+  return t === '' ? null : t;
+};
+
+/**
+ * The wording fields `edit` actually changes, with the value each will have once written (trimmed, blank as null: what
+ * `listingData` stores). A field that is sent back unchanged is left out, so a listing that already carries a phone number is
+ * not judged again for an edit that never touched that text.
+ */
+export function changedWording(current: Record<TextField, string | null>, edit: WordingEdit): Partial<Record<TextField, string | null>> {
+  const out: Partial<Record<TextField, string | null>> = {};
+  for (const field of FIELDS) {
+    if (edit[field] === undefined) continue;
+    const next = clean(edit[field]);
+    if (next !== clean(current[field])) out[field] = next;
+  }
+  return out;
+}
+
+export interface LiveWordingVerdict {
+  outcome: CheckOutcome;
+  /** The changed fields that hold a banned term (what a refusal names). */
+  bannedFields: TextField[];
+  /** The changed fields with their contact details removed (the suggestion the lister is offered). */
+  stripped: Partial<Record<TextField, string>>;
+}
+
+/** The pure text-policy check over the wording an edit would write: `fail` is refused, `warn` is written and sampled. */
+export function checkLiveWording(changed: Partial<Record<TextField, string | null>>, policy: TextPolicy): LiveWordingVerdict {
+  const snapshot = { id: '', title: '', description: null, price: '0', purpose: '', property_type: '', sub_city_id: '', neighborhood: null, agent_display_name: null, ...changed } as ListingSnapshot;
+  const outcome = checkTextPolicy(snapshot, policy);
+  const banned = (outcome.details.banned ?? []) as Array<{ field: TextField }>;
+  return {
+    outcome,
+    bannedFields: [...new Set(banned.map((b) => b.field))],
+    stripped: (outcome.details.suggestions ?? {}) as Partial<Record<TextField, string>>,
+  };
+}

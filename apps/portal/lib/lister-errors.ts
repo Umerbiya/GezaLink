@@ -6,6 +6,7 @@
 
 export const DASHBOARD_ERROR_CODES = [
   'invalid_status', 'forbidden', 'account_suspended', 'not_found', 'phone_not_verified', 'incomplete_listing',
+  'text_policy_violation',
 ] as const;
 
 export const AGENCY_ERROR_CODES = [

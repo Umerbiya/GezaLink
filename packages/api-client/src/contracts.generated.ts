@@ -118,7 +118,7 @@ export const CONTRACTS = {
   'listings.setMediaOrder': { method: 'PUT', path: '/listings/:id/media/order', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'media_not_found'] },
   'listings.setPrimaryMedia': { method: 'PUT', path: '/listings/:id/media/:media_id/primary', auth: 'required', source: 'body', pathParams: ['id', 'media_id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'media_not_found'] },
   'listings.submit': { method: 'POST', path: '/listings/:id/submit', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'phone_not_verified', 'incomplete_listing', 'duration_required', 'invalid_duration', 'posting_fee_unavailable', 'product_not_found', 'product_not_available', 'price_not_set', 'reference_exhausted'] },
-  'listings.update': { method: 'PATCH', path: '/listings/:id', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'invalid_title', 'invalid_price', 'invalid_sub_city', 'invalid_coordinates', 'invalid_date', 'not_found', 'invalid_status'] },
+  'listings.update': { method: 'PATCH', path: '/listings/:id', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'invalid_title', 'invalid_price', 'invalid_sub_city', 'invalid_coordinates', 'invalid_date', 'not_found', 'invalid_status', 'text_policy_violation'] },
   'locations.listCities': { method: 'GET', path: '/locations/cities', auth: 'public', source: 'query', pathParams: [], errors: [] },
   'locations.listSubCities': { method: 'GET', path: '/locations/sub-cities', auth: 'public', source: 'query', pathParams: [], errors: [] },
   'notifications.getPreferences': { method: 'GET', path: '/me/notification-preferences', auth: 'required', source: 'query', pathParams: [], errors: ['unauthenticated', 'forbidden'] },
@@ -429,7 +429,7 @@ export type ContractErrors = {
   'listings.setMediaOrder': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status' | 'media_not_found';
   'listings.setPrimaryMedia': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status' | 'media_not_found';
   'listings.submit': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status' | 'phone_not_verified' | 'incomplete_listing' | 'duration_required' | 'invalid_duration' | 'posting_fee_unavailable' | 'product_not_found' | 'product_not_available' | 'price_not_set' | 'reference_exhausted';
-  'listings.update': 'forbidden' | 'account_suspended' | 'invalid_title' | 'invalid_price' | 'invalid_sub_city' | 'invalid_coordinates' | 'invalid_date' | 'not_found' | 'invalid_status';
+  'listings.update': 'forbidden' | 'account_suspended' | 'invalid_title' | 'invalid_price' | 'invalid_sub_city' | 'invalid_coordinates' | 'invalid_date' | 'not_found' | 'invalid_status' | 'text_policy_violation';
   'locations.listCities': never;
   'locations.listSubCities': never;
   'notifications.getPreferences': 'unauthenticated' | 'forbidden';

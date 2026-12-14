@@ -1181,6 +1181,7 @@
       "not_found": "We could not find that listing.",
       "phone_not_verified": "Verify your phone number first.",
       "incomplete_listing": "The listing is missing something it needs before it can be submitted.",
+      "text_policy_violation": "The wording you changed has terms that are not allowed on Gezalink. Rewrite it and save again.",
       "UNAUTHENTICATED": "Sign in again to continue."
     }
   },

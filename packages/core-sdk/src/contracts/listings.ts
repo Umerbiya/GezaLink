@@ -255,7 +255,7 @@ export const update = defineEndpoint({
     ...metadata,
   }),
   output: listingDetail,
-  errors: [...WRITE_ERRORS, 'not_found', 'invalid_status'],
+  errors: [...WRITE_ERRORS, 'not_found', 'invalid_status', 'text_policy_violation'],
   summary: 'Edit a listing. On a live listing a material change waits for a moderator and the old version stays visible.',
 });
 

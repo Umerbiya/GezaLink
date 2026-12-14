@@ -159,7 +159,7 @@ describe('error contract / every client key is producible', () => {
   const clientKeys = clientErrorKeys();
   const raised = raisedCodes();
 
-  it('the client maps between them hold 123 codes', () => {
+  it('the client maps between them hold 128 codes', () => {
     // Pinned so a new map, or a new key in one, has to be wired in above on purpose.
     // 82 → 45 in S1.2: partner-app's `MESSAGES` map left with partner-app. Only marketplace-app's
     // five maps remain. 45 → 44 at the Stage 1 gate: `services/find-me.ts` was deleted with the find-me screens.
@@ -193,7 +193,8 @@ describe('error contract / every client key is producible', () => {
     // 124 → 123 in dec-8 M7: `services/contact.ts` was deleted, taking `not_high_value`, the one key no other map names.
     // 123 → 127 with the contact preferences: `src/lib/chat-errors.ts` names contact_channel_disabled, invalid_contact_channel,
     // telegram_username_required and telegram_username_invalid, which no other map does.
-    expect(clientKeys.size).toBe(127);
+    // 127 → 128 in dec-13 R3.4: `text_policy_violation` in `listing-errors.ts`, the refusal of a live edit whose wording breaks the text policy.
+    expect(clientKeys.size).toBe(128);
   });
 
   it('every client key that the database can raise round-trips verbatim', () => {

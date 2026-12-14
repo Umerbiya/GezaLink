@@ -13,6 +13,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_status: 'This listing is not in a state where that can be done.',
   invalid_title: 'Give your listing a title of at least 10 characters.',
   invalid_price: 'Enter a valid price.',
+  text_policy_violation: 'The wording you changed has terms that are not allowed on Gezalink. Rewrite it and save again.',
   invalid_sub_city: 'Choose a valid location.',
   invalid_coordinates: 'The map location is invalid. Please pick a point on the map.',
   invalid_date: 'Enter a valid date, no more than two years ahead.',

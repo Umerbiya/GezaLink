@@ -1181,6 +1181,7 @@
       "not_found": "ያንን ዝርዝር ማግኘት አልቻልንም።",
       "phone_not_verified": "መጀመሪያ ስልክ ቁጥርዎን ያረጋግጡ።",
       "incomplete_listing": "ዝርዝሩ ከመግባቱ በፊት የሚያስፈልገው ነገር ጎድሎታል።",
+      "text_policy_violation": "ያስተካከሉት ጽሑፍ በGezalink የማይፈቀዱ ቃላት አሉት። እንደገና ጽፈው ያስቀምጡ።",
       "UNAUTHENTICATED": "ለመቀጠል እንደገና ይግቡ።"
     }
   },
