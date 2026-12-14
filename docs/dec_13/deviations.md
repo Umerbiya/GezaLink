@@ -130,3 +130,7 @@ SELECT 'profile_without_login', p.id, p.role::text, p.status::text, p.deleted_at
 - **Files outside the Target list:** `packages/api/src/modules/identity/users-admin.ts` (the `UserDetail` / `SetUserStatusResult` types), `apps/portal/lib/users-console.ts` (`removalImpactText`), `apps/portal/src/app/[locale]/admin/users/[profileId]/page.tsx` (passes the count), the two portal render tests and `modules/identity/__tests__/users-admin.db.test.ts`. `CLAUDE.md`'s S6.2 bullet still says `_set_profile_status` "writes the status, the audit row and the notice"; it was not edited (instruction file).
 - **Not covered:** the removed person's subscription, offers and viewings on other listings and verifications are untouched (the plan says the listings only); the dialog is tested as the component it renders (`RemovalImpact`), because the Radix dialog's content is not in static markup while it is closed.
 
+
+## R3.4
+
+- **DEC-2 (text policy on a live edit): owner chose the defaults.** A **fail** is refused (`text_policy_violation` with the stripped suggestion, nothing written); a **warn** is written and queues at most one open `live_edit` spot check per listing. Recorded here as the phase asks.
