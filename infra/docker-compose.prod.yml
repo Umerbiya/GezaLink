@@ -105,11 +105,18 @@ services:
       # found by actually standing this up: wget tried ::1, got "connection
       # refused", and never fell back to IPv4, so the container reported
       # unhealthy while curling 127.0.0.1 from inside it worked the whole time.
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+      #
+      # R4.3 (AUD-034): the readiness URL, not /health. /ready runs SELECT 1 through the pool and PING on Redis (2 s each, in
+      # parallel) and answers 503 when either fails, so a container whose database is unreachable reports unhealthy; wget exits
+      # non-zero on a 503. /health stays the cheap liveness check (cutover-runbook, verify-v2-stage). Docker only REPORTS
+      # unhealthy: `restart: unless-stopped` does not restart on it, which is wanted (a database blip must not become a restart
+      # storm), and the container turns healthy again by itself once the dependency answers. start_period is 30 s because Redis
+      # is only `service_started` above and may still be loading.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/ready"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      start_period: 30s
 
   portal:
     build:
@@ -134,11 +141,14 @@ services:
     healthcheck:
       # 127.0.0.1, not localhost — same IPv6-first/IPv4-only mismatch as the
       # api service above.
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      #
+      # R4.3 (AUD-034): /api/ready (Postgres + Redis, 503 when either fails), not /api/health, which stays the liveness check.
+      # See the api service for why an unhealthy container is reported but not restarted.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/ready"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 30s
 
   scheduler:
     build: { context: ../, dockerfile: apps/scheduler/Dockerfile }

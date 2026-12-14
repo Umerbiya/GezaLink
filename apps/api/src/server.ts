@@ -38,6 +38,8 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { auth } from '@Gezalink/api/auth-server';
+import { getRedis } from '@Gezalink/api/redis';
+import { prisma } from '@Gezalink/database';
 
 import { authRequestAllowed } from './auth-limits.ts';
 
@@ -45,6 +47,7 @@ import { resolveIdentity, toWebHeaders } from './context.ts';
 import { loadEnv, type Env } from './env.ts';
 import { registerEndpointUsage } from './observability/endpoint-usage.ts';
 import { realtimeBus } from './realtime/bus.ts';
+import { registerReadyRoute, type Probes } from './readiness.ts';
 import { registerInternalRoutes } from './routes/internal/index.ts';
 import { registerSetInitialPasswordRoute } from './routes/v1/auth-set-password.ts';
 import { registerConfigRoutes } from './routes/v1/config.ts';
@@ -57,7 +60,7 @@ import { registerRpcRoutes } from './routes/v1/rpc-routes.ts';
 /** Better Auth's configured basePath. Rewritten onto from `/v1/auth`. */
 const AUTH_BASE_PATH = '/api/auth';
 
-export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableStream } = {}): FastifyInstance {
+export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableStream; readinessProbes?: Probes } = {}): FastifyInstance {
   const app = Fastify({
     logger: {
       level: env.logLevel,
@@ -93,7 +96,10 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
     keyGenerator: (req) => req.ip,
   });
 
+  // Liveness: answers from the process alone, so a slow dependency never makes the container look dead.
   app.get('/health', async () => ({ ok: true }));
+  // Readiness (R4.3): Postgres and Redis, 503 when either fails. See `readiness.ts`.
+  registerReadyRoute(app, deps.readinessProbes ?? defaultProbes());
 
   // v2 S0.6: which v1 routes, from which app versions, still get called (the compatibility-window data).
   registerEndpointUsage(app, { sampleRate: env.endpointSampleRate });
@@ -189,4 +195,19 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
   });
 
   return app;
+}
+
+/** The real probes: `SELECT 1` through the pool, and `PING` on the shared Redis client. */
+function defaultProbes(): Probes {
+  return {
+    database: async () => {
+      await prisma.$queryRaw`SELECT 1`;
+    },
+    redis: async () => {
+      if (!process.env.REDIS_URL) return 'skipped';
+      const redis = (await getRedis()) as { ping?: () => Promise<unknown> } | null;
+      if (!redis?.ping) throw new Error('redis client unavailable');
+      await redis.ping();
+    },
+  };
 }
