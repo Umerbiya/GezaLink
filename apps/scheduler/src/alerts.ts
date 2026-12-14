@@ -23,7 +23,12 @@ export type HealthReport = {
     consecutive_skips: number;
     lock_held_minutes: number | null;
   }>;
-  outbox: { healthy: boolean; waiting_minutes: number | null };
+  outbox: {
+    healthy: boolean;
+    waiting_minutes: number | null;
+    /** dec-13 R4.1. Optional so a scheduler deployed before apps/api reads an older report as "none parked". */
+    deferred?: { count: number; oldest_at: string | null; by_kind: Record<string, number>; healthy: boolean };
+  };
 };
 
 export type AlertState = Map<string, { problem: string; alertedAt: number }>;
@@ -31,6 +36,7 @@ export type Alert = { level: 'error' | 'info'; subject: string; text: string };
 
 const HEALTH_CHECK = 'cron-health';
 const OUTBOX = 'jobs/drain';
+const PARKED = 'jobs/dead-letters';
 
 function jobProblem(j: HealthReport['jobs'][number]): string | null {
   switch (j.status) {
@@ -45,6 +51,14 @@ function jobProblem(j: HealthReport['jobs'][number]): string | null {
         ? `stuck: its lock has been held ${j.lock_held_minutes} min (${j.consecutive_skips} skipped run(s) in a row)`
         : `stuck: ${j.consecutive_skips} skipped runs in a row (the lock is held and nothing finishes)`;
   }
+}
+
+/** The kinds are listed so the message says what was lost; the page that replays them is `/admin/system/jobs`. */
+function parkedProblem(parked: NonNullable<NonNullable<HealthReport['outbox']['deferred']>>): string {
+  const kinds = Object.entries(parked.by_kind)
+    .map(([kind, n]) => `${kind} x${n}`)
+    .join(', ');
+  return `parked: ${parked.count} job(s) gave up after their retries (${kinds}), the oldest since ${parked.oldest_at ?? 'unknown'}; replay or discard them at /admin/system/jobs`;
 }
 
 /**
@@ -76,6 +90,8 @@ export function planAlerts(state: AlertState, report: HealthReport | null, now: 
   }
   observe(HEALTH_CHECK, null);
   for (const j of report.jobs) observe(j.job, jobProblem(j));
+  const parked = report.outbox.deferred;
+  observe(PARKED, !parked || parked.healthy ? null : parkedProblem(parked));
   observe(OUTBOX, report.outbox.healthy ? null : `backlog: the oldest waiting job is ${report.outbox.waiting_minutes} min old`);
   return { alerts, state: next };
 }

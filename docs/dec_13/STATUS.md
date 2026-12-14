@@ -23,7 +23,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R4.1 Outbox dead letters are visible and replayable
+- R4.1 Outbox dead letters are visible and replayable (in progress)
 - R4.2 Saved-search alerts: paged, bounded, and never unlocked
 - R4.3 Readiness probes
 - R4.4 Self-hosted SQL extraction
@@ -82,7 +82,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R4.1 | Outbox dead letters are visible and replayable | build | ⬜ Not started | R1.3 ✅ |  | AUD-012 |  |  |
+| R4.1 | Outbox dead letters are visible and replayable | build | 🟡 In progress | R1.3 ✅ |  | AUD-012 | 2026-12-14 | `08179c3` |
 | R4.2 | Saved-search alerts: paged, bounded, and never unlocked | build | ⬜ Not started | R1.3 ✅ |  | AUD-013 |  |  |
 | R4.3 | Readiness probes | build | ⬜ Not started | R1.3 ✅ |  | AUD-034 |  |  |
 | R4.4 | Self-hosted SQL extraction | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-035 |  |  |

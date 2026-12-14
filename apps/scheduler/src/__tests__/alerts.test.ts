@@ -19,6 +19,12 @@ const report = (jobs: Job[], outbox: HealthReport['outbox'] = { healthy: true, w
   outbox,
 });
 
+const withParked = (deferred: NonNullable<HealthReport['outbox']['deferred']>): HealthReport => ({
+  healthy: deferred.healthy,
+  jobs: [job('boost-expiry')],
+  outbox: { healthy: true, waiting_minutes: null, deferred },
+});
+
 const T0 = Date.parse('2026-12-08T12:00:00Z');
 
 describe('planAlerts', () => {
@@ -69,5 +75,42 @@ describe('planAlerts', () => {
     const up = planAlerts(down.state, report([job('boost-expiry')]), T0 + 120_000);
     expect(up.alerts.map((a) => a.subject).sort()).toEqual(['boost-expiry', 'cron-health']);
     expect(up.alerts.every((a) => a.level === 'info')).toBe(true);
+  });
+
+  // dec-13 R4.1 (AUD-012): the same once / repeat / recovery rules as a job.
+  describe('parked jobs', () => {
+    const parked = withParked({ count: 3, oldest_at: '2026-12-08T09:00:00.000Z', by_kind: { 'invoice.render': 1, 'notification.send': 2 }, healthy: false });
+    const clear = withParked({ count: 0, oldest_at: null, by_kind: {}, healthy: true });
+
+    it('alerts once with what was lost and where to replay it, stays quiet, repeats after the interval, and reports the recovery', () => {
+      const first = planAlerts(new Map(), parked, T0);
+      expect(first.alerts).toEqual([
+        {
+          level: 'error',
+          subject: 'jobs/dead-letters',
+          text: '[gezalink cron] jobs/dead-letters parked: 3 job(s) gave up after their retries (invoice.render x1, notification.send x2), the oldest since 2026-12-08T09:00:00.000Z; replay or discard them at /admin/system/jobs',
+        },
+      ]);
+
+      expect(planAlerts(first.state, parked, T0 + 10 * 60_000).alerts).toEqual([]);
+      const later = planAlerts(first.state, parked, T0 + REPEAT_AFTER_MS);
+      expect(later.alerts).toHaveLength(1);
+
+      const healed = planAlerts(later.state, clear, T0 + REPEAT_AFTER_MS + 600_000);
+      expect(healed.alerts).toEqual([
+        { level: 'info', subject: 'jobs/dead-letters', text: expect.stringMatching(/^\[gezalink cron\] RECOVERED jobs\/dead-letters \(was parked/) },
+      ]);
+      expect(healed.state.size).toBe(0);
+    });
+
+    it('says nothing when nothing is parked, or when an older apps/api sends no `deferred` at all', () => {
+      expect(planAlerts(new Map(), clear, T0).alerts).toEqual([]);
+      expect(planAlerts(new Map(), report([job('boost-expiry')]), T0).alerts).toEqual([]);
+    });
+
+    it('is its own subject: a backlog and parked jobs alert separately', () => {
+      const both: HealthReport = { ...parked, outbox: { ...parked.outbox, healthy: false, waiting_minutes: 42 } };
+      expect(planAlerts(new Map(), both, T0).alerts.map((a) => a.subject)).toEqual(['jobs/dead-letters', 'jobs/drain']);
+    });
   });
 });

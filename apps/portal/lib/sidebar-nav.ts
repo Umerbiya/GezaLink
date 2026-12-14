@@ -18,6 +18,7 @@ import {
   FileSpreadsheet,
   ShoppingCart,
   ToggleRight,
+  ListRestart,
   type LucideIcon,
 } from 'lucide-react';
 import { parseRole } from '@Gezalink/core-sdk/roles';
@@ -110,6 +111,7 @@ export function buildNavSections(): NavSection[] {
         { name: 'Settings', href: '/admin/settings', icon: Settings, allowedRoles: ADMIN },
         { name: 'Flags', href: '/admin/flags', icon: ToggleRight, allowedRoles: ADMIN },
         { name: 'Audit', href: '/admin/audit', icon: FileText, allowedRoles: ADMIN },
+        { name: 'Jobs', href: '/admin/system/jobs', icon: ListRestart, allowedRoles: ADMIN },
         { name: 'Notifications', href: '/admin/notifications', icon: Bell, allowedRoles: ALL_STAFF },
       ],
     },

@@ -77,6 +77,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/admin/system-config',               allowed: ADMIN },
   { prefix: '/admin/flags',                       allowed: ADMIN },
   { prefix: '/admin/audit',                       allowed: ADMIN },
+  // dec-13 R4.1: the parked background jobs (`/admin/system/jobs`). Admin only: Replay and Discard act on the whole platform's queue.
+  { prefix: '/admin/system',                      allowed: ADMIN },
   { prefix: '/admin/notifications',               allowed: ALL_STAFF },
   { prefix: '/admin',                             allowed: ALL_STAFF },
 ];

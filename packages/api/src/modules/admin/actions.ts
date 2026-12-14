@@ -7,7 +7,7 @@
  * `current_actor()`), and the service asks the matrix: the dashboard per section (`listing.approve`, `payment.confirm`, `report.revenue`,
  * `audit.read`), flags as `feature_flag.manage` and settings as `settings.manage` (Admin only). A refusal is `FORBIDDEN`, `NOT_FOUND`,
  * `VALIDATION_ERROR` or `CONFLICT` with the bare code in `message` (`flag_not_found`, `invalid_audience`, `unknown_setting`, `no_change`,
- * `reason_required`).
+ * `reason_required`). The parked-jobs console (dec-13 R4.1) asks `settings.manage` too and adds `outbox_kind_unhandled`.
  */
 
 import { revalidatePath } from 'next/cache';
@@ -15,6 +15,7 @@ import { revalidatePath } from 'next/cache';
 import { runAsSessionActor } from '../../session-actor';
 import { getAdminDashboard } from './dashboard';
 import { getFlagHistory, listFlagsAdmin, setFlag, type FlagAudienceValue } from './flag-admin';
+import { listParkedJobs, moveParkedJobs, type OutboxAction } from './outbox';
 import { getSettings, getSettingsHistory, saveSettings, type SaveSettingsInput } from './settings';
 
 export async function getAdminDashboardAction() {
@@ -46,5 +47,15 @@ export async function getSettingsHistoryAction(input: { limit?: number } = {}) {
 export async function saveSettingsAction(input: SaveSettingsInput) {
   const result = await runAsSessionActor('saveSettings', (tx, actor) => saveSettings(tx, actor, input));
   if (result.data?.ok) revalidatePath('/admin/settings');
+  return result;
+}
+
+export async function listParkedJobsAction(input: { limit?: number } = {}) {
+  return runAsSessionActor('listParkedJobs', (tx, actor) => listParkedJobs(tx, actor, input));
+}
+
+export async function moveParkedJobsAction(input: { ids: string[]; action: OutboxAction }) {
+  const result = await runAsSessionActor('moveParkedJobs', (tx, actor) => moveParkedJobs(tx, actor, input));
+  if (!result.error) revalidatePath('/admin/system/jobs');
   return result;
 }

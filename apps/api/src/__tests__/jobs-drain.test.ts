@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { drain, type ClaimedJob, type DrainStore } from '../jobs/drain.ts';
+import { OUTBOX_HANDLED_KINDS } from '@Gezalink/api/modules/admin';
 import { MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, isDeferredKind, JOB_HANDLERS } from '../jobs/handlers.ts';
 
 function fakeStore(jobs: ClaimedJob[]) {
@@ -82,6 +83,11 @@ describe('outbox drain', () => {
     expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['account.purge_auth', 'invoice.render', 'listing.review', 'listing_media.analyze', 'message.push', 'notification.send']);
     expect(isDeferredKind('erpnext.invoice')).toBe(true);
     expect(isDeferredKind('push.offer')).toBe(false);
+  });
+
+  it('the admin console knows exactly the kinds that have a handler (R4.1: it offers Replay only for those)', () => {
+    expect([...OUTBOX_HANDLED_KINDS].sort()).toEqual(Object.keys(JOB_HANDLERS).sort());
+    expect(OUTBOX_HANDLED_KINDS.some((kind) => isDeferredKind(kind))).toBe(false);
   });
 });
 

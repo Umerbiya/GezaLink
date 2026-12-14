@@ -58,6 +58,8 @@ const SPEC_4: [route: string, admin: RouteAccess, moderator: RouteAccess, financ
   ['/admin/settings', 'full', 'none', 'none'],
   ['/admin/flags', 'full', 'none', 'none'],
   ['/admin/audit', 'full', 'none', 'none'],
+  // dec-13 R4.1: the parked background jobs. Not in spec §4 (it predates the page); Admin only like the rest of Platform.
+  ['/admin/system/jobs', 'full', 'none', 'none'],
 ];
 
 /** The v1 routes that stand in for a spec route, and the rule of the route they stand in for. */

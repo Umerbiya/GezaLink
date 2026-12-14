@@ -20,13 +20,13 @@
  */
 
 import { drain, type DrainStore } from '../../jobs/drain.ts';
-import { JOB_HANDLERS, OUTBOX_LEASE_MINUTES } from '../../jobs/handlers.ts';
+import { isDeferredKind, JOB_HANDLERS, OUTBOX_LEASE_MINUTES } from '../../jobs/handlers.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
 
 import { INTERNAL_ERROR } from '../../errors.ts';
-import { CRON_RUNS_KEEP_DAYS, cronErrorText, evaluateCronHealth, type CronRunOutcome, type CronRunRow, type HeldLock } from '../../cron-health.ts';
+import { CRON_RUNS_KEEP_DAYS, cronErrorText, evaluateCronHealth, type CronRunOutcome, type CronRunRow, type HeldLock, type ParkedKindRow } from '../../cron-health.ts';
 
 /**
  * Job name → { advisory lock id, the `@Gezalink/api/cron/*` entry point }.
@@ -370,6 +370,10 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
       const [stale] = await prisma.$queryRaw<[{ stale: number; oldest_claimed: Date | null }]>`
         SELECT count(*)::int AS stale, min(claimed_at) AS oldest_claimed FROM public.job_outbox
          WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at < now() - make_interval(mins => ${OUTBOX_LEASE_MINUTES}::integer)`;
+      // Parked jobs (dec-13 R4.1): rows the drain gave up on. The evaluator leaves out the kinds kept parked on purpose.
+      const parked = await prisma.$queryRaw<ParkedKindRow[]>`
+        SELECT kind, count(*)::int AS count, min(deferred_at) AS oldest FROM public.job_outbox
+         WHERE deferred_at IS NOT NULL AND done_at IS NULL GROUP BY kind`;
       const report = evaluateCronHealth({
         jobs: Object.entries(CRON_JOBS).map(([job, spec]) => ({ job, lockId: spec.lockId, maxGapMinutes: spec.maxGapMinutes })),
         runs,
@@ -377,6 +381,9 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
         logSince: since,
         oldestPendingOutbox: oldest,
         staleClaims: { count: stale.stale, oldestClaimedAt: stale.oldest_claimed, leaseMinutes: OUTBOX_LEASE_MINUTES },
+        parked,
+        isKeptParked: isDeferredKind,
+        hasHandler: (kind) => Object.hasOwn(JOB_HANDLERS, kind),
         now: new Date(),
       });
       return reply.send({ data: report, error: null });

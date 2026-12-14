@@ -27,6 +27,9 @@ function input(partial: Partial<CronHealthInput> = {}): CronHealthInput {
     logSince: ago(60 * 24),
     oldestPendingOutbox: null,
     staleClaims: { count: 0, oldestClaimedAt: null, leaseMinutes: 10 },
+    parked: [],
+    isKeptParked: (kind) => kind.startsWith('erpnext.'),
+    hasHandler: (kind) => ['invoice.render', 'notification.send'].includes(kind),
     now: NOW,
     ...partial,
   };
@@ -110,6 +113,45 @@ describe('outbox stale claims (dec-8 M2)', () => {
     const report = evaluateCronHealth(input({ runs: [run(1, 'ok')], staleClaims: claims(1, 21) }));
     expect(report.outbox).toMatchObject({ stale_claims: 1, healthy: false });
     expect(report.healthy).toBe(false);
+  });
+});
+
+describe('parked jobs (dec-13 R4.1, AUD-012)', () => {
+  const parked = (kind: string, count: number, minutesAgo: number) => ({ kind, count, oldest: ago(minutesAgo) });
+
+  it('reports none, and is healthy, when nothing is parked', () => {
+    const report = evaluateCronHealth(input({ runs: [run(1, 'ok')] }));
+    expect(report.outbox.deferred).toEqual({ count: 0, oldest_at: null, by_kind: {}, healthy: true });
+    expect(report.healthy).toBe(true);
+  });
+
+  it('counts parked rows per kind with the oldest, and is unhealthy while a kind with a handler has any', () => {
+    const report = evaluateCronHealth(
+      input({ runs: [run(1, 'ok')], parked: [parked('notification.send', 2, 30), parked('invoice.render', 1, 90)] }),
+    );
+    expect(report.outbox.deferred).toEqual({
+      count: 3,
+      oldest_at: ago(90).toISOString(),
+      by_kind: { 'invoice.render': 1, 'notification.send': 2 },
+      healthy: false,
+    });
+    expect(report.healthy).toBe(false);
+    // the backlog verdict is its own: nothing is waiting
+    expect(report.outbox.healthy).toBe(true);
+  });
+
+  it('ignores a kind the drain keeps parked on purpose (erpnext.*): not counted, not a problem', () => {
+    const report = evaluateCronHealth(input({ runs: [run(1, 'ok')], parked: [parked('erpnext.invoice', 40, 600 * 24)] }));
+    expect(report.outbox.deferred).toEqual({ count: 0, oldest_at: null, by_kind: {}, healthy: true });
+    expect(report.healthy).toBe(true);
+    // ...but it does not hide a real one beside it
+    const both = evaluateCronHealth(input({ runs: [run(1, 'ok')], parked: [parked('erpnext.invoice', 40, 600), parked('invoice.render', 1, 5)] }));
+    expect(both.outbox.deferred).toMatchObject({ count: 1, by_kind: { 'invoice.render': 1 }, healthy: false });
+  });
+
+  it('counts a parked kind that has no handler (a removed one) but does not call it unhealthy: nothing can replay it', () => {
+    const report = evaluateCronHealth(input({ runs: [run(1, 'ok')], parked: [parked('legacy.thing', 1, 5)] }));
+    expect(report.outbox.deferred).toMatchObject({ count: 1, healthy: true });
   });
 });
 

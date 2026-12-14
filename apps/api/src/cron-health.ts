@@ -14,6 +14,11 @@
  * The outbox is checked the same way: work that waited longer than OUTBOX_MAX_WAIT_MINUTES means the drain is not keeping up. A claim is a
  * lease (dec-8 M2): one older than the lease is taken again by the next drain, so a claim still standing a whole lease after it expired
  * (older than twice the lease) means no drain has run since, and the outbox is unhealthy.
+ *
+ * Parked jobs (dec-13 R4.1, AUD-012): a row the drain gave up on (`deferred_at`) used to be invisible. The report counts them
+ * (`outbox.deferred`: how many, the oldest, per kind) and is unhealthy when a kind that HAS a handler has any, since that job was lost
+ * after its retries and an Admin must replay or discard it (`/admin/system/jobs`). A kind the drain keeps parked on purpose
+ * (`isDeferredKind`, `erpnext.*`) is neither counted nor a problem. This is separate from the backlog verdict (`outbox.healthy`).
  */
 
 export const STUCK_LOCK_MINUTES = 15;
@@ -55,8 +60,13 @@ export type CronHealthReport = {
     /** The oldest of those claims. */
     oldest_stale_claim_at: string | null;
     healthy: boolean;
+    /** Parked jobs of the kinds that are not kept parked on purpose. `healthy` is false while a kind with a handler has any. */
+    deferred: { count: number; oldest_at: string | null; by_kind: Record<string, number>; healthy: boolean };
   };
 };
+
+/** One kind's parked rows, as the route reads them: how many, and since when the oldest has been parked. */
+export type ParkedKindRow = { kind: string; count: number; oldest: Date };
 
 export type CronHealthInput = {
   jobs: ReadonlyArray<{ job: string; lockId: number; maxGapMinutes: number }>;
@@ -67,6 +77,12 @@ export type CronHealthInput = {
   oldestPendingOutbox: Date | null;
   /** Unfinished rows whose claim is past `leaseMinutes`: how many, and the oldest claim. */
   staleClaims: { count: number; oldestClaimedAt: Date | null; leaseMinutes: number };
+  /** Parked rows (`deferred_at` set, never finished) per kind, every kind. */
+  parked: readonly ParkedKindRow[];
+  /** Kinds the drain parks on purpose (`isDeferredKind`): left out of the count. */
+  isKeptParked: (kind: string) => boolean;
+  /** Kinds with a registered handler (`JOB_HANDLERS`). */
+  hasHandler: (kind: string) => boolean;
   now: Date;
 };
 
@@ -124,8 +140,17 @@ export function evaluateCronHealth(input: CronHealthInput): CronHealthReport {
   const claimOverdue = staleClaims.oldestClaimedAt !== null && minutesBetween(staleClaims.oldestClaimedAt, now) > 2 * staleClaims.leaseMinutes;
   const outboxHealthy = (waiting === null || waiting <= OUTBOX_MAX_WAIT_MINUTES) && !claimOverdue;
 
+  const parked = input.parked.filter((p) => p.count > 0 && !input.isKeptParked(p.kind));
+  const oldestParked = parked.reduce<Date | null>((min, p) => (min === null || p.oldest < min ? p.oldest : min), null);
+  const deferred = {
+    count: parked.reduce((n, p) => n + p.count, 0),
+    oldest_at: oldestParked?.toISOString() ?? null,
+    by_kind: Object.fromEntries(parked.slice().sort((a, b) => a.kind.localeCompare(b.kind)).map((p) => [p.kind, p.count])),
+    healthy: !parked.some((p) => input.hasHandler(p.kind)),
+  };
+
   return {
-    healthy: outboxHealthy && jobs.every((j) => j.status === 'ok'),
+    healthy: outboxHealthy && deferred.healthy && jobs.every((j) => j.status === 'ok'),
     checked_at: now.toISOString(),
     log_since: input.logSince?.toISOString() ?? null,
     jobs,
@@ -135,6 +160,7 @@ export function evaluateCronHealth(input: CronHealthInput): CronHealthReport {
       stale_claims: staleClaims.count,
       oldest_stale_claim_at: staleClaims.oldestClaimedAt?.toISOString() ?? null,
       healthy: outboxHealthy,
+      deferred,
     },
   };
 }

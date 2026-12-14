@@ -1,4 +1,4 @@
-# Admin console runbook: dashboard, flags, settings
+# Admin console runbook: dashboard, flags, settings, background jobs
 
 For the three staff roles (Admin, Moderator, Finance). Built in S6.1. Every task below is done in the console, never in SQL.
 
@@ -41,3 +41,20 @@ Your own name, phone and password are on `/admin/settings/account`, open to ever
 ## Alerting: notification delivery (R2.2)
 
 The `notifications` cron (lock 1001, SMS delivery monitoring) re-sends only failed SMS rows that carry a body and are not `auth_*` templates; sign-in codes are never re-sent. When rows exhaust their retries it raises **one** summary per run, by email to the admins and to Sentry only (counts by channel and template and the oldest failure; no phone or email of the recipient), at most once per 6 hours per API process. Its result reports `otp_failed_last_hour`: a rising number means the SMS provider is down.
+
+## Background jobs (`/admin/system/jobs`, Admin) (R4.1)
+
+Some work runs in the background through a queue (`job_outbox`): the notice a lister is sent, an invoice PDF, the review of a listing, a chat push, the clean-up of a deleted account. A job that fails is tried again, and after **five** failed tries (or a run that keeps dying before it finishes) the system **parks** it: it stops trying, and the work has not happened. Until R4.1 nobody could see that. Now:
+
+- **The alert.** The scheduler reads the health report every 10 minutes. When any parked job is of a kind that has a handler, it raises `[gezalink cron] jobs/dead-letters parked: N job(s) gave up after their retries (invoice.render x1, ...), the oldest since ...`, then again every 6 hours while any are left, and `RECOVERED` once none are. The same count is in `GET /internal/cron/health` as `outbox.deferred` (`count`, `oldest_at`, `by_kind`, `healthy`), which also makes the report's top-level `healthy` false. Kinds the drain parks on purpose (`erpnext.*`, an integration that does not exist yet) are not counted.
+- **The page.** `/admin/system/jobs` lists each parked job: its kind and number, attempts, when it was created and when it was parked, and the last error (one line, cut at 300 characters). **It never shows the job's content**: that may hold an email address.
+- **Replay** puts the job back in the queue with its number kept and its attempts reset, so the next drain (every five minutes, every minute for chat pushes) runs it again. A job that has no handler (`Cannot replay`) can only be discarded. **Discard** asks a second time, closes the job for ever (`discarded by <your id>` is kept as its error) and never runs it.
+- Both write one audit row per job: `outbox_job_replayed` or `outbox_job_discarded`, with the kind, the number of attempts and the error, and who did it. Nobody but an Admin can see the page or press either button (the same rule as Settings and Flags, matrix key `settings.manage`, and the database checks the role again).
+
+**When to replay.** The cause was outside the job and is fixed: the mail or push provider was down, the storage bucket was unreachable, a deploy had a bug that is now fixed. Read the **last error** first: if it names a cause that is still true, replaying only parks the job again after five more tries. The handlers are idempotent on the job number, so replaying one that half-worked does not send twice.
+
+**When to discard.** The work no longer makes sense: a notice about a listing that was removed since, a chat push for a conversation long read, a review of a listing its owner has withdrawn, a job whose error says the thing it needs is gone for good. A discarded **invoice PDF** is different: the invoice exists without its PDF, and the buyer's download answers `invoice_pdf_pending` for ever, so replay it (or ask an engineer to render it) rather than discard it.
+
+**If a job parks again after a replay**, stop: the cause is not fixed. The same page shows the new error. Do not replay it in a loop.
+
+Checking it by hand (a scratch stack only): make a handler fail five times, for example by pointing the private bucket at an address nothing answers on and confirming an order for an invoice, then watch `jobs/dead-letters` raise and the job appear on the page, restore the bucket, press **Replay**, and the PDF appears (`invoice_pdf_pending` stops).
