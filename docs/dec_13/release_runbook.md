@@ -393,49 +393,49 @@ Paste: the B.2 facts (entries, size, nproc, memory), the B.3 restore `time` and 
 | Dump size, entries (production) | not applicable | | |
 | `pg_restore` time | 0.6 s (6 MB dump) | | |
 | Anonymize time | 2.7 s | | |
-| Database before / after | 49 MB / 62 MB | | |
+| Database before / after | 51 MB / 66 MB | | |
 | Rows before / after | 74473 / 96268 | | |
-| `migrate deploy`, wall clock | 2099 ms | | |
-| Sum of the 29 migrations' own durations | 902 ms | | |
-| Slowest migration | `20261221100000_v2_media_pending_revision` 232 ms | | |
-| Longest strong lock on `listings` (sampler) | 0.7 s (`AccessExclusive`, S3.1) | | |
+| `migrate deploy`, wall clock | 2007 ms | | |
+| Sum of the 29 migrations' own durations | 1161 ms | | |
+| Slowest migration | `20261201180000_v2_listing_checks` 259 ms | | |
+| Longest strong lock on `listings` (sampler) | 1.0 s (`AccessExclusive`, S3.1) | | |
 | Writes to `listings` / `listing_media` blocked (probe) | one 0.3 s stretch each | | |
 | Outbox queued by the migrations | 20000 jobs (`listing_media.analyze`) | | |
-| Drain loop | 20,000 jobs parked in 201 calls, about 139 s (no photos) | | |
+| Drain loop | 20,000 jobs parked in 201 calls, about 137 s (no photos) | | |
 | Objects owned by someone other than `gezalink_owner` | 0 of 454 | | |
 
 Per migration (the order Prisma applies them; the staging columns are yours to fill from `migration-timings.tsv`):
 
 | # | Migration | Local ms | Staging ms |
 |---|---|---|---|
-| 1 | `20261201160000_v2_listing_lifecycle` | 171 | |
-| 2 | `20261201180000_v2_listing_checks` | 105 | |
-| 3 | `20261201200000_v2_moderation_console` | 7 | |
+| 1 | `20261201160000_v2_listing_lifecycle` | 219 | |
+| 2 | `20261201180000_v2_listing_checks` | 259 | |
+| 3 | `20261201200000_v2_moderation_console` | 6 | |
 | 4 | `20261201220000_v2_verification_badges` | 16 | |
-| 5 | `20261202100000_v2_lister_web` | 6 | |
-| 6 | `20261202140000_v2_catalog_plans` | 22 | |
-| 7 | `20261203000000_v2_orders_payments` | 17 | |
-| 8 | `20261203100000_v2_entitlements` | 37 | |
-| 9 | `20261203200000_v2_posting_fee_flow` | 6 | |
-| 10 | `20261204100000_v2_listing_boosts` | 26 | |
-| 11 | `20261204200000_v2_subscriptions` | 18 | |
-| 12 | `20261205100000_v2_invoices` | 15 | |
+| 5 | `20261202100000_v2_lister_web` | 5 | |
+| 6 | `20261202140000_v2_catalog_plans` | 20 | |
+| 7 | `20261203000000_v2_orders_payments` | 18 | |
+| 8 | `20261203100000_v2_entitlements` | 38 | |
+| 9 | `20261203200000_v2_posting_fee_flow` | 5 | |
+| 10 | `20261204100000_v2_listing_boosts` | 28 | |
+| 11 | `20261204200000_v2_subscriptions` | 17 | |
+| 12 | `20261205100000_v2_invoices` | 16 | |
 | 13 | `20261206100000_v2_messaging` | 26 | |
-| 14 | `20261207100000_v2_offers` | 17 | |
-| 15 | `20261208100000_v2_viewings` | 17 | |
+| 14 | `20261207100000_v2_offers` | 18 | |
+| 15 | `20261208100000_v2_viewings` | 19 | |
 | 16 | `20261209100000_v2_contact_analytics` | 26 | |
-| 17 | `20261210100000_v2_notifications` | 17 | |
-| 18 | `20261211100000_v2_admin_console` | 5 | |
+| 17 | `20261210100000_v2_notifications` | 26 | |
+| 18 | `20261211100000_v2_admin_console` | 6 | |
 | 19 | `20261212100000_v2_users_staff` | 6 | |
-| 20 | `20261213100000_v2_seo_closed_listings` | 65 | |
+| 20 | `20261213100000_v2_seo_closed_listings` | 87 | |
 | 21 | `20261214100000_v2_security_review` | 5 | |
-| 22 | `20261215100000_v2_performance_reliability` | 18 | |
+| 22 | `20261215100000_v2_performance_reliability` | 20 | |
 | 23 | `20261216100000_v2_flag_cleanup` | 3 | |
 | 24 | `20261217100000_v2_contact_preferences` | 6 | |
-| 25 | `20261218100000_v2_account_deletion` | 3 | |
-| 26 | `20261219100000_v2_removal_archives_listings` | 4 | |
+| 25 | `20261218100000_v2_account_deletion` | 4 | |
+| 26 | `20261219100000_v2_removal_archives_listings` | 3 | |
 | 27 | `20261220100000_v2_live_edit_spot_check` | 3 | |
-| 28 | `20261221100000_v2_media_pending_revision` | 232 | |
+| 28 | `20261221100000_v2_media_pending_revision` | 253 | |
 | 29 | `20261222100000_v2_outbox_dead_letters` | 3 | |
 
 ### B.10 The production window (DRAFT: written from the scripts and the local run; the numbers wait for the staging log, and you approve it)
@@ -472,7 +472,7 @@ Per migration (the order Prisma applies them; the staging columns are yours to f
 | W5 | `infra/scripts/rehearse-release.sh --checks-only` (read only). | exit 0 (no failed migration, set comparison, 10 guard entities in `enforce` with the expected edges, row security, the S7.1 revokes, partitions); `--snapshot-only` again and `diff` it with W3: the only changed tables are the ones in the staging log's `counts-changed.tsv`, and the fingerprints of `profiles`, `ba_user`, `listings`, `listing_media`, `sub_cities` are identical; 0 objects with another owner | **R1** |
 | W6 | Start `pgbouncer`, `api` (wait healthy), `portal`. **Do not start the scheduler yet.** | `/health`, `/ready` (Postgres and Redis ok), `/v1/config`, portal `/en` and `/am` 200; `/internal/cron/health` 403 from outside | **R1** (still no data lost: nobody has written) |
 | W7 | Post-deploy checks from the runbook: a staff sign-in with the emailed code; `/admin`; one listing submit in the free window; one search and one listing page. | all pass | after the first accepted write: R2 or fix forward (see below) |
-| W8 | Drain by hand until the outbox is empty, then start the `scheduler`: `until [ "$(psql ... -At -c "select count(*) from job_outbox where done_at is null and deferred_at is null")" = 0 ]; do docker compose -p gezalink-prod ... exec -T api wget -qO- --header 'content-type: application/json' --header "x-cron-secret: $CRON_SECRET" --post-data '{"limit":500}' http://127.0.0.1:4000/internal/jobs/drain; done` | pending 0 (parked rows are read, not ignored) | not a gate; keep draining after the window |
+| W8 | Drain by hand until the outbox is empty, then start the `scheduler`: `until [ "$(psql ... -At -c "select count(*) from job_outbox where done_at is null and deferred_at is null")" = 0 ]; do docker compose -p gezalink-prod ... exec -T api sh -c 'wget -qO- --header "content-type: application/json" --header "x-cron-secret: $CRON_SECRET" --post-data "{\"limit\":500}" http://127.0.0.1:4000/internal/jobs/drain'; done` (single quotes: the container, not the host, expands `$CRON_SECRET`) | pending 0 (parked rows are read, not ignored) | not a gate; keep draining after the window |
 | W9 | Within the hour: the cron health report all `ok`; revoke staff sessions (the `todo_v2.md` item); confirm `REDIS_URL` and email on the hosts. | as R5.6 | |
 
 **The point of no return** is the first request the API accepts after W6. Until then the dump is a lossless rollback. After it, a rollback loses every write since W6, so the rule is: fix forward with a new migration unless you decide to lose them.

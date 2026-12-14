@@ -1,0 +1,52 @@
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "rehearse3", schemas "public" at "localhost:55440"
+
+30 migrations found in prisma/migrations
+Your local migration history and the migrations table from your database are different:
+
+The last common migration is: 00000000000000_baseline
+
+The migrations have not yet been applied:
+20261201160000_v2_listing_lifecycle
+20261201180000_v2_listing_checks
+20261201200000_v2_moderation_console
+20261201220000_v2_verification_badges
+20261202100000_v2_lister_web
+20261202140000_v2_catalog_plans
+20261203000000_v2_orders_payments
+20261203100000_v2_entitlements
+20261203200000_v2_posting_fee_flow
+20261204100000_v2_listing_boosts
+20261204200000_v2_subscriptions
+20261205100000_v2_invoices
+20261206100000_v2_messaging
+20261207100000_v2_offers
+20261208100000_v2_viewings
+20261209100000_v2_contact_analytics
+20261210100000_v2_notifications
+20261211100000_v2_admin_console
+20261212100000_v2_users_staff
+20261213100000_v2_seo_closed_listings
+20261214100000_v2_security_review
+20261215100000_v2_performance_reliability
+20261216100000_v2_flag_cleanup
+20261217100000_v2_contact_preferences
+20261218100000_v2_account_deletion
+20261219100000_v2_removal_archives_listings
+20261220100000_v2_live_edit_spot_check
+20261221100000_v2_media_pending_revision
+20261222100000_v2_outbox_dead_letters
+
+The migrations from the database are not found locally in prisma/migrations:
+20261008150000_old_one
+20261025100000_settle_leftovers
+20261130100000_feature_flag_audit_action
+20261130110000_feature_flags
+20261201100000_v2_archive
+20261201120000_v2_core_identity_listings
+20261201140000_v2_visibility_and_mobile_views
+undefined
+/home/omar/Desktop/Project/GezaLink/propertylink/packages/database:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: prisma migrate status

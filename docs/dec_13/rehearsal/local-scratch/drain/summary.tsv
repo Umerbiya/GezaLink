@@ -1,0 +1,8 @@
+server_version	17.12 (Debian 17.12-1.pgdg13+1)
+commit	b58dd87c98f843efdeba218f6e95ee11b07fe64e
+outbox_pending_after_deploy	20000
+drain_ms	137095
+drain_calls	201
+drain_claimed	100000
+drain_handled	0
+drain_parked	20000

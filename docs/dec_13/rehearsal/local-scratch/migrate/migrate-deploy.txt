@@ -1,0 +1,104 @@
+
+> @Gezalink/database@1.0.0 db:migrate:deploy /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+> prisma migrate deploy
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "rehearse3", schemas "public" at "localhost:55440"
+
+30 migrations found in prisma/migrations
+
+Applying migration `20261201160000_v2_listing_lifecycle`
+Applying migration `20261201180000_v2_listing_checks`
+Applying migration `20261201200000_v2_moderation_console`
+Applying migration `20261201220000_v2_verification_badges`
+Applying migration `20261202100000_v2_lister_web`
+Applying migration `20261202140000_v2_catalog_plans`
+Applying migration `20261203000000_v2_orders_payments`
+Applying migration `20261203100000_v2_entitlements`
+Applying migration `20261203200000_v2_posting_fee_flow`
+Applying migration `20261204100000_v2_listing_boosts`
+Applying migration `20261204200000_v2_subscriptions`
+Applying migration `20261205100000_v2_invoices`
+Applying migration `20261206100000_v2_messaging`
+Applying migration `20261207100000_v2_offers`
+Applying migration `20261208100000_v2_viewings`
+Applying migration `20261209100000_v2_contact_analytics`
+Applying migration `20261210100000_v2_notifications`
+Applying migration `20261211100000_v2_admin_console`
+Applying migration `20261212100000_v2_users_staff`
+Applying migration `20261213100000_v2_seo_closed_listings`
+Applying migration `20261214100000_v2_security_review`
+Applying migration `20261215100000_v2_performance_reliability`
+Applying migration `20261216100000_v2_flag_cleanup`
+Applying migration `20261217100000_v2_contact_preferences`
+Applying migration `20261218100000_v2_account_deletion`
+Applying migration `20261219100000_v2_removal_archives_listings`
+Applying migration `20261220100000_v2_live_edit_spot_check`
+Applying migration `20261221100000_v2_media_pending_revision`
+Applying migration `20261222100000_v2_outbox_dead_letters`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261201160000_v2_listing_lifecycle/
+    └─ migration.sql
+  └─ 20261201180000_v2_listing_checks/
+    └─ migration.sql
+  └─ 20261201200000_v2_moderation_console/
+    └─ migration.sql
+  └─ 20261201220000_v2_verification_badges/
+    └─ migration.sql
+  └─ 20261202100000_v2_lister_web/
+    └─ migration.sql
+  └─ 20261202140000_v2_catalog_plans/
+    └─ migration.sql
+  └─ 20261203000000_v2_orders_payments/
+    └─ migration.sql
+  └─ 20261203100000_v2_entitlements/
+    └─ migration.sql
+  └─ 20261203200000_v2_posting_fee_flow/
+    └─ migration.sql
+  └─ 20261204100000_v2_listing_boosts/
+    └─ migration.sql
+  └─ 20261204200000_v2_subscriptions/
+    └─ migration.sql
+  └─ 20261205100000_v2_invoices/
+    └─ migration.sql
+  └─ 20261206100000_v2_messaging/
+    └─ migration.sql
+  └─ 20261207100000_v2_offers/
+    └─ migration.sql
+  └─ 20261208100000_v2_viewings/
+    └─ migration.sql
+  └─ 20261209100000_v2_contact_analytics/
+    └─ migration.sql
+  └─ 20261210100000_v2_notifications/
+    └─ migration.sql
+  └─ 20261211100000_v2_admin_console/
+    └─ migration.sql
+  └─ 20261212100000_v2_users_staff/
+    └─ migration.sql
+  └─ 20261213100000_v2_seo_closed_listings/
+    └─ migration.sql
+  └─ 20261214100000_v2_security_review/
+    └─ migration.sql
+  └─ 20261215100000_v2_performance_reliability/
+    └─ migration.sql
+  └─ 20261216100000_v2_flag_cleanup/
+    └─ migration.sql
+  └─ 20261217100000_v2_contact_preferences/
+    └─ migration.sql
+  └─ 20261218100000_v2_account_deletion/
+    └─ migration.sql
+  └─ 20261219100000_v2_removal_archives_listings/
+    └─ migration.sql
+  └─ 20261220100000_v2_live_edit_spot_check/
+    └─ migration.sql
+  └─ 20261221100000_v2_media_pending_revision/
+    └─ migration.sql
+  └─ 20261222100000_v2_outbox_dead_letters/
+    └─ migration.sql
+
+All migrations have been successfully applied.

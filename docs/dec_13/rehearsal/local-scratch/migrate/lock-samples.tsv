@@ -1,0 +1,14 @@
+08:12:52.234	HELD	2469	ShareRowExclusiveLock	listings	-- v2 S3.1: the listing lifecycle service's database half. -- -- A TypeScript module service runs under `withU
+08:12:52.234	HELD	2469	AccessExclusiveLock	listings	-- v2 S3.1: the listing lifecycle service's database half. -- -- A TypeScript module service runs under `withU
+08:12:52.234	HELD	2469	ShareRowExclusiveLock	profiles	-- v2 S3.1: the listing lifecycle service's database half. -- -- A TypeScript module service runs under `withU
+08:12:52.474	HELD	2469	ShareLock	job_outbox	-- v2 S3.2: automated listing checks (spec listing-lifecycle §2), the database half. -- -- What the checks nee
+08:12:52.475	HELD	2469	AccessExclusiveLock	job_outbox	-- v2 S3.2: automated listing checks (spec listing-lifecycle §2), the database half. -- -- What the checks nee
+08:12:52.475	HELD	2469	ShareRowExclusiveLock	listing_media	-- v2 S3.2: automated listing checks (spec listing-lifecycle §2), the database half. -- -- What the checks nee
+08:12:52.475	HELD	2469	AccessExclusiveLock	listing_media	-- v2 S3.2: automated listing checks (spec listing-lifecycle §2), the database half. -- -- What the checks nee
+08:12:52.475	HELD	2469	AccessExclusiveLock	system_configuration	-- v2 S3.2: automated listing checks (spec listing-lifecycle §2), the database half. -- -- What the checks nee
+08:12:52.717	HELD	2469	AccessExclusiveLock	system_configuration	-- v2 S4.3: entitlements (docs/nov_30/spec/monetization.md §3, §6; docs/nov_30/implementation_plan/stage-4-mon
+08:12:53.202	HELD	2469	AccessExclusiveLock	listings	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
+08:12:53.202	HELD	2469	ShareRowExclusiveLock	listing_revisions	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
+08:12:53.202	HELD	2469	ShareLock	listing_media	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
+08:12:53.202	HELD	2469	ShareRowExclusiveLock	listing_media	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
+08:12:53.202	HELD	2469	AccessExclusiveLock	listing_media	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
