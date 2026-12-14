@@ -39,6 +39,16 @@ describe('sendNotificationJob', () => {
     expect(h.send).toHaveBeenCalledWith('subscription.cancelled', OWNER, {}, { entityId: '', dedupeKey: undefined });
   });
 
+  it('R3.1: an account.deleted job carries the address and language from before the scrub, and is sent by email only', async () => {
+    await sendNotificationJob({ key: 'account.deleted', recipient_id: OWNER, entity_id: OWNER, email_to: 'leaver@example.com', locale: 'am', vars: {} }, { jobId: '9' });
+    expect(h.send).toHaveBeenCalledWith('account.deleted', OWNER, {}, {
+      entityId: OWNER, dedupeKey: 'job:9', farewell: { email: 'leaver@example.com', locale: 'am' }, channels: ['email'],
+    });
+    // an unknown language falls back to English; the address is what matters
+    await sendNotificationJob({ key: 'account.deleted', recipient_id: OWNER, entity_id: OWNER, email_to: 'leaver@example.com', locale: 'fr', vars: {} }, { jobId: '10' });
+    expect(h.send).toHaveBeenLastCalledWith('account.deleted', OWNER, {}, expect.objectContaining({ farewell: { email: 'leaver@example.com', locale: 'en' } }));
+  });
+
   it('throws on a payload it cannot use, so the drain retries and parks it', async () => {
     await expect(sendNotificationJob({ key: 'listing.approved', listing_id: LISTING, vars: {} })).rejects.toThrow(/no recipient_id/);
     await expect(sendNotificationJob({ recipient_id: OWNER, listing_id: LISTING })).rejects.toThrow(/no key/);

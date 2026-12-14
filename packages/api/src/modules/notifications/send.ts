@@ -24,6 +24,7 @@ import {
 } from '@Gezalink/core-sdk/notifications';
 
 import {
+  ACCOUNT_DELETED_NOTIFICATION_KEYS,
   isNotificationLocale,
   notificationCategory,
   notificationChannels,
@@ -65,6 +66,11 @@ export interface SendOptions {
   dedupeKey?: string;
   /** Extra fields for the push's `data` and the bell row's payload. */
   data?: Record<string, unknown>;
+  /**
+   * `account.deleted` only (R3.1): the address and language the account had before it was scrubbed. The profile row no longer has either, and
+   * a deleted account is otherwise nobody, so this is the one way a notice reaches a deleted profile.
+   */
+  farewell?: { email: string; locale: NotificationLocale };
 }
 
 export type ChannelOutcome = 'sent' | 'skipped_preference' | 'skipped_no_address' | 'duplicate' | 'failed';
@@ -115,7 +121,12 @@ export async function send<K extends NotificationKey>(
   const entityId = opts.entityId ?? '';
   const entityType = opts.entityType ?? defaultEntityType(key);
 
-  const people = await db.$queryRaw<RecipientRow[]>`
+  if (opts.farewell && !(ACCOUNT_DELETED_NOTIFICATION_KEYS as readonly string[]).includes(key)) {
+    throw new Error(`notifications.send ${key}: a farewell address is only for account.deleted`);
+  }
+  const people = opts.farewell
+    ? [{ id: recipientId, email: opts.farewell.email, locale: opts.farewell.locale, gone: false } satisfies RecipientRow]
+    : await db.$queryRaw<RecipientRow[]>`
     SELECT p.id, p.email, p.notification_prefs ->> 'locale' AS locale, (p.deleted_at IS NOT NULL OR p.status::text = 'deleted') AS gone
       FROM public.profiles p WHERE p.id = ${recipientId}::uuid`;
   const person = people[0];

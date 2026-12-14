@@ -486,3 +486,44 @@ d('notifications.send', () => {
       expect(row.payload).toMatchObject({ entity_type: 'listing', listing_id: boostListing });
     }));
 });
+
+// R3.1: the one notice a deleted account gets, by email, to the address it had before the scrub.
+d('account.deleted (a notice to a deleted account)', () => {
+  it('sends the email to the address the job carries, in the language it carries, and nothing else', () =>
+    inWorld(async (w) => {
+      await w.asService();
+      const gone = await w.profile('user', { status: 'deleted' });
+      await w.rows(`UPDATE profiles SET deleted_at = now(), email = NULL WHERE id = $1::uuid`, gone);
+      const f = fake(w);
+      const res = await send(f.deps, 'account.deleted', gone, {}, { entityId: gone, channels: ['email'], farewell: { email: 'leaver@example.com', locale: 'am' }, dedupeKey: 'job:1' });
+      expect(res.channels).toEqual({ email: 'sent' });
+      expect(res.locale).toBe('am');
+      expect(f.emails).toHaveLength(1);
+      expect(f.emails[0]!.to).toBe('leaver@example.com');
+      expect(f.emails[0]!.subject).toBe('መለያዎ ተሰርዟል');
+      expect(f.pushed).toHaveLength(0);
+      expect((await w.rows(`SELECT 1 FROM in_app_notifications WHERE recipient_id = $1::uuid`, gone)).length).toBe(0);
+      // a retry of the same job does not mail twice
+      await send(f.deps, 'account.deleted', gone, {}, { entityId: gone, channels: ['email'], farewell: { email: 'leaver@example.com', locale: 'am' }, dedupeKey: 'job:1' });
+      expect(f.emails).toHaveLength(1);
+    }));
+
+  it('refuses a farewell address for any other key, so no other notice can be redirected', () =>
+    inWorld(async (w) => {
+      await w.asService();
+      const me = await w.profile();
+      const f = fake(w);
+      await expect(send(f.deps, 'account.reinstated', me, {}, { farewell: { email: 'x@example.com', locale: 'en' } })).rejects.toThrow(/only for account\.deleted/);
+      expect(f.emails).toHaveLength(0);
+    }));
+
+  it('still treats a deleted account as nobody for every other notice', () =>
+    inWorld(async (w) => {
+      await w.asService();
+      const gone = await w.profile('user', { status: 'deleted' });
+      const f = fake(w);
+      const res = await send(f.deps, 'account.reinstated', gone, {});
+      expect(res.channels).toEqual({});
+      expect(f.emails).toHaveLength(0);
+    }));
+});

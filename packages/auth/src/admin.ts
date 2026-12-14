@@ -392,6 +392,22 @@ export async function deleteAuthUser(userId: string): Promise<void> {
   });
 }
 
+/**
+ * Remove a person's login for good (R3.1, account deletion): the sessions, the linked accounts (password, Google, phone) and the user row
+ * itself. **Idempotent** (`deleteMany` on a person already gone is a no-op, so the outbox job `account.purge_auth` can retry it) and it
+ * **throws** on a database failure, unlike `deleteAuthUser`, which logs and carries on because every other caller is a cleanup path: this one's
+ * caller must know, to queue the retry. The profile row is not touched (it is the record of the deletion); nothing references `ba_user`
+ * but the two tables that cascade.
+ */
+export async function purgeAuthIdentity(userId: string): Promise<{ sessions: number; accounts: number; user: boolean }> {
+  return prisma.$transaction(async (tx) => {
+    const sessions = await tx.ba_session.deleteMany({ where: { userId } });
+    const accounts = await tx.ba_account.deleteMany({ where: { userId } });
+    const user = await tx.ba_user.deleteMany({ where: { id: userId } });
+    return { sessions: sessions.count, accounts: accounts.count, user: user.count > 0 };
+  });
+}
+
 /** Sign every session for a user out. Used by revoke and by forced password reset. */
 export async function revokeAllSessions(userId: string): Promise<number> {
   const { count } = await prisma.ba_session.deleteMany({ where: { userId } });

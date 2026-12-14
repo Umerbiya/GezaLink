@@ -87,3 +87,17 @@ SELECT 'profile_without_login', p.id, p.role::text, p.status::text, p.deleted_at
  WHERE NOT EXISTS (SELECT 1 FROM ba_user u WHERE u.id = p.id)
  ORDER BY 1, 2;
 ```
+
+## R3.1
+
+- **DEC-1 (what deletion does):** owner accepted the default. Deletion is immediate (no grace period): status `deleted` and PII scrubbed, Better Auth user and sessions deleted, non-terminal listings archived (offers, viewings and threads closed by the existing triggers), a live subscription cancelled now with no refund (Q3), `awaiting_payment` orders cancelled, `payment_submitted` orders left to Finance (listed in the audit row), invoices kept as issued.
+- **`account.purge_auth` is always queued by the door, not only on failure.** The plan said the job is the fallback; queuing it in the same transaction closes the window between the commit and the purge (a crash there would leave a login for a deleted profile). The inline attempt still runs and the job is idempotent, so the cost is one extra row.
+- **Re-authentication over REST is "a session minted in the last five minutes".** The app's re-auth is a sign-in; the portal accepts the sudo cookie (password re-entry) or a fresh session, so Google and phone-only members can leave. `RequestIdentity` gained `session_created_at`.
+- **`afterCommit(fn)` on the contract handler context** (`apps/api/src/routes/v1/contracts.ts`): post-commit work cannot run inside `withUser`. A failure is logged and never fails the response. Outside the phase's Target list.
+- **`packages/auth/src/index.ts` refuses a sign-in of a `deleted` profile** in `session.create.before` (`account_deleted`): defence in depth while a purge job is pending. Outside the Target list.
+- **A suspended member may delete their own account** (the plan's open question from R2.4): the key `account.delete` has mode `read`, so a suspension does not block it. Staff may not (an Admin removes access instead).
+- **`phone_number` is set to NULL, no tombstone** (the column is nullable), so the number can be registered again by anyone.
+- **More is scrubbed than the plan listed:** verifications are revoked or rejected with their numbers cleared, billing details, favorites, saved searches, recently viewed, push tokens and bell notices are deleted, and the person's own offers and viewings on other people's listings are closed (an accepted offer is rescinded and its listing goes back to `active`). The door uses the internal offer and viewing helpers because the public doors refuse a suspended caller (`_chat_uid()`).
+- **`send.ts` gained `farewell`** (the address and language carried by the job) because a deleted profile is "nobody" to `notifications.send`; it is accepted only for `account.deleted`, a test pins that. The notice is email only. **The Amharic words of the notice, of the portal's delete dialog and of the privacy copy are mine and need a native read.**
+- **Not touched:** listing photos (the listing is an archived record), unspent entitlements, the evidence files of verifications (the existing `verification-expiry` purge removes them after 90 days), messages (`trg_messages_follow_account` blanks the person's own bodies at once; the privacy copy still says "a 90-day hold so a report can be checked", which the snapshot at report time satisfies).
+- **Mobile is R3.2's:** the app's copy map entries for the new wire codes `reauth_required` and `account_deleted` and the delete screen are not in this phase.

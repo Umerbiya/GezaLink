@@ -277,6 +277,13 @@ const MATRIX = {
     row('account.own_data', 'read',
       [note(OWN, 'own rows'),                              note(OWN, 'own rows'), note(OWN, 'own rows'), note(OWN, 'own rows'), note(OWN, 'own rows')]),
 
+  // A member deletes their OWN account (R3.1, DEC-1, `_delete_my_account`). A `read` key on purpose, like `account.own_data`: it is a write in
+  // effect, but a SUSPENDED member may still leave (the decision, and the app stores' rule), so `account_suspended` must not stand in the way;
+  // `deleted` is refused everything by the matrix as usual. Staff cannot (an Admin removes a staff account, `_set_profile_status`).
+  'account.delete':
+    row('account.delete', 'read',
+      [note(OWN, 'own: the account is the actor’s'),       note(OWN, 'own: the account is the actor’s'), NO, NO, NO]),
+
   // ── Offers ────────────────────────────────────────────────────────────────
   'offer.submit':
     row('offer.submit / offer.withdraw', 'write',

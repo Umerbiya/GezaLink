@@ -89,6 +89,7 @@ export const contracts = {
   'engagement.unblockUser': engagement.unblockUser,
   'engagement.withdrawOffer': engagement.withdrawOffer,
   'identity.becomeAgency': identity.becomeAgency,
+  'identity.deleteMyAccount': identity.deleteMyAccount,
   'identity.getListingLister': identity.getListingLister,
   'identity.getMyAgency': identity.getMyAgency,
   'identity.getProfileBadges': identity.getProfileBadges,

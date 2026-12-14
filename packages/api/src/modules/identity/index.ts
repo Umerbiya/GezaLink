@@ -72,3 +72,7 @@ export { USER_LIST_PAGE_SIZE, cleanUserSearch, getUserDetail, searchUsers, setUs
 export type { SetUserStatusResult, UserAuditRow, UserDetail, UserDetailProfile, UserRow, UserSearchInput, UserSearchResult } from './users-admin';
 export { assignStaffRole, checkStaffInvite, cleanStaffInvite, listStaff } from './staff';
 export type { StaffAssignResult, StaffInviteInput, StaffRow } from './staff';
+
+// R3.1: a member deletes their own account.
+export { completeAccountDeletion, deleteMyAccount, isRecentSignIn, ownedKeys, purgeAccount, RECENT_SIGN_IN_MS } from './account-deletion';
+export type { CompletedDeletion, DeleteAccountDeps, DeleteAccountInput, DeletedAccount, PurgeResult } from './account-deletion';

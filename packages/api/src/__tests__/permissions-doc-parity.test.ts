@@ -64,6 +64,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'viewing.confirm / viewing.decline / viewing.reschedule': ['viewing.confirm', 'viewing.decline', 'viewing.reschedule'],
   'contact.reveal_phone': ['contact.reveal_phone'],
   'contact.preferences': ['contact.preferences'],
+  'account.delete': ['account.delete'],
   'order.create': ['order.create'],
   'order.cancel / payment.submit_receipt': ['order.cancel', 'payment.submit_receipt'],
   'payment.confirm / payment.reject': ['payment.confirm', 'payment.reject'],

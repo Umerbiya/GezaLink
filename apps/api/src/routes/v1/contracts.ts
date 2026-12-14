@@ -64,6 +64,14 @@ export type HandlerContext<N extends ContractName> = {
   /** `null` for a guest, and for any `auth: 'public'` endpoint. */
   actor: Actor | null;
   input: ParsedInputOf<Contracts[N]>;
+  /** The caller's session (`created_at`: when they signed in), or `null` for a guest. Only an endpoint that asks for a recent sign-in reads it. */
+  session: { created_at: Date | null } | null;
+  /**
+   * Run `fn` once the transaction has COMMITTED (never when it rolled back), before the response is sent. For work that cannot be inside the
+   * transaction and must not run if the change did not stick: deleting the login of a deleted account. A throw is logged and does not change
+   * the response, so the callback must be safe to lose (the endpoint that uses it queues its own retry).
+   */
+  afterCommit(fn: () => Promise<unknown>): void;
 };
 
 export type ContractHandler<N extends ContractName> = (ctx: HandlerContext<N>) => Promise<OutputOf<Contracts[N]>>;
@@ -180,6 +188,19 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'engagement.setMuted': ({ tx, actor, input }) => engagement.setMuted(tx, need(actor), { conversation_id: input.id, muted: input.muted }),
   'engagement.unblockUser': ({ tx, actor, input }) => engagement.unblockUser(tx, need(actor), { user_id: input.id }),
   'identity.becomeAgency': ({ tx, actor, input }) => identity.becomeAgency(tx, need(actor), input),
+  'identity.deleteMyAccount': async ({ tx, actor, input, session, afterCommit }) => {
+    const deleted = await identity.deleteMyAccount(tx, need(actor), { reason: input.reason }, {
+      hasRecentReauth: async () => identity.isRecentSignIn(session?.created_at ?? null),
+    });
+    afterCommit(() => identity.completeAccountDeletion(deleted));
+    return {
+      deleted: true as const,
+      listings_archived: deleted.listings_archived,
+      orders_cancelled: deleted.orders_cancelled,
+      orders_left_for_finance: deleted.orders_left_for_finance.length,
+      subscriptions_ended: deleted.subscriptions_ended,
+    };
+  },
   'identity.getListingLister': async ({ tx, actor, input }) => ({ lister: (await identity.getListingLister(tx, need(actor), { listing_id: input.id })) as never }),
   'identity.getMyAgency': async ({ tx, actor }) => ({ agency: await identity.getMyAgency(tx, need(actor)) }),
   'identity.isAgencySlugAvailable': async ({ tx, actor, input }) => ({ available: await identity.isSlugAvailable(tx, need(actor), input) }),
@@ -256,12 +277,27 @@ function makeHandler(name: ContractName) {
       });
     }
 
+    const after: Array<() => Promise<unknown>> = [];
     try {
       const data = await withUser(toRpcIdentity(identity), async (tx) => {
         // Inside `withUser` the actor is read through `current_actor()`: `authenticated` has no grant on `profiles` (S3.1).
         const actor = identity && contract.auth === 'required' ? await loadSessionActor(tx) : null;
-        return handle({ tx, actor, input: parsed.data });
+        return handle({
+          tx,
+          actor,
+          input: parsed.data,
+          session: identity ? { created_at: identity.session_created_at } : null,
+          afterCommit: (fn) => void after.push(fn),
+        });
       });
+      // The transaction committed: now the work that could not be inside it (R3.1). A failure does not undo the change.
+      for (const fn of after) {
+        try {
+          await fn();
+        } catch (e) {
+          req.log.error({ err: e, contract: name }, 'an after-commit step failed; the change is committed');
+        }
+      }
       const out = contract.output.safeParse(data);
       if (!out.success) {
         // The service broke the contract. Never forward the payload.

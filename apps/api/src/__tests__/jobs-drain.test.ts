@@ -78,8 +78,8 @@ describe('outbox drain', () => {
     expect(seen).toEqual([['message.push'], undefined]);
   });
 
-  it('registers only the photo-analysis, notification, listing-review, invoice-render and message-push handlers until S5.2, and treats only erpnext.* as deferred', () => {
-    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['invoice.render', 'listing.review', 'listing_media.analyze', 'message.push', 'notification.send']);
+  it('registers only the photo-analysis, notification, listing-review, invoice-render, message-push and account-purge handlers, and treats only erpnext.* as deferred', () => {
+    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['account.purge_auth', 'invoice.render', 'listing.review', 'listing_media.analyze', 'message.push', 'notification.send']);
     expect(isDeferredKind('erpnext.invoice')).toBe(true);
     expect(isDeferredKind('push.offer')).toBe(false);
   });

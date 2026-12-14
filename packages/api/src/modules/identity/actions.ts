@@ -13,16 +13,19 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 
 import { deleteAuthUser, findAuthUserByEmail, inviteAuthUser } from '@Gezalink/auth/admin';
 import type { StaffRole } from '@Gezalink/core-sdk/roles';
 
+import { auth } from '../../auth-server';
 import { assertCan } from '../../core/permissions';
 import { sendInviteEmail, portalOrigin } from '../../email';
 import { appError, type ServerActionResult } from '../../errors';
 import { requireRecentReauth } from '../../session-security';
 import { runAsSessionActor } from '../../session-actor';
 import { propagateAccess } from './access';
+import { completeAccountDeletion, deleteMyAccount, isRecentSignIn } from './account-deletion';
 import { assignStaffRole, checkStaffInvite, listStaff, type StaffInviteInput } from './staff';
 import { getUserDetail, searchUsers, setUserStatus, type UserSearchInput } from './users-admin';
 import { putStorageObject } from '../../storage';
@@ -221,4 +224,46 @@ export async function inviteStaffAction(input: StaffInviteInput) {
   }
   revalidatePath('/admin/staff');
   return { data: { id: created.user.id, role: assigned.data.role, email_sent: emailSent }, error: null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// R3.1: a member deletes their own account
+// ---------------------------------------------------------------------------------------------
+
+/** When the caller's session was minted (a sign-in), or `null`. */
+async function currentSignInAt(): Promise<Date | null> {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() });
+    const at = (session?.session as { createdAt?: Date | string } | undefined)?.createdAt;
+    const d = at ? new Date(at) : null;
+    return d && !Number.isNaN(d.getTime()) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Delete the signed-in member's own account (DEC-1: now, no grace period; not reversible). "A recent re-authentication" is either the sudo
+ * window of `reauthenticate(password)` or a sign-in from the last five minutes, so a person with no password (Google, a phone code) is not
+ * locked out of leaving. The database job is one transaction (`_delete_my_account`); after it commits the deny-list, the login and the images
+ * are dealt with (`completeAccountDeletion`), and a failure there is left to the queued `account.purge_auth` job, never to the caller.
+ *
+ * The client signs out afterwards: the session is already gone server-side, so that is only the browser forgetting it.
+ */
+export async function deleteMyAccountAction(input: { reason?: string | null } = {}) {
+  const sudo = await requireRecentReauth();
+  const signedInAt = await currentSignInAt();
+  const result = await runAsSessionActor('deleteMyAccount', (tx, actor) =>
+    deleteMyAccount(tx, actor, { reason: input.reason ?? null }, { hasRecentReauth: async () => !sudo.error || isRecentSignIn(signedInAt) }),
+  );
+  if (result.error) {
+    // the portal's own shape for "type your password again" (the dialog listens for it)
+    if (result.error.message === 'reauth_required') return { data: null, error: appError('REAUTH_REQUIRED', 'reauth_required') };
+    return result;
+  }
+  const done = await completeAccountDeletion(result.data);
+  revalidatePath('/', 'layout');
+  const { keys: _keys, ...summary } = result.data;
+  void _keys;
+  return { data: { ...summary, ...done }, error: null };
 }

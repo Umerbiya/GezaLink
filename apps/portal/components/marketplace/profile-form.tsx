@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check } from 'lucide-react';
 import { authClient } from '@Gezalink/auth/client';
-import { updateMemberProfile, requestAccountDeletion } from '@Gezalink/api/public/member-account';
+import { updateMemberProfile } from '@Gezalink/api/public/member-account';
+import { deleteMyAccountAction } from '@Gezalink/api/modules/identity/actions';
+import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,7 @@ export function ProfileForm({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [reauthOpen, setReauthOpen] = useState(false);
 
   const dirty = name.trim() !== fullName;
 
@@ -80,16 +83,22 @@ export function ProfileForm({
     setEmailSent(true);
   };
 
-  const del = async () => {
+  /**
+   * R3.1: the account is deleted by the server in one step (listings, plan, personal details, login). `REAUTH_REQUIRED` asks for the password
+   * (the dialog opens the five-minute window and calls this again); anything else is the generic failure.
+   */
+  const del = async (): Promise<void> => {
     setDeleting(true);
-    const res = await requestAccountDeletion(id);
+    setError(null);
+    const res = await deleteMyAccountAction({});
     if (res.error) {
       setDeleting(false);
+      if (res.error.code === 'REAUTH_REQUIRED') return setReauthOpen(true);
       setError(t('deleteError'));
       return;
     }
-    // The account-deletion request has already succeeded; signing out must not be
-    // allowed to fail the flow and leave the user on a page for a deleted account.
+    // The deletion has already succeeded and the server has removed the login; signing out here only makes the browser forget it, and must not
+    // be allowed to fail the flow and leave the person on a page for a deleted account.
     await authClient.signOut().catch(() => undefined);
     useAuthStore.getState().setUser(null);
     router.push('/');
@@ -163,6 +172,14 @@ export function ProfileForm({
         <p className="mt-1 text-xs text-muted-foreground">
           {t('deleteBody')}
         </p>
+        {confirming && (
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            <li>{t('deleteWhat1')}</li>
+            <li>{t('deleteWhat2')}</li>
+            <li>{t('deleteWhat3')}</li>
+            <li>{t('deleteWhat4')}</li>
+          </ul>
+        )}
         {!confirming ? (
           <Button variant="outline" className="mt-3" onClick={() => setConfirming(true)}>
             {t('deleteButton')}
@@ -177,6 +194,14 @@ export function ProfileForm({
             </Button>
           </div>
         )}
+        <PasswordReentryDialog
+          open={reauthOpen}
+          onOpenChange={setReauthOpen}
+          title={t('deleteReauthTitle')}
+          description={t('deleteReauthBody')}
+          confirmLabel={t('deleteReauthConfirm')}
+          onConfirmed={del}
+        />
       </div>
     </div>
   );

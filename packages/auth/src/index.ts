@@ -530,6 +530,11 @@ export function createGezalinkAuth(transports: AuthTransports) {
                 select: { role: true, status: true },
               })
               .catch(() => null);
+            // R3.1: a deleted account never gets a session. The login is removed after the deletion commits (and by a queued job if that
+            // step fails), so until then this is what keeps a still-valid password or Google link from opening one.
+            if (profile?.status === 'deleted') {
+              throw new APIError('FORBIDDEN', { message: 'account_deleted' });
+            }
             /**
              * P4.1 (audit H2): the one door for roles that need a second factor.
              * Better Auth's own `/sign-in/email`, `/sign-in/phone-number` and

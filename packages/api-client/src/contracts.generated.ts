@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 98 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 99 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -88,6 +88,7 @@ export const CONTRACTS = {
   'engagement.unblockUser': { method: 'DELETE', path: '/users/:id/block', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'account_suspended'] },
   'engagement.withdrawOffer': { method: 'POST', path: '/offers/:id/retract', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'offer_not_found', 'offer_not_open', 'offer_not_your_turn', 'conversation_blocked', 'phone_not_verified', 'invalid_offer'] },
   'identity.becomeAgency': { method: 'POST', path: '/me/agency', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'invalid_business_name', 'invalid_slug', 'slug_taken', 'already_agency', 'not_agency', 'invalid_sub_city', 'invalid_phone', 'invalid_website', 'invalid_languages', 'invalid_about', 'invalid_media_key'] },
+  'identity.deleteMyAccount': { method: 'DELETE', path: '/me', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden', 'account_deleted', 'reauth_required'] },
   'identity.getListingLister': { method: 'GET', path: '/listings/:id/lister', auth: 'required', source: 'query', pathParams: ['id'], errors: [] },
   'identity.getMyAgency': { method: 'GET', path: '/me/agency', auth: 'required', source: 'query', pathParams: [], errors: [] },
   'identity.getProfileBadges': { method: 'GET', path: '/profiles/:id/badges', auth: 'public', source: 'query', pathParams: ['id'], errors: [] },
@@ -192,6 +193,7 @@ export type ContractInputs = {
   'engagement.unblockUser': { id: string };
   'engagement.withdrawOffer': { id: string; note?: string | null };
   'identity.becomeAgency': { business_name: string; about_en?: string | null; about_am?: string | null; office_address?: string | null; sub_city_id?: string | null; office_phone?: string | null; website?: string | null; languages?: Array<string>; logo_key?: string | null; cover_key?: string | null; slug: string };
+  'identity.deleteMyAccount': { reason?: string };
   'identity.getListingLister': { id: string };
   'identity.getMyAgency': Record<string, never>;
   'identity.getProfileBadges': { id: string };
@@ -294,6 +296,7 @@ export type ContractOutputs = {
   'engagement.unblockUser': { ok: true };
   'engagement.withdrawOffer': { offer: { id: string; conversation_id: string; status: "pending" | "countered" | "accepted" | "declined" | "withdrawn" | "expired" | "rescinded"; purpose: "rent" | "sale"; amount: string; currency: "ETB"; asking_price: string; move_in_date: string | null; lease_term_months: number | null; financing_note: string | null; message: string | null; decline_reason: string | null; counter_count: number; my_counters: number; counter_cap: number; my_role: "seeker" | "lister"; awaiting_me: boolean; can: { accept: boolean; decline: boolean; counter: boolean; withdraw: boolean; rescind: boolean }; last_actor_id: string; expires_at: string; created_at: string; updated_at: string; listing: { id: string; title: string; price: string; purpose: string; status: string; photo: string | null }; counterpart: { id: string; name: string; avatar: string | null; trust_badges: Array<string>; status_badges: Array<string> } } };
   'identity.becomeAgency': { slug: string };
+  'identity.deleteMyAccount': { deleted: true; listings_archived: number; orders_cancelled: number; orders_left_for_finance: number; subscriptions_ended: number };
   'identity.getListingLister': { lister: { kind: "agency" | "individual"; profile_id: string; name: string; agency_slug: string | null; member_since: number; trust_badges: Array<"phone_verified" | "verified_owner" | "verified_agency">; status_badges: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since"> } | null };
   'identity.getMyAgency': { agency: { slug: string; business_name: string; about_en: string | null; about_am: string | null; office_address: string | null; sub_city_id: string | null; office_phone: string | null; website: string | null; languages: Array<string>; logo_key: string | null; cover_key: string | null; license_number: string | null } | null };
   'identity.getProfileBadges': { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null };
@@ -396,6 +399,7 @@ export type ContractErrors = {
   'engagement.unblockUser': 'forbidden' | 'account_suspended';
   'engagement.withdrawOffer': 'forbidden' | 'account_suspended' | 'offer_not_found' | 'offer_not_open' | 'offer_not_your_turn' | 'conversation_blocked' | 'phone_not_verified' | 'invalid_offer';
   'identity.becomeAgency': 'forbidden' | 'account_suspended' | 'invalid_business_name' | 'invalid_slug' | 'slug_taken' | 'already_agency' | 'not_agency' | 'invalid_sub_city' | 'invalid_phone' | 'invalid_website' | 'invalid_languages' | 'invalid_about' | 'invalid_media_key';
+  'identity.deleteMyAccount': 'forbidden' | 'account_deleted' | 'reauth_required';
   'identity.getListingLister': never;
   'identity.getMyAgency': never;
   'identity.getProfileBadges': never;

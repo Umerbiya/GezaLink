@@ -7,18 +7,23 @@
  * migration (an `UPDATE` of the rows nobody has edited), never an edit of this one.
  */
 
-import { ACCOUNT_NOTIFICATION_KEYS, NOTIFICATION_KEYS, seedRows, type NotificationKey } from './templates';
+import { ACCOUNT_DELETED_NOTIFICATION_KEYS, ACCOUNT_NOTIFICATION_KEYS, NOTIFICATION_KEYS, seedRows, type NotificationKey } from './templates';
 
 export const SEED_BEGIN = '-- BEGIN GENERATED SEED';
 export const SEED_END = '-- END GENERATED SEED';
 export const SEED_MIGRATION = '20261210100000_v2_notifications';
 /** S6.2 added two keys after S5.5 had shipped its block; their rows are the block of this migration. */
 export const ACCOUNT_SEED_MIGRATION = '20261212100000_v2_users_staff';
+/** R3.1 added `account.deleted` after both; its row is the block of this migration. */
+export const DELETION_SEED_MIGRATION = '20261218100000_v2_account_deletion';
 
 /** The keys a migration's block seeds. A key added in a later phase gets its own migration and its own block, never an edit of an older one. */
 export const SEED_KEYS: Record<string, readonly NotificationKey[]> = {
-  [SEED_MIGRATION]: NOTIFICATION_KEYS.filter((k) => !(ACCOUNT_NOTIFICATION_KEYS as readonly string[]).includes(k)),
+  [SEED_MIGRATION]: NOTIFICATION_KEYS.filter(
+    (k) => !(ACCOUNT_NOTIFICATION_KEYS as readonly string[]).includes(k) && !(ACCOUNT_DELETED_NOTIFICATION_KEYS as readonly string[]).includes(k),
+  ),
   [ACCOUNT_SEED_MIGRATION]: ACCOUNT_NOTIFICATION_KEYS,
+  [DELETION_SEED_MIGRATION]: ACCOUNT_DELETED_NOTIFICATION_KEYS,
 };
 
 const lit = (value: string): string => `'${value.replace(/'/g, "''")}'`;

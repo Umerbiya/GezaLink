@@ -16,7 +16,7 @@
  * row, so a half-delivered job never doubles a bell row or an email. A recipient whose account is gone is a finished job (nobody to tell).
  */
 
-import { isNotificationKey } from '@Gezalink/api/modules/notifications';
+import { isNotificationKey, isNotificationLocale } from '@Gezalink/api/modules/notifications';
 import { sendNotification } from '@Gezalink/api/notify-core';
 
 function str(payload: Record<string, unknown>, field: string): string {
@@ -33,5 +33,13 @@ export async function sendNotificationJob(payload: Record<string, unknown>, ctx?
   // `entity_id` since S3.4; the S3.3 jobs already in the queue carry `listing_id`. A digest of several threads has none.
   const entityId = typeof payload.entity_id === 'string' && payload.entity_id ? payload.entity_id : typeof payload.listing_id === 'string' ? payload.listing_id : '';
 
-  await sendNotification(key, recipientId, (payload.vars ?? {}) as never, { entityId, dedupeKey: ctx?.jobId ? `job:${ctx.jobId}` : undefined });
+  // R3.1: `account.deleted` carries the address the account had before the scrub (the row has none any more); `send` refuses it for any other key.
+  const emailTo = typeof payload.email_to === 'string' && payload.email_to ? payload.email_to : null;
+  const farewell = emailTo ? { email: emailTo, locale: isNotificationLocale(payload.locale) ? payload.locale : ('en' as const) } : undefined;
+
+  await sendNotification(key, recipientId, (payload.vars ?? {}) as never, {
+    entityId,
+    dedupeKey: ctx?.jobId ? `job:${ctx.jobId}` : undefined,
+    ...(farewell ? { farewell, channels: ['email'] as const } : {}),
+  });
 }

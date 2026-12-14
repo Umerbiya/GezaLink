@@ -74,6 +74,7 @@ const SAMPLES: Record<NotificationKey, Record<string, unknown>> = {
   'saved_search.alert': { search_name: '2 beds in Bole', count: 4 },
   'account.suspended': { reason: 'Repeated reports of misleading photos.' },
   'account.reinstated': {},
+  'account.deleted': {},
 };
 
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -250,7 +251,7 @@ describe('the seed', () => {
         expect(mine.filter((r) => r.locale === locale).map((r) => r.channel).sort(), `${key} ${locale}`).toEqual([...want].sort());
       }
     }
-    expect(rows).toHaveLength(124);
+    expect(rows).toHaveLength(126);
   });
 
   it('declares every placeholder its words use, and nothing the trigger would refuse', () => {

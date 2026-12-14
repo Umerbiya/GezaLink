@@ -227,3 +227,28 @@ export const getListingLister = defineEndpoint({
   errors: [],
   summary: "The lister's public card for a listing the caller can see: an agency's business name or an individual's first name and initial, their badges and the year they joined. Never a phone or an email.",
 });
+
+/**
+ * R3.1 (dec-13, AUD-004): the caller deletes their own account. Immediate (DEC-1): their listings are archived, their plan ends with no
+ * refund, orders awaiting payment are cancelled (one whose receipt Finance has not decided on is left to Finance), their personal details are
+ * removed and the login stops working. Invoices stay on record. **Not reversible.**
+ *
+ * `reauth_required` unless the caller signed in a moment ago (the app's re-authentication step IS a sign-in, which mints a fresh session).
+ * A suspended member may delete their own account.
+ */
+export const deleteMyAccount = defineEndpoint({
+  method: 'DELETE',
+  path: '/me',
+  auth: 'required',
+  input: z.object({ reason: z.string().trim().max(500).optional() }),
+  output: z.object({
+    deleted: z.literal(true),
+    listings_archived: z.number().int(),
+    orders_cancelled: z.number().int(),
+    /** Orders whose receipt Finance has not decided on: left alone. */
+    orders_left_for_finance: z.number().int(),
+    subscriptions_ended: z.number().int(),
+  }),
+  errors: ['forbidden', 'account_deleted', 'reauth_required'],
+  summary: "Delete the caller's own account now: listings archived, plan ended, orders awaiting payment cancelled, personal details removed, login removed. Needs a sign-in from the last few minutes. Invoices are kept.",
+});

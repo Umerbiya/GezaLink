@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 60 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences` and `account.own_data` (R2.4)), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(60);
+  it('has the 61 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences` and `account.own_data` (R2.4) and `account.delete` (R3.1)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(61);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -76,9 +76,9 @@ describe('structure', () => {
     expect(columnsFor('admin')).toEqual(['admin']);
   });
 
-  it('marks the seven read keys, and every other key a write', () => {
+  it('marks the eight read keys, and every other key a write', () => {
     const reads = ACTIONS.filter((a) => PERMISSION_MATRIX[a].mode === 'read').sort();
-    expect(reads).toEqual(['account.own_data', 'analytics.listing', 'audit.read', 'conversation.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
+    expect(reads).toEqual(['account.delete', 'account.own_data', 'analytics.listing', 'audit.read', 'conversation.read', 'conversation.read_reported', 'invoice.read', 'report.revenue']);
   });
 
   it('denies a key that is not in the matrix', () => {
@@ -160,6 +160,11 @@ const CASES: Record<Action, Case> = {
   'account.own_data': {
     allow: { who: 'a user, for their own favorites and notices', actor: U, resource: { ownerId: ME } },
     deny: { who: 'a user, for somebody else’s favorites and notices', actor: U, resource: { ownerId: OTHER } },
+  },
+
+  'account.delete': {
+    allow: { who: 'a user, for their own account (a suspended member too: it is a read-mode key)', actor: U, resource: { ownerId: ME } },
+    deny: { who: 'a moderator (an Admin removes a staff account, nobody deletes it themselves)', actor: M, resource: { ownerId: ME } },
   },
 
   'offer.submit': SEEKER_ONLY,

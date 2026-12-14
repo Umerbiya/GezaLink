@@ -81,6 +81,11 @@ export const MESSAGE_NOTIFICATION_KEYS = ['message.new', 'message.digest'] as co
 export const SAVED_SEARCH_NOTIFICATION_KEYS = ['saved_search.alert'] as const;
 /** What staff do to an account that the person is told about (S6.2): a suspension and its reversal. A removal of access sends none. */
 export const ACCOUNT_NOTIFICATION_KEYS = ['account.suspended', 'account.reinstated'] as const;
+/**
+ * The person's own deletion (R3.1, dec-13). Told by email only, to the address the account had BEFORE it was scrubbed (the job carries it:
+ * the row no longer does), so it is the one key sent to a deleted profile.
+ */
+export const ACCOUNT_DELETED_NOTIFICATION_KEYS = ['account.deleted'] as const;
 
 export const NOTIFICATION_KEYS = [
   ...LISTING_NOTIFICATION_KEYS,
@@ -94,6 +99,7 @@ export const NOTIFICATION_KEYS = [
   ...MESSAGE_NOTIFICATION_KEYS,
   ...SAVED_SEARCH_NOTIFICATION_KEYS,
   ...ACCOUNT_NOTIFICATION_KEYS,
+  ...ACCOUNT_DELETED_NOTIFICATION_KEYS,
 ] as const;
 export type ViewingNotificationKey = (typeof VIEWING_NOTIFICATION_KEYS)[number];
 export type ViewingEventNotificationKey = (typeof VIEWING_EVENT_NOTIFICATION_KEYS)[number];
@@ -189,6 +195,8 @@ const SCHEMAS = {
   // The staff member's written reason, as typed (at most 500 characters; the door refuses a longer one).
   'account.suspended': z.object({ reason: z.string().trim().min(1).max(500) }),
   'account.reinstated': z.object({}),
+  // Nothing to fill: the notice says what the deletion did, which is the same for everyone.
+  'account.deleted': z.object({}),
 } as const satisfies Record<NotificationKey, z.ZodTypeAny>;
 
 export type NotificationVars<K extends NotificationKey> = z.infer<(typeof SCHEMAS)[K]>;
@@ -486,6 +494,7 @@ interface KeyDef {
 
 const APP_ONLY = ['in_app', 'push'] as const;
 const ALL_THREE = ['in_app', 'push', 'email'] as const;
+const EMAIL_ONLY = ['email'] as const;
 
 const OWN_LISTING_LINK = '/owner/{{entity_id}}';
 const THREAD_LINK = '/inbox/{{entity_id}}';
@@ -1000,6 +1009,24 @@ const DEFS: Record<NotificationKey, KeyDef> = {
     copy: {
       en: { title: 'Your account is active again', body: 'Your account was reinstated. You can post, message and pay again. Open your account to continue.' },
       am: { title: 'መለያዎ እንደገና ንቁ ነው', body: 'መለያዎ ተመልሷል። እንደገና ማውጣት፣ መልእክት መላክና መክፈል ይችላሉ። ለመቀጠል መለያዎን ይክፈቱ።' },
+    },
+  },
+  // ---- the person's own deletion (R3.1): a security notice by email, to the address from before the scrub ------
+  'account.deleted': {
+    category: 'security',
+    channels: EMAIL_ONLY,
+    derived: [],
+    link: '/account',
+    web: '/',
+    copy: {
+      en: {
+        title: 'Your account was deleted',
+        body: 'Your account was deleted at your request. Your listings were taken down, your plan ended and your personal details were removed. Invoices already issued stay on record for tax. If you did not ask for this, contact support.',
+      },
+      am: {
+        title: 'መለያዎ ተሰርዟል',
+        body: 'መለያዎ በጥያቄዎ ተሰርዟል። ማስታወቂያዎችዎ ተነስተዋል፣ እቅድዎ ተቋርጧል፣ የግል መረጃዎም ተወግዷል። ቀደም ሲል የተሰጡ ደረሰኞች ለግብር ሲባል ይቆያሉ። ይህን ያልጠየቁ ከሆነ ድጋፍን ያነጋግሩ።',
+      },
     },
   },
 };

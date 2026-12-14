@@ -56,7 +56,6 @@ const writes: Call[] = [
   ['syncGuestRecentlyViewed', () => rv.syncGuestRecentlyViewed(['l1'])],
   ['recordView', () => rv.recordView('l1')],
   ['updateMemberProfile', () => ma.updateMemberProfile('me', 'Abebe')],
-  ['requestAccountDeletion', () => ma.requestAccountDeletion('me')],
 ];
 const reads: Call[] = [
   ['getUserFavorites', () => getUserFavorites()],

@@ -12,7 +12,9 @@ import en from '../../messages/en.json';
 import am from '../../messages/am.json';
 
 vi.mock('@Gezalink/auth/client', () => ({ authClient: { changeEmail: vi.fn(), signOut: vi.fn() } }));
-vi.mock('@Gezalink/api/public/member-account', () => ({ updateMemberProfile: vi.fn(), requestAccountDeletion: vi.fn() }));
+vi.mock('@Gezalink/api/public/member-account', () => ({ updateMemberProfile: vi.fn() }));
+vi.mock('@Gezalink/api/modules/identity/actions', () => ({ deleteMyAccountAction: vi.fn() }));
+vi.mock('@/components/security/PasswordReentryDialog', () => ({ PasswordReentryDialog: () => null }));
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: { getState: () => ({ setUser: vi.fn() }) } }));
 

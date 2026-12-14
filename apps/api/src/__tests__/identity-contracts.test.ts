@@ -21,7 +21,8 @@ vi.mock('../context.ts', async (importOriginal) => {
     ...original,
     resolveIdentity: async (req: { headers: Record<string, string | string[] | undefined> }) => {
       const id = req.headers['x-test-user'];
-      return typeof id === 'string' ? { id, email: null, phone: null } : null;
+      const at = req.headers['x-test-signed-in-at'];
+      return typeof id === 'string' ? { id, email: null, phone: null, session_created_at: typeof at === 'string' ? new Date(at) : null } : null;
     },
   };
 });
@@ -60,14 +61,15 @@ afterAll(async () => {
 
 const ZERO = '00000000-0000-4000-8000-000000000001';
 const urlOf = (path: string) => `/v1${path.replace(/:[a-z_]+/g, ZERO)}`;
-const call = async (as: string | null, method: 'GET' | 'POST', url: string, payload?: object) => {
-  const res = await app.inject({ method, url: `/v1${url}`, headers: as ? { 'x-test-user': as } : {}, payload });
+const call = async (as: string | null, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object, extra: Record<string, string> = {}) => {
+  const res = await app.inject({ method, url: `/v1${url}`, headers: as ? { 'x-test-user': as, ...extra } : {}, payload });
   return { status: res.statusCode, body: res.json() as { data: any; error: string | null; message?: string } };
 };
 
 describe('identity contracts (no database)', () => {
-  it('declares the four endpoints of S3.4 and the five of S6.4 (agency and lister card)', () => {
+  it('declares the four endpoints of S3.4, the five of S6.4 (agency and lister card) and the account deletion of R3.1', () => {
     expect(IDENTITY.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
+      'DELETE /me',
       'GET /agency-slugs/:slug',
       'GET /listings/:id/lister',
       'GET /me/agency',
@@ -107,11 +109,15 @@ describe('identity contracts (no database)', () => {
       expect(res.body.error).toBe('invalid_input');
     }
     expect((await call(null, 'GET', '/profiles/not-a-uuid/badges')).status).toBe(422);
+    // R3.1: a reason longer than 500 characters is refused before the database
+    const long = await app.inject({ method: 'DELETE', url: `/v1/me?reason=${'x'.repeat(501)}`, headers: { 'x-test-user': as } });
+    expect(long.statusCode).toBe(422);
+    expect(long.json().error).toBe('invalid_input');
   });
 });
 
 describe.skipIf(!hasDatabase)('identity contracts: a lister over HTTP (database)', () => {
-  const made = { profiles: [] as string[] };
+  const made = { profiles: [] as string[], cities: [] as string[], subCities: [] as string[] };
   let lister: string;
   let agency: string;
   let moderator: string;
@@ -131,9 +137,12 @@ describe.skipIf(!hasDatabase)('identity contracts: a lister over HTTP (database)
   });
 
   afterAll(async () => {
-    await prisma.$executeRaw`DELETE FROM public.job_outbox WHERE payload ->> 'recipient_id' = ANY(${made.profiles}::text[])`;
+    await prisma.$executeRaw`DELETE FROM public.job_outbox WHERE payload ->> 'recipient_id' = ANY(${made.profiles}::text[]) OR payload ->> 'profile_id' = ANY(${made.profiles}::text[])`;
     await prisma.auditLog.deleteMany({ where: { OR: [{ actor_id: { in: made.profiles } }, { entity_id: { in: made.profiles } }] } });
     await prisma.verification.deleteMany({ where: { profile_id: { in: made.profiles } } });
+    await prisma.$executeRaw`DELETE FROM public.listings WHERE owner_id = ANY(${made.profiles}::uuid[])`;
+    await prisma.$executeRaw`DELETE FROM public.sub_cities WHERE id = ANY(${made.subCities}::uuid[])`;
+    await prisma.$executeRaw`DELETE FROM public.cities WHERE id = ANY(${made.cities}::uuid[])`;
     await prisma.profile.deleteMany({ where: { id: { in: made.profiles } } });
   });
 
@@ -199,6 +208,35 @@ describe.skipIf(!hasDatabase)('identity contracts: a lister over HTTP (database)
     expect(shown.body.data.status).toContain('member_since');
     expect(shown.body.data.memberSince).toBe(new Date().getUTCFullYear());
     await prisma.agencyProfile.delete({ where: { profile_id: agency } });
+  });
+
+  it('R3.1: DELETE /me needs a recent sign-in, deletes the account, and a second call is refused', async () => {
+    const me = (await prisma.profile.create({ data: { id: crypto.randomUUID(), full_name: 'HTTP leaver', role: 'user', email: `leaver-${crypto.randomUUID()}@example.com` } })).id;
+    made.profiles.push(me);
+    const [city] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO public.cities (name) VALUES ('HTTP leaver city ' || gen_random_uuid()) RETURNING id`;
+    const [sub] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO public.sub_cities (city_id, name) VALUES (${city!.id}::uuid, 'HTTP leaver sub') RETURNING id`;
+    made.subCities.push(sub!.id);
+    made.cities.push(city!.id);
+    await prisma.$executeRaw`INSERT INTO public.listings (title, description, price, property_type, purpose, sub_city_id, owner_id, status, updated_at, published_at, ranked_at, expires_at)
+      VALUES ('HTTP leaver listing', ${'d'.repeat(100)}, 1000, 'apartment', 'rent', ${sub!.id}::uuid, ${me}::uuid, 'active', now(), now(), now(), now() + interval '20 days')`;
+
+    // no sign-in time, and a stale one: refused, and nothing changed
+    expect(await call(me, 'DELETE', '/me')).toMatchObject({ status: 403, body: { error: 'reauth_required' } });
+    const stale = new Date(Date.now() - 6 * 60_000).toISOString();
+    expect(await call(me, 'DELETE', '/me', undefined, { 'x-test-signed-in-at': stale })).toMatchObject({ status: 403, body: { error: 'reauth_required' } });
+    expect((await prisma.profile.findUniqueOrThrow({ where: { id: me } })).status).toBe('active');
+
+    const fresh = { 'x-test-signed-in-at': new Date().toISOString() };
+    const done = await call(me, 'DELETE', '/me', undefined, fresh);
+    expect(done.status).toBe(200);
+    expect(done.body.data).toEqual({ deleted: true, listings_archived: 1, orders_cancelled: 0, orders_left_for_finance: 0, subscriptions_ended: 0 });
+    const after = await prisma.profile.findUniqueOrThrow({ where: { id: me } });
+    expect(after).toMatchObject({ status: 'deleted', full_name: 'Deleted user', email: null, phone_number: null });
+    expect(await prisma.$queryRaw`SELECT 1 FROM public.job_outbox WHERE kind = 'account.purge_auth' AND payload ->> 'profile_id' = ${me}`).toHaveLength(1);
+
+    // the account is gone: the matrix refuses it, whatever it signed in with a moment ago
+    expect((await call(me, 'DELETE', '/me', undefined, fresh)).status).toBe(403);
+    expect((await call(me, 'GET', '/me/verifications')).status).toBe(403);
   });
 
   it('refuses staff the lister endpoints, and an agency an ID check', async () => {

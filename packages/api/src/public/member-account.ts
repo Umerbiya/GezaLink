@@ -74,31 +74,3 @@ export async function updateMemberProfile(id: string, fullName: string): Promise
     return { error: 'INTERNAL_SERVER_ERROR' };
   }
 }
-
-export async function requestAccountDeletion(tenantId: string): Promise<Result> {
-  const auth = await assertMemberSession({ write: true });
-  if (auth.error) return { error: auth.error };
-  assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });
-  if (auth.actor.id !== tenantId) return { error: 'UNAUTHORIZED' };
-
-  try {
-    // Soft delete: scramble PII since fields are non-nullable
-    await prisma.profile.update({
-      where: { id: tenantId },
-      data: {
-        deleted_at: new Date(),
-        full_name: 'Deleted User',
-        phone_number: `deleted_${tenantId}_${Date.now()}`
-      }
-    });
-
-    // We don't delete auth user here directly; we could call Supabase Admin API 
-    // but the requirement asks for "soft-delete (deleted_at = now(), PII anonymised)"
-    // We will assume auth.users isn't fully managed here, or we'd need service_role key.
-
-    return { data: undefined };
-  } catch (err) {
-    console.error('requestAccountDeletion error:', err);
-    return { error: 'INTERNAL_SERVER_ERROR' };
-  }
-}
