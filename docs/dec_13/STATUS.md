@@ -5,15 +5,15 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `█████████████░░░░░░░░░░░░░░░░░` 16/37 (43%)
+**Phases:** `██████████████░░░░░░░░░░░░░░░░` 17/37 (46%)
 
-**Findings closed:** `█████████████░░░░░░░░░░░░░░░░░` 15/35 (43%).
+**Findings closed:** `██████████████░░░░░░░░░░░░░░░░` 16/35 (46%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `█████████░` 7/8 | 1 |
-| Medium | `███░░░░░░░` 5/16 | 11 |
+| Medium | `████░░░░░░` 6/16 | 10 |
 | Low | `██░░░░░░░░` 2/9 | 7 |
 
 **Open Critical and High findings:**
@@ -23,7 +23,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R4.2 Saved-search alerts: paged, bounded, and never unlocked
 - R4.3 Readiness probes
 - R4.4 Self-hosted SQL extraction
 - R5.1 Staging environment (needs DEC-4)
@@ -38,7 +37,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██████████` 100% | 5/5 | 🟡 phases done, gate pending |
-| 4 | [Operability](implementation_plan/stage-4-operability.md) | `███░░░░░░░` 25% | 1/4 | ⬜ |
+| 4 | [Operability](implementation_plan/stage-4-operability.md) | `█████░░░░░` 50% | 2/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 7 | [Cleanup track (no behaviour change)](implementation_plan/stage-7-cleanup.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
@@ -82,7 +81,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
 | R4.1 | Outbox dead letters are visible and replayable | build | ✅ Done | R1.3 ✅ |  | AUD-012 | 2026-12-14 | `08179c3` `0dbe0a4` |
-| R4.2 | Saved-search alerts: paged, bounded, and never unlocked | build | ⬜ Not started | R1.3 ✅ |  | AUD-013 |  |  |
+| R4.2 | Saved-search alerts: paged, bounded, and never unlocked | build | ✅ Done | R1.3 ✅ |  | AUD-013 | 2026-12-14 | `ba60830` `5f1f642` |
 | R4.3 | Readiness probes | build | ⬜ Not started | R1.3 ✅ |  | AUD-034 |  |  |
 | R4.4 | Self-hosted SQL extraction | tooling | ⬜ Not started | R1.3 ✅ |  | AUD-035 |  |  |
 | Gate | Stage 4 exit gate | | ⬜ Not passed | | | |  | |
