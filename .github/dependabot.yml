@@ -1,0 +1,44 @@
+# Dependency updates (dec-13 R2.6, AUD-033). Dependabot opens the PRs; nothing is
+# upgraded by hand here. Minor and patch bumps are grouped into one PR per ecosystem
+# per week; a major bump stays its own PR so it gets its own review.
+version: 2
+updates:
+  # The pnpm workspace (apps/*, packages/*): Dependabot reads pnpm-lock.yaml at the root.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  # The standalone Expo app (its own npm project and package-lock.json).
+  - package-ecosystem: npm
+    directory: /marketplace-app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      marketplace-app-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
+
+  # The base image of the three app containers (the node:22-alpine tag).
+  - package-ecosystem: docker
+    directories:
+      - /apps/api
+      - /apps/portal
+      - /apps/scheduler
+    schedule:
+      interval: weekly
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]

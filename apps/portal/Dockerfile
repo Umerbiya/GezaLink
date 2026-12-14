@@ -65,8 +65,14 @@ WORKDIR /app
 # Docker sets HOSTNAME to the container id and Next's standalone server binds to
 # it, which leaves 127.0.0.1 (the healthcheck, and any local probe) refused.
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
-COPY --from=build /app/apps/portal/.next/standalone ./
-COPY --from=build /app/apps/portal/.next/static ./apps/portal/.next/static
-COPY --from=build /app/apps/portal/public ./apps/portal/public
+# R2.6 (AUD-033): runs as the image's unprivileged `node` user (uid 1000). The files are copied
+# with --chown so `.next` is the user's own: ISR (the landing pages revalidate every five minutes)
+# and the next/image optimizer write under `.next/cache` at runtime, so that directory is created
+# up front and owned by `node` as well. sharp keeps no on-disk cache.
+COPY --from=build --chown=node:node /app/apps/portal/.next/standalone ./
+COPY --from=build --chown=node:node /app/apps/portal/.next/static ./apps/portal/.next/static
+COPY --from=build --chown=node:node /app/apps/portal/public ./apps/portal/public
+RUN mkdir -p apps/portal/.next/cache && chown node:node apps/portal/.next/cache
+USER node
 EXPOSE 3000
 CMD ["node", "apps/portal/server.js"]

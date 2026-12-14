@@ -9,9 +9,14 @@
 # `start` runs `src/index.ts` straight through tsx, same reasoning as
 # apps/api/Dockerfile. No `pnpm db:generate` here: this image never imports
 # `@Gezalink/database` and a Prisma client it never uses would be dead weight.
+#
+# R2.6 (AUD-033): runs as the image's unprivileged `node` user; see
+# apps/api/Dockerfile for why the install itself is done as `node`.
 
 FROM node:22-alpine AS deps
-RUN corepack enable && apk add --no-cache libc6-compat
+RUN corepack enable && apk add --no-cache libc6-compat \
+    && mkdir /app && chown node:node /app
+USER node
 WORKDIR /app
 # No `packages/*/package.json` here at all, deliberately: this is the one
 # workspace member with zero `@Gezalink/*` dependencies (just `node-cron` +
@@ -26,13 +31,13 @@ WORKDIR /app
 # to find, exactly the failure documented in phase-10-findings.md §7.2's
 # sibling case. Confirmed empirically: `pnpm install` here resolves to
 # "Packages in scope: @Gezalink/scheduler" only.
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
-COPY apps/scheduler/package.json apps/scheduler/
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+COPY --chown=node:node pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
+COPY --chown=node:node apps/scheduler/package.json apps/scheduler/
+RUN --mount=type=cache,target=/home/node/.local/share/pnpm/store,uid=1000,gid=1000 \
     pnpm install --frozen-lockfile
 
 FROM deps AS run
 WORKDIR /app
-COPY apps/scheduler apps/scheduler
+COPY --chown=node:node apps/scheduler apps/scheduler
 ENV NODE_ENV=production
 CMD ["pnpm", "--filter", "@Gezalink/scheduler", "start"]
