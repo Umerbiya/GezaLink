@@ -5,7 +5,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 | Part | Phase | State |
 |---|---|---|
 | A. Staging environment | R5.1 | prepared; waiting for the owner's run and output |
-| B. Rehearse the migration window | R5.2 | not written |
+| B. Rehearse the migration window, and the production window drafted from it | R5.2 | scripts written and tested locally; **waiting for your staging run (B.2 to B.7) and your approval of B.10** |
 | C. Exit gates on staging | R5.3 | not written |
 | D. Load test and sizing | R5.4 | not written |
 | E. Recovery drill and alerting | R5.5 | not written |
@@ -232,3 +232,286 @@ A rebuild is cheap, so prefer it to repairing: `$DC down -v` removes the staging
 - R5.2 restores an anonymized production dump into this database (`pg_restore` with a Postgres 17 client, then the migrations newer than the dump) and must also empty `device_push_tokens` and scrub phone numbers, emails and sessions.
 - R5.3 needs a way to mark a test phone verified without SMS (`_record_phone_verification`, service role); not built here.
 - R5.5 adds `--profile backup` with `gezalink-staging-backups` and its own token.
+
+
+---
+
+## Part B. Rehearse the migration window on an anonymized production dump (R5.2, AUD-001)
+
+**State: the two scripts are written and were run end to end on a local scratch database of synthetic data (commit `8284f6b`; the log is `docs/dec_13/rehearsal/local-scratch/`). That run proves the scripts, not the production numbers. The staging run (B.2 to B.7) is yours, and its log is what turns this part into the approved runbook.** R5.2 is not done until that log is committed and you have approved B.10.
+
+Files:
+
+| File | What it is |
+|---|---|
+| `infra/scripts/anonymize-dump.sql` | Run once, on the restored dump, **before any application container starts**. Refuses unless the database carries the staging marker. One transaction; commits only if its own sweep finds no e-mail address or Ethiopian phone number left in any text, json or text[] column of `public` and `archive_v1`. Prints counts only, never a value. |
+| `infra/scripts/rehearse-release.sh` | The rehearsal driver (preflight, before, `migrate deploy`, after, checks, outbox drain, log hygiene). Also `--checks-only` and `--snapshot-only` (read only; the production before/after pair) and `--drain-only`. |
+| `docs/dec_13/rehearsal/` | Where the logs go. `guard-graph-expected.tsv` is the guard graph this commit's migrations produce (10 entities, 94 edges, one fingerprint each); the script compares the migrated database with it. |
+
+### B.1 Before you start
+
+- [ ] R5.1's smoke list (A.6) is all pass on the **empty** staging database. R5.2 replaces that database, so the bring-up must have been proven first.
+- [ ] The release-candidate commit is checked out on the staging host **and** on the workstation that will run the script, with a clean tree (`git status` empty): `RC = ________`. The script fails the run on a dirty tree: a rehearsal of anything but the release commit proves nothing.
+- [ ] The workstation has `psql`, `pnpm` (`pnpm install` done), `git` and the staging tunnel (A.4).
+- [ ] You accept these departures from "anonymize everything" (they are in `deviations.md`, R5.2): **`archive_v1` is truncated**, not anonymized (the v1 customers, agreements and broker applications hold names, phone numbers and ID numbers and no code reads them; the three tables the migrations read are kept, with the bank rows renamed). **A name written inside a listing description cannot be found by a pattern** and may remain (contact details in free text are redacted). **Exact listing pins (lat/lng) are kept**; the `show_map` pin of a private owner's home is the one thing a tester could look up. Say if you want them jittered and I add it.
+- [ ] Production's dump contains real personal data. It travels only over ssh, is `chmod 600`, and is deleted (`shred -u`) from the staging host once restored. It is never copied to a laptop without disk encryption and never committed.
+
+### B.2 The production dump (you; read only on production)
+
+`pg_dump` takes a consistent snapshot and does not block writers, so no downtime. Postgres 17 client (the container's own).
+
+```bash
+# PRODUCTION VPS. Touch only gezalink-prod-* containers.
+ts=$(date -u +%Y%m%dT%H%M%SZ)
+docker exec gezalink-prod-postgres-1 pg_dump -U postgres -d gezalink -Fc -f /tmp/rehearsal-$ts.dump
+docker exec gezalink-prod-postgres-1 sh -c "pg_restore --list /tmp/rehearsal-$ts.dump | grep -c '^[0-9]'"     # entries; paste it
+docker cp gezalink-prod-postgres-1:/tmp/rehearsal-$ts.dump /opt/gezalink-backups/rehearsal-$ts.dump
+docker exec gezalink-prod-postgres-1 rm /tmp/rehearsal-$ts.dump
+chmod 600 /opt/gezalink-backups/rehearsal-$ts.dump && sha256sum /opt/gezalink-backups/rehearsal-$ts.dump && ls -l /opt/gezalink-backups/rehearsal-$ts.dump
+# production facts the rehearsal is compared with (read only; paste the output)
+docker exec -i gezalink-prod-postgres-1 psql -U postgres -d gezalink -X -A -t -c "select 'migrations recorded: ' || count(*) || ', newest ' || max(migration_name) from _prisma_migrations where finished_at is not null"
+docker exec -i gezalink-prod-postgres-1 psql -U postgres -d gezalink -X -A -t -c "select pg_size_pretty(pg_database_size('gezalink')), version()"
+nproc; free -m | sed -n 2p; df -h /var/lib/docker | tail -1
+scp /opt/gezalink-backups/rehearsal-$ts.dump <user>@<staging-host>:~/rehearsal-$ts.dump     # over ssh only; or through your workstation, never to a disk that is not encrypted
+```
+
+### B.3 Restore it on staging (you; destroys the empty R5.1 database, staging only)
+
+On the **staging** host, repository checkout at `RC`. `DC` as in A.4. `docker compose -p gezalink-staging` only; never `-p gezalink-prod` on this host or any other.
+
+```bash
+cd /opt/gezalink-staging
+export DC="docker compose -p gezalink-staging -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml"
+export PGC=gezalink-staging-postgres-1 TS=<the ts of B.2>
+export PGSU="docker exec -i $PGC psql -U postgres -X -q --no-psqlrc -v ON_ERROR_STOP=1"
+
+$DC stop api portal scheduler pgbouncer          # nothing may be connected, as in the production window
+docker cp ~/rehearsal-$TS.dump $PGC:/tmp/prod.dump
+docker exec $PGC sh -c "pg_restore --list /tmp/prod.dump | grep -c '^[0-9]'"       # equals the number in B.2
+docker exec $PGC postgres --version                                                  # 17.x, as production
+
+# roles named by the dump that this cluster lacks (production has archive_reader): NOLOGIN stand-ins, as the S7.2 drill does
+for r in $(docker exec $PGC pg_restore --schema-only -f - /tmp/prod.dump \
+   | grep -oE '(OWNER TO|GRANT [A-Z, ()_a-z"]+ TO|REVOKE [A-Z, ()_a-z"]+ FROM|ROLE) "?[a-z_][a-z0-9_]*"?' \
+   | grep -oE '"?[a-z_][a-z0-9_]*"?$' | tr -d '"' | sort -u); do
+  [[ "$r" == postgres || "$r" == public ]] && continue
+  $PGSU -d postgres -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$r') THEN CREATE ROLE \"$r\" NOLOGIN; END IF; END \$\$;" </dev/null
+done
+
+# replace the database, and mark it staging BEFORE anything else: the anonymizer and the rehearsal refuse without the marker
+$PGSU -d postgres <<'SQL'
+DROP DATABASE IF EXISTS gezalink WITH (FORCE);
+CREATE DATABASE gezalink;
+ALTER DATABASE gezalink SET gezalink.environment = 'staging';
+GRANT CREATE, CONNECT ON DATABASE gezalink TO gezalink_owner;
+GRANT CONNECT ON DATABASE gezalink TO gezalink_app;
+SQL
+$PGSU -d gezalink -f - < infra/postgres/ci/roles.sql >/dev/null          # the auth shim; the dump's copy of it is the 5 expected errors below
+
+time docker exec $PGC pg_restore -U postgres -d gezalink -j 4 /tmp/prod.dump 2>&1 | grep -E '^pg_restore: (error|warning)' | sort | uniq -c
+# expected, and nothing else: 5 errors (schema "auth" and the functions uid, jwt, role, email already exist) and "errors ignored on restore: 5"
+$PGSU -d gezalink -c "ANALYZE"
+$PGSU -d gezalink -A -t -c "select 'owner of listings: ' || (select tableowner from pg_tables where tablename = 'listings'), 'profiles: ' || (select count(*) from profiles), 'newest migration: ' || (select max(migration_name) from _prisma_migrations where finished_at is not null)"
+docker exec $PGC rm /tmp/prod.dump; shred -u ~/rehearsal-$TS.dump          # the real data is now only in the database
+```
+
+Paste: the restore `time`, the error summary, and the last line. Any other `pg_restore` error: stop and paste it. The expected owner of `listings` is `gezalink_owner`, the newest migration `20261130110000_feature_flags` (production's state on 2026-12-02; if it differs, the pending list in B.5 will say so).
+
+### B.4 Anonymize (before any app container starts)
+
+```bash
+time $PGSU -d gezalink -f - < infra/scripts/anonymize-dump.sql | tee ~/anonymize-report.txt
+```
+
+- Success ends with `ANONYMIZATION COMPLETE`. The report is counts only; it is safe to paste and commit as `docs/dec_13/rehearsal/<stamp>-<RC>/anonymize-report.txt`.
+- **If the sweep aborts**, nothing was changed (one transaction), the database still holds real data, and the message names `table.column: n rows` for each column it does not cover. Paste that (it holds no value). I add a step; then repeat B.3 from `DROP DATABASE`. **Start no container in between.**
+- The REVIEW list at the end names columns that look personal and have no step. Paste it; each is a decision, not a failure.
+- Staff sign-in on this copy: staff keep their ids and roles, their e-mails became `u+<id>@staging.invalid`, their password hashes are gone. Find them with `$PGSU -d gezalink -c "select id, role from profiles where role in ('admin','moderator','finance') and status = 'active'"`, then use `/en/auth/forgot-password` with `u+<id>@staging.invalid` and read the link in Mailpit (A.5). **Unverified:** that the reset works on a credential account whose password is NULL; R5.3 finds out first thing.
+- Keep a pristine copy so a second run costs seconds: `$PGSU -d postgres -c "CREATE DATABASE gezalink_anon TEMPLATE gezalink"` (no one may be connected to `gezalink`). The marker is not copied by a template; B.7 sets it again.
+
+### B.5 Run the rehearsal (workstation, repository at `RC`, clean tree)
+
+Two runs of the script: the migrations first with nothing connected, then the drain once the new API is up on the migrated schema.
+
+```bash
+# terminal 1 (leave open): ssh -N -L 55434:127.0.0.1:55434 <user>@<staging-host>
+# terminal 2, repo root
+export REHEARSE_DIRECT_URL="postgres://postgres:$(ssh <user>@<staging-host> 'cat /opt/gezalink-staging/infra/secrets/pg_password')@localhost:55434/gezalink"
+export REHEARSE_TARGET=localhost:55434/gezalink
+infra/scripts/rehearse-release.sh --skip-drain          # prints its output directory; exit 0 means every check passed
+```
+
+It prints the start time of the deploy; collect the server's own record for that window on the staging host (slow statements over 500 ms, lock waits over `deadlock_timeout`):
+
+```bash
+docker logs --since <deploy start UTC> gezalink-staging-postgres-1 2>&1 | grep -E 'duration:|still waiting|acquired|deadlock' > ~/server-log-window.txt; wc -l ~/server-log-window.txt
+```
+
+Then bring the **new** API up on the migrated copy and drain (the scheduler stays stopped, so only the loop drains):
+
+```bash
+# staging host
+$DC up -d pgbouncer api && $DC ps api            # healthy
+# workstation
+export REHEARSE_DRAIN_EXEC='ssh <user>@<staging-host> docker compose -p gezalink-staging -f /opt/gezalink-staging/infra/docker-compose.prod.yml -f /opt/gezalink-staging/infra/docker-compose.staging.override.yml exec -T api'
+infra/scripts/rehearse-release.sh --drain-only
+```
+
+**What the drain number means on staging:** the production photos are not in staging's media bucket, so every `listing_media.analyze` job fails to fetch its photo and is parked after 5 attempts. The loop's time is then the queue's, not the image work's. For the image work see B.6.
+
+### B.6 Optional: real photo analysis time (reads production's public media bucket)
+
+Only the public prefix `listings/` of the media bucket is copied (public content, already on the CDN). **Never** the docs bucket. A read of production R2 and a write to staging R2, so it is yours to run, and only if you want the number:
+
+```bash
+rclone copy r2prod:<media-bucket>/listings r2staging:gezalink-staging-media/listings --transfers 16 --checksum -P
+```
+
+Then rerun B.7 and `--drain-only`: the jobs now fetch and analyse real images. Record jobs per second; the production backlog is `expected_analyze_jobs` in `summary.tsv`, and at the scheduler's own pace (50 jobs per 5 minutes) it takes `ceil(N / 50) x 5` minutes, which is why B.10 drains by hand.
+
+### B.7 Run it a second time (repeatability)
+
+```bash
+# staging host: stop api, portal, scheduler, pgbouncer first
+$PGSU -d postgres <<'SQL'
+DROP DATABASE gezalink WITH (FORCE);
+CREATE DATABASE gezalink TEMPLATE gezalink_anon;
+ALTER DATABASE gezalink SET gezalink.environment = 'staging';
+SQL
+```
+
+then B.5 again. The two timing sets show the variance; the committed logs are both.
+
+### B.8 What to paste back, and what gets committed
+
+Paste: the B.2 facts (entries, size, nproc, memory), the B.3 restore `time` and error summary, the B.4 report, and the **whole** terminal output of both script runs. Copy the script's two output directories (and `server-log-window.txt`, after reading it: it is slow-statement text, not data) to `docs/dec_13/rehearsal/<stamp>-<RC>/` and commit. The script has already searched them for e-mail addresses and phone numbers; read `rehearsal.log` once more before the commit. Then I fill in B.9 and B.10 from the log, and you approve.
+
+### B.9 Evidence to fill from the staging log
+
+| Fact | Local scratch (synthetic data, one workstation with 12 cores: a floor, not an estimate) | Staging run 1 | Staging run 2 |
+|---|---|---|---|
+| Dump size, entries (production) | not applicable | | |
+| `pg_restore` time | 0.6 s (6 MB dump) | | |
+| Anonymize time | 2.7 s | | |
+| Database before / after | 49 MB / 62 MB | | |
+| Rows before / after | 74473 / 96268 | | |
+| `migrate deploy`, wall clock | 2099 ms | | |
+| Sum of the 29 migrations' own durations | 902 ms | | |
+| Slowest migration | `20261221100000_v2_media_pending_revision` 232 ms | | |
+| Longest strong lock on `listings` (sampler) | 0.7 s (`AccessExclusive`, S3.1) | | |
+| Writes to `listings` / `listing_media` blocked (probe) | one 0.3 s stretch each | | |
+| Outbox queued by the migrations | 20000 jobs (`listing_media.analyze`) | | |
+| Drain loop | 20,000 jobs parked in 201 calls, about 139 s (no photos) | | |
+| Objects owned by someone other than `gezalink_owner` | 0 of 454 | | |
+
+Per migration (the order Prisma applies them; the staging columns are yours to fill from `migration-timings.tsv`):
+
+| # | Migration | Local ms | Staging ms |
+|---|---|---|---|
+| 1 | `20261201160000_v2_listing_lifecycle` | 171 | |
+| 2 | `20261201180000_v2_listing_checks` | 105 | |
+| 3 | `20261201200000_v2_moderation_console` | 7 | |
+| 4 | `20261201220000_v2_verification_badges` | 16 | |
+| 5 | `20261202100000_v2_lister_web` | 6 | |
+| 6 | `20261202140000_v2_catalog_plans` | 22 | |
+| 7 | `20261203000000_v2_orders_payments` | 17 | |
+| 8 | `20261203100000_v2_entitlements` | 37 | |
+| 9 | `20261203200000_v2_posting_fee_flow` | 6 | |
+| 10 | `20261204100000_v2_listing_boosts` | 26 | |
+| 11 | `20261204200000_v2_subscriptions` | 18 | |
+| 12 | `20261205100000_v2_invoices` | 15 | |
+| 13 | `20261206100000_v2_messaging` | 26 | |
+| 14 | `20261207100000_v2_offers` | 17 | |
+| 15 | `20261208100000_v2_viewings` | 17 | |
+| 16 | `20261209100000_v2_contact_analytics` | 26 | |
+| 17 | `20261210100000_v2_notifications` | 17 | |
+| 18 | `20261211100000_v2_admin_console` | 5 | |
+| 19 | `20261212100000_v2_users_staff` | 6 | |
+| 20 | `20261213100000_v2_seo_closed_listings` | 65 | |
+| 21 | `20261214100000_v2_security_review` | 5 | |
+| 22 | `20261215100000_v2_performance_reliability` | 18 | |
+| 23 | `20261216100000_v2_flag_cleanup` | 3 | |
+| 24 | `20261217100000_v2_contact_preferences` | 6 | |
+| 25 | `20261218100000_v2_account_deletion` | 3 | |
+| 26 | `20261219100000_v2_removal_archives_listings` | 4 | |
+| 27 | `20261220100000_v2_live_edit_spot_check` | 3 | |
+| 28 | `20261221100000_v2_media_pending_revision` | 232 | |
+| 29 | `20261222100000_v2_outbox_dead_letters` | 3 | |
+
+### B.10 The production window (DRAFT: written from the scripts and the local run; the numbers wait for the staging log, and you approve it)
+
+**What is fixed by what the rehearsal has shown (local scratch; the staging log confirms or overturns each):**
+
+1. **One window, apps down, the dump taken after they are down.** The code and the schema must not run together (S2.6: `ba_session."assignmentStatus"` is renamed), so there is no rolling variant. The dump is taken with every `gezalink-prod` application container stopped, so that restoring it loses nothing.
+2. **The migrations run as `gezalink_owner`.** `gezalink_owner` is `NOLOGIN`; the connection takes it with `?options=-c%20role%3Dgezalink_owner` on `DIRECT_URL`, which `prisma migrate deploy` honours (the script adds it). **Measured on the scratch copy: with it, all 454 objects in `public` are owned by `gezalink_owner`; without it, 260 of 330 functions and 43 of 73 tables end up owned by the superuser `postgres`**, and every `SECURITY DEFINER` function among them then runs with a superuser's rights, which the S7.1 security model (owner `NOSUPERUSER BYPASSRLS`) does not allow. The script fails the run if any object is owned by another role.
+3. **The database is small and the migrations are fast; the outbox is the long part.** Local: 29 migrations, 0.9 s of their own time, 2.1 s wall clock, on 52 MB. The S3.2 migration queues one `listing_media.analyze` job per photo of every listing that is not closed (20,000 on the synthetic data, and `expected_analyze_jobs` in the production snapshot says how many for real). The scheduler drains 50 jobs per 5 minutes, so 20,000 jobs would take 2,000 minutes; a hand loop at `limit` 500 is what B.5 measures. **The analysis is not a go/no-go**: a photo not yet analysed is a `warn` in the listing check, never a pass, so the cost of a slow drain is more listings waiting for a moderator, not an outage.
+4. **Strong locks on live tables are held for under a second each** (local sampler and probe): `AccessExclusive` on `listings` (S3.1) and on `listing_media` (S3.2), `ShareRowExclusive` on `profiles`. With the apps down nobody waits for them. They matter only if someone asks for a window with the site up; the staging run measures them on production's row counts.
+5. **The migration set is the set that is NOT recorded**, compared by name (`comm`), not "the newest". The S2.6 lesson: two migrations were missing and "the newest matches" hid it. The script does this and prints the pending list and the checksum of each pending file; production's list must equal staging's.
+6. **`verify-v2-migration.sh` has one usable mode here, `plan`** (no database). Its `snapshot`, `verify` and `restored` modes need the v1 tables, which production no longer has. The script runs `plan`, and replaces the rest with its own before/after counts, id fingerprints, ownership and guard-graph checks.
+
+**The 29 pending migrations at `8284f6b`** are the table in B.9 (the script's `pending.txt` is authoritative at `RC`; the folder list is `ls packages/database/prisma/migrations | grep '^[0-9]'` minus what `_prisma_migrations` records). Production's recorded state at the S2.6 cut-over was the old baseline plus the three v2 migrations plus `20261130110000_feature_flags`; the `00000000000000_baseline` row it holds has another checksum than the new baseline, which `migrate deploy` does not compare.
+
+**Before the window (days earlier, no downtime)**
+
+| # | Step | Evidence |
+|---|---|---|
+| P1 | `RC` pinned. Every pending checksum in the production dry-run equals the staging run's `pending-checksums.txt`. | `comm -13 <(psql ... -At -c "select migration_name from _prisma_migrations where finished_at is not null and rolled_back_at is null order by 1") <(ls packages/database/prisma/migrations \| grep '^[0-9]' \| sort)` prints exactly the staging `pending.txt` |
+| P2 | Old images tagged `:pre-release` **first**, then the RC images built in `/opt/gezalink-deploy` and not started. Never `rsync` over `infra/env`, `infra/.env*`, `infra/secrets`. | build time recorded; `docker images \| grep gezalink-prod` shows both tags |
+| P3 | R5.3, R5.4 and R5.5 done; one alert proven end to end. | their logs |
+| P4 | A read-only picture of production: `REHEARSE_DIRECT_URL=<tunnel> REHEARSE_TARGET=<host:port/db> infra/scripts/rehearse-release.sh --snapshot-only` (its session is `default_transaction_read_only`). Method of reaching production's Postgres (it publishes no port): see open question Q2. | `counts-now.tsv`, `fingerprints-now.tsv`, `owners-now.tsv` |
+| P5 | Window announced; the maintenance page or the stopped-site message ready. | |
+
+**The window** (`T0` = the first container stopped). Every step has a gate; a failed gate before W6 is **R1** below, with no data lost.
+
+| # | Step | Gate (go if) | If not |
+|---|---|---|---|
+| W1 | Stop `portal`, `api`, `scheduler`, `pgbouncer` of `gezalink-prod` (nothing else on the shared host). | `select count(*) from pg_stat_activity where datname = 'gezalink' and pid <> pg_backend_pid()` is 0 | start them again; nothing changed |
+| W2 | The pre-deploy dump: `pg_dump -Fc`, copied out of the container to `/opt/gezalink-backups/pre-release-<UTC>.dump`, `sha256sum`, `pg_restore --list` entry count (it is the S2.6 method), and a copy off the host. | the list reads, entries within a few of the B.2 dump, size within 10% of it | start the apps; nothing changed |
+| W3 | `--snapshot-only` again, now with the apps down (the "before" of the diff). | files written | |
+| W4 | `DIRECT_URL='<url>?options=-c%20role%3Dgezalink_owner' pnpm --filter @Gezalink/database db:migrate:deploy` from the RC checkout. | exit 0; "All migrations have been successfully applied" | **R1** |
+| W5 | `infra/scripts/rehearse-release.sh --checks-only` (read only). | exit 0 (no failed migration, set comparison, 10 guard entities in `enforce` with the expected edges, row security, the S7.1 revokes, partitions); `--snapshot-only` again and `diff` it with W3: the only changed tables are the ones in the staging log's `counts-changed.tsv`, and the fingerprints of `profiles`, `ba_user`, `listings`, `listing_media`, `sub_cities` are identical; 0 objects with another owner | **R1** |
+| W6 | Start `pgbouncer`, `api` (wait healthy), `portal`. **Do not start the scheduler yet.** | `/health`, `/ready` (Postgres and Redis ok), `/v1/config`, portal `/en` and `/am` 200; `/internal/cron/health` 403 from outside | **R1** (still no data lost: nobody has written) |
+| W7 | Post-deploy checks from the runbook: a staff sign-in with the emailed code; `/admin`; one listing submit in the free window; one search and one listing page. | all pass | after the first accepted write: R2 or fix forward (see below) |
+| W8 | Drain by hand until the outbox is empty, then start the `scheduler`: `until [ "$(psql ... -At -c "select count(*) from job_outbox where done_at is null and deferred_at is null")" = 0 ]; do docker compose -p gezalink-prod ... exec -T api wget -qO- --header 'content-type: application/json' --header "x-cron-secret: $CRON_SECRET" --post-data '{"limit":500}' http://127.0.0.1:4000/internal/jobs/drain; done` | pending 0 (parked rows are read, not ignored) | not a gate; keep draining after the window |
+| W9 | Within the hour: the cron health report all `ok`; revoke staff sessions (the `todo_v2.md` item); confirm `REDIS_URL` and email on the hosts. | as R5.6 | |
+
+**The point of no return** is the first request the API accepts after W6. Until then the dump is a lossless rollback. After it, a rollback loses every write since W6, so the rule is: fix forward with a new migration unless you decide to lose them.
+
+**R1 and R2, the rollback: restore the pre-deploy dump (the migrations are not reversible).** Restore beside, verify, then swap, so the failed database is kept for the post-mortem and nothing is dropped before the copy has been proven:
+
+```bash
+# production host, apps and pgbouncer stopped, $PGC = gezalink-prod-postgres-1, DUMP = the W2 file
+docker cp $DUMP $PGC:/tmp/pre.dump
+docker exec -i $PGC psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE gezalink_rollback" -c "GRANT CREATE, CONNECT ON DATABASE gezalink_rollback TO gezalink_owner" -c "GRANT CONNECT ON DATABASE gezalink_rollback TO gezalink_app"
+docker exec -i $PGC psql -U postgres -d gezalink_rollback -X -q -f - < infra/postgres/ci/roles.sql     # the auth shim; the 5 "already exists" errors in the restore are expected
+time docker exec $PGC pg_restore -U postgres -d gezalink_rollback -j 4 /tmp/pre.dump
+docker exec -i $PGC psql -U postgres -d gezalink_rollback -X -q -c "ANALYZE"
+# prove it is the W3 state: infra/scripts/rehearse-release.sh --snapshot-only against gezalink_rollback, then diff counts and fingerprints with W3
+docker exec -i $PGC psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c "ALTER DATABASE gezalink RENAME TO gezalink_failed" -c "ALTER DATABASE gezalink_rollback RENAME TO gezalink"
+# old images: bring the :pre-release tags up; then the same smoke as W6
+```
+
+R1 (before the point of no return) loses nothing; R2 (after) loses the writes since W6. The restore time is the RTO measured by R5.5's drill. Things a rollback cannot undo: e-mails and notifications already sent, objects written to R2 (invoice PDFs, receipts; orphans, harmless).
+
+**Downtime estimate (an ESTIMATE, not a measurement; replace with the staging numbers).** The site is down from W1 to W6, and writes are held until W6.
+
+| Part | Estimate | Where the real number comes from |
+|---|---|---|
+| W1 stop, check idle | 2 min | |
+| W2 dump, verify, copy | 5 min for a few hundred MB | B.2 dump time and size |
+| W3 snapshot | 1 min | `rehearsal.log` +s of section 1 |
+| W4 `migrate deploy` | under 1 minute (local 2 s on 52 MB) | staging `deploy_wall_ms` and the per-migration table (B.9) |
+| W5 checks and diff | 2 min | staging +s of sections 3 and 4 |
+| W6 start and smoke | 5 to 10 min | R5.1's smoke list on staging |
+| **Downtime to W6** | **about 15 to 25 minutes** | sum of the above, on staging's numbers |
+| W7 to W9 (site up) | 30 to 60 min of checks and the drain | B.5 drain, B.6 |
+| **Window to announce** | **2 hours** (a proposal: the measured parts are minutes, the margin is for a rollback, which needs the restore time of R5.5 on top) | |
+
+**Go/no-go summary.** Go to W4 only if W2's dump is verified; go to W6 only if W5 is exit 0; go to "open to users" only if W7 passes. **Anything else is R1.** Flags stay off except what the launch plan turns on (R6.1 owns billing).
+
+**Open questions for you**
+
+- **Q1 (pins).** B.1 keeps exact listing pins. Jitter them on staging? (Default: keep.)
+- **Q2 (how Prisma reaches production).** `gezalink-prod-postgres-1` publishes no port. Options: an `ssh -L` to the container's address on the compose network (needs `pg_hba` to let `postgres` in from the bridge, with its password), or a one-off container on the compose network with the repository's `packages/database` and a pinned Prisma. S2.6 applied its migrations with `psql` as `SET ROLE gezalink_owner`, which also works (then write the `_prisma_migrations` rows with the files' checksums, as `rehearse-v2-core.sh` does). The rehearsal used Prisma over a tunnel; which do you want on production? R5.6 needs the answer.
+- **Q3 (photos).** Run B.6 (copy the public `listings/` prefix into staging's media bucket) to measure the real analysis rate? (Default: yes, once; it reads production's public bucket.)
+- **Q4 (window).** The 2-hour proposal, the maintenance-page mechanism (Traefik rule, or just stopped containers), and the time of day.

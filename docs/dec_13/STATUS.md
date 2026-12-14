@@ -88,8 +88,8 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R5.1 | Staging environment | ops | 🟡 In progress | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 | 2026-12-14 | `de1b2e1` |
-| R5.2 | Rehearse the migration window on an anonymized production dump | ops | ⬜ Not started (waits for R5.1) | R5.1 | DEC-4 | AUD-001 |  |  |
+| R5.1 | Staging environment | ops | 🟡 In progress | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 | 2026-12-14 | `de1b2e1` `058286a` |
+| R5.2 | Rehearse the migration window on an anonymized production dump | ops | 🟡 In progress | R5.1 | DEC-4 | AUD-001 | 2026-12-14 | `ae511f5` `8284f6b` |
 | R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-001, AUD-019 |  |  |
 | R5.4 | Load test and replica sizing | ops | ⬜ Not started (waits for R5.2) | R5.2 |  | AUD-015 |  |  |
 | R5.5 | Disaster recovery drill and alerting | ops | ⬜ Not started (waits for R5.1) | R5.1 |  | AUD-018 |  |  |

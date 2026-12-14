@@ -4,7 +4,7 @@
 #
 #   REHEARSE_DIRECT_URL='postgres://postgres:<pw>@localhost:55434/gezalink'  \
 #   REHEARSE_TARGET='localhost:55434/gezalink'                               \
-#   [REHEARSE_DRAIN_EXEC='ssh -n <user>@<staging-host> docker compose -p gezalink-staging -f ... exec -T api'] \
+#   [REHEARSE_DRAIN_EXEC='ssh <user>@<staging-host> docker compose -p gezalink-staging -f ... exec -T api'] \
 #     infra/scripts/rehearse-release.sh [--out DIR] [--no-probe] [--skip-drain] [--role ROLE|none]
 #
 #   infra/scripts/rehearse-release.sh --checks-only        # READ ONLY structural checks; also the post-deploy go/no-go on production
@@ -399,7 +399,7 @@ if [[ $DRAIN -eq 0 ]]; then
   note "drain NOT RUN (--skip-drain)"
 elif [[ -z "${REHEARSE_DRAIN_EXEC:-}" ]]; then
   note "drain NOT RUN: set REHEARSE_DRAIN_EXEC to a command prefix that runs a command inside the staging api container, e.g."
-  note "  REHEARSE_DRAIN_EXEC='ssh -n <user>@<staging-host> docker compose -p gezalink-staging -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml exec -T api'"
+  note "  REHEARSE_DRAIN_EXEC='ssh <user>@<staging-host> docker compose -p gezalink-staging -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml exec -T api'"
   note "  (the api container holds CRON_SECRET; /internal/* is not public; stop the scheduler first so only this loop drains)"
 else
   note "STOP THE SCHEDULER before this step, or its own drain (limit 50 every 5 minutes) shares the work and the time is not the loop's"
@@ -407,7 +407,8 @@ else
   d_claimed=0; d_handled=0; d_failed=0; d_deferred=0; d_calls=0; stall=0
   D0=$(date +%s%3N)
   while :; do
-    resp="$($REHEARSE_DRAIN_EXEC sh -c 'wget -qO- --header "content-type: application/json" --header "x-cron-secret: $CRON_SECRET" --post-data "{\"limit\":500}" http://127.0.0.1:4000/internal/jobs/drain' 2>&1)"
+    # the command goes in on stdin (`sh -s`), so no quoting has to survive ssh; $CRON_SECRET is expanded by the shell inside the container
+    resp="$(printf '%s\n' 'wget -qO- --header "content-type: application/json" --header "x-cron-secret: $CRON_SECRET" --post-data "{\"limit\":500}" http://127.0.0.1:4000/internal/jobs/drain' | $REHEARSE_DRAIN_EXEC sh -s 2>&1)"
     d_calls=$((d_calls + 1))
     c="$(printf '%s' "$resp" | grep -o '"claimed":[0-9]*' | head -1 | cut -d: -f2)"
     if [[ -z "$c" ]]; then bad "the drain call did not return a result (call $d_calls): $(printf '%s' "$resp" | head -c 200)"; break; fi
