@@ -5,14 +5,14 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `███████████░░░░░░░░░░░░░░░░░░░` 13/37 (35%)
+**Phases:** `███████████░░░░░░░░░░░░░░░░░░░` 14/37 (38%)
 
-**Findings closed:** `██████████░░░░░░░░░░░░░░░░░░░░` 12/35 (34%).
+**Findings closed:** `███████████░░░░░░░░░░░░░░░░░░░` 13/35 (37%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
-| High | `██████░░░░` 5/8 | 3 |
+| High | `████████░░` 6/8 | 2 |
 | Medium | `███░░░░░░░` 4/16 | 12 |
 | Low | `██░░░░░░░░` 2/9 | 7 |
 
@@ -20,12 +20,10 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 - `AUD-001` (Critical) v2 Stages 3–7 never deployed or rehearsed; no staging; 24 migrations in one window: R5.1, R5.2, R5.3, R5.6
 - `AUD-005` (High) No account deletion in the mobile app: R3.2, R6.2
-- `AUD-007` (High) Minor edits to live listings skip `text_policy`: R3.4
 - `AUD-008` (High) Photo replacement on live listings never re-reviewed: R3.5
 
 **Ready to start** (every dependency done):
 
-- R3.4 The text policy runs on every live edit (in progress) (needs DEC-2)
 - R3.5 Replacing photos on a live listing goes through review (needs DEC-2)
 - R4.1 Outbox dead letters are visible and replayable
 - R4.2 Saved-search alerts: paged, bounded, and never unlocked
@@ -42,7 +40,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
-| 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██████░░░░` 60% | 3/5 | ⬜ |
+| 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `████████░░` 80% | 4/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
@@ -78,7 +76,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R3.1 | Account deletion: the SQL door, the service and the web flow | build | ✅ Done | R2.4 ✅ | DEC-1 | AUD-004 | 2026-12-14 | `9701442` `27b5bb3` |
 | R3.2 | Account deletion in the mobile app | build | ✅ Done | R3.1 ✅ |  | AUD-005 | 2026-12-14 | `8817d21` `e3491cd` |
 | R3.3 | Removing an account takes its listings down | build | ✅ Done | R3.1 ✅ | DEC-9 | AUD-029 | 2026-12-14 | `6f2c20d` `74247f1` |
-| R3.4 | The text policy runs on every live edit | build | 🟡 In progress | R1.3 ✅ | DEC-2 | AUD-007 | 2026-12-14 | `7b8d59e` |
+| R3.4 | The text policy runs on every live edit | build | ✅ Done | R1.3 ✅ | DEC-2 | AUD-007 | 2026-12-14 | `7b8d59e` `291f978` |
 | R3.5 | Replacing photos on a live listing goes through review | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-008 |  |  |
 | Gate | Stage 3 exit gate | | ⬜ Not passed | | | |  | |
 
