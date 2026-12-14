@@ -5,7 +5,7 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `█████████░░░░░░░░░░░░░░░░░░░░░` 11/37 (30%)
+**Phases:** `██████████░░░░░░░░░░░░░░░░░░░░` 12/37 (32%)
 
 **Findings closed:** `█████████░░░░░░░░░░░░░░░░░░░░░` 11/35 (31%).
 
@@ -25,7 +25,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R3.2 Account deletion in the mobile app
 - R3.3 Removing an account takes its listings down (needs DEC-9)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
 - R3.5 Replacing photos on a live listing goes through review (needs DEC-2)
@@ -44,7 +43,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
-| 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██░░░░░░░░` 20% | 1/5 | ⬜ |
+| 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `████░░░░░░` 40% | 2/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
 | 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
@@ -78,7 +77,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
 | R3.1 | Account deletion: the SQL door, the service and the web flow | build | ✅ Done | R2.4 ✅ | DEC-1 | AUD-004 | 2026-12-14 | `9701442` `27b5bb3` |
-| R3.2 | Account deletion in the mobile app | build | ⬜ Not started | R3.1 ✅ |  | AUD-005 |  |  |
+| R3.2 | Account deletion in the mobile app | build | ✅ Done | R3.1 ✅ |  | AUD-005 | 2026-12-14 | `8817d21` `e3491cd` |
 | R3.3 | Removing an account takes its listings down | build | ⬜ Not started | R3.1 ✅ | DEC-9 | AUD-029 |  |  |
 | R3.4 | The text policy runs on every live edit | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-007 |  |  |
 | R3.5 | Replacing photos on a live listing goes through review | build | ⬜ Not started | R1.3 ✅ | DEC-2 | AUD-008 |  |  |
@@ -111,7 +110,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
 | R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⬜ Not started (waits for R5.6) | R5.6 | DEC-6 | AUD-019 |  |  |
-| R6.2 | Mobile release candidate | build | ⬜ Not started (waits for R3.2, R5.6) | R3.2, R5.6 |  | AUD-005, AUD-021, AUD-032 |  |  |
+| R6.2 | Mobile release candidate | build | ⬜ Not started (waits for R5.6) | R3.2 ✅, R5.6 |  | AUD-005, AUD-021, AUD-032 |  |  |
 | R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started (waits for R6.2) | R6.2 |  | AUD-016 |  |  |
 | R6.5 | Launch content sign-off | ops | ⬜ Not started | none | DEC-6 | AUD-026, AUD-027 |  |  |
