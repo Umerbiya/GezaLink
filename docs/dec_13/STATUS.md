@@ -5,16 +5,16 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `████████░░░░░░░░░░░░░░░░░░░░░░` 10/37 (27%)
+**Phases:** `█████████░░░░░░░░░░░░░░░░░░░░░` 11/37 (30%)
 
-**Findings closed:** `█████████░░░░░░░░░░░░░░░░░░░░░` 10/35 (29%).
+**Findings closed:** `█████████░░░░░░░░░░░░░░░░░░░░░` 11/35 (31%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `██████░░░░` 5/8 | 3 |
 | Medium | `██░░░░░░░░` 3/16 | 13 |
-| Low | `█░░░░░░░░░` 1/9 | 8 |
+| Low | `██░░░░░░░░` 2/9 | 7 |
 
 **Open Critical and High findings:**
 
@@ -25,7 +25,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R2.6 Non-root containers and dependency automation (in progress)
 - R3.2 Account deletion in the mobile app
 - R3.3 Removing an account takes its listings down (needs DEC-9)
 - R3.4 The text policy runs on every live edit (needs DEC-2)
@@ -44,7 +43,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
 | 1 | [Secure the work, guard production, make CI trustworthy](implementation_plan/stage-1-secure-and-ci.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `████████░░` 83% | 5/6 | ⬜ |
+| 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██░░░░░░░░` 20% | 1/5 | ⬜ |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `░░░░░░░░░░` 0% | 0/6 | ⬜ |
@@ -71,7 +70,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R2.3 | Enforce upload sizes on the server | build | ✅ Done | R1.3 ✅ | DEC-10 | AUD-030 | 2026-12-13 | `a18d3ea` `0bf3223` |
 | R2.4 | Account status on every member write | build | ✅ Done | R1.3 ✅ |  | AUD-011, AUD-024 | 2026-12-13 | `e9094fd` `9658fd4` |
 | R2.5 | Verified email change, and a profile for every sign-up | build | ✅ Done | R2.4 ✅ | DEC-8 | AUD-006 | 2026-12-13 | `b8923df` `3472af3` |
-| R2.6 | Non-root containers and dependency automation | tooling | 🟡 In progress | R1.3 ✅ |  | AUD-033 | 2026-12-14 | `c19e17c` |
+| R2.6 | Non-root containers and dependency automation | tooling | ✅ Done | R1.3 ✅ |  | AUD-033 | 2026-12-14 | `c19e17c` `4ef5cef` |
 | Gate | Stage 2 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 3: Account lifecycle and trust & safety
