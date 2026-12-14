@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
+  Trash2,
   User,
 } from 'lucide-react-native';
 import { Alert, Linking, Pressable, ScrollView, View } from 'react-native';
@@ -232,6 +233,13 @@ export default function AccountScreen() {
     },
     { icon: Info, label: 'About Gezalink', onPress: () => router.push('/about') },
     { icon: LogOut, label: 'Sign out', danger: true, onPress: confirmSignOut },
+    {
+      icon: Trash2,
+      label: t('account.deleteAccount'),
+      hint: t('account.deleteAccountHint'),
+      danger: true,
+      onPress: () => router.push('/account-delete'),
+    },
   ];
 
   const firstName = getFirstName(user);

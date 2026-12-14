@@ -1,3 +1,4 @@
+import { accountDeleteAm, accountDeleteEn } from './account-delete-messages';
 import { chatAm, chatEn } from './chat-messages';
 import { contactAm, contactEn } from './contact-messages';
 import { listerAm, listerEn } from './lister-messages';
@@ -503,6 +504,7 @@ export const messages = {
     ...viewingEn,
     ...notificationEn,
     ...planEn,
+    ...accountDeleteEn,
   },
   am: {
     'tabs.explore': 'መነሻ',
@@ -988,6 +990,7 @@ export const messages = {
     ...viewingAm,
     ...notificationAm,
     ...planAm,
+    ...accountDeleteAm,
   },
 } as const;
 

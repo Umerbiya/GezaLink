@@ -2465,5 +2465,31 @@
     "emptyTitle": "Nothing listed here right now",
     "emptyBody": "New listings appear as owners and agencies post them. Try another type, or search all of {city}.",
     "searchAll": "Search all listings"
+  },
+  "accountDeletePage": {
+    "metaTitle": "Delete your account",
+    "metaDescription": "How to delete your Gezalink account in the app or on the website, what is removed and what is kept.",
+    "title": "Delete your Gezalink account",
+    "intro": "You can delete your account yourself, in the app or on this website. Deleting it is immediate and cannot be undone.",
+    "appTitle": "In the app",
+    "appStep1": "Open the Gezalink app and sign in.",
+    "appStep2": "Go to Account and tap Delete account.",
+    "appStep3": "Confirm it is you with your password, an SMS code or Google, then confirm the deletion.",
+    "webTitle": "On the website",
+    "webStep1": "Sign in to Gezalink.",
+    "webStep2": "Open Account, then Profile.",
+    "webStep3": "Choose Delete my account and confirm. You may be asked to confirm it is you again.",
+    "signIn": "Sign in to delete my account",
+    "removedTitle": "What is removed",
+    "removed1": "Your listings are archived and taken down, and their open offers and viewings are closed.",
+    "removed2": "Your plan ends now, with no refund. Orders still awaiting payment are cancelled.",
+    "removed3": "Your name, email, phone number and photo are removed, and you can no longer sign in.",
+    "removed4": "Your favorites, saved searches and notifications are deleted, and the messages you sent are cleared.",
+    "removed5": "Photos of an ID or licence you sent for review are deleted within 90 days.",
+    "keptTitle": "What is kept",
+    "kept1": "Invoices already issued are kept for tax records, with the billing details they were issued with.",
+    "helpTitle": "Cannot sign in?",
+    "helpBody": "If you have lost access to your account, contact support and tell us the phone number or email on it.",
+    "contact": "Contact support"
   }
 }

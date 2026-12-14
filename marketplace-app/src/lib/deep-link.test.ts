@@ -113,6 +113,14 @@ describe('resolveDeepLink', () => {
     expect(resolveDeepLink('/viewings/received')).toBe('/viewings');
   });
 
+  it('opens the Delete account screen from the portal\'s public address (R3.2)', () => {
+    expect(resolveDeepLink('/account/delete')).toBe('/account-delete');
+    expect(resolveDeepLink('/account/delete?from=store')).toBe('/account-delete?from=store');
+    expect(isKnownRoute('/account-delete')).toBe(true);
+    // One address, no extra segment: `/account/delete/now` is not the screen.
+    expect(resolveDeepLink('/account/delete/now')).toBeNull();
+  });
+
   it('passes a known route through untouched, query included', () => {
     expect(resolveDeepLink('/listing/7b2c')).toBe('/listing/7b2c');
     expect(resolveDeepLink('/viewings/7b2c?from=push')).toBe('/viewings/7b2c?from=push');

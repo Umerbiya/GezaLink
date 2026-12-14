@@ -65,6 +65,13 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
 
 const handleI18n = createMiddleware(routing);
 
+/**
+ * Pages under `/account` that a guest may open. The store listings need a public address that explains account deletion (Google Play asks
+ * for a web path, dec-13 R3.2); it only explains and links to sign-in, so it has nothing to protect. Every other `/account/*` path stays
+ * behind the cookie check below.
+ */
+const PUBLIC_ACCOUNT_PAGES: ReadonlySet<string> = new Set(['/account/delete']);
+
 
 // ---------------------------------------------------------------------------
 // Locale helpers
@@ -276,7 +283,8 @@ export async function middleware(request: NextRequest) {
   // Cheap cookie presence check only — role / is_owner is enforced at the page
   // level. No service-role lookup here so guest marketplace stays lookup-free.
   if (
-    rest === '/account' ||
+    !PUBLIC_ACCOUNT_PAGES.has(rest) &&
+    (rest === '/account' ||
     rest.startsWith('/account/') ||
     rest === '/dashboard' ||
     rest.startsWith('/dashboard/') ||
@@ -287,7 +295,7 @@ export async function middleware(request: NextRequest) {
     rest.startsWith('/appointments/') ||
     rest === '/viewings' ||
     rest.startsWith('/viewings/') ||
-    rest === '/notifications'
+    rest === '/notifications')
   ) {
     // Cookie presence only — deliberately NOT a verified read. These routes
     // re-check identity at the page/action layer (role and `is_owner` gating

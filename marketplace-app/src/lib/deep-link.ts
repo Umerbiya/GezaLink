@@ -34,6 +34,7 @@ const STATIC_ROUTES = new Set([
   '/plan',
   '/invoices',
   '/become-agency',
+  '/account-delete',
 ]);
 
 /**
@@ -88,6 +89,7 @@ export function isKnownRoute(path: string): boolean {
  * The server's spellings that are not the app's. Each returns the app route, or `undefined` when the path is not one of them.
  *
  *  - `/account/verification`: every verification notice (`VERIFICATION_DEEP_LINK`); the app's screen is `/verification`.
+ *  - `/account/delete`: the address the portal's public deletion page and the store listings give (R3.2); the app's screen is `/account-delete`.
  *  - `/owner`, `/owner/new`, `/owner/<id>`: the v1 spelling of My listings, still written by the boost notices and by old rows.
  *  - `/account/notifications`, `/dashboard/*`, `/listings/<id>`: the portal's spellings, which a link copied from the web can carry.
  */
@@ -95,6 +97,7 @@ function translate(segments: string[]): string | undefined {
   const [head, second, third] = segments;
   if (head === 'account' && second === 'verification' && segments.length === 2) return '/verification';
   if (head === 'account' && second === 'notifications' && segments.length === 2) return '/notification-settings';
+  if (head === 'account' && second === 'delete' && segments.length === 2) return '/account-delete';
   if (head === 'owner') {
     if (segments.length === 1) return '/my-listings';
     if (segments.length === 2 && !REMOVED_OWNER_SEGMENTS.has(second)) return second === 'new' ? '/my-listings/new' : `/my-listings/${second}`;
