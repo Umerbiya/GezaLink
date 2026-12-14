@@ -250,3 +250,9 @@ Also noticed: `README.md` in this directory still carries the pre-v2 totals (60 
 - **Finding: the outbox is the slow part of the window.** The S3.2 migration queues one `listing_media.analyze` job per photo of a live listing, and the scheduler drains 50 jobs per 5 minutes. The runbook drains by hand at `limit` 500. On staging the production photos are not in the bucket, so those jobs park after 5 attempts: the measured drain time is the queue's, not the image work's (B.6 is the optional way to measure the real thing).
 - **Question left open for the owner** (runbook B.10): Q1 exact listing pins kept; Q2 how Prisma reaches production's Postgres (no published port); Q3 copy public photos to staging; Q4 window length and maintenance page.
 - **Files outside the Target list**: `docs/dec_13/rehearsal/` (the log directory the phase names, with a README and the expected guard graph), and this file.
+
+### R5.1 (continued): Cloudflare, applied through the Cloudflare MCP on 2026-12-14 (owner asked me to apply it)
+
+- Zone `gezalink.et`: A `staging.gezalink.et` and A `api.staging.gezalink.et` to 161.97.86.152, **DNS-only** (not proxied: Cloudflare's free certificate does not cover a two-level name, and Traefik issues its own). No existing record was changed.
+- R2: buckets `gezalink-staging-media` and `gezalink-staging-docs` (WEUR), CORS allowing GET, PUT and HEAD from `https://staging.gezalink.et`; custom domain **`cdn-staging.gezalink.et`** on the media bucket (one level, not `cdn.staging…`, for the same certificate reason). The docs bucket has no public domain.
+- **Not done:** the R2 API token (scoped to those two buckets; created by the owner in the dashboard so the secret never passes through a chat), the Upstash database, and every server step.

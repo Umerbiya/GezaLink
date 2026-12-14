@@ -46,7 +46,7 @@ Tick each one; paste nothing secret.
 - [ ] SSH access to `161.97.86.152`, and room: `free -h` (about 3 GB free for staging plus the build) and `df -h` (about 15 GB free).
 - [ ] DNS A records `staging.gezalink.et` and `api.staging.gezalink.et` to `161.97.86.152`. (The existing Traefik gets the certificates on its own.) The cookie domain is `.staging.gezalink.et`, never `.gezalink.et`.
 - [ ] `ss -ltn | grep -E ':(55434|18025)\b'` prints nothing (the two loopback ports the override publishes are free).
-- [ ] R2: a **new** bucket pair `gezalink-staging-media` (public, with its own custom domain, assumed `cdn.staging.gezalink.et`) and `gezalink-staging-docs` (private), and an R2 API token scoped to those two buckets only. (A third, `gezalink-staging-backups`, for R5.5.)
+- [ ] R2: a **new** bucket pair `gezalink-staging-media` (public, with its own custom domain, assumed `cdn-staging.gezalink.et`) and `gezalink-staging-docs` (private), and an R2 API token scoped to those two buckets only. (A third, `gezalink-staging-backups`, for R5.5.)
 - [ ] R2 CORS on the staging media and docs buckets allows `PUT` from `https://staging.gezalink.et` (photos and receipts upload straight from the browser).
 - [ ] Upstash: a **new** free database (REST URL and token). Without it, suspending or removing a user fails in production mode, and R5.3 does that.
 - [ ] The release-candidate commit: the head after Stages 1 to 4 are merged, **and containing R5.1's files**. Record it: `RC = ________`.
@@ -87,7 +87,7 @@ Each file is copied from its `*.env.example` and edited on the staging host. The
 STAGING_DOMAIN=staging.gezalink.et
 NEXT_PUBLIC_SITE_URL=https://staging.gezalink.et
 NEXT_PUBLIC_API_BASE_URL=https://api.staging.gezalink.et
-NEXT_PUBLIC_MEDIA_CDN_BASE=https://cdn.staging.gezalink.et
+NEXT_PUBLIC_MEDIA_CDN_BASE=https://cdn-staging.gezalink.et
 STORAGE_PRESIGN_ORIGIN=https://<account_id>.r2.cloudflarestorage.com
 ```
 
