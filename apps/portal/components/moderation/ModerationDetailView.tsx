@@ -319,6 +319,9 @@ export function ModerationDetailView({ detail, backTab }: { detail: ModerationDe
             </Card>
           ) : null}
 
+          {/* Photos: what a pending revision changes (R3.5) */}
+          {detail.photo_diff ? <PhotoDiffCard diff={detail.photo_diff} /> : null}
+
           {/* Photos */}
           <Card className="border-border bg-card shadow-none">
             <CardHeader className="pb-3">
@@ -342,6 +345,7 @@ export function ModerationDetailView({ detail, backTab }: { detail: ModerationDe
                       />
                       <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                         {m.is_primary ? <span className="text-foreground">Cover</span> : null}
+                        {m.waiting ? <span className="text-indigo-600 dark:text-indigo-400">Waiting for review</span> : null}
                         {m.width && m.height ? <span>{m.width} × {m.height}</span> : null}
                         {!m.analyzed ? <span className="text-amber-600 dark:text-amber-400">Not analysed</span> : null}
                         {m.is_blank ? <span className="text-red-600 dark:text-red-400">Blank</span> : null}
@@ -583,6 +587,51 @@ export function ModerationDetailView({ detail, backTab }: { detail: ModerationDe
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** The photos a pending revision changes: what seekers see now beside what they will see once it is applied. */
+function PhotoDiffCard({ diff }: { diff: NonNullable<ModerationDetail['photo_diff']> }) {
+  const added = new Set(diff.added);
+  const removed = new Set(diff.removed);
+  const column = (title: string, items: ModerationDetail['media'], tag: (m: ModerationDetail['media'][number]) => string | null) => (
+    <div data-testid={`photo-diff-${title.toLowerCase().replace(/\s+/g, '-')}`}>
+      <p className="mb-2 text-xs font-medium text-muted-foreground">{title} ({items.length})</p>
+      <div className="grid grid-cols-2 gap-2">
+        {items.map((m) => {
+          const label = tag(m);
+          return (
+            <figure key={m.id}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={media(m.storage_url)}
+                alt=""
+                className={cn('aspect-[4/3] w-full rounded-md object-cover ring-1', label ? 'ring-2 ring-indigo-500' : 'ring-border')}
+              />
+              <figcaption className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                {m.is_primary ? <span className="text-foreground">Cover</span> : null}
+                {label ? <span className="text-indigo-600 dark:text-indigo-400">{label}</span> : null}
+                {!m.analyzed ? <span className="text-amber-600 dark:text-amber-400">Not analysed</span> : null}
+                {m.is_blank ? <span className="text-red-600 dark:text-red-400">Blank</span> : null}
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </div>
+  );
+  return (
+    <Card className="border-indigo-500/30 bg-card shadow-none">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-medium text-muted-foreground">
+          Photos in this edit: {diff.added.length} new, {diff.removed.length} taken down
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-2">
+        {column('Seekers see now', diff.live, (m) => (removed.has(m.id) ? 'Taken down on apply' : null))}
+        {column('After apply', diff.after, (m) => (added.has(m.id) ? 'New' : null))}
+      </CardContent>
+    </Card>
   );
 }
 

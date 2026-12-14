@@ -370,6 +370,10 @@ model Listing {
   // Written only by `_move_listing` and `_stamp_listing_review`.
   reviewed_hash String?
 
+  // R3.5: the photo ids a moderator saw when the listing went live or a revision was applied (stamped by triggers, never by
+  // application code). "More than half of the photos replaced" is measured against this set (DEC-2); empty = never approved.
+  approved_media_ids String[] @default(dbgenerated("ARRAY[]::uuid[]")) @db.Uuid
+
   // The `expires_at` the T-7d / T-1d reminder was last sent for (S4.4, `_remind_listing_expiry`): a renewal is a new date, so it is
   // reminded again, and a second run of the cron on the same day is not.
   expiry_reminded_7d_for DateTime? @db.Timestamptz(6)
@@ -635,6 +639,11 @@ model ListingMedia {
   is_blank    Boolean?
   analyzed_at DateTime? @db.Timestamptz(6)
 
+  // R3.5: a photo added to a live listing past the material threshold waits for the pending revision it names, and no public
+  // read lists it. Released or deleted by the revision's status (trigger `trg_listing_revision_media`); the lister cannot update it.
+  pending_revision_id String?          @db.Uuid
+  pending_revision    ListingRevision? @relation("RevisionMedia", fields: [pending_revision_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_listing_media_pending_revision")
+
   @@index([listing_id])
   @@index([listing_id, sort_order])
   @@map("listing_media")
@@ -849,6 +858,7 @@ model ListingRevision {
   created_at   DateTime                 @default(now()) @db.Timestamptz(6)
   updated_at   DateTime                 @default(now()) @updatedAt @db.Timestamptz(6)
   checks       ListingModerationCheck[]
+  media        ListingMedia[]           @relation("RevisionMedia")
 
   @@index([status, created_at])
   @@map("listing_revisions")

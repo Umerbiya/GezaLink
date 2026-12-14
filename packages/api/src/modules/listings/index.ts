@@ -100,5 +100,6 @@ export type {
   ModerationQueueRow,
   ModerationReport,
   ModerationTab,
+  PhotoDiff,
   PhotoMatch,
 } from './moderation';

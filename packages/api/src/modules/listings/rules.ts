@@ -40,6 +40,16 @@ export const MATERIAL_PHOTO_REPLACEMENT = 0.5;
 /** A map pin that moves further than this many degrees (about 550 m) is a different location. */
 export const MATERIAL_PIN_MOVE_DEGREES = 0.005;
 
+/**
+ * Share of the approved photo set that the photos added since approval make up (R3.5, DEC-2): `added` is the number of photos
+ * that are not in the approved set, `approved` the size of that set. Photos taken out do not count (taking one down never shows
+ * a seeker anything unreviewed), and a reorder or a new cover is no replacement. A listing with no approved photo has nothing
+ * to replace, so 0.
+ */
+export function photosReplacedRatio(approved: number, added: number): number {
+  return approved > 0 && added > 0 ? added / approved : 0;
+}
+
 export type MaterialReason = 'price_change' | 'purpose' | 'property_type' | 'location' | 'photos';
 
 /** The listing columns an edit can carry. */

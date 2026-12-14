@@ -6,10 +6,15 @@
  * mint the object key server-side; this file only records and arranges the rows, and refuses a key that is not under the
  * listing's own `listings/<id>/` prefix, so a lister cannot attach another listing's object.
  *
- * Open (S3.2 / S3.5): "more than half of the photos replaced is a material edit" (spec §1) is implemented in
- * `assessMaterialChange` (`photosReplacedRatio`) but not fed from here yet: a photo added to or removed from a live listing
- * applies at once. The wizard's photo step (S3.5) is where replacement is first expressible, and S3.2's duplicate-photo check
- * is what catches a swapped gallery in the meantime.
+ * Replacing photos on a live listing (R3.5, AUD-008, DEC-2). A listing's approved photo set is stamped when it goes live and when a
+ * revision is applied (`listings.approved_media_ids`). A photo added to an `active` or `under_offer` listing counts against it:
+ * `photosReplacedRatio` (photos that are not in the approved set, over the size of that set) goes to `assessMaterialChange`, and
+ * once it is above `MATERIAL_PHOTO_REPLACEMENT` (more than half) the photo is written HIDDEN (`pending_revision_id`) and attached
+ * to the listing's pending revision (a new one, or the one that is open). Seekers keep seeing the approved photos; the moderator
+ * applies the revision (the new photos go live) or rejects it (they are deleted), both by the revision's status
+ * (`trg_listing_revision_media`). While a revision holds photos, taking an approved photo down or choosing a hidden one as the
+ * cover is recorded in the revision (`changes.media`) and happens at apply, so the old gallery stays whole until then. A smaller
+ * change applies at once, as before; its analysis job is queued by the trigger on `listing_media`.
  */
 
 import { DomainError } from '../../core/errors';
@@ -17,8 +22,10 @@ import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { deleteStorageObjects, storageObjectSize } from '../../storage';
 import { checkUploadedObjects } from '../../storage/upload-size';
-import { findListing, mediaById, mediaOf, type ListingRecord, type MediaRecord } from './queries';
-import { EDITABLE_STATUSES, MAX_PHOTOS, type ListingStatus } from './rules';
+import { runChecks } from './checks';
+import { findListing, findPendingRevision, mediaById, mediaOf, type ListingRecord, type MediaRecord, type RevisionRecord } from './queries';
+import { liveContentOf, mediaPlanOf, proposeRevision, revisionHoldsMedia, withdrawRevisionRow, type RevisionMediaPlan } from './revisions';
+import { assessMaterialChange, EDITABLE_STATUSES, MAX_PHOTOS, photosReplacedRatio, type ListingStatus, type MaterialReason } from './rules';
 
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 /** The cap of one listing photo (DEC-10). Enforced on the stored object by `addMedia`, and by the analyze job before it downloads. */
@@ -53,13 +60,80 @@ async function loadEditable(tx: Tx, actor: Actor, listingId: string): Promise<Li
   return listing;
 }
 
+/**
+ * The gallery as the lister sees it: the waiting photos are in it, the approved photos they took down while a revision waits are
+ * not, and a cover chosen among the waiting photos is the cover.
+ */
+function listerView(rows: MediaRecord[], revision: RevisionRecord | null): MediaItem[] {
+  const plan = mediaPlanOf(revision);
+  const gone = new Set(plan.remove ?? []);
+  const items = rows
+    .filter((m) => !gone.has(m.id))
+    .map((m) => (plan.primary && m.media_type === 'image' ? { ...toItem(m), is_primary: m.id === plan.primary } : toItem(m)));
+  return items.sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order);
+}
+
+async function galleryOf(tx: Tx, listingId: string): Promise<MediaItem[]> {
+  return listerView(await mediaOf(tx, listingId), await findPendingRevision(tx, listingId));
+}
+
 /** Media of a listing the caller can see: photos first by cover and order, the video last. */
 export async function listMedia(tx: Tx, actor: Actor, input: { listing_id: string }): Promise<MediaItem[]> {
   // permissions: n/a — owner-scoped read: row security returns the media only of a listing the caller may see.
   void actor;
   const listing = await findListing(tx, input.listing_id);
   if (!listing) throw new DomainError('not_found');
-  return (await mediaOf(tx, input.listing_id)).map(toItem);
+  return galleryOf(tx, input.listing_id);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Replacement of the approved photos on a live listing (R3.5)
+// ---------------------------------------------------------------------------------------------
+
+const isLiveListing = (l: ListingRecord): boolean => l.status === 'active' || l.status === 'under_offer';
+
+/** The photos of the approved set that are still there, and the ones added since (hidden or not). */
+function splitApproved(listing: ListingRecord, images: MediaRecord[]): { approved: MediaRecord[]; added: MediaRecord[] } {
+  const stamped = new Set(listing.approved_media_ids);
+  return { approved: images.filter((m) => stamped.has(m.id)), added: images.filter((m) => !stamped.has(m.id)) };
+}
+
+/** `assessMaterialChange` with the photo ratio of this edit: the reasons it gives (only `photos` can come from an empty edit). */
+function materialReasons(listing: ListingRecord, addedAfter: number): MaterialReason[] {
+  const ratio = photosReplacedRatio(listing.approved_media_ids.length, addedAfter);
+  return assessMaterialChange(liveContentOf(listing), {}, { photosReplacedRatio: ratio }).reasons;
+}
+
+const withPhotos = (reasons: string[]): string[] => (reasons.includes('photos') ? reasons : [...reasons, 'photos']);
+
+/**
+ * Rewrites the pending revision with a new photo plan (a revision is replaced by the next one, never edited), or opens one that
+ * carries only photos. Returns the id the waiting photos should name.
+ */
+async function writeMediaRevision(
+  tx: Tx,
+  listing: ListingRecord,
+  existing: RevisionRecord | null,
+  plan: RevisionMediaPlan,
+): Promise<string> {
+  const changes = { listing: (existing?.changes as { listing?: Record<string, unknown> } | null)?.listing ?? {}, media: plan };
+  return proposeRevision(tx, listing, changes, withPhotos(existing?.reasons ?? []), existing);
+}
+
+/**
+ * After a photo that waited was deleted: a revision that holds no photo any more and was only about photos goes away, and one
+ * that has other reasons stops naming `photos`.
+ */
+async function settleMediaRevision(tx: Tx, listing: ListingRecord): Promise<void> {
+  const rev = await findPendingRevision(tx, listing.id);
+  if (!rev || !rev.reasons.includes('photos') || (await revisionHoldsMedia(tx, rev))) return;
+  const others = rev.reasons.filter((r) => r !== 'photos');
+  if (others.length === 0) {
+    await withdrawRevisionRow(tx, rev.id, 'superseded');
+    return;
+  }
+  const changes = { listing: (rev.changes as { listing?: Record<string, unknown> }).listing ?? {} };
+  await proposeRevision(tx, listing, changes, others, rev);
 }
 
 /** The storage calls `addMedia` makes, injectable so a unit test can use a fake bucket. */
@@ -100,7 +174,23 @@ export async function addMedia(
   if (stored === 'file_too_large') throw new DomainError('file_too_large');
   if (stored === 'missing') throw new DomainError('invalid_media_key');
 
-  const makePrimary = input.is_primary === true || existing.length === 0;
+  // A live listing's photo counts against its approved set; past the threshold it waits for a moderator (R3.5).
+  let hold: RevisionRecord | null = null;
+  let opened = false;
+  if (isLiveListing(listing)) {
+    const pending = await findPendingRevision(tx, listing.id);
+    const { added } = splitApproved(listing, existing);
+    const material = materialReasons(listing, added.length + 1).includes('photos');
+    if (material || (await revisionHoldsMedia(tx, pending))) {
+      const plan = mediaPlanOf(pending);
+      const id = pending && pending.reasons.includes('photos') ? pending.id : await writeMediaRevision(tx, listing, pending, plan);
+      opened = !pending || !pending.reasons.includes('photos');
+      hold = (await tx.listingRevision.findFirst({ where: { id } }))!;
+    }
+  }
+
+  // A waiting photo never takes the cover from a live one: the lister's choice is recorded in the revision and applies with it.
+  const makePrimary = hold === null && (input.is_primary === true || existing.length === 0);
   if (makePrimary) await tx.listingMedia.updateMany({ where: { listing_id: listing.id }, data: { is_primary: false } });
   const row = await tx.listingMedia.create({
     data: {
@@ -116,34 +206,68 @@ export async function addMedia(
       provider: 'r2',
       status: 'ready',
       size_bytes: size,
+      pending_revision_id: hold?.id ?? null,
     },
   });
+  if (hold && input.is_primary === true) {
+    await writeMediaRevision(tx, listing, hold, { ...mediaPlanOf(hold), primary: row.id }); // the waiting photos move with it
+  }
+  // The six checks read the listing as it will be once the revision is applied, so run them with the first waiting photo in.
+  if (hold && opened) {
+    const fresh = await findListing(tx, listing.id);
+    const rev = await findPendingRevision(tx, listing.id);
+    if (fresh && rev) await runChecks(tx, fresh, { trigger: 'material_edit', revision: rev, record: true });
+  }
   return toItem(row);
 }
 
-/** Deletes one media row. If the cover goes, the next photo becomes the cover so a listing always has one. */
+/**
+ * Deletes one media row. If the cover goes, the next released photo becomes the cover so a listing always has one. While a
+ * revision holds photos, taking down a photo of the approved set is recorded in it and carried out when it is applied (the
+ * approved gallery stays whole for seekers until then); a photo that was waiting, or was never approved, is deleted at once.
+ */
 export async function deleteMedia(tx: Tx, actor: Actor, input: { listing_id: string; media_id: string }): Promise<{ id: string }> {
   const listing = await loadEditable(tx, actor, input.listing_id);
   const media = await mediaById(tx, input.media_id);
   if (!media || media.listing_id !== listing.id) throw new DomainError('media_not_found');
 
+  const pending = await findPendingRevision(tx, listing.id);
+  const waiting = media.pending_revision_id !== null;
+  if (pending && !waiting && media.media_type === 'image' && listing.approved_media_ids.includes(media.id) && (await revisionHoldsMedia(tx, pending))) {
+    const plan = mediaPlanOf(pending);
+    await writeMediaRevision(tx, listing, pending, { ...plan, remove: [...new Set([...(plan.remove ?? []), media.id])] });
+    return { id: media.id };
+  }
+
   await tx.listingMedia.deleteMany({ where: { id: media.id } });
   if (media.is_primary && media.media_type === 'image') {
-    const next = (await mediaOf(tx, listing.id, 'image'))[0];
+    const next = (await mediaOf(tx, listing.id, 'image')).find((m) => m.pending_revision_id === null);
     if (next) await tx.listingMedia.updateMany({ where: { id: next.id }, data: { is_primary: true } });
+  }
+  if (pending && waiting) {
+    const plan = mediaPlanOf(pending);
+    if (plan.primary === media.id) await writeMediaRevision(tx, listing, pending, { ...plan, primary: null });
+    await settleMediaRevision(tx, listing);
   }
   return { id: media.id };
 }
 
-/** Makes one photo the cover. */
+/** Makes one photo the cover. A photo that waits for review becomes the cover when its revision is applied. */
 export async function setPrimaryMedia(tx: Tx, actor: Actor, input: { listing_id: string; media_id: string }): Promise<MediaItem[]> {
   const listing = await loadEditable(tx, actor, input.listing_id);
   const media = await mediaById(tx, input.media_id);
   if (!media || media.listing_id !== listing.id || media.media_type !== 'image') throw new DomainError('media_not_found');
 
+  const pending = await findPendingRevision(tx, listing.id);
+  if (media.pending_revision_id !== null) {
+    if (!pending) throw new DomainError('media_not_found');
+    await writeMediaRevision(tx, listing, pending, { ...mediaPlanOf(pending), primary: media.id });
+    return galleryOf(tx, listing.id);
+  }
+  if (pending && mediaPlanOf(pending).primary) await writeMediaRevision(tx, listing, pending, { ...mediaPlanOf(pending), primary: null });
   await tx.listingMedia.updateMany({ where: { listing_id: listing.id }, data: { is_primary: false } });
   await tx.listingMedia.updateMany({ where: { id: media.id }, data: { is_primary: true } });
-  return (await mediaOf(tx, listing.id)).map(toItem);
+  return galleryOf(tx, listing.id);
 }
 
 /** Sets the display order of the photos: `ids` in order, 0-based. An id that is not a photo of this listing is refused. */
@@ -156,7 +280,7 @@ export async function setMediaOrder(tx: Tx, actor: Actor, input: { listing_id: s
   for (const [index, id] of input.ids.entries()) {
     await tx.listingMedia.updateMany({ where: { id, listing_id: listing.id }, data: { sort_order: index } });
   }
-  return (await mediaOf(tx, listing.id)).map(toItem);
+  return galleryOf(tx, listing.id);
 }
 
 /**

@@ -22,7 +22,7 @@ import {
 } from './queries';
 import { changedWording, checkLiveWording, requestLiveEditSpotCheck, runChecks } from './checks';
 import { loadTextPolicy } from './checks/facts';
-import { withdrawRevisionRow, proposeRevision } from './revisions';
+import { withdrawRevisionRow, proposeRevision, revisionHoldsMedia } from './revisions';
 import { assessMaterialChange, EDITABLE_STATUSES, MAX_TITLE_CHARS, MIN_TITLE_CHARS, type ListingContent, type ListingStatus } from './rules';
 import { toDetail, toMyListing, type ListingDetail, type MyListing } from './shape';
 
@@ -315,9 +315,12 @@ async function splitMaterial(
     delete (immediate as Record<string, unknown>).lng;
   }
 
-  const reasons = assessMaterialChange(live, proposed as ListingContent).reasons;
+  const reasons: string[] = assessMaterialChange(live, proposed as ListingContent).reasons;
+  // photos that wait on the revision (R3.5) keep it open, and keep it named for them, whatever happens to the wording
+  const holdsPhotos = await revisionHoldsMedia(tx, pending);
+  if (holdsPhotos) reasons.push('photos');
   let revised = false;
-  if (Object.keys(proposed).length === 0 || reasons.length === 0) {
+  if ((Object.keys(proposed).length === 0 && !holdsPhotos) || reasons.length === 0) {
     if (pending) await withdrawRevisionRow(tx, pending.id, 'superseded');
   } else {
     await proposeRevision(tx, rec, { listing: proposed }, reasons, pending);

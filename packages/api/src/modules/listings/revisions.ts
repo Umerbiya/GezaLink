@@ -15,9 +15,26 @@ import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { findListing, findRevision, type ListingRecord, type RevisionRecord } from './queries';
-import { REJECTION_REASONS, type ListingStatus } from './rules';
+import { REJECTION_REASONS, type ListingContent, type ListingStatus } from './rules';
 
 type RevisionStatus = 'applied' | 'rejected' | 'withdrawn';
+
+/**
+ * What a revision carries about photos (R3.5). The new photos themselves are `listing_media` rows that name the revision
+ * (`pending_revision_id`, hidden from every public read); this is the rest: the approved photos the lister took down while it
+ * waits (they stay public until it is applied) and the cover they chose among the waiting ones.
+ */
+export interface RevisionMediaPlan {
+  remove?: string[];
+  primary?: string | null;
+}
+
+export function mediaPlanOf(rev: Pick<RevisionRecord, 'changes'> | null): RevisionMediaPlan {
+  const media = (rev?.changes as { media?: RevisionMediaPlan } | null | undefined)?.media;
+  return { remove: media?.remove ?? [], primary: media?.primary ?? null };
+}
+
+const planIsEmpty = (plan: RevisionMediaPlan): boolean => (plan.remove?.length ?? 0) === 0 && !plan.primary;
 
 async function moveRevision(
   tx: Tx,
@@ -44,16 +61,43 @@ export async function withdrawRevisionRow(tx: Tx, id: string, reasonCode: string
 export async function proposeRevision(
   tx: Tx,
   listing: ListingRecord,
-  changes: { listing: Record<string, unknown> },
+  changes: { listing: Record<string, unknown>; media?: RevisionMediaPlan },
   reasons: string[],
   existing: RevisionRecord | null,
 ): Promise<string> {
+  // The photo plan travels with the revision: a merge that only touches the wording keeps the plan, and the waiting photos move.
+  const plan = changes.media ?? mediaPlanOf(existing);
+  const stored = planIsEmpty(plan) ? { listing: changes.listing } : { listing: changes.listing, media: plan };
   if (existing) await withdrawRevisionRow(tx, existing.id, 'superseded');
   const rows = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO public.listing_revisions (listing_id, requested_by, changes, reasons)
-    VALUES (${listing.id}::uuid, ${listing.owner_id}::uuid, ${JSON.stringify(changes)}::jsonb, ${reasons}::text[])
+    VALUES (${listing.id}::uuid, ${listing.owner_id}::uuid, ${JSON.stringify(stored)}::jsonb, ${reasons}::text[])
     RETURNING id`;
-  return rows[0]!.id;
+  const id = rows[0]!.id;
+  if (existing) await tx.$queryRaw`SELECT public._revision_media_carry(${existing.id}::uuid, ${id}::uuid)`;
+  return id;
+}
+
+/** True when photos wait on the revision (new ones, or a removal or cover it recorded). */
+export async function revisionHoldsMedia(tx: Tx, rev: RevisionRecord | null): Promise<boolean> {
+  if (!rev) return false;
+  if (!planIsEmpty(mediaPlanOf(rev))) return true;
+  return (await tx.listingMedia.count({ where: { pending_revision_id: rev.id } })) > 0;
+}
+
+/** The content columns `assessMaterialChange` compares an edit against: the listing as it reads now. */
+export function liveContentOf(rec: ListingRecord): Required<Pick<ListingContent, 'price' | 'property_type' | 'purpose' | 'sub_city_id'>> & ListingContent {
+  return {
+    title: rec.title,
+    description: rec.description,
+    price: rec.price.toString(),
+    property_type: rec.property_type,
+    purpose: rec.purpose,
+    sub_city_id: rec.sub_city_id,
+    neighborhood: rec.neighborhood,
+    lat: rec.lat === null ? null : rec.lat.toString(),
+    lng: rec.lng === null ? null : rec.lng.toString(),
+  };
 }
 
 /** The lister takes their pending edit back. */
@@ -70,7 +114,8 @@ export async function withdrawRevision(tx: Tx, actor: Actor, input: { id: string
 /**
  * A moderator applies the pending edit: the waiting fields are written to the listing, the new content becomes the reviewed
  * content (a later renewal skips re-review when nothing else changes), and the revision is `applied`. A price change in it is
- * recorded in `listing_price_history` by the trigger.
+ * recorded in `listing_price_history` by the trigger. Its waiting photos go live in the same statement (`trg_listing_revision_media`:
+ * the new ones are released, the ones the lister took down are deleted, and what is now live is the approved photo set).
  *
  * SEAM (S3.3): the lister is notified.
  */
@@ -82,13 +127,17 @@ export async function approveRevision(tx: Tx, actor: Actor, input: { id: string 
   const changes = (rev.changes as { listing?: Record<string, unknown> }).listing ?? {};
   const data: Record<string, unknown> = { ...changes };
   for (const key of ['price', 'lat', 'lng']) if (data[key] !== undefined && data[key] !== null) data[key] = String(data[key]);
-  await tx.listing.update({ where: { id: listing.id }, data: data as Prisma.ListingUncheckedUpdateInput });
+  // a revision that only carries photos has no listing fields to write
+  if (Object.keys(data).length > 0) await tx.listing.update({ where: { id: listing.id }, data: data as Prisma.ListingUncheckedUpdateInput });
   await tx.$executeRaw`SELECT public._stamp_listing_review(${listing.id}::uuid)`;
   if (!(await moveRevision(tx, rev.id, 'applied', null, null))) throw new DomainError('revision_not_pending');
   return { id: rev.id };
 }
 
-/** A moderator refuses the pending edit. The listing keeps its approved content. SEAM (S3.3): the lister is notified. */
+/**
+ * A moderator refuses the pending edit. The listing keeps its approved content and photos; the hidden photos of the revision are
+ * deleted by the same trigger. SEAM (S3.3): the lister is notified.
+ */
 export async function rejectRevision(
   tx: Tx,
   actor: Actor,

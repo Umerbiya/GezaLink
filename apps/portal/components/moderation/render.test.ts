@@ -94,8 +94,8 @@ const detail = (over: Partial<ModerationDetail> = {}, status = 'pending_review')
   } as ModerationDetail['listing'],
   sub_city_name: 'Bole', city_name: 'Addis Ababa', review_queued_at: new Date(now - 3_600_000).toISOString(), decision: null,
   media: [
-    { id: 'm1', storage_url: 'listings/l1/a.webp', is_primary: true, sort_order: 0, width: 1600, height: 1200, is_blank: false, analyzed: true },
-    { id: 'm2', storage_url: 'listings/l1/b.webp', is_primary: false, sort_order: 1, width: 640, height: 480, is_blank: false, analyzed: false },
+    { id: 'm1', storage_url: 'listings/l1/a.webp', is_primary: true, sort_order: 0, width: 1600, height: 1200, is_blank: false, analyzed: true, waiting: false, taken_down: false },
+    { id: 'm2', storage_url: 'listings/l1/b.webp', is_primary: false, sort_order: 1, width: 640, height: 480, is_blank: false, analyzed: false, waiting: false, taken_down: false },
   ],
   checks: {
     run_id: 'r', trigger: 'submit', created_at: new Date(now).toISOString(), summary: { pass: 4, warn: 2, fail: 0 },
@@ -119,7 +119,7 @@ const detail = (over: Partial<ModerationDetail> = {}, status = 'pending_review')
   },
   decisions: [{ id: 'd1', action: 'listing_rejected', actor_id: 'a', actor_name: 'Mulu Moderator', note: 'poor_photos', created_at: new Date(now).toISOString() }],
   reports: [{ id: 'r1', reasons: ['suspected_fraud'], note: 'Asks for a deposit', status: 'pending', reporter_name: null, review_note: null, created_at: new Date(now).toISOString() }],
-  pending_revision: null, spot_check: null, price_history: [], metadata: null, ...over,
+  photo_diff: null, pending_revision: null, spot_check: null, price_history: [], metadata: null, ...over,
 });
 const view = (d: ModerationDetail) => html(createElement(ModerationDetailView, { detail: d, backTab: 'pending' }));
 
@@ -165,6 +165,38 @@ describe('ModerationDetailView', () => {
     expect(out).toContain('Suspended');
     expect(out).not.toContain('Suspend user');
     expect(view(detail({ lister: null }))).toContain('could not be loaded');
+  });
+
+  it('a revision that replaces photos shows what seekers see now beside what they will see after apply (R3.5)', () => {
+    const photo = (id: string, key: string, over: Partial<ModerationDetail['media'][number]> = {}): ModerationDetail['media'][number] => ({
+      id, storage_url: `listings/l1/${key}.webp`, is_primary: false, sort_order: 0, width: 1600, height: 1200, is_blank: false, analyzed: true,
+      waiting: false, taken_down: false, ...over,
+    });
+    const oldA = photo('o1', 'old-a', { is_primary: true, taken_down: true });
+    const oldB = photo('o2', 'old-b', { taken_down: true });
+    const oldC = photo('o3', 'old-c');
+    const newA = photo('n1', 'new-a', { waiting: true, analyzed: false });
+    const newB = photo('n2', 'new-b', { waiting: true });
+    const out = view(detail({
+      media: [oldA, oldB, oldC, newA, newB],
+      photo_diff: { live: [oldA, oldB, oldC], after: [oldC, newA, newB], added: ['n1', 'n2'], removed: ['o1', 'o2'] },
+      pending_revision: { id: 'rv', reasons: ['photos'], changes: {}, created_at: new Date(now).toISOString() },
+    }, 'active'));
+    expect(out).toContain('Photos in this edit: 2 new, 2 taken down');
+    // the left column is the old gallery (3, two of them marked for removal), the right column the new one (3, two of them new)
+    const left = out.split('data-testid="photo-diff-seekers-see-now"')[1]!.split('data-testid="photo-diff-after-apply"')[0]!;
+    const right = out.split('data-testid="photo-diff-after-apply"')[1]!.split('Photos (5)')[0]!; // up to the plain gallery card below
+    expect(left).toContain('Seekers see now (3)');
+    expect(left).toContain('listings/l1/old-a.webp');
+    expect(left).not.toContain('new-a.webp');
+    expect(left.match(/Taken down on apply/g)).toHaveLength(2);
+    expect(right).toContain('After apply (3)');
+    expect(right).toContain('new-a.webp');
+    expect(right).not.toContain('old-a.webp');
+    expect(right.match(/>New</g)).toHaveLength(2);
+    expect(out).toContain('Waiting for review');
+    // a revision with no photo change has no diff card
+    expect(view(detail())).not.toContain('Photos in this edit');
   });
 
   it('a listing with no photos, no check run and no matches still renders', () => {

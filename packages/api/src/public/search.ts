@@ -111,7 +111,7 @@ export const SEARCH_SELECT = {
   status: true,
   sub_city: { select: { id: true, name: true, city: { select: { name: true } } } },
   media: {
-    where: { media_type: 'image' as const }, // images only — never a video row
+    where: { media_type: 'image' as const, pending_revision_id: null }, // images only — never a video row, never a photo awaiting review (R3.5)
     select: { watermarked_url: true },
     orderBy: { created_at: 'asc' as const },
     take: 6, // cover + up to 5 more for the card carousel (L3)
@@ -162,7 +162,7 @@ export async function loadMediaCounts(ids: readonly string[], db: Pick<SearchDb,
   const out = new Map<string, number>();
   if (ids.length === 0) return out;
   const rows = await db.$queryRaw<{ id: string; n: number }[]>`
-    SELECT listing_id::text AS id, count(*)::integer AS n FROM public.listing_media WHERE listing_id = ANY(${ids as string[]}::uuid[]) GROUP BY listing_id`;
+    SELECT listing_id::text AS id, count(*)::integer AS n FROM public.listing_media WHERE listing_id = ANY(${ids as string[]}::uuid[]) AND pending_revision_id IS NULL GROUP BY listing_id`;
   for (const r of rows) out.set(r.id, Number(r.n));
   return out;
 }

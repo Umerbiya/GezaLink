@@ -19,6 +19,7 @@ import type { Tx } from '../../core/tx';
 import { getLatestChecks, type CheckReport } from './checks';
 import { removeListing } from './transitions';
 import { findListing, findPendingRevision } from './queries';
+import { mediaPlanOf } from './revisions';
 import { parseRejection } from './rules';
 import { toDetail, toMetadata, toRevision, type ListingDetail, type ListingMetadata, type PendingRevision } from './shape';
 
@@ -164,6 +165,31 @@ export interface ModerationMedia {
   is_blank: boolean | null;
   /** The pHash job has reached this photo. */
   analyzed: boolean;
+  /** R3.5: the photo waits on the listing's pending revision; seekers do not see it. */
+  waiting: boolean;
+  /** R3.5: the lister took this approved photo down; it stays public until the revision is applied. */
+  taken_down: boolean;
+}
+
+/**
+ * The photo side of a pending revision (R3.5): what seekers see now and what they will see once it is applied. `live` is every
+ * photo that is public now (the taken-down ones included, flagged); `after` is the gallery after apply; `added` and `removed`
+ * name the difference. `null` when the revision holds no photo change.
+ */
+export interface PhotoDiff {
+  live: ModerationMedia[];
+  after: ModerationMedia[];
+  added: string[];
+  removed: string[];
+}
+
+export function photoDiffOf(media: ModerationMedia[], cover: string | null): PhotoDiff | null {
+  const added = media.filter((m) => m.waiting).map((m) => m.id);
+  const removed = media.filter((m) => m.taken_down).map((m) => m.id);
+  if (added.length === 0 && removed.length === 0) return null;
+  const live = media.filter((m) => !m.waiting);
+  const after = media.filter((m) => !m.taken_down).map((m) => (cover ? { ...m, is_primary: m.id === cover } : m));
+  return { live, after, added, removed };
 }
 
 export interface PhotoMatch {
@@ -223,6 +249,8 @@ export interface ModerationDetail {
   /** The stored rejection or removal reason, split into its code and note (a removal has no code). */
   decision: { code: string; note: string | null } | null;
   media: ModerationMedia[];
+  /** R3.5: old and new photos of the pending revision, or null when it changes none. */
+  photo_diff: PhotoDiff | null;
   checks: CheckReport;
   photo_matches: PhotoMatch[];
   lister: ListerSummary | null;
@@ -264,22 +292,28 @@ export async function getModerationDetail(tx: Tx, actor: Actor, input: { id: str
 
   const l = lister[0];
   const pendingRevision = toRevision(revision);
+  const plan = mediaPlanOf(revision);
+  const takenDown = new Set(plan.remove ?? []);
+  const photos: ModerationMedia[] = media.map((m) => ({
+    id: m.id,
+    storage_url: m.storage_url,
+    is_primary: m.is_primary,
+    sort_order: m.sort_order,
+    width: m.width,
+    height: m.height,
+    is_blank: m.is_blank,
+    analyzed: m.analyzed_at !== null,
+    waiting: m.pending_revision_id !== null,
+    taken_down: takenDown.has(m.id),
+  }));
   return {
     listing: toDetail(rec, revision),
     sub_city_name: place[0]?.sub_city_name ?? '',
     city_name: place[0]?.city_name ?? '',
     review_queued_at: iso(rec.review_queued_at),
     decision: rec.status === 'rejected' || rec.status === 'removed' ? decisionOf(rec.status, rec.rejection_reason) : null,
-    media: media.map((m) => ({
-      id: m.id,
-      storage_url: m.storage_url,
-      is_primary: m.is_primary,
-      sort_order: m.sort_order,
-      width: m.width,
-      height: m.height,
-      is_blank: m.is_blank,
-      analyzed: m.analyzed_at !== null,
-    })),
+    media: photos,
+    photo_diff: photoDiffOf(photos, plan.primary ?? null),
     checks,
     photo_matches: matches,
     lister: l
