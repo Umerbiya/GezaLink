@@ -1,0 +1,17 @@
+R5.2 rehearsal inputs, 2026-12-15. Facts only; no data values.
+
+Production dump (pg_dump -Fc, Postgres 17.11, taken 2026-12-15T08:34:07Z with the apps running, read only)
+  dump size              1,266,983 bytes (1.2 MB)
+  pg_restore --list      2011 entries
+  database size          23 MB
+  migrations recorded    135, newest 20261216100000_v2_flag_cleanup
+  profiles               23
+Host (shared VPS, production and staging side by side): 4 vCPU, 7.9 GB RAM, 24 GB free of 146 GB
+Restore on staging (pg_restore -j 4, 8 s):
+  first attempt          259 errors ignored: the role-discovery regex of runbook B.3 missed archive_reader
+  second attempt         5 errors ignored (the expected ones: schema auth and functions uid, jwt, role, email)
+  owner of listings      gezalink_owner; newest migration 20261216100000_v2_flag_cleanup
+Anonymizer: 0.7 s, ANONYMIZATION COMPLETE (report: anonymize-report.txt)
+Tables the REVIEW list names that hold rows: company_bank_accounts (3) and company_profile (1), which are the company's own, not personal.
+  billing_details, invoices, payment_receipts and verifications.name_on_document: 0 rows.
+Dump files shredded from the host after the anonymizer committed.

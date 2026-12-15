@@ -1,0 +1,15 @@
+server_version	17.11 (Debian 17.11-1.pgdg13+2)
+commit	60e07fbfa760f1bc53cc1eb0bfc9f41ea1d5ce38
+pending_migrations	6
+rows_before	3517
+db_size_before	17553075
+expected_analyze_jobs	0
+deploy_start_utc	2026-12-15T08:40:25Z
+deploy_wall_ms	19167
+deploy_exit	0
+migrations_applied	6
+migrations_sum_ms	8706
+lock_wait_samples	0
+rows_after	3525
+db_size_after	17651379
+outbox_pending_after_deploy	0

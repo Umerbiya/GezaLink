@@ -1,0 +1,11 @@
+
+== the migration's DROP plan equals docs/nov_30/sql_drop_list.md section 11
+   ok    49 plan statements, identical
+
+== the tables the migration archives equal the S2.1 verdicts
+   ok    50 archived tables, same set as the verdicts
+
+== the S2.3 migration embeds infra/scripts/v2-migrate-data.sql verbatim
+   ok    263 lines, identical
+
+PASS

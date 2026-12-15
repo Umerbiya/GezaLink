@@ -1,0 +1,3 @@
+08:40:40.839	HELD	7608	ShareRowExclusiveLock	listing_media	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
+08:40:40.840	HELD	7608	AccessExclusiveLock	listing_media	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li
+08:40:40.841	HELD	7608	ShareRowExclusiveLock	listing_revisions	-- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos goes through review. -- -- A photo the li

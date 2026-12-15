@@ -1,0 +1,2 @@
+Postgres log of gezalink-staging-postgres-1 from 2026-12-15T08:36:30Z (before run 1) to 2026-12-15T08:43Z (after the drain), filtered for: duration: | still waiting | acquired | deadlock.
+Lines: 0. log_min_duration_statement was 500 ms and log_lock_waits on (set by the script for the run): no statement took 500 ms or more and no lock wait exceeded deadlock_timeout (1 s).

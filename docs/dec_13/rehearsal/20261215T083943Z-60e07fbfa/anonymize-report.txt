@@ -1,0 +1,75 @@
+
+== R5.2 anonymize-dump
+
+== steps (rows changed; counts only)
+                                    step                                    | rows_changed |                                 note                                 
+----------------------------------------------------------------------------+--------------+----------------------------------------------------------------------
+ profiles: phone cleared                                                    | 23           | 
+ profiles: name, phone, e-mail, avatar                                      | 23           | 
+ profiles: notification_prefs scrubbed                                      | 0            | 
+ profiles: telegram_username cleared                                        | -            | skipped: public.profiles.telegram_username does not exist
+ ba_user: phone cleared                                                     | 2            | 
+ ba_user: name, phone, e-mail, image                                        | 23           | 
+ ba_account: hashes and tokens cleared                                      | 23           | 
+ ba_session deleted                                                         | 6            | 
+ ba_verification deleted                                                    | 6            | 
+ ba_jwks deleted                                                            | 2            | 
+ device_push_tokens deleted                                                 | 0            | 
+ push_subscriptions deleted                                                 | 0            | 
+ agency_profiles: name, slug, contact, media                                | 2            | 
+ verifications: document number, evidence keys, note                        | 8            | 
+ listings: contact details out of free text, agent name                     | 0            | 
+ property_metadata: karta_id                                                | 2            | 
+ listing_price_history: note                                                | 0            | 
+ listing_reports: note, review_note                                         | 0            | 
+ saved_searches: name, filters                                              | 1            | 
+ audit_logs: ip, note, old and new values                                   | 97           | 
+ notification_logs deleted                                                  | 123          | 
+ in_app_notifications deleted                                               | 120          | 
+ workflow_transition_violations deleted                                     | 0            | 
+ job_outbox deleted (the migrations enqueue their own)                      | 8            | 
+ system_configuration: company contacts                                     | 2            | 
+ archive_v1: tables truncated                                               | 56           | row counts in _manifest are unchanged and now exceed the live counts
+ archive_v1.v2_handoff_bank_accounts: numbers made unique and anonymous     | 3            | 
+ archive_v1.v2_handoff_bank_accounts: names and numbers                     | 3            | 
+ sweep: columns searched for e-mails and phone numbers                      | 437          | clean
+(29 rows)
+
+
+== people after anonymization (counts only)
+   role    | status  | profiles 
+-----------+---------+----------
+ admin     | active  |        1
+ finance   | active  |        1
+ moderator | active  |        1
+ user      | active  |       19
+ user      | deleted |        1
+(5 rows)
+
+
+== REVIEW: columns whose NAME looks personal and that no step above handles (inspect each; none is a failure)
+                   review                    
+---------------------------------------------
+ public.billing_details.address
+ public.billing_details.legal_name
+ public.catalog_products.name_am
+ public.catalog_products.name_en
+ public.company_bank_accounts.account_name
+ public.company_bank_accounts.account_number
+ public.company_bank_accounts.bank_name
+ public.company_profile.address
+ public.company_profile.email
+ public.company_profile.legal_name
+ public.company_profile.phone
+ public.invoices.buyer_address
+ public.invoices.buyer_name
+ public.listing_media.phash
+ public.listings.reviewed_hash
+ public.payment_receipts.payer_name
+ public.plans.name_am
+ public.plans.name_en
+ public.verifications.name_on_document
+(19 rows)
+
+
+ANONYMIZATION COMPLETE: the sweep is clean and the changes are committed. Start no application container before you have read the report above.

@@ -1,0 +1,171 @@
+dec-13 R5.2 rehearse-release   2026-12-15T08:39:43Z
+target   : localhost:55434/gezalink   (user postgres, password not printed)
+mode     : full rehearsal (applies the migrations)
+output   : /home/omar/Desktop/Project/GezaLink/propertylink/docs/dec_13/rehearsal/20261215T083943Z-60e07fbfa
+
+== 0. preflight   [+0s]
+   ok    Postgres 17.11 (Debian 17.11-1.pgdg13+2)
+   tools : psql (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1); node v26.15.0; pnpm 9.15.9; host Linux 7.0.0-48-generic
+   server: shared_buffers 256MB, work_mem 8MB, max_wal_size 1GB, maintenance_work_mem 64MB
+   commit: 60e07fbfa760f1bc53cc1eb0bfc9f41ea1d5ce38   branch v2/overnight-20261130
+   ok    no uncommitted change under apps/, packages/, infra/
+   ok    database carries the staging marker
+   ok    superuser (needed for SET ROLE, database settings, the sampler)
+   ok    anonymized: no e-mail outside @staging.invalid, and no session, push token or signing key
+   ok    no other session connected (the application containers are stopped, as in the production window)
+   repo migrations: 30 folders; newest 20261222100000_v2_outbox_dead_letters
+   ok    _prisma_migrations present
+
+== 1. before   [+9s]
+   prisma migrate status: exit 1 (non-zero is expected while migrations are pending); 30 migrations found in prisma/migrations;The migrations have not yet been applied:;
+   recorded: 135   repo folders: 30   PENDING (to be applied): 6
+        20261217100000_v2_contact_preferences
+        20261218100000_v2_account_deletion
+        20261219100000_v2_removal_archives_listings
+        20261220100000_v2_live_edit_spot_check
+        20261221100000_v2_media_pending_revision
+        20261222100000_v2_outbox_dead_letters
+   checksums of the pending files (sha256, first 12):
+        cd850817ceb4  20261217100000_v2_contact_preferences
+        ccc885dfe04f  20261218100000_v2_account_deletion
+        b4d72e10c5f0  20261219100000_v2_removal_archives_listings
+        c034ef181872  20261220100000_v2_live_edit_spot_check
+        f1a8057b0d34  20261221100000_v2_media_pending_revision
+        9971b5023139  20261222100000_v2_outbox_dead_letters
+   note  recorded but absent from this checkout (history, expected): 111
+   ok    6 pending migration(s)
+   note  recorded and present in this checkout: 00000000000000_baseline 20261201160000_v2_listing_lifecycle 20261201180000_v2_listing_checks (the baseline row recorded by the old baseline carries another checksum; migrate deploy does not compare it, S2.5)
+   130 tables counted, 3517 rows, database 17 MB
+        profiles             23
+        ba_user              23
+        listings             54
+        listing_media        114
+        job_outbox           0
+        audit_logs           97
+   owners of public objects before:
+        function	gezalink_owner	319
+        sequence	gezalink_owner	4
+        table	gezalink_owner	73
+        type	gezalink_owner	42
+        view	gezalink_owner	5
+   listings by status:
+        active	52
+        draft	1
+        sold	1
+   the S3.2 migration (one listing_media.analyze job per photo) is not pending: this deploy is expected to queue none (photos of listings not closed now: 8)
+   job_outbox rows not done before the deploy: 0 (anonymize-dump empties it, so this should be 0)
+   note  server log: statements over 500 ms and lock waits over deadlock_timeout (1s) are logged. Collect them from the host with:  docker logs --since <start time below> gezalink-staging-postgres-1 2>&1 | grep -E 'duration:|still waiting|acquired'
+
+== 2. migrate deploy   [+41s]
+   migrations run as role gezalink_owner (SET ROLE at session start through the connection's options): new objects keep the owner production has
+   start (UTC): 2026-12-15T08:40:25Z   <- use it for the server log
+   ok    prisma migrate deploy exit 0 in 19167 ms (wall clock, including Prisma start-up)
+        Applying migration `20261222100000_v2_outbox_dead_letters`
+        The following migration(s) have been applied:
+        All migrations have been successfully applied.
+   per migration (from _prisma_migrations: finished_at - started_at):
+        08:40:33.016 20261217100000_v2_contact_preferences                          1431 ms
+        08:40:34.971 20261218100000_v2_account_deletion                             1038 ms
+        08:40:36.516 20261219100000_v2_removal_archives_listings                    1290 ms
+        08:40:38.210 20261220100000_v2_live_edit_spot_check                         1026 ms
+        08:40:39.663 20261221100000_v2_media_pending_revision                       2800 ms
+        08:40:43.045 20261222100000_v2_outbox_dead_letters                          1121 ms
+   6 of 6 pending migrations recorded; sum of their own durations 8706 ms; slowest 5:
+            2800 ms  20261221100000_v2_media_pending_revision
+            1431 ms  20261217100000_v2_contact_preferences
+            1290 ms  20261219100000_v2_removal_archives_listings
+            1121 ms  20261222100000_v2_outbox_dead_letters
+            1038 ms  20261218100000_v2_account_deletion
+   ok    every pending migration was applied
+   locks: strong locks held on public tables during the deploy (HELD samples, 0.2 s apart), per table and mode:
+           1 samples, span   0.0 s   listing_revisions                  ShareRowExclusiveLock  -- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos g
+           1 samples, span   0.0 s   listing_media                      ShareRowExclusiveLock  -- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos g
+           1 samples, span   0.0 s   listing_media                      AccessExclusiveLock    -- R3.5 (dec-13, AUD-008): replacing most of a live listing's photos g
+   sessions seen WAITING on a lock: 0 sample(s) (only the migration session and the probe should ever wait)
+   writer probe: a lock request with a 100 ms timeout every ~0.35 s (blocked = a writer or reader would have waited):
+        ba_session:write          12 probes,    0 blocked, longest blocked stretch ~0.0 s
+        listing_media:write       12 probes,    1 blocked, longest blocked stretch ~0.3 s
+        listings:read             12 probes,    0 blocked, longest blocked stretch ~0.0 s
+        listings:write            12 probes,    0 blocked, longest blocked stretch ~0.0 s
+        profiles:write            12 probes,    0 blocked, longest blocked stretch ~0.0 s
+
+== 3. after   [+64s]
+   130 tables, 3525 rows, database 17 MB
+   row counts that changed (before -> after):
+        public.notification_templates                         124 -> 126     
+        public._prisma_migrations                             135 -> 141     
+   new tables: 0 (all start empty unless a migration filled them; the non-empty ones:)
+   tables that must keep their row count (no migration deletes or adds a person, a listing or a photo):
+   ok    profiles: 23 = 23
+   ok    ba_user: 23 = 23
+   ok    ba_account: 23 = 23
+   ok    listings: 54 = 54
+   ok    listing_media: 114 = 114
+   ok    property_metadata: 54 = 54
+   ok    cities: 1 = 1
+   ok    sub_cities: 6 = 6
+   ok    user_favorites: 2 = 2
+   ok    listing_price_history: 2 = 2
+   ok    agency_profiles: 2 = 2
+   ok    the id sets of profiles, ba_user, listings, listing_media and sub_cities are identical (count and md5)
+   listings by status after:
+        active	52
+        draft	1
+        sold	1
+   owners of public objects after:
+        function	gezalink_owner	330
+        sequence	gezalink_owner	4
+        table	gezalink_owner	73
+        type	gezalink_owner	42
+        view	gezalink_owner	5
+   ok    every table, function, type, view and sequence in public is owned by gezalink_owner
+
+== structural checks (the go / no-go list)   [+79s]
+   ok    no failed or half-applied migration in _prisma_migrations
+   ok    no rolled-back migration left unresolved
+   ok    the newest migration of this checkout (20261222100000_v2_outbox_dead_letters) is recorded as applied
+   ok    every migration folder of this checkout is recorded (set comparison, not just the newest)
+   ok    guard entities: boost conversation entitlement listing listing_revision offer order subscription verification viewing
+   ok    every guard entity is in mode enforce
+   ok    every guard entity has edges, and every edge's entity has a mode row
+   ok    the guard trigger is attached to 10 status tables
+   ok    every guard trigger is enabled
+   ok    listing: no edge leaves a terminal state (removed, archived)
+   guard graph (entity, edges, fingerprint) -> /home/omar/Desktop/Project/GezaLink/propertylink/docs/dec_13/rehearsal/20261215T083943Z-60e07fbfa/guard-graph.tsv
+        boost	4	4acb0392d58238bbf8ee7e89e535df10
+        conversation	6	47ec1eb718c5d8dbca7d5fed5c5bbbc2
+        entitlement	5	f7bfdb88a74bf744fd13215b07b43a87
+        listing	38	efa43cb8939b0f93fc7c891df66930be
+        listing_revision	3	cb71c48919d8e9bed3944ed16fd6a454
+        offer	10	ff0421fe9bd7efc72b534ca5770c6de0
+        order	7	e331a4af9d13e399d4b3c81b91e8ea16
+        subscription	5	56b672d5a4c3beaa44995a97de0924c2
+        verification	3	9f92156463e402a352e2c4b8936ace69
+        viewing	13	fa31c21b154116c78f04bcdb93b607a2
+   ok    guard graph equals guard-graph-expected.tsv (built from this commit's migrations)
+   ok    row security on profiles, listings, messages, orders
+   ok    SECURITY DEFINER functions: at least 200
+   ok    the doors exist (_move_listing, _transition_listing, _move_order, _send_message, _move_revision, _move_verification)
+   ok    grants kept: authenticated may run _send_message
+   ok    grants kept: anon reads mobile_listings, not profiles
+   ok    S7.1: no application role can UPDATE, DELETE or TRUNCATE a money table
+   ok    service_role keeps BYPASSRLS (the owner and the app depend on it)
+   ok    listing_events partitions attached (at least 2 months and the default)
+   ok    no is_verified-style column anywhere in public
+   ok    job_outbox has the dead-letter columns' consumers (R4.1 functions exist)
+   note  feature flags ON: (none) (the release plan names the ones that may be on at launch)
+   note  billing_enforce = false
+   verify-v2-migration.sh plan (no database):
+   ok    verify-v2-migration.sh plan: PASS
+
+== 5. outbox: what the migrations queued, and the drain   [+99s]
+   kind                                pending     done   parked
+   ok    no listing_media.analyze job queued (S3.2 is already applied, none expected)
+   at the scheduler's own pace (limit 50 every 5 minutes) the backlog of 0 jobs takes 0 minutes; one call at limit 500 takes the loop below
+   note  drain NOT RUN (--skip-drain)
+
+== 6. log hygiene (no personal data in what gets committed)   [+100s]
+   ok    no e-mail address or phone number in the output files
+
+elapsed 100 s; files in /home/omar/Desktop/Project/GezaLink/propertylink/docs/dec_13/rehearsal/20261215T083943Z-60e07fbfa
+PASS

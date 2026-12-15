@@ -1,0 +1,34 @@
+dec-13 R5.2 rehearse-release   2026-12-15T08:42:41Z
+target   : localhost:55434/gezalink   (user postgres, password not printed)
+mode     : full rehearsal (applies the migrations)
+output   : /home/omar/Desktop/Project/GezaLink/propertylink/docs/dec_13/rehearsal/20261215T084241Z-60e07fbfa
+
+== 0. preflight   [+0s]
+   ok    Postgres 17.11 (Debian 17.11-1.pgdg13+2)
+   tools : psql (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1); node v26.15.0; pnpm 9.15.9; host Linux 7.0.0-48-generic
+   server: shared_buffers 256MB, work_mem 8MB, max_wal_size 1GB, maintenance_work_mem 64MB
+   commit: 60e07fbfa760f1bc53cc1eb0bfc9f41ea1d5ce38   branch v2/overnight-20261130
+   ok    no uncommitted change under apps/, packages/, infra/
+   ok    database carries the staging marker
+   ok    superuser (needed for SET ROLE, database settings, the sampler)
+   ok    anonymized: no e-mail outside @staging.invalid, and no session, push token or signing key
+   note  drain-only: the api is expected to be connected
+   note  drain-only mode: sections 1 to 4 are skipped
+   repo migrations: 30 folders; newest 20261222100000_v2_outbox_dead_letters
+   ok    _prisma_migrations present
+
+== 5. outbox: what the migrations queued, and the drain   [+9s]
+   kind                                pending     done   parked
+   note  analyze jobs queued: 0 (no before-count in this mode)
+   at the scheduler's own pace (limit 50 every 5 minutes) the backlog of 0 jobs takes 0 minutes; one call at limit 500 takes the loop below
+   note  STOP THE SCHEDULER before this step, or its own drain (limit 50 every 5 minutes) shares the work and the time is not the loop's
+   call   1  +  3381 ms  claimed    0 handled    0 failed    0 parked    0   still pending 0
+   drain: 1 call(s), 3387 ms, claims 0 (a failing job is claimed again until it is parked after 5 attempts), done 0, parked 0
+   kind                                   done   parked  pending max_attempts
+   note  On staging the production photos are NOT in the media bucket, so listing_media.analyze jobs fail to fetch and are parked: the time above is the queue's, not the image work's. Production's own run is the analyze work at its real pace (decide with the numbers in the runbook).
+
+== 6. log hygiene (no personal data in what gets committed)   [+16s]
+   ok    no e-mail address or phone number in the output files
+
+elapsed 16 s; files in /home/omar/Desktop/Project/GezaLink/propertylink/docs/dec_13/rehearsal/20261215T084241Z-60e07fbfa
+PASS

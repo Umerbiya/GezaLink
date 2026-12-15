@@ -257,7 +257,7 @@ A rebuild is cheap, so prefer it to repairing: `$DC down -v` removes the volumes
 
 ## Part B. Rehearse the migration window on an anonymized production dump (R5.2, AUD-001)
 
-**State: the two scripts are written and were run end to end on a local scratch database of synthetic data (commit `8284f6b`; the log is `docs/dec_13/rehearsal/local-scratch/`). That run proves the scripts, not the production numbers. The staging run (B.2 to B.7) is yours, and its log is what turns this part into the approved runbook.** R5.2 is not done until that log is committed and you have approved B.10.
+**State (2026-12-15): the staging rehearsal has been run, by the agent over ssh at the owner's request, twice on the migrated copy and once for the drain. The log is `docs/dec_13/rehearsal/20261215T083943Z-60e07fbfa/` (run 2, all checks pass) and `20261215T083637Z-096e23eb5/` (run 1; its one FAIL was a check that wrongly expected photo-analysis jobs, fixed in `60e07fbfa`); the drain is `20261215T084241Z-60e07fbfa/`. B.9 holds the numbers and B.10 the production window written from them. R5.2 closes when you approve B.10.** What the run changed about the plan: production is **not** where this runbook assumed. It already has 23 of the 29 v2 migrations (applied 2026-12-05 and 2026-12-12), so **6** are pending, not 29, and none of them queues photo-analysis jobs.
 
 Files:
 
@@ -312,7 +312,7 @@ docker exec $PGC postgres --version                                             
 
 # roles named by the dump that this cluster lacks (production has archive_reader): NOLOGIN stand-ins, as the S7.2 drill does
 for r in $(docker exec $PGC pg_restore --schema-only -f - /tmp/prod.dump \
-   | grep -oE '(OWNER TO|GRANT [A-Z, ()_a-z"]+ TO|REVOKE [A-Z, ()_a-z"]+ FROM|ROLE) "?[a-z_][a-z0-9_]*"?' \
+   | grep -oE '(OWNER TO|GRANT [][A-Za-z0-9_, ().\"]+ TO|REVOKE [][A-Za-z0-9_, ().\"]+ FROM|ROLE) "?[a-z_][a-z0-9_]*"?' \
    | grep -oE '"?[a-z_][a-z0-9_]*"?$' | tr -d '"' | sort -u); do
   [[ "$r" == postgres || "$r" == public ]] && continue
   $PGSU -d postgres -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$r') THEN CREATE ROLE \"$r\" NOLOGIN; END IF; END \$\$;" </dev/null
@@ -329,6 +329,7 @@ SQL
 $PGSU -d gezalink -f - < infra/postgres/ci/roles.sql >/dev/null          # the auth shim; the dump's copy of it is the 5 expected errors below
 
 time docker exec $PGC pg_restore -U postgres -d gezalink -j 4 /tmp/prod.dump 2>&1 | grep -E '^pg_restore: (error|warning)' | sort | uniq -c
+# (the first version of the role regex had no digits or dots, missed "ON SCHEMA archive_v1 TO archive_reader" and gave 259 errors; fixed on 2026-12-15)
 # expected, and nothing else: 5 errors (schema "auth" and the functions uid, jwt, role, email already exist) and "errors ignored on restore: 5"
 $PGSU -d gezalink -c "ANALYZE"
 $PGSU -d gezalink -A -t -c "select 'owner of listings: ' || (select tableowner from pg_tables where tablename = 'listings'), 'profiles: ' || (select count(*) from profiles), 'newest migration: ' || (select max(migration_name) from _prisma_migrations where finished_at is not null)"
@@ -406,70 +407,56 @@ then B.5 again. The two timing sets show the variance; the committed logs are bo
 
 Paste: the B.2 facts (entries, size, nproc, memory), the B.3 restore `time` and error summary, the B.4 report, and the **whole** terminal output of both script runs. Copy the script's two output directories (and `server-log-window.txt`, after reading it: it is slow-statement text, not data) to `docs/dec_13/rehearsal/<stamp>-<RC>/` and commit. The script has already searched them for e-mail addresses and phone numbers; read `rehearsal.log` once more before the commit. Then I fill in B.9 and B.10 from the log, and you approve.
 
-### B.9 Evidence to fill from the staging log
+### B.9 Evidence from the staging run (2026-12-15)
 
-| Fact | Local scratch (synthetic data, one workstation with 12 cores: a floor, not an estimate) | Staging run 1 | Staging run 2 |
+Staging holds the anonymized copy of production's own data (23 profiles, 54 listings, 114 photos, 3,517 rows, 17 MB after restore), so row counts and sizes are production's. The host is the shared VPS (4 vCPU, 7.9 GB). **The per-migration times of the script include the network**: Prisma ran on the workstation through an `ssh -L` tunnel with a 117 ms round trip, and each migration costs about eight round trips, which is why every migration reads about 1 s whatever it does. The database's own time is the server-side column.
+
+| Fact | Run 1 | Run 2 | Note |
 |---|---|---|---|
-| Dump size, entries (production) | not applicable | | |
-| `pg_restore` time | 0.6 s (6 MB dump) | | |
-| Anonymize time | 2.7 s | | |
-| Database before / after | 51 MB / 66 MB | | |
-| Rows before / after | 74473 / 96268 | | |
-| `migrate deploy`, wall clock | 2007 ms | | |
-| Sum of the 29 migrations' own durations | 1161 ms | | |
-| Slowest migration | `20261201180000_v2_listing_checks` 259 ms | | |
-| Longest strong lock on `listings` (sampler) | 1.0 s (`AccessExclusive`, S3.1) | | |
-| Writes to `listings` / `listing_media` blocked (probe) | one 0.3 s stretch each | | |
-| Outbox queued by the migrations | 20000 jobs (`listing_media.analyze`) | | |
-| Drain loop | 20,000 jobs parked in 201 calls, about 137 s (no photos) | | |
-| Objects owned by someone other than `gezalink_owner` | 0 of 454 | | |
+| Production dump | 1,266,983 bytes, 2011 entries, taken with the apps running | | database 23 MB |
+| `pg_restore -j 4` on staging | 8 s, 5 expected errors | | |
+| Anonymizer | 0.7 s, sweep clean (437 columns) | | `anonymize-report.txt` |
+| Pending migrations | 6 | 6 | every one of the 23 applied ones matches its recorded checksum |
+| `migrate deploy`, wall clock from the workstation | 15.7 s | 19.2 s | includes Prisma start-up and the tunnel |
+| Sum of the 6 migrations as Prisma timed them | 6.5 s | 8.7 s | tunnel-bound |
+| **Pure database time of the 6** (server side, psql, `SET ROLE gezalink_owner`, includes about 0.2 s of `docker exec` each) | see `server-side-timings.txt`: 2.2 s, 2.0 s, 1.7 s for the whole set (three runs) | | the number that matters |
+| Strong locks sampled on public tables | none held across a 0.2 s sample | none | |
+| Writer probe (100 ms lock timeout every 0.35 s) | 0 of 55 blocked | 1 of 60 blocked: `listing_media` writes for about 0.3 s | |
+| Postgres server log, statements 500 ms or more, lock waits | none | none | `server-log-window.txt` |
+| Rows changed by the deploy | `notification_templates` 124 to 126, `_prisma_migrations` 135 to 141 | same | nothing else |
+| Core tables and id sets (profiles, ba_user, listings, listing_media, sub_cities) | identical | identical | counts and md5 |
+| Objects not owned by `gezalink_owner` | 0 of 454 | 0 of 454 | before and after |
+| Guard graph | equals expected: 10 entities, 94 edges | same | |
+| Structural checks | 1 FAIL (the bad analyze-jobs check) | **all pass, exit 0** | |
+| Outbox queued by the deploy | 0 | 0 | |
+| Drain (`--drain-only`, new API on the migrated copy) | | 1 call, 3.4 s (ssh included), 0 claimed | `20261215T084241Z-60e07fbfa/` |
+| Whole script | 93 s | 100 s | |
 
-Per migration (the order Prisma applies them; the staging columns are yours to fill from `migration-timings.tsv`):
+The 6 migrations, in the order Prisma applies them (run 1 / run 2 as Prisma timed them; the file checksums are `pending-checksums.txt`):
 
-| # | Migration | Local ms | Staging ms |
-|---|---|---|---|
-| 1 | `20261201160000_v2_listing_lifecycle` | 219 | |
-| 2 | `20261201180000_v2_listing_checks` | 259 | |
-| 3 | `20261201200000_v2_moderation_console` | 6 | |
-| 4 | `20261201220000_v2_verification_badges` | 16 | |
-| 5 | `20261202100000_v2_lister_web` | 5 | |
-| 6 | `20261202140000_v2_catalog_plans` | 20 | |
-| 7 | `20261203000000_v2_orders_payments` | 18 | |
-| 8 | `20261203100000_v2_entitlements` | 38 | |
-| 9 | `20261203200000_v2_posting_fee_flow` | 5 | |
-| 10 | `20261204100000_v2_listing_boosts` | 28 | |
-| 11 | `20261204200000_v2_subscriptions` | 17 | |
-| 12 | `20261205100000_v2_invoices` | 16 | |
-| 13 | `20261206100000_v2_messaging` | 26 | |
-| 14 | `20261207100000_v2_offers` | 18 | |
-| 15 | `20261208100000_v2_viewings` | 19 | |
-| 16 | `20261209100000_v2_contact_analytics` | 26 | |
-| 17 | `20261210100000_v2_notifications` | 26 | |
-| 18 | `20261211100000_v2_admin_console` | 6 | |
-| 19 | `20261212100000_v2_users_staff` | 6 | |
-| 20 | `20261213100000_v2_seo_closed_listings` | 87 | |
-| 21 | `20261214100000_v2_security_review` | 5 | |
-| 22 | `20261215100000_v2_performance_reliability` | 20 | |
-| 23 | `20261216100000_v2_flag_cleanup` | 3 | |
-| 24 | `20261217100000_v2_contact_preferences` | 6 | |
-| 25 | `20261218100000_v2_account_deletion` | 4 | |
-| 26 | `20261219100000_v2_removal_archives_listings` | 3 | |
-| 27 | `20261220100000_v2_live_edit_spot_check` | 3 | |
-| 28 | `20261221100000_v2_media_pending_revision` | 253 | |
-| 29 | `20261222100000_v2_outbox_dead_letters` | 3 | |
+| # | Migration | ms (run 1 / run 2) |
+|---|---|---|
+| 1 | `20261217100000_v2_contact_preferences` | 1005 / 1431 |
+| 2 | `20261218100000_v2_account_deletion` | 1101 / 1038 |
+| 3 | `20261219100000_v2_removal_archives_listings` | 1377 / 1290 |
+| 4 | `20261220100000_v2_live_edit_spot_check` | 1002 / 1026 |
+| 5 | `20261221100000_v2_media_pending_revision` | 1001 / 2800 |
+| 6 | `20261222100000_v2_outbox_dead_letters` | 1031 / 1121 |
 
-### B.10 The production window (DRAFT: written from the scripts and the local run; the numbers wait for the staging log, and you approve it)
+Not run: B.6 (no photo backlog, so no real analysis to time; see B.10 item 3) and a staff sign-in on the copy (R5.3's first step). The synthetic-data local run of 2026-12-14 (`local-scratch/`) was written for 29 migrations and a 20,000-job backlog; it proved the scripts and is superseded by these numbers.
 
-**What is fixed by what the rehearsal has shown (local scratch; the staging log confirms or overturns each):**
+### B.10 The production window (written from the 2026-12-15 staging log; the numbers are staging's, on production's own data; **waiting for your approval**)
+
+**What is fixed by what the rehearsal has shown (the 2026-12-15 staging run, except where it says local):**
 
 1. **One window, apps down, the dump taken after they are down.** The code and the schema must not run together (S2.6: `ba_session."assignmentStatus"` is renamed), so there is no rolling variant. The dump is taken with every `gezalink-prod` application container stopped, so that restoring it loses nothing.
-2. **The migrations run as `gezalink_owner`.** `gezalink_owner` is `NOLOGIN`; the connection takes it with `?options=-c%20role%3Dgezalink_owner` on `DIRECT_URL`, which `prisma migrate deploy` honours (the script adds it). **Measured on the scratch copy: with it, all 454 objects in `public` are owned by `gezalink_owner`; without it, 260 of 330 functions and 43 of 73 tables end up owned by the superuser `postgres`**, and every `SECURITY DEFINER` function among them then runs with a superuser's rights, which the S7.1 security model (owner `NOSUPERUSER BYPASSRLS`) does not allow. The script fails the run if any object is owned by another role.
-3. **The database is small and the migrations are fast; the outbox is the long part.** Local: 29 migrations, 0.9 s of their own time, 2.1 s wall clock, on 52 MB. The S3.2 migration queues one `listing_media.analyze` job per photo of every listing that is not closed (20,000 on the synthetic data, and `expected_analyze_jobs` in the production snapshot says how many for real). The scheduler drains 50 jobs per 5 minutes, so 20,000 jobs would take 2,000 minutes; a hand loop at `limit` 500 is what B.5 measures. **The analysis is not a go/no-go**: a photo not yet analysed is a `warn` in the listing check, never a pass, so the cost of a slow drain is more listings waiting for a moderator, not an outage.
-4. **Strong locks on live tables are held for under a second each** (local sampler and probe): `AccessExclusive` on `listings` (S3.1) and on `listing_media` (S3.2), `ShareRowExclusive` on `profiles`. With the apps down nobody waits for them. They matter only if someone asks for a window with the site up; the staging run measures them on production's row counts.
+2. **The migrations run as `gezalink_owner`.** (Measured locally on 2026-12-14 and confirmed on staging: 0 of 454 objects owned by another role, before and after.) `gezalink_owner` is `NOLOGIN`; the connection takes it with `?options=-c%20role%3Dgezalink_owner` on `DIRECT_URL`, which `prisma migrate deploy` honours (the script adds it). **Measured on the scratch copy: with it, all 454 objects in `public` are owned by `gezalink_owner`; without it, 260 of 330 functions and 43 of 73 tables end up owned by the superuser `postgres`**, and every `SECURITY DEFINER` function among them then runs with a superuser's rights, which the S7.1 security model (owner `NOSUPERUSER BYPASSRLS`) does not allow. The script fails the run if any object is owned by another role.
+3. **The window is short: 6 migrations on a 23 MB database, and no outbox backlog.** Measured on production's own data: 2 s of database time for all six (server side), 16 to 19 s wall clock from a workstation over a tunnel (Prisma start-up and round trips). The 29-migration, 20,000-job picture of the first draft was wrong: production has had the S3.2 migration since 2026-12-05, so none of the six queues photo-analysis jobs (`outbox queued by the deploy: 0`, twice). `--drain-only` passes with nothing to do. **The drain is therefore not a gate**; W8 stays as a check that the outbox is empty after start-up, not as a long wait.
+4. **No strong lock was seen for long.** The sampler (every 0.2 s) caught none held on a public table in either run; the probe, asking for a writer's lock with a 100 ms timeout every 0.35 s, was blocked once in 115 tries (`listing_media`, about 0.3 s, during the media migration of run 2). The server logged no statement of 500 ms or more and no lock wait. With the apps down nobody waits for any of it, and the six would also run under a live site; the window stays apps-down only because the code and the schema must not run together (item 1).
 5. **The migration set is the set that is NOT recorded**, compared by name (`comm`), not "the newest". The S2.6 lesson: two migrations were missing and "the newest matches" hid it. The script does this and prints the pending list and the checksum of each pending file; production's list must equal staging's.
 6. **`verify-v2-migration.sh` has one usable mode here, `plan`** (no database). Its `snapshot`, `verify` and `restored` modes need the v1 tables, which production no longer has. The script runs `plan`, and replaces the rest with its own before/after counts, id fingerprints, ownership and guard-graph checks.
 
-**The 29 pending migrations at `8284f6b`** are the table in B.9 (the script's `pending.txt` is authoritative at `RC`; the folder list is `ls packages/database/prisma/migrations | grep '^[0-9]'` minus what `_prisma_migrations` records). Production's recorded state at the S2.6 cut-over was the old baseline plus the three v2 migrations plus `20261130110000_feature_flags`; the `00000000000000_baseline` row it holds has another checksum than the new baseline, which `migrate deploy` does not compare.
+**The 6 pending migrations at `RC`** (`pending.txt` of the staging run is authoritative, and P1 compares production's own list with it): `20261217100000_v2_contact_preferences`, `20261218100000_v2_account_deletion`, `20261219100000_v2_removal_archives_listings`, `20261220100000_v2_live_edit_spot_check`, `20261221100000_v2_media_pending_revision`, `20261222100000_v2_outbox_dead_letters`. Production at 2026-12-15T08:34Z: 135 migrations recorded, newest `20261216100000_v2_flag_cleanup`; the 23 v2 migrations it holds (`20261201160000` to `20261216100000`) match this checkout's files byte for byte (sha256 of each `migration.sql` equals the recorded checksum), and the three of 2026-12-02 and `feature_flags` are in `migrations_archive/`. (`CLAUDE.md` still says the Stage 3 and 4 migrations are not on production: that sentence is stale, and R7.1 corrects it.) The `00000000000000_baseline` row production holds has another checksum than the new baseline, which `migrate deploy` does not compare.
 
 **Before the window (days earlier, no downtime)**
 
@@ -513,25 +500,27 @@ docker exec -i $PGC psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c "AL
 
 R1 (before the point of no return) loses nothing; R2 (after) loses the writes since W6. The restore time is the RTO measured by R5.5's drill. Things a rollback cannot undo: e-mails and notifications already sent, objects written to R2 (invoice PDFs, receipts; orphans, harmless).
 
-**Downtime estimate (an ESTIMATE, not a measurement; replace with the staging numbers).** The site is down from W1 to W6, and writes are held until W6.
+**Downtime estimate (staging-measured parts, human steps estimated).** The site is down from W1 to W6, and writes are held until W6.
 
-| Part | Estimate | Where the real number comes from |
+| Part | Estimate | Basis |
 |---|---|---|
 | W1 stop, check idle | 2 min | |
-| W2 dump, verify, copy | 5 min for a few hundred MB | B.2 dump time and size |
-| W3 snapshot | 1 min | `rehearsal.log` +s of section 1 |
-| W4 `migrate deploy` | under 1 minute (local 2 s on 52 MB) | staging `deploy_wall_ms` and the per-migration table (B.9) |
-| W5 checks and diff | 2 min | staging +s of sections 3 and 4 |
-| W6 start and smoke | 5 to 10 min | R5.1's smoke list on staging |
-| **Downtime to W6** | **about 15 to 25 minutes** | sum of the above, on staging's numbers |
-| W7 to W9 (site up) | 30 to 60 min of checks and the drain | B.5 drain, B.6 |
-| **Window to announce** | **2 hours** (a proposal: the measured parts are minutes, the margin is for a rollback, which needs the restore time of R5.5 on top) | |
+| W2 dump, verify, copy | 3 min | the production dump of 1.3 MB took seconds; the time is the checks and the copy off the host |
+| W3 snapshot | 1 min | script +9 s (section 1) over the tunnel |
+| W4 `migrate deploy` | **under 1 minute**: 16 to 19 s from a workstation | measured twice; 2 s of it is the database |
+| W5 checks and diff | 2 min | script sections 3 and 4: 40 s |
+| W6 start and smoke | 5 to 10 min | R5.1's smoke list |
+| **Downtime to W6** | **about 15 minutes** (15 to 20 with margin) | |
+| W7 to W9 (site up) | 20 to 30 min of checks | the drain has nothing to do |
+| Rollback, restore of the pre-deploy dump (R1/R2) | **about 2 minutes** for the restore (8 s measured for this size) plus the swap and the smoke, 10 minutes in all | staging restore of the same data |
+| **Window to announce** | **1 hour** (a proposal; the measured parts are minutes, the rest is margin for one rollback) | |
 
 **Go/no-go summary.** Go to W4 only if W2's dump is verified; go to W6 only if W5 is exit 0; go to "open to users" only if W7 passes. **Anything else is R1.** Flags stay off except what the launch plan turns on (R6.1 owns billing).
 
 **Open questions for you**
 
-- **Q1 (pins).** B.1 keeps exact listing pins. Jitter them on staging? (Default: keep.)
-- **Q2 (how Prisma reaches production).** `gezalink-prod-postgres-1` publishes no port. Options: an `ssh -L` to the container's address on the compose network (needs `pg_hba` to let `postgres` in from the bridge, with its password), or a one-off container on the compose network with the repository's `packages/database` and a pinned Prisma. S2.6 applied its migrations with `psql` as `SET ROLE gezalink_owner`, which also works (then write the `_prisma_migrations` rows with the files' checksums, as `rehearse-v2-core.sh` does). The rehearsal used Prisma over a tunnel; which do you want on production? R5.6 needs the answer.
-- **Q3 (photos).** Run B.6 (copy the public `listings/` prefix into staging's media bucket) to measure the real analysis rate? (Default: yes, once; it reads production's public bucket.)
-- **Q4 (window).** The 2-hour proposal, the maintenance-page mechanism (Traefik rule, or just stopped containers), and the time of day.
+- **Q1 (pins).** Answered by default: exact listing pins were kept on staging (54 listings). Say if you want them jittered.
+- **Q2 (how Prisma reaches production).** **Still open and R5.6 needs it.** `gezalink-prod-postgres-1` publishes no port. The rehearsal ran Prisma over `ssh -L` to a published port, which production does not have. Options: (a) a one-off container on production's compose network with `packages/database` and a pinned Prisma, run as `gezalink_owner` (my recommendation: no new network path, same tool as the rehearsal); (b) an `ssh -L` to the container's bridge address (needs `pg_hba` and the superuser password); (c) apply the six files with `psql` as `SET ROLE gezalink_owner`, as S2.6 did, then write the `_prisma_migrations` rows with the files' checksums (`rehearse-v2-core.sh` does it); six small files make this the least moving parts, but it bypasses `migrate deploy`, which is what the rehearsal proved.
+- **Q3 (photos).** Closed: B.6 is not needed. No migration pending queues analysis work.
+- **Q4 (window).** The 1-hour proposal above, the maintenance-page mechanism (Traefik rule, or just stopped containers), and the time of day.
+- **Q5 (R2 key on staging).** The key on staging is still the account-wide one (deviations, R5.1). The anonymized database is now loaded, and the apps are up on it. The Cloudflare connection lost its token scope during this run (`/mcp` re-authentication, and "Account API Tokens: Edit"), so I could not create the two-bucket token. Do it, or give the scope, before R5.3 and before R5.6.

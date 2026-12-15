@@ -1,0 +1,23 @@
+NOTICE:  database "gezalink_srv" does not exist, skipping
+== server-side run 1 (psql -1, SET ROLE gezalink_owner, no network)
+   716 ms  20261217100000_v2_contact_preferences
+   262 ms  20261218100000_v2_account_deletion
+   264 ms  20261219100000_v2_removal_archives_listings
+   450 ms  20261220100000_v2_live_edit_spot_check
+   300 ms  20261221100000_v2_media_pending_revision
+   208 ms  20261222100000_v2_outbox_dead_letters
+== server-side run 2 (psql -1, SET ROLE gezalink_owner, no network)
+   383 ms  20261217100000_v2_contact_preferences
+   222 ms  20261218100000_v2_account_deletion
+   245 ms  20261219100000_v2_removal_archives_listings
+   238 ms  20261220100000_v2_live_edit_spot_check
+   483 ms  20261221100000_v2_media_pending_revision
+   384 ms  20261222100000_v2_outbox_dead_letters
+== server-side run 3 (psql -1, SET ROLE gezalink_owner, no network)
+   277 ms  20261217100000_v2_contact_preferences
+   212 ms  20261218100000_v2_account_deletion
+   221 ms  20261219100000_v2_removal_archives_listings
+   404 ms  20261220100000_v2_live_edit_spot_check
+   403 ms  20261221100000_v2_media_pending_revision
+   196 ms  20261222100000_v2_outbox_dead_letters
+cleaned
