@@ -23,7 +23,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R5.3 v2 exit gates on staging (Stages 4, 5 and 6) (in progress)
 - R5.4 Load test and replica sizing
 - R5.5 Disaster recovery drill and alerting
 - R6.3 Notification template editor
@@ -92,7 +91,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R5.1 | Staging environment | ops | ✅ Done | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 | 2026-12-15 | `de1b2e1` `058286a` `d7b47af` `54689d1` `04a476e` `023e0a5` |
 | R5.2 | Rehearse the migration window on an anonymized production dump | ops | ✅ Done | R5.1 ✅ | DEC-4 | AUD-001 | 2026-12-15 | `ae511f5` `8284f6b` `b58dd87` `40fb701` `60e07fb` `a677613` `14d5e28` |
-| R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | 🟡 In progress | R5.2 ✅ |  | AUD-001, AUD-019 | 2026-12-15 | `6012fca` `406d5bf` |
+| R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⛔ Blocked | R5.2 ✅ |  | AUD-001, AUD-019 | 2026-12-15 | `6012fca` `406d5bf` `6ac4452` |
 | R5.4 | Load test and replica sizing | ops | ⬜ Not started | R5.2 ✅ |  | AUD-015 |  |  |
 | R5.5 | Disaster recovery drill and alerting | ops | ⬜ Not started | R5.1 ✅ |  | AUD-018 |  |  |
 | R5.6 | Production release window | ops | ⬜ Not started (waits for R5.3, R5.4, R5.5) | R5.2 ✅, R5.3, R5.4, R5.5 |  | AUD-001 |  |  |
