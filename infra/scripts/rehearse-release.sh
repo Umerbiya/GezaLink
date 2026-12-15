@@ -244,7 +244,12 @@ sum db_size_before "$(q "select pg_database_size(current_database())")"
 echo "   owners of public objects before:"; sed 's/^/        /' "$OUT/owners-before.tsv"
 echo "   listings by status:"; q "select status::text, count(*) from public.listings group by 1 order by 1" | sed 's/^/        /'
 IMG="$(q "select count(*) from public.listing_media m join public.listings l on l.id = m.listing_id where m.media_type = 'image' and l.deleted_at is null and l.status::text not in ('rented', 'sold', 'removed', 'archived')")"
-echo "   photos the S3.2 migration will queue for analysis (images of listings not closed): $IMG"; sum expected_analyze_jobs "$IMG"
+if grep -qx '20261201180000_v2_listing_checks' "$OUT/pending.txt"; then
+  echo "   photos the S3.2 migration will queue for analysis (images of listings not closed): $IMG"; sum expected_analyze_jobs "$IMG"
+else
+  # S3.2 is the only migration that queues one analyze job per photo; once it is recorded (production has had it since 2026-12-05) a deploy queues none
+  echo "   the S3.2 migration (one listing_media.analyze job per photo) is not pending: this deploy is expected to queue none (photos of listings not closed now: $IMG)"; IMG=""; sum expected_analyze_jobs 0
+fi
 PENDING_BEFORE="$(q "select count(*) from public.job_outbox where done_at is null")"
 echo "   job_outbox rows not done before the deploy: $PENDING_BEFORE (anonymize-dump empties it, so this should be 0)"
 
@@ -391,7 +396,9 @@ q "select kind, count(*) filter (where done_at is null and deferred_at is null) 
 printf '   %-34s %8s %8s %8s\n' kind pending done parked; awk -F'\t' '{printf "   %-34s %8s %8s %8s\n", $1, $2, $3, $4}' "$OUT/outbox-before-drain.tsv"
 QUEUED="$(awk -F'\t' '{s += $2} END {print s + 0}' "$OUT/outbox-before-drain.tsv")"; sum outbox_pending_after_deploy "$QUEUED"
 ANA="$(awk -F'\t' '$1 == "listing_media.analyze" {print $2}' "$OUT/outbox-before-drain.tsv")"; ANA="${ANA:-0}"
-if [[ -z "${IMG:-}" ]]; then note "analyze jobs queued: $ANA (no before-count in this mode)"
+if [[ -z "${IMG:-}" && -n "${NPEND:-}" && -f "$OUT/pending.txt" ]] && ! grep -qx '20261201180000_v2_listing_checks' "$OUT/pending.txt"; then
+  if [[ "$ANA" == "0" ]]; then ok "no listing_media.analyze job queued (S3.2 is already applied, none expected)"; else bad "$ANA analyze jobs queued by a deploy that does not carry S3.2"; fi
+elif [[ -z "${IMG:-}" ]]; then note "analyze jobs queued: $ANA (no before-count in this mode)"
 elif [[ "$ANA" == "$IMG" ]]; then ok "listing_media.analyze jobs ($ANA) = photos of live listings counted before the deploy"; else bad "analyze jobs $ANA, expected $IMG (photos of listings not closed)"; fi
 echo "   at the scheduler's own pace (limit 50 every 5 minutes) the backlog of $QUEUED jobs takes $(( (QUEUED + 49) / 50 * 5 )) minutes; one call at limit 500 takes the loop below"
 
