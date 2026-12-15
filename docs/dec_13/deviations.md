@@ -263,3 +263,10 @@ Also noticed: `README.md` in this directory still carries the pre-v2 totals (60 
 - **Upstash is empty on staging** (the root `.env` had empty values). Suspending or removing a user fails in production mode until a separate database is set; R5.3 needs it.
 - **Images are built on the server** (the local Docker has no buildx and installing a plugin was refused), one at a time at `nice 19`, because the local build was not possible; production's memory was checked before and after.
 - The staging checkout was shipped with `git archive` of `54689d1` (no clone, no credentials). The database was built the CI way (`00-roles.sql`, `ci/roles.sql`, `migrate deploy` over an `ssh -L` to `127.0.0.1:55434`), "Database schema is up to date!".
+
+### R5.1 (continued): findings from the run
+
+- **Defect found: SMTP does not work in the production portal image.** `packages/api/src/email/transports.ts` imports `nodemailer` through a variable specifier, so Next's file tracer leaves it out of the standalone bundle, and the portal logs `Cannot find package 'nodemailer'` on every send (the first password-reset request produced no email). The API image is fine. Production is unaffected only because it uses Resend. **Not fixed here** (the fix is in `apps/portal/next.config.ts` or `transports.ts`, outside R5.1's Target); owner to decide on a small fix phase. For staging only, an overlay image (`FROM gezalink-staging-portal` + `nodemailer@7` copied into `/app/node_modules`, built on the server in `/root/portal-overlay`) was tagged over `gezalink-staging-portal:latest`; rebuilding the portal from source replaces it and the problem returns.
+- **The API's first readiness probe fails once on a cold start** (database and Redis "timed out after 2000 ms", 13 s after start) and recovers; the 30 s `start_period` absorbs it. The scheduler also logs one `fetch failed` while the API starts.
+- **`infra/.env.example` is production-shaped**; the staging `infra/.env` was written by hand on the server.
+- **Phone-verified test users are still open** for R5.3 (SMS is off): `_record_phone_verification` is the way.

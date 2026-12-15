@@ -4,7 +4,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 
 | Part | Phase | State |
 |---|---|---|
-| A. Staging environment | R5.1 | prepared; waiting for the owner's run and output |
+| A. Staging environment | R5.1 | **done 2026-12-15**: smoke list S1 to S12 passes (A.6) |
 | B. Rehearse the migration window, and the production window drafted from it | R5.2 | scripts written and tested locally; **waiting for your staging run (B.2 to B.7) and your approval of B.10** |
 | C. Exit gates on staging | R5.3 | not written |
 | D. Load test and sizing | R5.4 | not written |
@@ -226,20 +226,20 @@ Run in order. Paste each command's output (or a screenshot for S8). **R5.1 is do
 
 | # | Check | Command or action | Pass when | Result |
 |---|---|---|---|---|
-| S1 | Services up | `$DC ps` | `postgres`, `pgbouncer`, `api`, `portal` are `healthy`; `redis`, `scheduler`, `mailpit` are `running`; no `nginx`, `certbot` or `backup` | |
-| S2 | API liveness and readiness | `curl -fsS https://api.$D/health; echo; curl -fsS https://api.$D/ready; echo` | both 200; `/ready` reports Postgres and Redis ok | |
-| S3 | Portal readiness | `curl -fsS https://$D/api/ready; echo` | 200, Postgres and Redis ok | |
-| S4 | `/v1/config` | `curl -fsS https://api.$D/v1/config` | `{"data":{"flags":{…},"min_supported_version":…,"billing_enforce":false},"error":null}` | |
-| S5 | Portal home, both languages, valid TLS | `curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://$D/en` and `…/am` | `200 0` twice | |
-| S6 | Internal routes are not public | `curl -sS -o /dev/null -w '%{http_code}\n' https://api.$D/internal/cron/health` | `404` (Traefik has no router for `/internal`) | |
-| S7 | Scheduler reaches the API | `$DC logs --tail 40 scheduler` and `$DC exec -T api sh -c 'wget -qO- --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/health'` | no 401s in the scheduler log; the health call returns JSON (a stale job in the first hour is expected, note it) | |
-| S8 | **Staff sign-in with an emailed code** | open `https://$D/en/auth/login`, sign in as the admin of A.4 step 7; read the code in Mailpit (A.5); enter it | the code arrives in Mailpit from `no-reply@staging…`, and you land on `/en/admin` | |
-| S9 | Nothing leaves by SMS, push or Resend | `for s in api portal scheduler; do $DC exec -T $s getent hosts exp.host smsethiopia.et api.africastalking.com api.resend.com; done` | every name resolves to `0.0.0.0` | |
-| S10 | Staging is its own project, and only the edge is public | `docker ps --filter name=gezalink-staging --format '{{.Names}} {{.Ports}}'` | every staging container is `gezalink-staging-*`; the only host ports are `127.0.0.1:55434` and `127.0.0.1:18025` | |
-| S11 | Migrations complete | the `migrate status` line of A.4 step 5 | "Database schema is up to date!" | |
-| S12 | Production untouched and no name crossover | the three step-0 commands again; `$DC exec -T scheduler getent hosts api` | the same `gezalink-prod-*` containers up, the same two 200s; the scheduler resolves **one** address (staging's `api`, not production's, which shares the Traefik network) | |
+| S1 | Services up | `$DC ps` | `postgres`, `pgbouncer`, `api`, `portal` are `healthy`; `redis`, `scheduler`, `mailpit` are `running`; no `nginx`, `certbot` or `backup` | pass: api, portal, pgbouncer, postgres, mailpit healthy; redis, scheduler running; no nginx/certbot/backup |
+| S2 | API liveness and readiness | `curl -fsS https://api.$D/health; echo; curl -fsS https://api.$D/ready; echo` | both 200; `/ready` reports Postgres and Redis ok | pass: `/health` 200, `/ready` `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` (the first probe, 13 s after start, timed out and recovered) |
+| S3 | Portal readiness | `curl -fsS https://$D/api/ready; echo` | 200, Postgres and Redis ok | pass: 200 `{"ready":true,"checks":{"database":"ok","redis":"ok"}}` |
+| S4 | `/v1/config` | `curl -fsS https://api.$D/v1/config` | `{"data":{"flags":{…},"min_supported_version":…,"billing_enforce":false},"error":null}` | pass: 200, nine `v2_*` flags all false, `min_supported_version` 1.0.0, `billing_enforce` false |
+| S5 | Portal home, both languages, valid TLS | `curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://$D/en` and `…/am` | `200 0` twice | pass: `/en` 200 and `/am` 200, ssl_verify_result 0 |
+| S6 | Internal routes are not public | `curl -sS -o /dev/null -w '%{http_code}\n' https://api.$D/internal/cron/health` | `404` (Traefik has no router for `/internal`) | pass: 404 |
+| S7 | Scheduler reaches the API | `$DC logs --tail 40 scheduler` and `$DC exec -T api sh -c 'wget -qO- --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/health'` | no 401s in the scheduler log; the health call returns JSON (a stale job in the first hour is expected, note it) | pass: scheduler `dispatch ok` 200 each minute (one `fetch failed` at 06:58, during the API's start); cron health `healthy: true` |
+| S8 | **Staff sign-in with an emailed code** | open `https://$D/en/auth/login`, sign in as the admin of A.4 step 7; read the code in Mailpit (A.5); enter it | the code arrives in Mailpit from `no-reply@staging…`, and you land on `/en/admin` | pass: password step `needs2fa`, code mailed from `no-reply@staging.gezalink.et` to Mailpit only, `verify-2fa` 200, `/en/admin` renders `Dashboard | Gezalink Portal`; anonymous `/en/admin` redirects to `/en/auth/login` |
+| S9 | Nothing leaves by SMS, push or Resend | `for s in api portal scheduler; do $DC exec -T $s getent hosts exp.host smsethiopia.et api.africastalking.com api.resend.com; done` | every name resolves to `0.0.0.0` | pass: exp.host, smsethiopia.et, api.africastalking.com, api.resend.com resolve to 0.0.0.0 in api, portal and scheduler |
+| S10 | Staging is its own project, and only the edge is public | `docker ps --filter name=gezalink-staging --format '{{.Names}} {{.Ports}}'` | every staging container is `gezalink-staging-*`; the only host ports are `127.0.0.1:55434` and `127.0.0.1:18025` | pass: every container `gezalink-staging-*`; host ports only `127.0.0.1:55434` and `127.0.0.1:18025` |
+| S11 | Migrations complete | the `migrate status` line of A.4 step 5 | "Database schema is up to date!" | pass: "Database schema is up to date!" (all migrations through `20261222100000_v2_outbox_dead_letters`) |
+| S12 | Production untouched and no name crossover | the three step-0 commands again; `$DC exec -T scheduler getent hosts api` | the same `gezalink-prod-*` containers up, the same two 200s; the scheduler resolves **one** address (staging's `api`, not production's, which shares the Traefik network) | pass: the six `gezalink-prod-*` containers up before and after, prod `/api/health` and `api /health` 200; the staging scheduler resolves `api` to one address (172.22.0.6) |
 
-Record in this file, under the table, the RC commit, the date, and the image build time. Anything not run is written as **not run**.
+**Run record (R5.1):** 2026-12-15, RC `54689d1` (HEAD of `v2/overnight-20261130` after R5.2's commits were also in the tree), images built on the server (about 10 min each for scheduler, api and portal at `nice 19`), the portal image has a staging-only `nodemailer` overlay (see deviations, R5.1). The staging admin is `admin@staging.gezalink.et`; its password was set through the reset link and handed to the owner. Anything not run is written as **not run**.
 
 ### A.7 Teardown and rebuild
 
