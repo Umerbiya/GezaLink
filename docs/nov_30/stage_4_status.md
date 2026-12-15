@@ -511,3 +511,32 @@ It failed six times in a row, at load averages from 15 down to 3.7 and against t
 - **A PDF from a real confirmation and a real private bucket**, through a presigned URL, opened in a PDF reader (`invoice.render` is proved against a stub).
 - **Production**: confirm on the deployed config that `v2_billing`, `v2_boosts`, `v2_subscriptions` are off and `billing_enforce` is false. Not queried here.
 - **Q1 and Q2** remain open: nothing can be sold until prices exist, which is also why every scenario here sets its own test prices.
+
+## Stage 4 gate on staging (dec-13 R5.3, run 2026-12-15)
+
+**Verdict: NOT passed. `Gate-Passed: 4` is not recorded.** Every box passed on staging *with a one-line workaround* for a defect found by the run (F2 below); as shipped, the posting-fee flow (C4.1) fails. Evidence is in `docs/nov_30/stage_4_gate/` (`staging-invoice-{en,am}.pdf` and their renders, `revenue.csv`, `invoices.csv`). The runbook is `docs/dec_13/release_runbook.md` Part C. Staging is `gezalink-staging` on the shared VPS, an anonymized copy of production plus every migration through `20261222100000`; SMS, push and Resend are blocked at DNS, so mail goes to Mailpit and push cannot be tested.
+
+### Defects found (reopen)
+
+- **F2, blocks the gate: `_cfg(text)` cannot be executed by `authenticated` on a production-derived database.** The baseline revokes `_cfg` from `anon, authenticated` but not from `PUBLIC`; a CI-built database keeps the default `PUBLIC` execute, so every test passes, while production's ACL (`{gezalink_owner, service_role}`, verified read only with `has_function_privilege('authenticated','_cfg(text)')` = false) makes the call fail with 42501 for a member. Callers that run as the member: `posting-fee.ts:75`, `boosts.ts:224`, `catalog.ts:181`, `entitlements.ts:164`, `checks/facts.ts:93`. Observed: `GET /v1/listings/:id/submit-plan` 500, submit and the boost sheet fail, the VAT quote and the spot-check rate cannot be read. Workaround used on staging only: `grant execute on function public._cfg(text) to authenticated, anon` as `gezalink_owner`. A fix is a migration with that grant plus a test that pins the ACL on a database built the production way. **Reopen S4.3/S4.4** (`Phase-Reopen: S4.4`).
+- **F1, same root cause:** `GET /v1/config` always answers `billing_enforce: false` because `isBillingEnforced` (`modules/admin/flags.ts:157`) swallows the 42501. The stored value was on (`_cfg('billing_enforce')` = 1). With the grant it reads true. The apps would show the free launch window while the server enforces, or the reverse.
+
+### Box by box (staging, with the F2 workaround unless stated)
+
+| Item | Result | Evidence |
+|---|---|---|
+| C4.1 posting fee: pending_payment, receipt, Finance confirm, invoice | PASS with workaround; **FAIL as shipped** (F2) | listing to `pending_review`, invoice `GZ-INV-2026-000001`; receipt in the private bucket `receipts/<order>/` |
+| C4.2 review and go live | PASS | six checks (5 pass, 1 warn), Approve, `expires_at` = +30 days, notice mailed |
+| C4.3 reject and resubmit; receipt rejected then replaced | PASS | rejection hands the slot back as a `credit` row, the resubmit used it with no payment; `amount_mismatch` then a new receipt confirmed |
+| C4.4 expiry of an unpaid order | PASS | order `expired`, listing back to `draft` (the plan says "cancelled": known deviation) |
+| C4.5 double confirm | PASS | two Finance tabs confirmed together: one entitlement, one invoice |
+| C4.6 boosts (Premium, Featured, Refresh) | PASS | boosts active, the 5-pack leaves 4, a second Refresh the same day is `refresh_too_soon` 409 |
+| C4.7 placement | PASS on the web; **phone not run** | Premium strip holds the listing once and the organic list does not repeat it; Featured on home; Newest not moved |
+| C4.8 subscription clock shift (Pro, agency account) | PASS | T-7 renewal order and mail; paying extends from the old end; +31 days next credits and old ones expired (no roll-over); unpaid is `past_due` with `grace_until` = end + 7 days and the badge hidden; +8 days `lapsed`, two listings paused newest-ranked first |
+| C4.9 invoices | PASS | numbers gapless, en and am PDFs from the real private bucket, rendered and read (Ethiopic script renders, VAT 15%, total 100.00). No seller/TIN block: no company profile is set on staging |
+| C4.10 Finance console | PASS | duplicate-receipt warning, Orders, Invoices, Revenue, both CSVs (BOM, sums agree), refund marks the invoice refunded and keeps its number; **only unused stock is taken back, a consumed slot stays** (the runbook's wording "entitlements are revoked" was too broad) |
+| C4.11 production untouched, read only | PASS | all nine `v2_*` flags false, `billing_enforce` false, newest applied migration `20261216100000_v2_flag_cleanup` |
+| C0.6 two-device check | **NOT run** | no phone |
+
+### Not checked here
+Production flags on (R5.6), push delivery (not testable on staging by design), the phone half of C4.7.

@@ -327,3 +327,24 @@ DB, core-sdk, `packages/api` services, `apps/api`, `generate:api`, admin: nothin
 - **Old closed listings.** The migration dates listings that closed before it from `updated_at`, which for those the S2.3 migration moved is the cut-over, so they keep their page until 30 days after it, not 30 days after they really closed.
 - **Amharic sign-off** of the 33 new strings (`amharic_review.md`).
 - **Not on production.** The migration ships with the other Stage 3 to 6 migrations after a `pg_dump`.
+
+## Stage 6 gate on staging (dec-13 R5.3, run 2026-12-15)
+
+**Verdict: NOT passed. `Gate-Passed: 6` is not recorded.** The three consoles work without SQL; three items were not run or are open. Evidence: `docs/nov_30/stage_6_gate/`.
+
+| Item | Result | Evidence |
+|---|---|---|
+| C6.1 Moderator | PASS in the database, **sign-in propagation not verified** | approve and reject a listing; read a reported chat thread (a report was not resolved or dismissed); **verification**: the lister uploads an ID, the moderator approves (Verified Owner appears on `/me/verifications` badges), **revokes** (reason required) and the badge is gone at once, with both notices mailed; **suspend** needs a reason, the member keeps reads and a write is `account_suspended` 403; reinstate. **Staging has no Upstash deny-list** (the runbook's prerequisite was never created), so after a suspension the console says "Saved, but the sign-in gates could not be updated" (`suspend-propagation-warning.png`): the status change, the audit row and the write refusal work, but whether the middleware closes the console at once was **not tested**, nor was the staff revoke's "out at the next request". Screenshots: `verification-*.png` |
+| C6.2 Finance | PASS | the daily routine of C4.10; bank accounts and catalog read only for Finance (no edit controls); `/admin/staff` shows the Finance dashboard instead (a role without access is sent to its own overview) |
+| C6.3 Admin | PASS | dashboard per role shows only that role's sections; flags page; settings (`billing_enforce` needs a reason and a confirmation); **staff**: invite (asks for the admin's password, emails the invitation), change role, revoke (password again; the person is a plain `user` again; the next-request lock-out is the untested propagation above); system/jobs and audit load |
+| C6.4 en/am parity | tests PASS, walk **partial** | `am-parity` 4 passed; the app's `messages` suites 9 passed; the browser walk of `/am` was done for the digest and home only |
+| C6.5 Amharic sign-off | **open** | the sign-off block of `amharic_review.md` is empty (R6.5) |
+| C6.6 Lighthouse and axe | axe PASS on public pages, **Lighthouse and member pages not run** | axe (wcag2a/aa, 21aa, best practice): sign-in, search, listing, home, pricing, `/am` home all 0 serious or critical. Not run: `lhci autorun`, and axe on the wizard, inbox, order and plan pages (member sessions) |
+| C6.7 parity checklist on a phone | **not run** | no device; the three open rows (3, 18, 23) remain undecided |
+| C6.8 crawl and the 410 | PASS with two findings (F4) | a rented listing inside 30 days is 200 with `noindex, follow` and out of the sitemap; a removed listing answers **410** (with `x-robots-tag: noindex`); sitemap and the landing page load; **the Rich Results test was not run** |
+
+### Findings (reopen S6.6)
+
+- **F4a: removal reaches the 410 late.** After a take-down, the page kept answering 200 for between about 30 seconds and five minutes (two listings; the availability endpoint already said `gone`, and the page then flipped to 410 with no change). The proxy's own cache is 60 s, so something else holds it. A crawler would see a removed listing as live for that window.
+- **F4b: a hidden or unknown listing is a soft 404.** A paused, pending or non-existent listing id renders the not-found page with `noindex` but **HTTP 200** (the not-found fallback is streamed after the headers). The spec and `listingPageState` say 404. Compare the 410 path, which the proxy can set.
+- **Suspended accounts can still write through the app's direct routes** (a saved search succeeded while suspended): the gap already recorded in `docs/dec_13/deviations.md` under R2.4, now confirmed on a live database.

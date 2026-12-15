@@ -341,3 +341,28 @@ Updated as each phase lands. Plan: `implementation_plan/stage-5-engagement.md`. 
 - The Amharic strings are drafts (`amharic_review.md`).
 - The `v2_messaging` flag is off everywhere until the gate; the headers' `InboxLink` and the listing's "Message" ask for it after the page has loaded, because the listing page is cached.
 - `pnpm test` includes database suites that need a database; this session ran the suites that do not (see the summary).
+
+## Stage 5 gate on staging (dec-13 R5.3, run 2026-12-15)
+
+**Verdict: NOT passed. `Gate-Passed: 5` is not recorded.** One failed item (F3), one unexplained item to settle, and several boxes that cannot be run from here. Setup, the staging caveats and the workaround for F2 are in the Stage 4 gate section above. Evidence: `docs/nov_30/stage_5_gate/`.
+
+### Defects found (reopen)
+
+- **F3: web real-time chat is blocked by the Content-Security-Policy.** `apps/portal/next.config.ts:141` sets `connect-src` to `'self'`, the map tiles and the presign origin, not the API origin. The browser's `EventSource` to `https://api.staging.gezalink.et/v1/events?topics=inbox:<id>` is refused (console error), so a message reaches an open inbox only through the polling fallback: measured about **20 s** from send to display, against "real time". Production has the same issue with `api.gezalink.et`. **Reopen S5.6/S5.1** (`Phase-Reopen: S5.6`).
+- **Settled, not a defect: the T-24h viewing reminder** fires only for a viewing confirmed more than 24 hours before it starts (`_viewing_tick`: `confirmed_at < lower(confirmed_slot) - 24 h`). My first probe confirmed a viewing about 30 hours ahead and moved the slot to +23 h, so it was correctly not reminded. With `confirmed_at` back-dated, `reminded_24h` = 1, and a viewing whose slot had ended got the outcome prompt (`outcome_prompts` = 1).
+
+### Box by box
+
+| Item | Result | Evidence |
+|---|---|---|
+| C5.1 messaging | polling PASS, **real time FAIL (F3)**, phone/second device **not run** | ~20 s measured |
+| C5.2 offers | PASS | out of range `offer_amount_out_of_range` 422; duplicate open `offer_already_open` 409; counter, accept: listing `under_offer`, rival declined `another_offer_accepted`; a new offer is `listing_under_offer` 409; rented closes it |
+| C5.3 viewings | PASS | request, confirm with meeting note, `.ics` downloaded; **location gate**: pin null before confirm, exact after, none on a `show_map=false` public page; outcome before the slot ends `viewing_not_over`, after it `completed`; 24h reminder and outcome prompt (above) |
+| C5.4 phone reveal | PASS | limit set to 2: third distinct listing `reveal_limit_reached` 429, a repeat on a revealed listing is free; limit restored to 20 |
+| C5.5 safety | PASS | 30 messages a minute then `rate_limited` 429 on the 31st; payment and phone hints returned (`payment`, `phone`); block makes the thread `conversation_blocked` for both and refuses a new thread; report then **moderator reads only the reported thread** and the read is audited as `conversation_read_by_staff` (`moderator-reads-reported-thread.png`); an unreported thread is `forbidden` |
+| C5.6 email digest and preferences | PASS | 12-hour unread digest (33 messages) delivered; in `am` the digest is Amharic with an `/am/inbox/<id>` link; billing and security email refuse to switch off (`notification_locked`); messages email off gives `skippedByPreference: 1` |
+| C5.7 push | **not testable** | push is blocked on staging by design; the `message.push` jobs drain with no error and `notification_logs` rows are `sent` |
+| C5.8 saved-search alert | PASS | a new matching listing approved, `notify-saved-searches` alerted two searches (in-app and push rows, `last_notified_at` set) |
+
+### Not checked here
+v1 RPC stub removal (S7.3/R6.4), production flags on (R5.6), delivery to a real handset.

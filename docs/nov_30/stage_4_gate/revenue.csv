@@ -1,0 +1,6 @@
+﻿period,product_kind,product_code,product,orders,units,gross_etb,refunded_etb,net_etb
+2026-12,posting_fee,posting_fee_rent_residential_30d,Posting fee · Rent · Residential · 30 days,7,7,700.00,100.00,600.00
+2026-12,boost_premium,boost_premium_7d,Premium boost · 7 days,1,1,300.00,0,300.00
+2026-12,boost_featured,boost_featured_7d,Featured boost · 7 days,1,1,400.00,0,400.00
+2026-12,boost_refresh,boost_refresh_pack_5,Refresh pack · 5 refreshes,1,1,250.00,0,250.00
+2026-12,subscription,subscription_pro_monthly,Pro plan · monthly,2,2,2000.00,0,2000.00
