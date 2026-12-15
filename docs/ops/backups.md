@@ -24,7 +24,7 @@ R2_BACKUP_BUCKET=gezalink-backups RCLONE_CONFIG_R2_TYPE=s3 ... infra/scripts/res
 infra/scripts/restore-drill.sh --dump /path/to.dump --compare-url postgres://...
 ```
 
-It restores into a throwaway `postgres:17` container on port 55434 (removed on exit) **with owners and privileges**, then checks: no half-applied migration, the status guard in `enforce`, the doors, the SECURITY DEFINER functions, row security, the grants the apps depend on (including S7.1's money-table revokes), the `listing_events` partitions, a read as `anon` and as `authenticated`, `archive_v1._manifest` when the schema is there, and the row counts. Exit 0 is a pass. On a live source, a row-count difference can be drift since the dump; the structural checks decide.
+It restores into a throwaway `postgres:17` container on port 55434 (removed on exit, with its data volume; pass `--port` when that port is taken, as it is on the VPS that also runs staging) **with owners and privileges**, then checks: no half-applied migration, the status guard in `enforce`, the doors, the SECURITY DEFINER functions, row security, the grants the apps depend on (including S7.1's money-table revokes), the `listing_events` partitions, a read as `anon` and as `authenticated`, `archive_v1._manifest` when the schema is there, and the row counts. It ends with the measured RTO (fetch from R2, `pg_restore`, total) and, for a dump fetched from R2, the dump's age: the RPO a restore of it would have had. Exit 0 is a pass. On a live source, a row-count difference can be drift since the dump; the structural checks decide.
 
 Ask before running the comparison against production: it is read-only, but it is a full count of every table.
 
@@ -33,7 +33,20 @@ Ask before running the comparison against production: it is read-only, but it is
 | Date | Dump | Where | RTO (total / pg_restore) | Result |
 |---|---|---|---|---|
 | 2026-12-08 | 70 MB dump of the S7.2 load fixture (50,000 listings, 1.35 M rows, 67 tables) | developer laptop, local Docker | 129 s / 69 s | PASS: 13 structural checks, every row count equal to the source |
-| | the first production nightly dump from R2 | VPS host | | not run yet (no production backup has been drilled since v2) |
+| | the newest production nightly dump from R2 | the VPS host, throwaway container beside staging | | **not run yet**: dec-13 R5.5, steps in `docs/dec_13/release_runbook.md` Part E; the row is filled from the owner's output |
+
+## Recovery objectives (what is observed, not promised)
+
+- **RTO** is the time from "restore" to "the apps answer": fetch the dump, `pg_restore`, check, start `api`, `scheduler`, `portal`. The drill measures the first three. Starting the apps and the health check are not drilled; `release_runbook.md` B.10 (W6) estimates them at 5 to 10 minutes. The time to notice and decide is not counted.
+- **RPO** is how much is lost: everything written after the dump. The nightly runs at 02:00 UTC, so up to about 24 hours. WAL is shipped to R2 `wal/` every five minutes, which would allow a point-in-time restore to within minutes, **but replaying it is not scripted and has never been tested**: do not quote the WAL's figure until it has been.
+- **Observed:** not yet. R5.5 fills this section after the first drill of a production dump (see the drill log above).
+
+## Alerts
+
+`apps/scheduler` reads `GET /internal/cron/health` every 10 minutes and POSTs each problem and each recovery to `ALERT_WEBHOOK_URL` as `{"text": "..."}` (`infra/env/scheduler.env`, per server, never committed; recreate the container to change it, `restart` does not re-read the file). Use **one webhook per environment**: the text carries no environment name. Two gaps, both known:
+
+- **A dead scheduler is silent.** The process that runs the jobs is also the one that reads the report and sends the alert, so when it stops nothing is sent; the first alert comes after it is started again and finds the jobs stale. Nothing outside the stack watches it.
+- **A failed backup is silent.** `infra/backup/run.sh` logs `backup-full.sh failed` and retries within the 02:00 hour; no alert follows. The check is the age of the newest object in `daily/` (`rclone lsl "r2:$R2_BACKUP_BUCKET/daily/"`), which is what the drill prints.
 
 ## A real restore, in order
 

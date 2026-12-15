@@ -16,6 +16,9 @@
 #
 # Run it from an operator machine or the VPS host, not from the `backup` container (no Docker socket there, §13.6).
 #
+# On the VPS that also runs staging, pass `--port 55436` (or any free one): the default, 55434, is the port staging's Postgres
+# publishes, and the script refuses to start when the port is taken. (dec-13 R5.5)
+#
 # What changed in S7.2 and why:
 #   - The restore keeps owners and privileges. `--no-owner --no-privileges` threw away the grants that row security, the column
 #     grants and the SECURITY DEFINER doors rest on; a database restored that way answers `permission denied` to the app (or,
@@ -37,7 +40,7 @@ while [[ $# -gt 0 ]]; do
     --dump) DUMP="$2"; shift 2 ;;
     --compare-url) COMPARE_URL="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -46,17 +49,29 @@ command -v docker >/dev/null || { echo "docker not found on PATH" >&2; exit 1; }
 
 CONTAINER="gezalink-restore-drill-$$"
 WORKDIR="$(mktemp -d)"
-trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; rm -rf "$WORKDIR"' EXIT
+# `-v` also removes the container's anonymous data volume: without it every drill leaves a full copy of the restored database
+# behind on the host (dec-13 R5.5).
+trap 'docker rm -f -v "$CONTAINER" >/dev/null 2>&1 || true; rm -rf "$WORKDIR"' EXIT
+
+if (exec 3<>"/dev/tcp/127.0.0.1/${PORT}") 2>/dev/null; then
+  echo "port ${PORT} on 127.0.0.1 is already in use (staging's Postgres publishes 55434): pass --port with a free one" >&2
+  exit 1
+fi
 
 start_ts=$(date +%s)
 
 if [[ -z "$DUMP" ]]; then
   : "${R2_BACKUP_BUCKET:?set R2_BACKUP_BUCKET (and RCLONE_CONFIG_R2_*), or pass --dump FILE}"
   command -v rclone >/dev/null || { echo "rclone not found on PATH: install it, or pass --dump FILE" >&2; exit 1; }
-  latest="$(rclone lsf "r2:${R2_BACKUP_BUCKET}/daily/" | sort | tail -n 1)"
-  [[ -n "$latest" ]] || { echo "no dump found in r2:${R2_BACKUP_BUCKET}/daily/" >&2; exit 1; }
-  echo "→ fetching r2:${R2_BACKUP_BUCKET}/daily/${latest}"
+  # time;size;path, newest name last (the names are gezalink-YYYY-MM-DD.dump). The time is what the RPO is measured from.
+  newest="$(rclone lsf --format tsp "r2:${R2_BACKUP_BUCKET}/daily/" | sort -t';' -k3 | tail -n 1)"
+  [[ -n "$newest" ]] || { echo "no dump found in r2:${R2_BACKUP_BUCKET}/daily/" >&2; exit 1; }
+  dump_time="${newest%%;*}"; latest="${newest##*;}"
+  dump_epoch="$(date -d "$dump_time" +%s 2>/dev/null || true)"
+  echo "→ fetching r2:${R2_BACKUP_BUCKET}/daily/${latest} (written ${dump_time})"
+  fetch_start=$(date +%s)
   rclone copyto "r2:${R2_BACKUP_BUCKET}/daily/${latest}" "$WORKDIR/dump"
+  fetch_s=$(( $(date +%s) - fetch_start ))
   DUMP="$WORKDIR/dump"
   LABEL="r2 daily/${latest}"
 else
@@ -163,7 +178,11 @@ fi
 
 elapsed=$(( $(date +%s) - start_ts ))
 echo
-echo "→ measured RTO for this drill: ${elapsed}s (pg_restore ${restore_s}s), dump: ${LABEL}"
+echo "→ measured RTO for this drill: ${elapsed}s (pg_restore ${restore_s}s${fetch_s:+, fetch from R2 ${fetch_s}s}), dump: ${LABEL}"
+if [[ -n "${dump_epoch:-}" ]]; then
+  age=$(( $(date +%s) - dump_epoch ))
+  echo "→ dump age at the end of this drill (the RPO a restore of it would have had): $(( age / 3600 ))h $(( age % 3600 / 60 ))m (written ${dump_time}; the nightly run is 02:00 UTC, so the worst case is about 24h)"
+fi
 if [[ "$fail" -eq 0 ]]; then
   echo "→ PASS: the restored database is structurally the one the apps expect."
 else

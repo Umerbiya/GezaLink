@@ -8,7 +8,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 | B. Rehearse the migration window, and the production window drafted from it | R5.2 | **done 2026-12-15**: rehearsed on the anonymized production dump (2 runs and a drain, all checks pass); the production window is B.10, version 1, approved on the owner's delegation |
 | C. Exit gates on staging | R5.3 | **written 2026-12-15**; the owner runs it and reports each item, the agent records the evidence (C.9) |
 | D. Load test and sizing | R5.4 | **written 2026-12-15**; the owner runs it and pastes the summaries, the agent records the numbers (D.8) |
-| E. Recovery drill and alerting | R5.5 | not written |
+| E. Recovery drill and alerting | R5.5 | **written 2026-12-15**; the owner runs it and pastes the output, the agent records the evidence (E.8) and the observed RTO and RPO in `docs/ops/backups.md` |
 | F. The production release | R5.6 | not written |
 
 ---
@@ -883,3 +883,180 @@ Filled in as you report. The numbers themselves are recorded in `docs/nov_30/sta
 ### D.9 Sizing and the decision
 
 (Filled in after the numbers: the targets met or missed, the proposed production replica count and the compose change, and the owner's decision.)
+
+
+---
+
+## Part E. Recovery drill and alerting (R5.5, AUD-018)
+
+Files: `infra/scripts/restore-drill.sh` (R5.5 changed it: `--port`, the dump's age, the fetch time, and it no longer leaves a data volume behind), `docs/ops/backups.md` (the drill log, RTO, RPO), `infra/env/scheduler.env` (`ALERT_WEBHOOK_URL`, gitignored, **you set it on each server and never paste it**).
+
+### E.0 What this proves, and one thing it cannot
+
+- **The restore.** The newest nightly dump of production, taken from R2, is restored on the staging host into a throwaway `postgres:17` container (removed on exit) and checked the way the apps use the database (the v2 security model: owners and grants kept, row security, the doors, the S7.1 revokes, a read as `anon` and as `authenticated`). **The staging database is not touched**: it holds the R5.2 and R5.3 evidence and cannot be rebuilt (B.3). "Into staging" means on the staging host, in a disposable database.
+- **The alert path.** A stale job reaches a human through `ALERT_WEBHOOK_URL`, and its recovery follows.
+- **What the plan's wording cannot do: "stop the staging scheduler past `maxGapMinutes`, receive the alert".** The scheduler is the process that runs the jobs **and** the one that polls `/internal/cron/health` and posts the alert (`apps/scheduler/src/index.ts`). With it stopped, the job really goes stale but nobody looks, so **no alert is sent while it is down.** E.5 therefore stops it, lets the jobs go stale, and starts it at a chosen minute so that its first health poll sees them stale (the alert), and its next poll sees them run again (the recovery). That proves delivery and the recovery message. It does **not** prove that a dead scheduler is noticed while it is dead: that is not covered by anything today (recorded as a finding in `deviations.md`, R5.5). E.6 (optional, ten minutes) covers the case that is covered: the API being down.
+- **The alert text carries no environment name** (`[gezalink cron] boost-expiry stale: ...`). Use a **different webhook (channel) for staging and for production**, or a staging alert will read as a production one.
+
+### E.1 Before you start
+
+- [ ] R5.1 is done (staging is up) and nobody is using staging for R5.3 or R5.4 at the moment: E.5 stops its scheduler for half an hour, and E.6 stops its API for ten minutes.
+- [ ] Two incoming webhooks that accept `POST {"text": "..."}` (Slack, Mattermost or Discord-style, S7.2): one channel for staging, one for production. You will paste neither URL anywhere.
+- [ ] On the staging host: `rclone` (`command -v rclone || sudo apt-get install -y rclone`), `df -h /var/lib/docker | tail -1` shows at least 2 GB free (the dump is small, 1.3 MB on 2026-12-15, but the image and scratch space are not), and `ss -ltn | grep -E ':55436\b'` prints nothing (the drill's port; staging's own Postgres holds 55434).
+- [ ] The staging checkout carries this phase's `restore-drill.sh` (the commit of R5.5's runbook): `git -C /opt/gezalink-staging fetch origin && git -C /opt/gezalink-staging checkout --detach <that commit>`, or copy the one file over. `bash -n infra/scripts/restore-drill.sh && echo ok`.
+- [ ] The production baseline (the three commands of A.4 step 0). Paste the output now and again at the end (E.7).
+
+### E.2 What production's backup is, before drilling it (read only; you run it on the VPS)
+
+The drill is only as good as what it restores, and two facts decide that: that the nightly really lands in R2 and is the whole-database dump of S7.2 (`archive_v1` included), not the older two-schema one. Paste all of it.
+
+```bash
+# the service is up, and which script it runs (the S7.2 one dumps the whole database: a plain `pg_dump -Fc "$BACKUP_DATABASE_URL"`)
+docker ps --filter name=gezalink-prod-backup --format '{{.Names}} {{.Status}}'
+docker exec gezalink-prod-backup-1 grep -n 'pg_dump' /usr/local/bin/backup-full.sh
+docker logs --since 72h gezalink-prod-backup-1 2>&1 | grep -E 'backup-full|failed' | tail -12
+
+# does production have archive_v1 (the S2.6 archive)?
+docker exec gezalink-prod-postgres-1 psql -U postgres -d gezalink -At -c "select to_regnamespace('archive_v1') is not null"
+
+# R2: what is there. The values go into this shell only (never echoed, never written); unset at the end of E.4.
+set -a; . <(grep -E '^(RCLONE_CONFIG_R2_|R2_BACKUP_BUCKET)' /opt/gezalink-deploy/infra/env/backup.env); set +a
+rclone lsl "r2:$R2_BACKUP_BUCKET/daily/"
+rclone lsl "r2:$R2_BACKUP_BUCKET/weekly/" 2>&1 | tail -3
+rclone lsl "r2:$R2_BACKUP_BUCKET/wal/" | sort -k2,3 | tail -3        # the newest WAL segments and their times
+date -u +'now (UTC): %F %T'
+```
+
+A `pg_dump` line that names `-n public -n auth` (or any schema list) means production still runs the old backup and `archive_v1` is **not** in the nightly: say so, it becomes a finding and R5.6's pre-deploy dump (W2, a full `pg_dump -Fc`) is the only complete copy until the new image is deployed.
+
+### E.3 The drill (staging host, the shell of E.2 still open)
+
+```bash
+cd /opt/gezalink-staging
+docker volume ls -q | wc -l                  # take the number before the drill
+time infra/scripts/restore-drill.sh --port 55436 2>&1 | tee ~/restore-drill-$(date -u +%Y%m%dT%H%MZ).log
+echo "exit=${PIPESTATUS[0]}"
+```
+
+It fetches the newest `daily/` object (its R2 time is printed), restores with `pg_restore -j 4`, runs the structural checks, prints the table and row totals, then the **measured RTO** (fetch, `pg_restore`, total) and the **dump's age**. Exit 0 and no `FAIL` is a pass. Only the five expected `auth`-shim errors are tolerated (B.3 lists them); any other `pg_restore` error stops the script, paste it.
+
+Then, in the same shell:
+
+```bash
+# the totals the restored copy should be near (the difference is what was written after the dump; production holds test data only)
+docker exec -i gezalink-prod-postgres-1 psql -U postgres -d gezalink -X -q -t -A -c "SELECT count(*) || ' tables, ' || sum((xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text::bigint) || ' rows' FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND n.nspname IN ('public', 'archive_v1')"
+# nothing left behind
+docker ps -a --filter name=gezalink-restore-drill --format '{{.Names}}'     # prints nothing
+docker volume ls -q | wc -l                                                  # the same number as before the drill 
+```
+
+### E.4 Close the R2 shell
+
+```bash
+unset RCLONE_CONFIG_R2_TYPE RCLONE_CONFIG_R2_PROVIDER RCLONE_CONFIG_R2_ACCESS_KEY_ID RCLONE_CONFIG_R2_SECRET_ACCESS_KEY RCLONE_CONFIG_R2_ENDPOINT RCLONE_CONFIG_R2_ACL R2_BACKUP_BUCKET
+env | grep -c -E 'RCLONE_CONFIG_R2|R2_BACKUP' || true       # 0
+```
+
+If the drill must be repeated, open the E.2 shell block again. If you would rather not use production's R2 credentials from the staging host, make a read-only R2 token for the backup bucket in the Cloudflare dashboard, use it for E.3 and delete it afterwards; say which you did.
+
+**What goes into the RTO and the RPO** (written into `docs/ops/backups.md` when you report):
+
+- **RTO observed** = the drill's total (fetch + `pg_restore` + checks) **plus** the steps of "A real restore, in order" that the drill does not run: stopping the apps and starting them again with a health check. The second part is not measured here; I take it from B.10's W6 (5 to 10 minutes to start and smoke) and label it **estimate**. Human time to reach the host and decide is not counted.
+- **RPO observed** = the dump's age at the moment you would have restored it (the drill prints it: the nightly runs at 02:00 UTC, so up to about 24 hours), and for the WAL the age of the newest object in `wal/` (E.2). **Replaying the WAL for a point-in-time restore is not scripted and was not tested**, so the RPO claimed is the dump's, not the WAL's.
+
+### E.5 The alert test on staging
+
+`$DC` as in A.4 (`echo "$DC"` must say `-p gezalink-staging`). Everything runs on the staging host.
+
+**1. The webhook accepts the message** (no secret printed):
+
+```bash
+cd /opt/gezalink-staging
+WH="$(grep -E '^ALERT_WEBHOOK_URL=' infra/env/scheduler.env | cut -d= -f2-)"; test -n "$WH" && echo "webhook is set" || echo "SET IT FIRST: edit infra/env/scheduler.env by hand"
+curl -fsS -o /dev/null -w 'webhook http %{http_code}\n' -X POST -H 'content-type: application/json' -d '{"text":"[gezalink STAGING] R5.5 webhook test"}' "$WH"; unset WH
+```
+
+A 2xx and the test message in the **staging** channel. Edit the file first if the variable is not there (`ALERT_WEBHOOK_URL=<staging webhook>`, mode 600, never committed).
+
+**2. Make the scheduler read it.** `docker compose restart` does not re-read `env_file`; recreate the container:
+
+```bash
+$DC up -d --force-recreate scheduler
+sleep 5; $DC logs --tail 5 scheduler | grep 'scheduler started'      # must contain "alertWebhook":"set"
+$DC exec -T api sh -c 'wget -qO- --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/health' | head -c 400; echo   # "healthy":true
+```
+
+If the report is not `healthy:true`, wait for the jobs to run (an hour at most) or paste it and say which job; do not start the test from an unhealthy state. Note the time: `date -u`.
+
+**3. Stop the scheduler and wait 30 minutes.** The shortest `maxGapMinutes` is 20 (`boost-expiry`, `viewing-reminder`; `offer-expiry` and `notifications` 45), counted from each job's last success.
+
+```bash
+date -u +'stopped (UTC): %F %T'; $DC stop scheduler
+```
+
+At about minute 25, read the verdict by hand (this is the API side of the alert, and nobody is polling it):
+
+```bash
+$DC exec -T api sh -c 'wget -qO- --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/health' | head -c 1500; echo
+```
+
+Expect `"healthy":false` with `boost-expiry` and `viewing-reminder` `stale` (`last_ok_at` more than 20 minutes ago). **No message has reached the channel yet: that is the gap of E.0.**
+
+**4. Start it at the right minute.** The scheduler polls health at minutes ending in 0 (`*/10`), and `boost-expiry` runs at minutes ending in 2 and 7. If it starts in the minute ending in **8 or 9**, no `boost-expiry` run happens before the first poll, so the first poll finds it stale. Wait for the clock, then:
+
+```bash
+until [[ "$(date -u +%M)" =~ [89]$ ]]; do sleep 5; done; date -u +'started (UTC): %F %T'; $DC up -d scheduler
+```
+
+**5. The alert.** At the next minute ending in 0, within a minute or so:
+
+```bash
+sleep 120; $DC logs --since 5m scheduler | grep -E 'cron health|scheduler started'
+```
+
+Expect `"msg":"cron health alert"` lines with `"delivered":true` and the text `[gezalink cron] boost-expiry stale: no successful run since ...` (others may join: say so), and the same text **in the staging channel**. `"delivered":false` means the webhook refused or timed out: paste the line.
+
+**6. The recovery.** `boost-expiry` runs at the minute ending in 2, and the poll at the next minute ending in 0 sees it:
+
+```bash
+sleep 600; $DC logs --since 20m scheduler | grep -E 'cron health'
+```
+
+Expect `"msg":"cron health recovered"` and `[gezalink cron] RECOVERED boost-expiry (was stale: ...)` in the channel, and for every job that alerted. If a job is still stale after its next run, paste its log.
+
+Evidence for the phase: a screenshot of the channel showing the alert and its recovery (**crop out the webhook URL and any workspace name you do not want in the repository**), or the webhook provider's delivery log, and the five log lines above.
+
+### E.6 Optional, ten minutes: an alert that does not need the gap (the API is down)
+
+This is the path that works while something is dead: the scheduler stays up and cannot read the report.
+
+```bash
+date -u; $DC stop api
+sleep 660          # one health poll falls inside this, then:
+$DC logs --since 12m scheduler | grep -E 'cron health'      # "cron-health unreachable: ..." with "delivered":true
+$DC up -d api; sleep 660
+$DC logs --since 12m scheduler | grep -E 'cron health'      # RECOVERED cron-health
+```
+
+### E.7 Production
+
+- [ ] `ALERT_WEBHOOK_URL=<production webhook>` in `/opt/gezalink-deploy/infra/env/scheduler.env` (by hand, mode 600).
+- [ ] Is production's scheduler already the S7.2 code? `docker logs gezalink-prod-scheduler-1 2>&1 | grep 'scheduler started' | tail -1`: a line with an `alertWebhook` field means yes. **If yes**, make it read the variable at a moment you choose (it runs the crons; a few seconds without it is harmless): `docker compose -p gezalink-prod -f docker-compose.prod.yml -f docker-compose.traefik.override.yml up -d --force-recreate scheduler` from `/opt/gezalink-deploy/infra`, and the line then says `"alertWebhook":"set"`. **If no**, the variable waits for R5.6's deploy (W8 starts the scheduler); R5.6's post-deploy checks then read the same line.
+- [ ] From the production host, the one test post (E.5 step 1, with the production file and the text `[gezalink PRODUCTION] R5.5 webhook test`): a 2xx and the message in the **production** channel.
+- [ ] The production baseline again (E.1), after the drill.
+
+### E.8 What to paste back, and the evidence
+
+1. E.2's output, whole (no secret is in it), and E.1's two baselines.
+2. E.3's whole output (the `.log` file's content), `exit=`, the production totals, and the three "nothing left behind" lines.
+3. E.5: the timestamps of the stop and the start, the by-hand health read at minute 25, the log lines of steps 5 and 6, and the screenshot or delivery log. E.6 if you ran it. E.7's ticks.
+
+| Item | Result | Evidence |
+|---|---|---|
+| (tree) `restore-drill.sh`: `--port`, dump age, fetch time, no leftover volume | tested locally with a stub `rclone` and a junk dump: picks the newest name, prints its time, refuses a taken port, leaves no container or volume. **The full restore path was not rerun locally** (the S7.2 drill of 2026-12-08 covers it; the script's restore code is unchanged) | `infra/scripts/restore-drill.sh` |
+| E.2 production backup facts | (waiting for the owner) | |
+| E.3 restore drill of the newest nightly | (waiting for the owner) | |
+| E.5 one alert and its recovery | (waiting for the owner) | |
+| E.6 API-down alert | (optional; waiting) | |
+| E.7 production webhook | (waiting for the owner) | |
+| RTO and RPO written into `docs/ops/backups.md` | (after the drill) | |
