@@ -5,7 +5,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 | Part | Phase | State |
 |---|---|---|
 | A. Staging environment | R5.1 | **done 2026-12-15**: smoke list S1 to S12 passes (A.6) |
-| B. Rehearse the migration window, and the production window drafted from it | R5.2 | scripts written and tested locally; **waiting for your staging run (B.2 to B.7) and your approval of B.10** |
+| B. Rehearse the migration window, and the production window drafted from it | R5.2 | **done 2026-12-15**: rehearsed on the anonymized production dump (2 runs and a drain, all checks pass); the production window is B.10, version 1, approved on the owner's delegation |
 | C. Exit gates on staging | R5.3 | not written |
 | D. Load test and sizing | R5.4 | not written |
 | E. Recovery drill and alerting | R5.5 | not written |
@@ -257,7 +257,7 @@ A rebuild is cheap, so prefer it to repairing: `$DC down -v` removes the volumes
 
 ## Part B. Rehearse the migration window on an anonymized production dump (R5.2, AUD-001)
 
-**State (2026-12-15): the staging rehearsal has been run, by the agent over ssh at the owner's request, twice on the migrated copy and once for the drain. The log is `docs/dec_13/rehearsal/20261215T083943Z-60e07fbfa/` (run 2, all checks pass) and `20261215T083637Z-096e23eb5/` (run 1; its one FAIL was a check that wrongly expected photo-analysis jobs, fixed in `60e07fbfa`); the drain is `20261215T084241Z-60e07fbfa/`. B.9 holds the numbers and B.10 the production window written from them. R5.2 closes when you approve B.10.** What the run changed about the plan: production is **not** where this runbook assumed. It already has 23 of the 29 v2 migrations (applied 2026-12-05 and 2026-12-12), so **6** are pending, not 29, and none of them queues photo-analysis jobs.
+**State (2026-12-15): the staging rehearsal has been run, by the agent over ssh at the owner's request, twice on the migrated copy and once for the drain. The log is `docs/dec_13/rehearsal/20261215T083943Z-60e07fbfa/` (run 2, all checks pass) and `20261215T083637Z-096e23eb5/` (run 1; its one FAIL was a check that wrongly expected photo-analysis jobs, fixed in `60e07fbfa`); the drain is `20261215T084241Z-60e07fbfa/`. B.9 holds the numbers and B.10 the production window written from them. B.10 was approved on 2026-12-15 on the owner's delegation (version 1), which closes R5.2.** What the run changed about the plan: production is **not** where this runbook assumed. It already has 23 of the 29 v2 migrations (applied 2026-12-05 and 2026-12-12), so **6** are pending, not 29, and none of them queues photo-analysis jobs.
 
 Files:
 
@@ -445,7 +445,7 @@ The 6 migrations, in the order Prisma applies them (run 1 / run 2 as Prisma time
 
 Not run: B.6 (no photo backlog, so no real analysis to time; see B.10 item 3) and a staff sign-in on the copy (R5.3's first step). The synthetic-data local run of 2026-12-14 (`local-scratch/`) was written for 29 migrations and a 20,000-job backlog; it proved the scripts and is superseded by these numbers.
 
-### B.10 The production window (written from the 2026-12-15 staging log; the numbers are staging's, on production's own data; **waiting for your approval**)
+### B.10 The production window (version 1, written from the 2026-12-15 staging log; the numbers are staging's, on production's own data; **approved 2026-12-15: the owner delegated the open choices to the agent and asked to treat this as version 1**)
 
 **What is fixed by what the rehearsal has shown (the 2026-12-15 staging run, except where it says local):**
 
@@ -465,8 +465,23 @@ Not run: B.6 (no photo backlog, so no real analysis to time; see B.10 item 3) an
 | P1 | `RC` pinned. Every pending checksum in the production dry-run equals the staging run's `pending-checksums.txt`. | `comm -13 <(psql ... -At -c "select migration_name from _prisma_migrations where finished_at is not null and rolled_back_at is null order by 1") <(ls packages/database/prisma/migrations \| grep '^[0-9]' \| sort)` prints exactly the staging `pending.txt` |
 | P2 | Old images tagged `:pre-release` **first**, then the RC images built in `/opt/gezalink-deploy` and not started. Never `rsync` over `infra/env`, `infra/.env*`, `infra/secrets`. | build time recorded; `docker images \| grep gezalink-prod` shows both tags |
 | P3 | R5.3, R5.4 and R5.5 done; one alert proven end to end. | their logs |
-| P4 | A read-only picture of production: `REHEARSE_DIRECT_URL=<tunnel> REHEARSE_TARGET=<host:port/db> infra/scripts/rehearse-release.sh --snapshot-only` (its session is `default_transaction_read_only`). Method of reaching production's Postgres (it publishes no port): see open question Q2. | `counts-now.tsv`, `fingerprints-now.tsv`, `owners-now.tsv` |
+| P4 | A read-only picture of production through the tunnel of "Reaching production's Postgres" below: `infra/scripts/rehearse-release.sh --snapshot-only` (its session is `default_transaction_read_only`). **Run once on 2026-12-15 and it works**: exit 0, and the id-set fingerprints of profiles, ba_user, listings, listing_media and sub_cities equalled the staging copy's. | `counts-now.tsv`, `fingerprints-now.tsv`, `owners-now.tsv` |
 | P5 | Window announced; the maintenance page or the stopped-site message ready. | |
+
+**Reaching production's Postgres (decision Q2, settled and proven read-only on 2026-12-15).** The container publishes no port and `pg_hba` already has `host all all all scram-sha-256`, so the host reaches it at its address on the compose network. Nothing on production is changed: no published port, no new container, no `pg_hba` edit. It is the same method the rehearsal used (Prisma on the workstation, through an `ssh -L`), so the rehearsal's behaviour carries over.
+
+```bash
+# workstation, RC checkout. Close it with the last line when the window is over.
+H=161.97.86.152; SOCK=/tmp/gezalink-prod-pg.sock
+IP=$(ssh $H "docker inspect gezalink-prod-postgres-1 --format '{{(index .NetworkSettings.Networks \"gezalink-prod_default\").IPAddress}}'")   # 172.19.0.3 on 2026-12-15; read it again, it can change if the container is recreated
+ssh -f -N -M -S $SOCK -o ExitOnForwardFailure=yes -L 55435:$IP:5432 $H
+PW="$(ssh $H 'cat /opt/gezalink-deploy/infra/secrets/pg_password')"            # a shell variable only; never echo it
+export REHEARSE_DIRECT_URL="postgres://postgres:${PW}@localhost:55435/gezalink" REHEARSE_TARGET=localhost:55435/gezalink
+infra/scripts/rehearse-release.sh --snapshot-only --out <dir>                  # or --checks-only; both are read only
+ssh -S $SOCK -O exit $H                                                         # closes exactly this tunnel
+```
+
+Do not run the full `rehearse-release.sh` (no `--snapshot-only` / `--checks-only`) against production: it refuses a database without the staging marker, which is the point. The release uses `pnpm ... db:migrate:deploy` in W4. Rejected: a one-off Prisma container (a new image to build and keep), publishing a port (a change on a shared production host), and applying the files with `psql` (it would bypass `migrate deploy`, the very thing the rehearsal proves).
 
 **The window** (`T0` = the first container stopped). Every step has a gate; a failed gate before W6 is **R1** below, with no data lost.
 
@@ -475,7 +490,7 @@ Not run: B.6 (no photo backlog, so no real analysis to time; see B.10 item 3) an
 | W1 | Stop `portal`, `api`, `scheduler`, `pgbouncer` of `gezalink-prod` (nothing else on the shared host). | `select count(*) from pg_stat_activity where datname = 'gezalink' and pid <> pg_backend_pid()` is 0 | start them again; nothing changed |
 | W2 | The pre-deploy dump: `pg_dump -Fc`, copied out of the container to `/opt/gezalink-backups/pre-release-<UTC>.dump`, `sha256sum`, `pg_restore --list` entry count (it is the S2.6 method), and a copy off the host. | the list reads, entries within a few of the B.2 dump, size within 10% of it | start the apps; nothing changed |
 | W3 | `--snapshot-only` again, now with the apps down (the "before" of the diff). | files written | |
-| W4 | `DIRECT_URL='<url>?options=-c%20role%3Dgezalink_owner' pnpm --filter @Gezalink/database db:migrate:deploy` from the RC checkout. | exit 0; "All migrations have been successfully applied" | **R1** |
+| W4 | With the tunnel up: `DIRECT_URL="postgres://postgres:${PW}@localhost:55435/gezalink?options=-c%20role%3Dgezalink_owner" pnpm --filter @Gezalink/database db:migrate:deploy` from the RC checkout (`PW` as below, never typed or logged). | exit 0; "All migrations have been successfully applied"; `select migration_name from _prisma_migrations order by finished_at desc limit 6` lists the six | **R1** |
 | W5 | `infra/scripts/rehearse-release.sh --checks-only` (read only). | exit 0 (no failed migration, set comparison, 10 guard entities in `enforce` with the expected edges, row security, the S7.1 revokes, partitions); `--snapshot-only` again and `diff` it with W3: the only changed tables are the ones in the staging log's `counts-changed.tsv`, and the fingerprints of `profiles`, `ba_user`, `listings`, `listing_media`, `sub_cities` are identical; 0 objects with another owner | **R1** |
 | W6 | Start `pgbouncer`, `api` (wait healthy), `portal`. **Do not start the scheduler yet.** | `/health`, `/ready` (Postgres and Redis ok), `/v1/config`, portal `/en` and `/am` 200; `/internal/cron/health` 403 from outside | **R1** (still no data lost: nobody has written) |
 | W7 | Post-deploy checks from the runbook: a staff sign-in with the emailed code; `/admin`; one listing submit in the free window; one search and one listing page. | all pass | after the first accepted write: R2 or fix forward (see below) |
@@ -517,10 +532,10 @@ R1 (before the point of no return) loses nothing; R2 (after) loses the writes si
 
 **Go/no-go summary.** Go to W4 only if W2's dump is verified; go to W6 only if W5 is exit 0; go to "open to users" only if W7 passes. **Anything else is R1.** Flags stay off except what the launch plan turns on (R6.1 owns billing).
 
-**Open questions for you**
+**Decisions** (the owner delegated them to the agent on 2026-12-15: "choose the correct and better way for me, treat this as version 1")
 
-- **Q1 (pins).** Answered by default: exact listing pins were kept on staging (54 listings). Say if you want them jittered.
-- **Q2 (how Prisma reaches production).** **Still open and R5.6 needs it.** `gezalink-prod-postgres-1` publishes no port. The rehearsal ran Prisma over `ssh -L` to a published port, which production does not have. Options: (a) a one-off container on production's compose network with `packages/database` and a pinned Prisma, run as `gezalink_owner` (my recommendation: no new network path, same tool as the rehearsal); (b) an `ssh -L` to the container's bridge address (needs `pg_hba` and the superuser password); (c) apply the six files with `psql` as `SET ROLE gezalink_owner`, as S2.6 did, then write the `_prisma_migrations` rows with the files' checksums (`rehearse-v2-core.sh` does it); six small files make this the least moving parts, but it bypasses `migrate deploy`, which is what the rehearsal proved.
-- **Q3 (photos).** Closed: B.6 is not needed. No migration pending queues analysis work.
-- **Q4 (window).** The 1-hour proposal above, the maintenance-page mechanism (Traefik rule, or just stopped containers), and the time of day.
-- **Q5 (R2 key on staging).** The key on staging is still the account-wide one (deviations, R5.1). The anonymized database is now loaded, and the apps are up on it. The Cloudflare connection lost its token scope during this run (`/mcp` re-authentication, and "Account API Tokens: Edit"), so I could not create the two-bucket token. Do it, or give the scope, before R5.3 and before R5.6.
+- **Q1 (pins): keep exact listing pins.** Staging holds 54 anonymized listings and is not public; jitter would only make staging's maps differ from production's, which R5.3 compares.
+- **Q2 (how Prisma reaches production): the tunnel to the container's address on the compose network**, above. Proven read-only against production on 2026-12-15.
+- **Q3 (photos): closed.** B.6 is not needed; no pending migration queues analysis work.
+- **Q4 (window): 1 hour, one window, apps down, no rolling variant (version 1).** The "maintenance page" is the containers being stopped (Traefik answers for a stopped service); a styled static page is a later improvement, not a launch need. Proposed time: **23:00 to 24:00 UTC (02:00 to 03:00 in Addis Ababa), on a weekday night**; the date is the owner's and is fixed in R5.6, after R5.3, R5.4 and R5.5.
+- **Q5 (R2 key on staging): still open, and not this phase's to close.** Staging uses the account-wide key from R5.1. The Cloudflare connection lost its token scope during R5.2, so I could not create the two-bucket token. It is a gate of **R5.3** (before any flag-on test writes to R2) and of **R5.6** (production must not carry a broad key). To close it: re-authenticate the Cloudflare connection (`/mcp`, with "Account API Tokens: Edit"), or create the token in the dashboard.
