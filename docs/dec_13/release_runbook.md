@@ -6,7 +6,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 |---|---|---|
 | A. Staging environment | R5.1 | **done 2026-12-15**: smoke list S1 to S12 passes (A.6) |
 | B. Rehearse the migration window, and the production window drafted from it | R5.2 | **done 2026-12-15**: rehearsed on the anonymized production dump (2 runs and a drain, all checks pass); the production window is B.10, version 1, approved on the owner's delegation |
-| C. Exit gates on staging | R5.3 | not written |
+| C. Exit gates on staging | R5.3 | **written 2026-12-15**; the owner runs it and reports each item, the agent records the evidence (C.9) |
 | D. Load test and sizing | R5.4 | not written |
 | E. Recovery drill and alerting | R5.5 | not written |
 | F. The production release | R5.6 | not written |
@@ -539,3 +539,124 @@ R1 (before the point of no return) loses nothing; R2 (after) loses the writes si
 - **Q3 (photos): closed.** B.6 is not needed; no pending migration queues analysis work.
 - **Q4 (window): 1 hour, one window, apps down, no rolling variant (version 1).** The "maintenance page" is the containers being stopped (Traefik answers for a stopped service); a styled static page is a later improvement, not a launch need. Proposed time: **23:00 to 24:00 UTC (02:00 to 03:00 in Addis Ababa), on a weekday night**; the date is the owner's and is fixed in R5.6, after R5.3, R5.4 and R5.5.
 - **Q5 (R2 key on staging): still open, and not this phase's to close.** Staging uses the account-wide key from R5.1. The Cloudflare connection lost its token scope during R5.2, so I could not create the two-bucket token. It is a gate of **R5.3** (before any flag-on test writes to R2) and of **R5.6** (production must not carry a broad key). To close it: re-authenticate the Cloudflare connection (`/mcp`, with "Account API Tokens: Edit"), or create the token in the dashboard.
+
+
+---
+
+## Part C. The v2 exit gates on staging (R5.3, AUD-001, AUD-019)
+
+One checklist for the open exit-gate boxes of v2 Stage 4, 5 and 6 (`docs/nov_30/implementation_plan/stage-{4,5,6}-*.md`). **You run each item on staging and tell me pass, fail or not run, with the output or a screenshot.** I record it in the gate section of `docs/nov_30/stage_<n>_status.md` and the files under `docs/nov_30/stage_<n>_gate/`. When every item of a stage passes I commit `Gate-Passed: <n>` and run `pnpm v2:status`; a failed item is recorded as a `Phase-Reopen: <v2 phase>` with its evidence. **Nothing here switches anything on in production.** Items marked **[R5.6]** or **[R6.5]** belong to a later phase and are listed so the gate does not pass by omission (C.8).
+
+**What staging is for this part.** The anonymized production copy of R5.2 (23 profiles, 54 listings) with all 24 migrations, every `v2_*` flag off, `billing_enforce` false, catalog prices not set (Q1), mail to Mailpit only, SMS and push blocked (S9). Use a private window (A.1: the production cookie is also sent to `staging.gezalink.et`). `$DC`, `$PG` and `$D` are as in A.4; Mailpit is A.5.
+
+**The tree half runs first, on your workstation, and I run it** (it needs no server): `infra/scripts/verify-v2-stage.sh 4`, `5`, `6` (the hooks alone: `--hooks-only`). Its result opens each stage's section in C.9.
+
+### C.0 Setup (once)
+
+| # | Step | Pass when |
+|---|---|---|
+| C0.1 | **Flags on, staging only.** `https://$D/en/admin/flags` as the staging admin (A.4 step 7): switch on `v2_billing`, `v2_boosts`, `v2_subscriptions`, `v2_messaging`, `v2_offers`, `v2_viewings`, `v2_phone_reveal`, `v2_verification`, `v2_listing_wizard` (everyone). Then `curl -fsS https://api.$D/v1/config` | the nine flags read `true` in `/v1/config` |
+| C0.2 | **Prices (decision Q1 is open, so these are test prices, staging only).** `/en/admin/catalog`: give a price to a posting fee (rent), Premium 7 days, Featured 7 days (one city), Refresh, and switch them on; `/en/admin/plans`: the Pro plan needs its terms and price (a plan with a TBD term cannot be active); `/en/admin/bank-accounts`: one active account. | each product shows a price in force and "active"; `/en/pricing` lists the plan |
+| C0.3 | **Settings.** `/en/admin/settings`, group billing: `billing_enforce` **on** (it asks for a reason and a confirmation: write "R5.3 staging gate"), `reveal_daily_limit` 20 (default). | `/v1/config` shows `"billing_enforce":true` |
+| C0.4 | **Four member accounts and the staff roles.** In a private window, sign up `lister@`, `seeker@`, `agency@` and `seeker2@staging.gezalink.et` (email code in Mailpit). In `/en/admin/staff` invite `moderator@` and `finance@staging.gezalink.et` (the invite mail is in Mailpit; set each password through the link). | six people can sign in; staff sign-in asks for the emailed code (S8) |
+| C0.5 | **Mark the members' phones verified without SMS** (A.8; SMS is off on staging). One line per member, as the superuser: `$PG -c "select public._record_phone_verification((select id from public.profiles where email='lister@staging.gezalink.et'), '+251911000001');"` and the same for `seeker@` (`+251911000002`), `agency@` (`+251911000003`), `seeker2@` (`+251911000004`). **Unverified: written from the function's signature.** | each returns `t`; the member's account page shows "Phone verified" |
+| C0.6 | **Two devices.** A phone build whose `EXPO_PUBLIC_API_BASE_URL` is `https://api.$D` and whose media CDN is `https://cdn-staging.gezalink.et` (a development build or `npx expo start` with those two variables, from `marketplace-app/`). Sign in on the phone as `seeker@` and on the laptop's private window as `lister@`. | both are signed in, the phone shows the staging listings |
+| C0.7 | **A listing to work with.** As `lister@`, in the wizard (`/en/dashboard/listings/new`), create a rent listing with photos (it exercises C4.1) and keep its id as `$L`. | a draft exists |
+
+### C.4 Stage 4: monetization (`stage-4-monetization.md`, "Stage 4 exit gate")
+
+Evidence directory: `docs/nov_30/stage_4_gate/` (it already holds the fixture PDFs of 2026-12-04; the staging ones are added beside them as `staging-*`).
+
+| # | Box and step | Pass when | Paste |
+|---|---|---|---|
+| C4.1 | **Fee flow, enforce on.** As `lister@` submit `$L`. The wizard's last step shows the fee; confirm. Upload a receipt on `/en/dashboard/orders/<id>` (a photo of any bank slip). As `finance@` open `/en/admin/payments`, open the order (receipt zoom, SLA pill), **Confirm**. | the listing was `pending_payment`, is `pending_review` after the confirm, and an invoice row exists; the receipt photo is in the **private** staging bucket (`gezalink-staging-docs`), not the CDN one | the order page before and after; `$PG -c "select o.status, l.status from orders o join order_items i on i.order_id=o.id join listings l on l.id=i.listing_id order by o.created_at desc limit 1;"` |
+| C4.2 | **Review and live.** Wait for the `listing.review` job (the outbox is drained every minute) or run `$DC exec -T api sh -c 'wget -qO- --post-data= --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/jobs/drain'`. As `moderator@` open `/en/admin/moderation/listings`, see the six checks, **Approve**. | the listing is `active` with `expires_at` = approval + the paid duration; the lister got the notice in Mailpit | the moderation detail screenshot; the Mailpit message |
+| C4.3 | **Reject, then resubmit.** Submit a second listing, pay, confirm; as `moderator@` **Reject** with a reason. As `lister@` fix and resubmit. Separately, as `lister@` upload a receipt for a third listing and as `finance@` **Reject** the receipt, then upload a clearer one and confirm. | the rejected listing hands its slot back (a `credit` entitlement, visible on the user page's EntitlementsCard) and the resubmit uses it with no new payment; the rejected receipt leaves the order waiting and the second receipt carries on | the user page before and after; `select source, status from entitlements where user_id = ...` |
+| C4.4 | **Expiry.** Submit a fourth listing, do **not** pay. Move its order's expiry back: `$PG -c "update orders set expires_at = now() - interval '1 minute' where id = '<order id>';"` then run the cron: `$DC exec -T api sh -c 'wget -qO- --post-data= --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/order-expiry'`. | the order is `expired` and the listing is back to `draft` (the plan says "cancelled"; the code's cron gives `expired`, the lister's own cancel gives `cancelled`: stage_4_status.md deviation) | the two `select`s and the cron's JSON |
+| C4.5 | **Double confirm.** As `finance@` open a paid order in two tabs and press Confirm in both within a second. | the second is refused (`illegal_transition`), one set of entitlements: `select count(*) from entitlements where order_id='<id>'` equals the count of the first tab's result, and one invoice | the count and the second tab's message |
+| C4.6 | **Boosts, all three.** Make `$L` live. As `lister@` buy **Premium**, **Featured** and **Refresh** from the listing's Boost dialog (each is an order: receipt, then Finance confirms); then spend a second **Refresh** from stock if the pack gave one. | each boost is `active` (`select kind, status from listing_boosts where listing_id='$L'`), a credit or order unit was spent, and Refresh moved `ranked_at` and not `published_at` | the three confirmations; the `select` |
+| C4.7 | **Placement.** (a) `https://$D/en/listings` with a filter `$L` matches: `$L` is in the labelled Premium strip on page 1 and not repeated below. (b) `https://$D/en` shows `$L` in Featured. (c) The phone's Home and search show the same. Sort by Newest and by price: the boost does not move `$L`. | all of (a), (b), (c) | screenshots, web and phone |
+| C4.8 | **Subscription, clock shifted.** As `agency@` subscribe to Pro on `/en/pricing` (monthly), pay, as `finance@` confirm. Check the plan page (`/en/dashboard/plan`): slots and this month's boost credits. Then move the clock (below) and run `subscription-cycle` after each step: **(1)** period end in 6.9 days: the T-7 renewal order and its notice (Mailpit); **(2)** pay that renewal, Finance confirms: the end moves from the old end; **(3)** shift 31 days: the next month's credits arrive, none carried; **(4)** do not pay the next renewal, shift to 0.5 days past the end: `past_due`, listings dated to `grace_until`; **(5)** shift 8 more days: `lapsed`, overflow listings **paused newest-ranked first**. | each step's state as written, and the member badge disappears at `past_due` | per step: `select status, current_period_end, grace_until from subscriptions where user_id=...`, the cron JSON, the plan page |
+| C4.9 | **Invoices.** `/en/admin/invoices` lists the invoices of C4.1 to C4.8 with consecutive numbers `GZ-INV-2026-NNNNNN` and no hole: `$PG -c "select number from invoices order by number;"`. As the buyer download the English and Amharic PDFs from `/en/dashboard/invoices` (a presigned URL on `gezalink-staging-docs`). Open both in a PDF reader. | numbers consecutive; both PDFs open, show the number, buyer, lines, VAT line and total, and the Amharic one shows the Ethiopic script (the word for "invoice" is still the draft in `amharic_review.md`) | the two PDFs, saved as `docs/nov_30/stage_4_gate/staging-invoice-en.pdf` and `-am.pdf`, and the number list |
+| C4.10 | **Finance console flow.** As `finance@`: `/en/admin/payments` (queue, duplicate warning: upload the same receipt photo on two orders), `/en/admin/orders`, `/en/admin/revenue` (today and this month, **Export CSV**: open it in a spreadsheet, check the quoting), one **Refund** of a confirmed order (the invoice keeps its number and shows refunded; the entitlements are revoked). | each screen loads and works with no SQL; the CSV opens cleanly | screenshots, the CSV |
+| C4.11 | **Flags off in production, enforce false [read only, no change].** `docker exec gezalink-prod-postgres-1 psql -U postgres -d gezalink -At -c "select key, enabled from feature_flags order by 1;"` and `... -c "select billing_enforce from system_configuration order by created_at desc limit 1;"` | every `v2_*` flag `f` and `billing_enforce` `f` (or the column absent, if the S4 migration is not on production yet; say which) | the two outputs |
+
+**Moving the clock for C4.8** (staging only; it is the `shift()` of `subscriptions.db.test.ts` as SQL; **unverified on staging**). Replace `<uid>` and `<days>` (positive: that many days into the future; the T-7 window is "period end in 6.9 days", so shift by `(days left - 6.9)`):
+
+```bash
+$PG <<'SQL'
+\set uid '<uid>'
+\set secs '<days>*86400'
+begin;
+update subscriptions set current_period_start = current_period_start - make_interval(secs => :secs),
+  current_period_end = current_period_end - make_interval(secs => :secs),
+  credits_window_end = credits_window_end - make_interval(secs => :secs),
+  grace_until = grace_until - make_interval(secs => :secs),
+  pending_plan_at = pending_plan_at - make_interval(secs => :secs),
+  renewal_notified_7d_for = renewal_notified_7d_for - make_interval(secs => :secs),
+  renewal_notified_1d_for = renewal_notified_1d_for - make_interval(secs => :secs)
+ where user_id = :'uid'::uuid;
+update entitlements set valid_until = valid_until - make_interval(secs => :secs) where user_id = :'uid'::uuid and valid_until is not null;
+update listings set expires_at = expires_at - make_interval(secs => :secs) where owner_id = :'uid'::uuid and expires_at is not null;
+update orders set expires_at = expires_at - make_interval(secs => :secs) where user_id = :'uid'::uuid;
+commit;
+SQL
+$DC exec -T api sh -c 'wget -qO- --post-data= --header "x-cron-secret: $CRON_SECRET" http://127.0.0.1:4000/internal/cron/subscription-cycle'
+```
+
+If `:secs` does not expand inside `make_interval`, write the number of seconds as a literal. **The cron is hourly and takes an advisory lock; a call that answers "skipped" means another run holds it, call again.**
+
+### C.5 Stage 5: engagement (`stage-5-engagement.md`, "Stage 5 exit gate")
+
+Evidence directory: `docs/nov_30/stage_5_gate/`.
+
+| # | Box and step | Pass when | Paste |
+|---|---|---|---|
+| C5.1 | **Chat in real time, web and phone.** `seeker@` on the phone opens `$L` and taps **Message** (phone is verified from C0.5); send a line. `lister@` in the laptop browser has `/en/inbox` open. Reply from the laptop; watch the phone. Send a photo from the phone. Put the phone in airplane mode, send, switch it back on. | the laptop gets the phone's message without a reload (the header badge and the thread; `InboxLink`'s EventSource); the phone shows the reply within its 5 s poll; the photo arrives; the offline message is delivered once, in order, on reconnect | a short screen recording or screenshots of both; time from send to display |
+| C5.2 | **Offer, counter, accept, Under offer, Rented.** `seeker@`: **Make an offer** (inside -50% to +20%; try one outside it, expect `offer_amount_out_of_range`). `lister@`: **Counter**. `seeker@`: accept the counter. | the listing is `under_offer`; a second seeker's (`seeker2@`) open offer was declined with `another_offer_accepted`; a new offer on it says `listing_under_offer`; `lister@` marks it **Rented** and it leaves search after the page cache (a landing page or the listing shows "No longer available") | the cards in the thread, `select status from listings where id='$L'` at each step |
+| C5.3 | **Viewing.** `seeker@` requests a viewing with two slots (starting 2 hours or more ahead). `lister@` confirms one. Check the seeker's card now shows the **exact** pin and the lister's note, and the listing page's public pin is still obfuscated. Download the `.ics`. For the reminders, confirm a second viewing, then set its slot to start in 23 hours: `$PG -c "update viewings set confirmed_slot = tstzrange(now() + interval '23 hours', now() + interval '24 hours') where id = '<id>';"` (**unverified**; the CHECKs need a bounded, non-empty range) and run `viewing-reminder` (`/internal/cron/viewing-reminder`, same call as C4.4). For the outcome, set a third viewing's slot to `tstzrange(now() - interval '2 hours', now() - interval '1 hour')`, run the cron, and as `lister@` record **Completed**. | confirm gives the pin and the note to the seeker only while `confirmed` or `completed`; the `.ics` imports into a calendar; `reminded_24h_at` is set and both people have the notice (Mailpit); the outcome is refused before the slot ends | cards, Mailpit, the `.ics` |
+| C5.4 | **Phone reveal.** `seeker2@` (verified) taps **Show phone** on a listing that is not theirs. Do it for 21 different listings, or lower `reveal_daily_limit` to 2 in settings for the check and restore it. | the number shows and the row is logged; the limit stops the next with `reveal_limit_reached`; the lister's analytics shows a count, never who | the sheet, the refusal |
+| C5.5 | **Block, report, rate limits, staff read.** `seeker2@` blocks `lister@` in a thread: the thread is read-only for both and `lister@` cannot open a new one. `seeker@` reports a message. As `moderator@` open `/en/admin/moderation/reports` and read **only** that thread; try the thread of another pair (expect `conversation_not_found`). Send 31 messages in a minute from a script or by holding Enter in a thread (the limit is 30). | the moderator reads only the reported thread; `select action from audit_log where action='conversation_read_by_staff'` has the row; the 31st message is refused with the rate-limit copy | the audit row, the refusal |
+| C5.6 | **Email digest and preferences.** The digest is for chat unread for 12 hours. Leave one message from `seeker@` unread by `lister@`, move it back 13 hours: `$PG -c "update messages set created_at = created_at - interval '13 hours' where id = '<id>';"`, then call `/internal/cron/message-digest`. | one digest email in Mailpit, in the member's language (set `lister@` to Amharic once and repeat); `/en/account/notifications` has `messages` email **off**: no digest the second time; `billing` and `security` cannot be switched off (`notification_locked`) | Mailpit messages, the preferences page |
+| C5.7 | **Push (staging cannot send it, by design: S9).** Check what is checkable: `select kind, status from job_outbox where kind='message.push' order by created_at desc limit 5;` shows the job queued and claimed; the Expo call is blocked at the network (`exp.host` resolves to `0.0.0.0`). **State plainly in the evidence that push delivery to a device was not tested.** If you want it tested, it needs a staging-only exception to S9 and a device token, which I will not set up without your say-so. | the job exists and fails at the transport, not before | the `select`, the scheduler log line |
+| C5.8 | **Saved-search alert and listing events (spot).** `seeker@` saves a search with frequency Instant; publish a matching listing; run `notify-saved-searches`. | one alert email in Mailpit | the message |
+
+### C.6 Stage 6: admin console and product polish (`stage-6-admin-and-experience.md`, "Stage 6 exit gate")
+
+Evidence directory: `docs/nov_30/stage_6_gate/`.
+
+| # | Box and step | Pass when | Paste |
+|---|---|---|---|
+| C6.1 | **Moderator, without SQL** (`docs/ops/moderation.md`): approve and reject a listing; resolve a report; decide a verification (the member uploads an ID through the wizard of `/en/verification`; the moderator approves in `/en/admin/verifications`, and the Verified Owner badge shows on the listing, then **revoke** it and the badge goes in the same minute); suspend `seeker2@` (a reason is required) and reinstate; confirm the suspended member keeps reads and cannot write (`account_suspended`). | every task finishes in the console, no psql, no error | one screenshot per task |
+| C6.2 | **Finance, without SQL** (`docs/ops/payments.md`): the daily routine, a short transfer, a refund, an invoice PDF pending then ready, revenue and the CSV, the seller form on `/en/admin/invoices`, bank accounts (read only for Finance: the edit controls are absent). | as C4.10 plus the runbook's two special cases | screenshots |
+| C6.3 | **Admin, without SQL** (`docs/ops/admin-console.md`): the dashboard (each tile; the moderator and finance dashboards show only their sections), flags (`/admin/flags`), settings (`billing_enforce` needs a reason), **staff** (`/en/admin/staff`: invite, change a role, **revoke** it: the revoked staff member is out at the next request, the last Admin cannot be revoked), `/en/admin/system/jobs` (outbox backlog and dead letters), `/en/admin/audit`. | each works; the role's own sidebar shows only its sections (compare with spec roles §4) | screenshots, the sidebar of each role |
+| C6.4 | **en/am parity.** `pnpm --filter @Gezalink/portal test -- am-parity` and `cd marketplace-app && npm test -- messages` (the tree half, I run them). In the browser walk the home, a listing, the inbox, the plan page and an invoice in `/am`: no English leaks, no overflow, no tofu boxes. | tests pass; the walk finds nothing | the test output, screenshots |
+| C6.5 | **Amharic sign-off [R6.5].** A native speaker fills the sign-off block of `docs/nov_30/amharic_review.md`. | the block is filled | **not part of this phase**: while it is empty this box is open and I will say so in the gate section |
+| C6.6 | **Lighthouse and accessibility.** From the workstation: run the nine pages of `lighthouserc.cjs` against staging with `LHCI_ORIGIN=https://$D LHCI_LISTING_ID=<a live listing id> LHCI_SUB_CITY_ID=<a sub-city id> npx lhci autorun --config=lighthouserc.cjs` from the repository root (the config reads those three variables; **unverified against a remote origin**, and it needs Chrome on the workstation); then an axe pass (the browser extension is enough) of: sign-in, search, listing, wizard, inbox, checkout (order page), plan page. | the four budgets and the named accessibility audits pass; no axe violation of serious or critical impact | the reports |
+| C6.7 | **Parity checklist.** `docs/nov_30/stage_6_status.md`, "Web <-> mobile parity checklist": go through the rows on the phone. There are 3 open rows (3 Recently reduced shelf, 18 bulk actions, 23 Billed to). | each ✅ and 🔧 row works on the phone; the three ⚠ rows are decided: accepted as web-only, or reopened as `Phase-Reopen: S6.4` | one line per row |
+| C6.8 | **Crawl and the 410.** `curl -sI https://$D/en/listings/<uuid of a removed listing>` is `410`; a rented listing inside 30 days is `200` with `noindex`; `https://$D/sitemap.xml` and a landing page `/en/addis-ababa/apartments-for-rent` load; paste the JSON-LD of a listing into the Rich Results test (S6.6's open item). | as written | the headers, the test result |
+
+### C.7 How a failure is recorded
+
+A failed or unrunnable item is not repaired here. I add its row to the stage's gate section with the evidence, commit `Phase-Reopen: <v2 phase>` (C4.1 to C4.4 S4.4, C4.5 S4.3, C4.6/C4.7 S4.5, C4.8 S4.6, C4.9/C4.10 S4.7, C5.1 S5.1 or S5.6, C5.2 S5.2, C5.3 S5.3, C5.4 S5.4, C5.6/C5.7/C5.8 S5.5, C6.x the S6 phase that built the screen) and leave the stage without `Gate-Passed`. Then R5.3 is `Dec13-Blocked` with the list. A **not run** item blocks the gate the same way; only you may waive one, in writing, and the waiver is recorded with its reason.
+
+### C.8 Boxes that are not staging checks
+
+| Box | Why not here | Where it is done |
+|---|---|---|
+| Stage 5, "flags `v2_messaging`, `v2_offers`, `v2_viewings`, `v2_phone_reveal` on in production" | switching anything on in production is out of scope for R5.3 | R5.6 (release) and the launch plan; until then it stays unchecked |
+| Stage 5, "v1 offer, showing, appointment and inquiry RPCs removed after the compatibility window; the 410 stubs remain for one release" | removal is S7.3 and waits for the installed-build window (R6.4) | S7.3, R6.4 |
+| Stage 4, "flags off in production, enforce false" | it is a read (C4.11), not a change | here |
+| Stage 6, the Amharic sign-off (C6.5) | needs a native speaker | R6.5 |
+
+**Decision for you, at the end:** may `Gate-Passed: 5` be recorded when C.8's first two rows are open? I will not decide that for you; the plan's own wording of the box needs production. The options are to record the gate with those two rows named as deferred to R5.6 and S7.3, or to hold the gate until then.
+
+### C.9 Evidence and results
+
+Filled in as you report. Anything not run is written as **not run**.
+
+| Item | Result | Evidence |
+|---|---|---|
+| (tree, hooks only) `verify-v2-stage.sh N --hooks-only` | 4: 52 passed. 5: 51 passed (the hook is new in R5.3; it was a placeholder). 6: 39 passed, 1 warning (the Amharic sign-off block is empty), the hook is new in R5.3. 2026-12-15 | local |
+| (tree, full) `verify-v2-stage.sh 4`, `5`, `6` (type-check, lint, tests, the database suites) | **not run** (needs the scratch database; to run before the verdicts) | |
+
