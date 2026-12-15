@@ -4,7 +4,7 @@
 //   k6 run -e API_BASE=http://localhost:4100 -e PORTAL_BASE=http://localhost:3100 infra/load/listing-detail.js
 import http from 'k6/http';
 import { check } from 'k6';
-import { API, PORTAL, authHeaders, guestHeaders, listingId, randInt, seekerToken } from './lib.js';
+import { PORTAL, api, authHeaders, guestHeaders, listingId, randInt, seekerToken } from './lib.js';
 
 const RATE = Number(__ENV.RATE || 50);
 const DURATION = __ENV.DURATION || '2m';
@@ -30,6 +30,7 @@ export function appDetail() {
   const id = listingId(randInt(1, 50000));
   const k = randInt(1, 2000);
   const headers = authHeaders(seekerToken(k), k);
+  const API = api();
   const responses = http.batch([
     ['GET', `${API}/v1/listings/${id}`, null, { headers, tags: { name: 'GET /v1/listings/:id' } }],
     ['GET', `${API}/v1/listings/${id}/lister`, null, { headers, tags: { name: 'GET /v1/listings/:id/lister' } }],

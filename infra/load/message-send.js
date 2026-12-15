@@ -7,7 +7,7 @@
 //   k6 run -e API_BASE=http://localhost:4100 -e RATE=50 infra/load/message-send.js
 import http from 'k6/http';
 import { check } from 'k6';
-import { API, authHeaders, randInt, seekerToken, threadId, uuidv4 } from './lib.js';
+import { api, authHeaders, randInt, seekerToken, threadId, uuidv4 } from './lib.js';
 
 const RATE = Number(__ENV.RATE || 50);
 const DURATION = __ENV.DURATION || '2m';
@@ -29,7 +29,7 @@ export const options = {
 export function send() {
   const k = randInt(1, SEEKERS);
   const res = http.post(
-    `${API}/v1/conversations/${threadId(k)}/messages`,
+    `${api()}/v1/conversations/${threadId(k)}/messages`,
     JSON.stringify({ body: `Load message ${Date.now()}`, client_id: uuidv4() }),
     { headers: authHeaders(seekerToken(k), k), tags: { name: 'POST /v1/conversations/:id/messages' } },
   );
@@ -39,6 +39,7 @@ export function send() {
 /** The inbox list and the open thread's page, which the sender's screens read next. */
 export function inbox() {
   const k = randInt(1, SEEKERS);
+  const API = api();
   const responses = http.batch([
     ['GET', `${API}/v1/conversations`, null, { headers: authHeaders(seekerToken(k), k), tags: { name: 'GET /v1/conversations' } }],
     ['GET', `${API}/v1/conversations/${threadId(k)}/messages?limit=50`, null, { headers: authHeaders(seekerToken(k), k), tags: { name: 'GET /v1/conversations/:id/messages' } }],

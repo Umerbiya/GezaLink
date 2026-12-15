@@ -8,7 +8,7 @@ Never point any of this at production. Every script writes (sessions, messages) 
 |---|---|
 | `seed-load.sql` | The fixture: 3 cities, 30 areas, 5,000 listers, 2,000 seekers with bearer sessions `load-seeker-<n>`, 50,000 discoverable listings with 1 to 5 photos, 300 live Premium and 50 live Featured boosts, one open thread per seeker (20 messages each), 1,000,000 `listing_events` over 90 days. |
 | `lib.js` | Shared ids and helpers. Each simulated person sends its own `X-Forwarded-For` (see below). |
-| `search.js` | `app_feed`: `GET /v1/listings?limit=FEED_LIMIT` with `x-app-feed: 2` (limit 50 by default; `FEED_LEGACY=1` sends no marker and limit 1000, the installed builds) (the app's search feed; the app cuts the Premium strip from the rows' `listing_badges`). `web_search`: the portal's `/en/listings?<filters>` page, only when `PORTAL_BASE` is set. |
+| `search.js` | `FREE_TEXT=1` adds `app_feed_q` (and `web_search_q` with `PORTAL_BASE`): the free-text `q` search at `RATE_Q` a second, reported and never failing (R5.4, for R8.1). `app_feed`: `GET /v1/listings?limit=FEED_LIMIT` with `x-app-feed: 2` (limit 50 by default; `FEED_LEGACY=1` sends no marker and limit 1000, the installed builds) (the app's search feed; the app cuts the Premium strip from the rows' `listing_badges`). `web_search`: the portal's `/en/listings?<filters>` page, only when `PORTAL_BASE` is set. |
 | `listing-detail.js` | The app's detail screen (`GET /v1/listings/:id` and `/v1/listings/:id/lister`, signed in) and, with `PORTAL_BASE`, the portal's listing page. |
 | `message-send.js` | `POST /v1/conversations/:id/messages` (the `_send_message` door), with the inbox and thread reads at half the rate. |
 | `sse-soak.mjs` | 2,000 SSE connections to `GET /v1/events`, held, plus a send-to-delivery probe. Node, not k6: k6 has no SSE client in its core and the `xk6-sse` extension needs a custom k6 build. |
@@ -37,6 +37,8 @@ DATABASE_URL="$LOAD_DB_URL" CONCURRENCY=8 DURATION_S=60 pnpm --filter @Gezalink/
 ```
 
 ## Things that make the numbers wrong if missed
+
+- **Replicas (R5.4).** `API_BASE` takes several origins separated by commas, one per `apps/api` replica (`http://api-1:4000,http://api-2:4000`): the k6 scripts walk the list per call and `sse-soak.mjs` streams from one replica and sends through the next. Address each replica directly, not through a proxy: a proxy appends its own address to `X-Forwarded-For` and every simulated person becomes one IP. The procedure on staging is `docs/dec_13/release_runbook.md` Part D.
 
 - **One client IP.** apps/api has a per-IP backstop (`@fastify/rate-limit`, 300 a minute) and trusts one proxy hop, so behind nginx `req.ip` is the address nginx appended to `X-Forwarded-For`. k6 connects directly, so `lib.js` sends one address per simulated person. Without it most requests are a 429 from the limiter.
 - **Session age.** Better Auth refreshes a session (an UPDATE on `ba_session`) on any request once it is more than `updateAge` (1 day) old. The fixture's sessions are fresh 7-day ones; an older fixture measures the refresh on every request.

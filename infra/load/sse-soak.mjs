@@ -8,10 +8,16 @@
 // the one LISTEN connection and the fan-out.
 //
 //   API_BASE=http://localhost:4100 CONNECTIONS=2000 HOLD_S=120 node infra/load/sse-soak.mjs
+//   API_BASE=http://api-1:4000,http://api-2:4000 CONNECTIONS=2000 HOLD_S=90 node infra/load/sse-soak.mjs   # two replicas
 //
 // Run it on its own (or with message-send.js for background traffic). It prints one JSON summary line at the end.
 
-const API = (process.env.API_BASE || 'http://localhost:4100').replace(/\/+$/, '');
+// API_BASE is one origin or several, comma separated (R5.4: one per replica). Connection k streams from base k % n and its probe sends
+// through the NEXT base, so with two replicas every probe crosses replicas: the event has to travel send -> NOTIFY -> the other
+// replica's one LISTEN connection -> its fan-out, which is what "SSE is replica-safe" claims.
+const BASES = (process.env.API_BASE || 'http://localhost:4100').split(',').map((b) => b.trim().replace(/\/+$/, '')).filter(Boolean);
+const streamBase = (k) => BASES[k % BASES.length];
+const sendBase = (k) => BASES[(k + 1) % BASES.length];
 const CONNECTIONS = Number(process.env.CONNECTIONS || 2000);
 const HOLD_S = Number(process.env.HOLD_S || 120);
 const RAMP_S = Number(process.env.RAMP_S || 30);
@@ -39,7 +45,7 @@ async function open(k) {
   controllers.push(ac);
   const t0 = performance.now();
   try {
-    const res = await fetch(`${API}/v1/events?topics=inbox:${profile(k)},conversation:${thread(k)}`, { headers: headers(k), signal: ac.signal });
+    const res = await fetch(`${streamBase(k)}/v1/events?topics=inbox:${profile(k)},conversation:${thread(k)}`, { headers: headers(k), signal: ac.signal });
     if (res.status !== 200 || !res.body) {
       stats.failed++;
       stats.errors[res.status] = (stats.errors[res.status] || 0) + 1;
@@ -82,7 +88,7 @@ async function open(k) {
 async function probe(k) {
   const delivered = new Promise((resolve) => waiters.set(k, resolve));
   const t0 = performance.now();
-  const res = await fetch(`${API}/v1/conversations/${thread(k)}/messages`, {
+  const res = await fetch(`${sendBase(k)}/v1/conversations/${thread(k)}/messages`, {
     method: 'POST',
     headers: { ...headers(k), 'Content-Type': 'application/json' },
     body: JSON.stringify({ body: `sse probe ${Date.now()}`, client_id: crypto.randomUUID() }),
@@ -129,6 +135,8 @@ for (const ac of controllers) ac.abort();
 await Promise.allSettled(streams);
 
 console.log(JSON.stringify({
+  bases: BASES.length,
+  cross_replica_probes: BASES.length > 1,
   connections: CONNECTIONS,
   connected: stats.connected,
   held_after_ramp: heldAfterRamp,

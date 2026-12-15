@@ -7,7 +7,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 | A. Staging environment | R5.1 | **done 2026-12-15**: smoke list S1 to S12 passes (A.6) |
 | B. Rehearse the migration window, and the production window drafted from it | R5.2 | **done 2026-12-15**: rehearsed on the anonymized production dump (2 runs and a drain, all checks pass); the production window is B.10, version 1, approved on the owner's delegation |
 | C. Exit gates on staging | R5.3 | **written 2026-12-15**; the owner runs it and reports each item, the agent records the evidence (C.9) |
-| D. Load test and sizing | R5.4 | not written |
+| D. Load test and sizing | R5.4 | **written 2026-12-15**; the owner runs it and pastes the summaries, the agent records the numbers (D.8) |
 | E. Recovery drill and alerting | R5.5 | not written |
 | F. The production release | R5.6 | not written |
 
@@ -663,3 +663,223 @@ Filled in as you report. Anything not run is written as **not run**.
 | C0–C4 (staging run, 2026-12-15) | Stage 4: every box passes only with the `_cfg` grant workaround; as shipped C4.1 fails (F2). Phone placement and two-device not run | `docs/nov_30/stage_4_status.md`, "Stage 4 gate on staging"; `stage_4_gate/` |
 | C5 (staging run, 2026-12-15) | Stage 5: offers, viewings, reveal, safety, digest, saved-search alert pass; real-time chat fails on the CSP (F3); push and two devices not run | `stage_5_status.md`; `stage_5_gate/` |
 | C6 (staging run, 2026-12-15) | Stage 6: the three consoles work; axe clean on public pages; Lighthouse, member-page axe, phone parity, Amharic sign-off not run; suspension propagation not testable (no Upstash on staging); 410 delay and soft 404 found (F4) | `stage_6_status.md`; `stage_6_gate/` |
+
+---
+
+## Part D. Load test and replica sizing (R5.4, AUD-015)
+
+Files: `infra/load/*` (the S7.2 scripts; R5.4 added `API_BASE` as a comma list, one origin per replica, and the free-text scenario `FREE_TEXT=1`), `infra/docker-compose.prod.yml` (the replica count, changed only after the decision in D.9), `docs/nov_30/stage_7_status.md` (the numbers).
+
+### D.0 What this measures, and what it cannot
+
+- **What `apps/api` does per replica.** One Node process is CPU-bound at about 40 sends a second (S7.2 finding 5). The question is how much two replicas add, and whether the S7.2 targets hold: **p95 search < 400 ms, p95 send < 250 ms, the app feed at 50/s with p95 < 200 ms and no failures (dec-8 M9), 2,000 SSE connections held.**
+- **It runs on the shared VPS** (A.1), so the absolute numbers are a lower bound for a quiet machine and a rough match for production's machine only if the cores are free. Record `nproc`, the load average and each container's CPU next to every result; D.3's helper does. Postgres here is staging's (256 MB `shared_buffers`, 50 connections), far smaller than production's, so **a database-bound number is pessimistic and an API-CPU number is the useful one.**
+- **It bypasses Traefik.** k6 and the SSE soak run in containers on the staging network and call each replica by name (`gezalink-staging-api-1:4000`, `-2`). Through Traefik every simulated person would arrive from one address and the per-IP backstop (300 a minute) would answer 429 (`infra/load/README.md`). Traefik's round robin between two containers of one service is what production gets; it is not under test.
+- **It needs a fixture, not the rehearsal data.** `infra/load/seed-load.sql` writes 50,000 listings, 7,000 fake people and 1,000,000 events. It must never touch the R5.2 database (the anonymized production copy: its dump was shredded in B.3, so it cannot be rebuilt, and R5.3's evidence is on it). pgBouncer serves only the database named `gezalink`, so D.2 **renames the rehearsal database aside, builds the load database under the name `gezalink`, and D.7 swaps them back.** Both renames are instant and need no copy; D.2 still takes a dump first.
+- **Quiet host.** Production holds test data only (owner, 2026-12-14) but the load test can still slow it. Run when nobody uses production, and record its health before and after (D.1).
+
+### D.1 Before you start
+
+- [ ] Nobody is using production or staging; the portal, the scheduler and `api` of staging may be stopped for an hour (D.2 stops them).
+- [ ] On the VPS: `nproc; free -h | head -2; df -h /var/lib/docker | tail -1` (about 6 GB memory free, 10 GB disk free). Paste the three lines.
+- [ ] The staging checkout is at the release candidate **plus the commit that carries R5.4's `infra/load` changes** (the scripts below read `API_BASE` as a list). `git -C /opt/gezalink-staging log -1 --oneline` and `git status --short` (empty).
+- [ ] Production baseline (the three commands of A.4 step 0). Paste the output; D.7 repeats it.
+- [ ] Images: `docker pull grafana/k6:latest && docker pull node:22-alpine && docker run --rm grafana/k6:latest version` (paste the k6 version).
+
+### D.2 Swap in the load database (staging only)
+
+On the VPS, in `/opt/gezalink-staging`. `DC` as in A.4; check `echo "$DC"` says `-p gezalink-staging`.
+
+```bash
+cd /opt/gezalink-staging
+export DC="docker compose -p gezalink-staging -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml"
+export NET=gezalink-staging_default
+PGS="docker exec -i gezalink-staging-postgres-1 psql -U postgres -X -q --no-psqlrc -v ON_ERROR_STOP=1"
+
+# 1. stop everything that holds a connection to the database (postgres, redis and mailpit stay up)
+$DC stop portal scheduler api pgbouncer
+$PGS -d postgres -Atc "select datname || ' backends=' || numbackends from pg_stat_database where datname like 'gezalink%'"   # gezalink backends=0
+
+# 2. a safety copy of the rehearsal database (anonymized data; 600; shredded in D.7)
+docker exec gezalink-staging-postgres-1 pg_dump -U postgres -d gezalink -Fc -f /tmp/before-load.dump
+docker cp gezalink-staging-postgres-1:/tmp/before-load.dump ~/before-load.dump && docker exec gezalink-staging-postgres-1 rm /tmp/before-load.dump
+chmod 600 ~/before-load.dump && ls -l ~/before-load.dump && sha256sum ~/before-load.dump
+
+# 3. rename it aside and make an empty `gezalink`
+$PGS -d postgres -c "ALTER DATABASE gezalink RENAME TO gezalink_rehearsal" -c "CREATE DATABASE gezalink"
+$PGS -d postgres -Atc "select datname from pg_database where datname like 'gezalink%' order by 1"    # gezalink, gezalink_rehearsal
+
+# 4. roles and the auth shim, as A.4 step 5 (both files are idempotent)
+PG="docker exec -i gezalink-staging-postgres-1 psql -U postgres -d gezalink -X -q --no-psqlrc -v ON_ERROR_STOP=1"
+{ printf "\\\\set app_password '%s'\n" "$(cat infra/secrets/gezalink_app_password)"; cat infra/postgres/selfhost/00-roles.sql; } | $PG -f -
+$PG -f - < infra/postgres/ci/roles.sql
+$PG -Atc "select count(*) from information_schema.tables where table_schema='public'"      # 0
+```
+
+The migrations run from your workstation over the tunnel, as A.4 step 5 (the database name is `gezalink` again; port 55434 is staging):
+
+```bash
+# workstation, terminal 1 (leave open)
+ssh -N -L 55434:127.0.0.1:55434 <user>@161.97.86.152
+# workstation, terminal 2, repo root at the same commit
+PGPW="$(ssh <user>@161.97.86.152 'cat /opt/gezalink-staging/infra/secrets/pg_password')"
+export DIRECT_URL="postgres://postgres:${PGPW}@localhost:55434/gezalink"; export DATABASE_URL="$DIRECT_URL"
+echo "$DIRECT_URL" | sed 's/:[^:@]*@/:***@/'                       # must say localhost:55434
+pnpm --filter @Gezalink/database db:migrate:deploy && pnpm --filter @Gezalink/database exec prisma migrate status
+unset DIRECT_URL DATABASE_URL PGPW
+```
+
+Back on the VPS, the fixture (about 2 minutes) and the first start with **one** replica:
+
+```bash
+time $PG -f - < infra/load/seed-load.sql
+$PG -Atc "select (select count(*) from listings) || ' listings, ' || (select count(*) from conversations) || ' threads, ' || (select count(*) from ba_session) || ' sessions'"   # 50000, 2000, 7000
+$PG -c "ANALYZE"
+$DC up -d pgbouncer
+$DC up -d --no-deps --force-recreate --scale api=1 api
+sleep 40; docker ps --filter name=gezalink-staging-api --format '{{.Names}} {{.Status}}'      # gezalink-staging-api-1 ... (healthy)
+docker exec gezalink-staging-api-1 wget -qO- --header 'Authorization: Bearer load-seeker-1' http://127.0.0.1:4000/v1/conversations | head -c 200; echo   # JSON, not 401
+```
+
+If the last line is a 401 or an error, stop and paste it: the fixture's bearer sessions and `NODE_ENV=production` are untested together (S7.2 ran in development mode).
+
+### D.3 The helpers, then the matrix
+
+Paste this block once into the VPS shell (it only defines functions; it runs nothing):
+
+```bash
+export OUT=~/r54-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$OUT" && chmod 777 "$OUT"; echo "$OUT"
+sample_start() {   # sample_start <label>: CPU and memory of staging's api/postgres/pgbouncer/redis every few seconds, and vmstat
+  ( while :; do date -u +%T; docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' | grep -E 'gezalink-staging-(api|postgres|pgbouncer|redis)'; sleep 3; done ) > "$OUT/$1.stats" 2>&1 & echo $! > "$OUT/$1.pid1"
+  vmstat 5 > "$OUT/$1.vmstat" 2>&1 & echo $! > "$OUT/$1.pid2"
+}
+sample_stop() {    # sample_stop <label>: stop them and print the busiest 5 s of every api replica
+  kill "$(cat "$OUT/$1.pid1")" "$(cat "$OUT/$1.pid2")" 2>/dev/null
+  for n in $(seq 1 "$REPLICAS"); do printf 'peak cpu gezalink-staging-api-%s: ' "$n"; grep "^gezalink-staging-api-$n " "$OUT/$1.stats" | sed 's/.*cpu=\([0-9.]*\)%.*/\1/' | sort -n | tail -1; done
+  echo "load average: $(cut -d' ' -f1-3 /proc/loadavg)   (cores: $(nproc))"
+}
+k6run() {          # k6run <label> <script> [-e KEY=VAL ...]
+  local label=$1 script=$2; shift 2
+  sample_start "$label"
+  docker run --rm --network "$NET" -v "$PWD/infra/load:/load:ro" -v "$OUT:/out" grafana/k6:latest run \
+    --summary-export="/out/$label.json" -e API_BASE="$API_BASE" "$@" "/load/$script" > "$OUT/$label.txt" 2>&1
+  sample_stop "$label"; echo "=== $label"; sed -n '/THRESHOLDS/,$p' "$OUT/$label.txt" | grep -vE '^\s*$'; sleep 30
+}
+sse() {            # sse <label> [-e KEY=VAL ...]   (2,000 connections held 90 s, a probe every 3 s from 20 people)
+  local label=$1; shift
+  sample_start "$label"
+  docker run --rm --network "$NET" -v "$PWD/infra/load:/load:ro" -e API_BASE="$API_BASE" -e CONNECTIONS=2000 -e HOLD_S=90 "$@" node:22-alpine node /load/sse-soak.mjs | tee "$OUT/$label.json"
+  sample_stop "$label"; sleep 30
+}
+```
+
+**The matrix.** Run it once with `REPLICAS=1`, then (D.4) once with `REPLICAS=2`. Wait for the prompt between lines; the whole matrix takes about 25 minutes. Each run prints its thresholds, the p95 lines, the failure rate and the peak CPU of every replica; **paste the whole output of the block.**
+
+First, for one replica (D.4 gives the two-replica line to use instead):
+
+```bash
+export REPLICAS=1 API_BASE=http://gezalink-staging-api-1:4000
+```
+
+Then the matrix itself, identical for both:
+
+```bash
+LBL=r$REPLICAS
+k6run $LBL-warm            search.js         -e RATE=20 -e DURATION=20s                      # warm-up, ignore
+k6run $LBL-feed-paged      search.js         -e RATE=50 -e DURATION=60s                      # the app's feed, 50 rows, target p95 < 200 ms at 50/s, 0 failed
+k6run $LBL-feed-legacy-10  search.js         -e FEED_LEGACY=1 -e RATE=10 -e DURATION=45s     # installed builds: 1,000 rows
+k6run $LBL-feed-legacy-20  search.js         -e FEED_LEGACY=1 -e RATE=20 -e DURATION=45s
+k6run $LBL-detail          listing-detail.js -e RATE=50 -e DURATION=60s                      # 100 requests a second
+k6run $LBL-send-20         message-send.js   -e RATE=20 -e DURATION=60s                      # 20 sends + 10 inbox reads a second, target send p95 < 250 ms
+k6run $LBL-send-40         message-send.js   -e RATE=40 -e DURATION=60s                      # the load a single process could not carry
+k6run $LBL-freetext-5      search.js         -e FREE_TEXT=1 -e RATE=2 -e RATE_Q=5  -e DURATION=60s   # R8.1: free-text `q`, reported, not a gate
+k6run $LBL-freetext-15     search.js         -e FREE_TEXT=1 -e RATE=2 -e RATE_Q=15 -e DURATION=45s
+sse $LBL-sse                                                                                  # 2,000 held, delivery latency, probes lost
+( k6run $LBL-sse-send message-send.js -e RATE=20 -e DURATION=150s > "$OUT/$LBL-sse-send.out" 2>&1 & ); sleep 25; sse $LBL-sse-under-send; sleep 45; cat "$OUT/$LBL-sse-send.out"
+```
+
+(In the last line the sends start first and the soak ramps in underneath them; it reproduces S7.2's "2,000 SSE connections held, with send load". The sampler of the send run and of the soak share the host, so read the CPU of that pair as one.)
+
+Optional, if you want the portal's own search page too (a web search of the same fixture; the portal does not use `api`, so run it once, with either replica count): `$DC up -d --no-deps portal`, wait for healthy, then `k6run web search.js -e RATE=20 -e DURATION=60s -e FREE_TEXT=1 -e RATE_Q=5 -e PORTAL_BASE=http://gezalink-staging-portal-1:3000` (and the same `PORTAL_BASE` on `listing-detail.js` for the cached listing page). Stop it again (`$DC stop portal`) before the 2-replica runs.
+
+### D.4 Between the runs, one replica to two
+
+```bash
+$DC up -d --no-deps --force-recreate --scale api=2 api
+sleep 45; docker ps --filter name=gezalink-staging-api --format '{{.Names}} {{.Status}}'      # -1 and -2, both (healthy)
+getent hosts gezalink-staging-api-1 gezalink-staging-api-2 2>/dev/null || true
+export REPLICAS=2 API_BASE=http://gezalink-staging-api-1:4000,http://gezalink-staging-api-2:4000
+```
+
+Then run the **matrix block of D.3 again** (`LBL=r$REPLICAS` makes the labels `r2-...`). The scripts walk the two origins per call; `sse-soak.mjs` streams from one replica and sends through the other, so **every SSE probe in the 2-replica run crosses replicas** (`cross_replica_probes: true` in its output). `delivery_ms`, `probe_lost: 0` and `held_at_end: 2000` are the delivery check.
+
+### D.5 With two replicas: SSE delivery and push suppression (R5.4 step 2)
+
+Presence (`realtime/presence.ts`) is in memory, per replica, by design: a person with the thread open on replica 1 is "present" only to jobs that run on replica 1. The `message.push` job runs on whichever replica the scheduler's `POST /internal/jobs/drain` reaches. This check proves both outcomes. Staging cannot send a push (no tokens, Expo blackholed), so the evidence is the claim column `conversation_participants.last_push_at`: the job sets it only when it decides to push (`present` returns first), and it stays NULL when the push is suppressed.
+
+```bash
+# the thread of seeker 1, and its lister (the recipient whose presence matters)
+PG="docker exec -i gezalink-staging-postgres-1 psql -U postgres -d gezalink -X -q --no-psqlrc -v ON_ERROR_STOP=1"
+T=00000000-0000-4000-b000-000000000001
+LID=$($PG -Atc "select lister_id from conversations where id='$T'"); LTOK=load-lister-$((10#${LID##*-})); echo "$LID $LTOK"
+$PG -c "delete from public.job_outbox"          # the load runs queued thousands of pushes; start from an empty outbox (the load database only)
+send()  { docker exec "gezalink-staging-api-$1" wget -qO- --header 'Authorization: Bearer load-seeker-1' --header 'Content-Type: application/json' \
+            --post-data "{\"body\":\"presence check $(date +%s)\",\"client_id\":\"$(cat /proc/sys/kernel/random/uuid)\"}" "http://127.0.0.1:4000/v1/conversations/$T/messages" | head -c 120; echo; }
+drain() { docker exec "gezalink-staging-api-$1" sh -c 'wget -qO- --header "x-cron-secret: $CRON_SECRET" --header "Content-Type: application/json" --post-data "{}" "http://127.0.0.1:4000/internal/jobs/drain?kinds=message.push"'; echo; }
+claim() { $PG -Atc "select case when last_push_at is null then 'last_push_at IS NULL (push suppressed)' else 'last_push_at SET (push would be sent)' end from conversation_participants where conversation_id='$T' and profile_id='$LID'"; }
+reset() { $PG -c "update conversation_participants set last_push_at = null where conversation_id='$T' and profile_id='$LID'"; }
+
+# the lister opens the thread on replica 1 (a held SSE stream, 150 s)
+docker exec -d gezalink-staging-api-1 sh -c "timeout 150 wget -qO- --header 'Authorization: Bearer $LTOK' 'http://127.0.0.1:4000/v1/events?topics=conversation:$T' > /tmp/lister-sse.log 2>&1"
+sleep 5
+
+echo "--- A. seeker sends through replica 2; the job runs on replica 1 (where the lister is present)"
+reset; send 2; sleep 2; docker exec gezalink-staging-api-1 cat /tmp/lister-sse.log | grep -c '^event: conversation'     # >= 1: delivered across replicas
+drain 1; claim                                                                                                        # expect: suppressed
+
+echo "--- B. the same, but the job runs on replica 2 (the lister is not present there)"
+reset; send 2; sleep 2; drain 2; claim                                                                                # expect: SET, the documented extra push
+
+echo "--- C. control: replica 1 again"
+reset; send 1; sleep 2; drain 1; claim                                                                                # expect: suppressed
+docker exec gezalink-staging-api-1 pkill wget 2>/dev/null; true
+```
+
+Paste the whole output. A is the delivery proof (the event written through replica 2 arrives on replica 1's stream) and the suppression proof; B is the by-design miss; the scheduler's real drain alternates, so with two replicas about half of the "present" cases still push.
+
+### D.6 What to paste back
+
+1. D.1's four outputs, and D.2's last lines (counts, `migrate status`, the first health line).
+2. The full output of the matrix with `REPLICAS=1`, then with `REPLICAS=2`, and D.5's output. If a run stops or a number looks wrong, paste what you have and say so; do not rerun to improve a number without saying it was rerun.
+3. `ls -l "$OUT"`. The raw files (`*.txt` k6 output, `*.json` summaries, `*.stats`, `*.vmstat`) hold no personal data (container names, fixture ids and CPU samples only); if the agent asks for them, copy them to your workstation with `scp -r` and put them in `docs/dec_13/load/` for the commit.
+4. `docker ps --filter name=gezalink-prod --format '{{.Names}} {{.Status}}'` and the two production `curl`s from A.4 step 0, after the last run.
+
+### D.7 Put staging back (the same session)
+
+```bash
+$DC stop api pgbouncer portal; $DC rm -f api                    # the replicas of the load test (staging's only)
+$PGS -d postgres -Atc "select datname || ' backends=' || numbackends from pg_stat_database where datname like 'gezalink%'"   # gezalink backends=0
+$PGS -d postgres -c "ALTER DATABASE gezalink RENAME TO gezalink_load" -c "ALTER DATABASE gezalink_rehearsal RENAME TO gezalink"
+$DC up -d
+sleep 45; $DC ps
+docker exec gezalink-staging-postgres-1 psql -U postgres -d gezalink -Atc "select count(*) from public.listings; select count(*) from public.ba_session where \"userId\" in (select id from public.ba_user where email like 'load-%')"   # the rehearsal's listing count (not 50,000); 0
+curl -fsS -o /dev/null -w 'staging api %{http_code}\n' https://api.staging.gezalink.et/ready
+shred -u ~/before-load.dump                                       # only after the two checks above
+```
+
+`gezalink_load` stays (a rerun is `ALTER DATABASE` twice, D.2 steps 1 and 3 only); drop it with `DROP DATABASE gezalink_load` when the numbers are accepted. Then paste the production check once more (D.1's baseline commands).
+
+### D.8 Evidence and results
+
+Filled in as you report. The numbers themselves are recorded in `docs/nov_30/stage_7_status.md`, section "R5.4".
+
+| Item | Result | Evidence |
+|---|---|---|
+| (tree) the scripts accept `API_BASE` lists, free-text scenario | syntax checked with Node (`--check`); k6 itself not available on the workstation, so **not run before the staging run** | `infra/load/` |
+| 1 replica matrix | (waiting for the owner) | |
+| 2 replica matrix | (waiting for the owner) | |
+| SSE across replicas, push suppression (D.5) | (waiting for the owner) | |
+
+### D.9 Sizing and the decision
+
+(Filled in after the numbers: the targets met or missed, the proposed production replica count and the compose change, and the owner's decision.)
