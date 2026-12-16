@@ -1,0 +1,303 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /load/search.js
+        output: -
+
+     scenarios: (100.00%) 2 scenarios, 600 max VUs, 1m30s max duration (incl. graceful stop):
+              * app_feed: 2.00 iterations/s for 1m0s (maxVUs: 50-400, exec: appFeed, gracefulStop: 30s)
+              * app_feed_q: 5.00 iterations/s for 1m0s (maxVUs: 20-200, exec: appFeedQ, gracefulStop: 30s)
+
+
+running (0m00.9s), 001/070 VUs, 6 complete and 0 interrupted iterations
+app_feed     [   2% ] 000/050 VUs  0m00.9s/1m0s  2.00 iters/s
+app_feed_q   [   2% ] 001/020 VUs  0m00.9s/1m0s  5.00 iters/s
+
+running (0m01.9s), 001/070 VUs, 13 complete and 0 interrupted iterations
+app_feed     [   3% ] 000/050 VUs  0m01.9s/1m0s  2.00 iters/s
+app_feed_q   [   3% ] 001/020 VUs  0m01.9s/1m0s  5.00 iters/s
+
+running (0m02.9s), 002/070 VUs, 19 complete and 0 interrupted iterations
+app_feed     [   5% ] 000/050 VUs  0m02.9s/1m0s  2.00 iters/s
+app_feed_q   [   5% ] 002/020 VUs  0m02.9s/1m0s  5.00 iters/s
+
+running (0m03.9s), 000/070 VUs, 28 complete and 0 interrupted iterations
+app_feed     [   7% ] 000/050 VUs  0m03.9s/1m0s  2.00 iters/s
+app_feed_q   [   7% ] 000/020 VUs  0m03.9s/1m0s  5.00 iters/s
+
+running (0m05.0s), 002/070 VUs, 33 complete and 0 interrupted iterations
+app_feed     [   8% ] 000/050 VUs  0m05.0s/1m0s  2.00 iters/s
+app_feed_q   [   8% ] 002/020 VUs  0m05.0s/1m0s  5.00 iters/s
+
+running (0m05.9s), 002/070 VUs, 40 complete and 0 interrupted iterations
+app_feed     [  10% ] 000/050 VUs  0m05.9s/1m0s  2.00 iters/s
+app_feed_q   [  10% ] 002/020 VUs  0m05.9s/1m0s  5.00 iters/s
+
+running (0m06.9s), 001/070 VUs, 48 complete and 0 interrupted iterations
+app_feed     [  12% ] 000/050 VUs  0m06.9s/1m0s  2.00 iters/s
+app_feed_q   [  12% ] 001/020 VUs  0m06.9s/1m0s  5.00 iters/s
+
+running (0m07.9s), 000/070 VUs, 56 complete and 0 interrupted iterations
+app_feed     [  13% ] 000/050 VUs  0m07.9s/1m0s  2.00 iters/s
+app_feed_q   [  13% ] 000/020 VUs  0m07.9s/1m0s  5.00 iters/s
+
+running (0m08.9s), 002/070 VUs, 61 complete and 0 interrupted iterations
+app_feed     [  15% ] 000/050 VUs  0m08.9s/1m0s  2.00 iters/s
+app_feed_q   [  15% ] 002/020 VUs  0m08.9s/1m0s  5.00 iters/s
+
+running (0m09.9s), 002/070 VUs, 68 complete and 0 interrupted iterations
+app_feed     [  17% ] 000/050 VUs  0m09.9s/1m0s  2.00 iters/s
+app_feed_q   [  17% ] 002/020 VUs  0m09.9s/1m0s  5.00 iters/s
+
+running (0m10.9s), 003/070 VUs, 74 complete and 0 interrupted iterations
+app_feed     [  18% ] 000/050 VUs  0m10.9s/1m0s  2.00 iters/s
+app_feed_q   [  18% ] 003/020 VUs  0m10.9s/1m0s  5.00 iters/s
+
+running (0m11.9s), 003/070 VUs, 81 complete and 0 interrupted iterations
+app_feed     [  20% ] 000/050 VUs  0m11.9s/1m0s  2.00 iters/s
+app_feed_q   [  20% ] 003/020 VUs  0m11.9s/1m0s  5.00 iters/s
+
+running (0m12.9s), 004/070 VUs, 87 complete and 0 interrupted iterations
+app_feed     [  22% ] 000/050 VUs  0m12.9s/1m0s  2.00 iters/s
+app_feed_q   [  22% ] 004/020 VUs  0m12.9s/1m0s  5.00 iters/s
+
+running (0m13.9s), 002/070 VUs, 96 complete and 0 interrupted iterations
+app_feed     [  23% ] 000/050 VUs  0m13.9s/1m0s  2.00 iters/s
+app_feed_q   [  23% ] 002/020 VUs  0m13.9s/1m0s  5.00 iters/s
+
+running (0m14.9s), 002/070 VUs, 103 complete and 0 interrupted iterations
+app_feed     [  25% ] 000/050 VUs  0m14.9s/1m0s  2.00 iters/s
+app_feed_q   [  25% ] 002/020 VUs  0m14.9s/1m0s  5.00 iters/s
+
+running (0m15.9s), 002/070 VUs, 110 complete and 0 interrupted iterations
+app_feed     [  27% ] 000/050 VUs  0m15.9s/1m0s  2.00 iters/s
+app_feed_q   [  27% ] 002/020 VUs  0m15.9s/1m0s  5.00 iters/s
+
+running (0m16.9s), 004/070 VUs, 115 complete and 0 interrupted iterations
+app_feed     [  28% ] 000/050 VUs  0m16.9s/1m0s  2.00 iters/s
+app_feed_q   [  28% ] 004/020 VUs  0m16.9s/1m0s  5.00 iters/s
+
+running (0m17.9s), 002/070 VUs, 124 complete and 0 interrupted iterations
+app_feed     [  30% ] 000/050 VUs  0m17.9s/1m0s  2.00 iters/s
+app_feed_q   [  30% ] 002/020 VUs  0m17.9s/1m0s  5.00 iters/s
+
+running (0m18.9s), 003/070 VUs, 130 complete and 0 interrupted iterations
+app_feed     [  32% ] 000/050 VUs  0m18.9s/1m0s  2.00 iters/s
+app_feed_q   [  32% ] 003/020 VUs  0m18.9s/1m0s  5.00 iters/s
+
+running (0m19.9s), 001/070 VUs, 139 complete and 0 interrupted iterations
+app_feed     [  33% ] 000/050 VUs  0m19.9s/1m0s  2.00 iters/s
+app_feed_q   [  33% ] 001/020 VUs  0m19.9s/1m0s  5.00 iters/s
+
+running (0m20.9s), 001/070 VUs, 146 complete and 0 interrupted iterations
+app_feed     [  35% ] 000/050 VUs  0m20.9s/1m0s  2.00 iters/s
+app_feed_q   [  35% ] 001/020 VUs  0m20.9s/1m0s  5.00 iters/s
+
+running (0m21.9s), 001/070 VUs, 153 complete and 0 interrupted iterations
+app_feed     [  37% ] 000/050 VUs  0m21.9s/1m0s  2.00 iters/s
+app_feed_q   [  37% ] 001/020 VUs  0m21.9s/1m0s  5.00 iters/s
+
+running (0m22.9s), 002/070 VUs, 159 complete and 0 interrupted iterations
+app_feed     [  38% ] 000/050 VUs  0m22.9s/1m0s  2.00 iters/s
+app_feed_q   [  38% ] 002/020 VUs  0m22.9s/1m0s  5.00 iters/s
+
+running (0m23.9s), 003/070 VUs, 165 complete and 0 interrupted iterations
+app_feed     [  40% ] 000/050 VUs  0m23.9s/1m0s  2.00 iters/s
+app_feed_q   [  40% ] 003/020 VUs  0m23.9s/1m0s  5.00 iters/s
+
+running (0m24.9s), 001/070 VUs, 174 complete and 0 interrupted iterations
+app_feed     [  42% ] 000/050 VUs  0m24.9s/1m0s  2.00 iters/s
+app_feed_q   [  42% ] 001/020 VUs  0m24.9s/1m0s  5.00 iters/s
+
+running (0m26.0s), 001/070 VUs, 181 complete and 0 interrupted iterations
+app_feed     [  43% ] 000/050 VUs  0m26.0s/1m0s  2.00 iters/s
+app_feed_q   [  43% ] 001/020 VUs  0m26.0s/1m0s  5.00 iters/s
+
+running (0m26.9s), 002/070 VUs, 187 complete and 0 interrupted iterations
+app_feed     [  45% ] 000/050 VUs  0m26.9s/1m0s  2.00 iters/s
+app_feed_q   [  45% ] 002/020 VUs  0m26.9s/1m0s  5.00 iters/s
+
+running (0m27.9s), 002/070 VUs, 194 complete and 0 interrupted iterations
+app_feed     [  47% ] 000/050 VUs  0m27.9s/1m0s  2.00 iters/s
+app_feed_q   [  47% ] 002/020 VUs  0m27.9s/1m0s  5.00 iters/s
+
+running (0m29.0s), 001/070 VUs, 202 complete and 0 interrupted iterations
+app_feed     [  48% ] 000/050 VUs  0m29.0s/1m0s  2.00 iters/s
+app_feed_q   [  48% ] 001/020 VUs  0m29.0s/1m0s  5.00 iters/s
+
+running (0m29.9s), 002/070 VUs, 208 complete and 0 interrupted iterations
+app_feed     [  50% ] 000/050 VUs  0m29.9s/1m0s  2.00 iters/s
+app_feed_q   [  50% ] 002/020 VUs  0m29.9s/1m0s  5.00 iters/s
+
+running (0m30.9s), 000/070 VUs, 217 complete and 0 interrupted iterations
+app_feed     [  52% ] 000/050 VUs  0m30.9s/1m0s  2.00 iters/s
+app_feed_q   [  52% ] 000/020 VUs  0m30.9s/1m0s  5.00 iters/s
+
+running (0m31.9s), 002/070 VUs, 222 complete and 0 interrupted iterations
+app_feed     [  53% ] 000/050 VUs  0m31.9s/1m0s  2.00 iters/s
+app_feed_q   [  53% ] 002/020 VUs  0m31.9s/1m0s  5.00 iters/s
+
+running (0m32.9s), 002/070 VUs, 229 complete and 0 interrupted iterations
+app_feed     [  55% ] 000/050 VUs  0m32.9s/1m0s  2.00 iters/s
+app_feed_q   [  55% ] 002/020 VUs  0m32.9s/1m0s  5.00 iters/s
+
+running (0m34.0s), 003/070 VUs, 235 complete and 0 interrupted iterations
+app_feed     [  57% ] 000/050 VUs  0m34.0s/1m0s  2.00 iters/s
+app_feed_q   [  57% ] 003/020 VUs  0m34.0s/1m0s  5.00 iters/s
+
+running (0m35.0s), 005/070 VUs, 240 complete and 0 interrupted iterations
+app_feed     [  58% ] 000/050 VUs  0m35.0s/1m0s  2.00 iters/s
+app_feed_q   [  58% ] 005/020 VUs  0m35.0s/1m0s  5.00 iters/s
+
+running (0m36.3s), 010/070 VUs, 245 complete and 0 interrupted iterations
+app_feed     [  60% ] 001/050 VUs  0m36.3s/1m0s  2.00 iters/s
+app_feed_q   [  60% ] 009/020 VUs  0m36.3s/1m0s  5.00 iters/s
+
+running (0m36.9s), 008/070 VUs, 251 complete and 0 interrupted iterations
+app_feed     [  62% ] 000/050 VUs  0m36.9s/1m0s  2.00 iters/s
+app_feed_q   [  62% ] 008/020 VUs  0m36.9s/1m0s  5.00 iters/s
+
+running (0m38.0s), 008/070 VUs, 258 complete and 0 interrupted iterations
+app_feed     [  63% ] 000/050 VUs  0m38.0s/1m0s  2.00 iters/s
+app_feed_q   [  63% ] 008/020 VUs  0m38.0s/1m0s  5.00 iters/s
+
+running (0m38.9s), 010/070 VUs, 263 complete and 0 interrupted iterations
+app_feed     [  65% ] 000/050 VUs  0m38.9s/1m0s  2.00 iters/s
+app_feed_q   [  65% ] 010/020 VUs  0m38.9s/1m0s  5.00 iters/s
+
+running (0m39.9s), 008/070 VUs, 272 complete and 0 interrupted iterations
+app_feed     [  67% ] 000/050 VUs  0m39.9s/1m0s  2.00 iters/s
+app_feed_q   [  67% ] 008/020 VUs  0m39.9s/1m0s  5.00 iters/s
+
+running (0m40.9s), 002/070 VUs, 285 complete and 0 interrupted iterations
+app_feed     [  68% ] 000/050 VUs  0m40.9s/1m0s  2.00 iters/s
+app_feed_q   [  68% ] 002/020 VUs  0m40.9s/1m0s  5.00 iters/s
+
+running (0m41.9s), 002/070 VUs, 292 complete and 0 interrupted iterations
+app_feed     [  70% ] 000/050 VUs  0m41.9s/1m0s  2.00 iters/s
+app_feed_q   [  70% ] 002/020 VUs  0m41.9s/1m0s  5.00 iters/s
+
+running (0m42.9s), 002/070 VUs, 299 complete and 0 interrupted iterations
+app_feed     [  72% ] 000/050 VUs  0m42.9s/1m0s  2.00 iters/s
+app_feed_q   [  72% ] 002/020 VUs  0m42.9s/1m0s  5.00 iters/s
+
+running (0m43.9s), 002/070 VUs, 306 complete and 0 interrupted iterations
+app_feed     [  73% ] 000/050 VUs  0m43.9s/1m0s  2.00 iters/s
+app_feed_q   [  73% ] 002/020 VUs  0m43.9s/1m0s  5.00 iters/s
+
+running (0m44.9s), 002/070 VUs, 313 complete and 0 interrupted iterations
+app_feed     [  75% ] 000/050 VUs  0m44.9s/1m0s  2.00 iters/s
+app_feed_q   [  75% ] 002/020 VUs  0m44.9s/1m0s  5.00 iters/s
+
+running (0m45.9s), 001/070 VUs, 321 complete and 0 interrupted iterations
+app_feed     [  77% ] 000/050 VUs  0m45.9s/1m0s  2.00 iters/s
+app_feed_q   [  77% ] 001/020 VUs  0m45.9s/1m0s  5.00 iters/s
+
+running (0m46.9s), 002/070 VUs, 327 complete and 0 interrupted iterations
+app_feed     [  78% ] 000/050 VUs  0m46.9s/1m0s  2.00 iters/s
+app_feed_q   [  78% ] 002/020 VUs  0m46.9s/1m0s  5.00 iters/s
+
+running (0m47.9s), 001/070 VUs, 335 complete and 0 interrupted iterations
+app_feed     [  80% ] 000/050 VUs  0m47.9s/1m0s  2.00 iters/s
+app_feed_q   [  80% ] 001/020 VUs  0m47.9s/1m0s  5.00 iters/s
+
+running (0m48.9s), 000/070 VUs, 343 complete and 0 interrupted iterations
+app_feed     [  82% ] 000/050 VUs  0m48.9s/1m0s  2.00 iters/s
+app_feed_q   [  82% ] 000/020 VUs  0m48.9s/1m0s  5.00 iters/s
+
+running (0m49.9s), 001/070 VUs, 349 complete and 0 interrupted iterations
+app_feed     [  83% ] 000/050 VUs  0m49.9s/1m0s  2.00 iters/s
+app_feed_q   [  83% ] 001/020 VUs  0m49.9s/1m0s  5.00 iters/s
+
+running (0m50.9s), 002/070 VUs, 355 complete and 0 interrupted iterations
+app_feed     [  85% ] 000/050 VUs  0m50.9s/1m0s  2.00 iters/s
+app_feed_q   [  85% ] 002/020 VUs  0m50.9s/1m0s  5.00 iters/s
+
+running (0m51.9s), 002/070 VUs, 362 complete and 0 interrupted iterations
+app_feed     [  87% ] 000/050 VUs  0m51.9s/1m0s  2.00 iters/s
+app_feed_q   [  87% ] 002/020 VUs  0m51.9s/1m0s  5.00 iters/s
+
+running (0m52.9s), 001/070 VUs, 370 complete and 0 interrupted iterations
+app_feed     [  88% ] 000/050 VUs  0m52.9s/1m0s  2.00 iters/s
+app_feed_q   [  88% ] 001/020 VUs  0m52.9s/1m0s  5.00 iters/s
+
+running (0m53.9s), 002/070 VUs, 376 complete and 0 interrupted iterations
+app_feed     [  90% ] 000/050 VUs  0m53.9s/1m0s  2.00 iters/s
+app_feed_q   [  90% ] 002/020 VUs  0m53.9s/1m0s  5.00 iters/s
+
+running (0m54.9s), 004/070 VUs, 381 complete and 0 interrupted iterations
+app_feed     [  92% ] 000/050 VUs  0m54.9s/1m0s  2.00 iters/s
+app_feed_q   [  92% ] 004/020 VUs  0m54.9s/1m0s  5.00 iters/s
+
+running (0m55.9s), 003/070 VUs, 389 complete and 0 interrupted iterations
+app_feed     [  93% ] 000/050 VUs  0m55.9s/1m0s  2.00 iters/s
+app_feed_q   [  93% ] 003/020 VUs  0m55.9s/1m0s  5.00 iters/s
+
+running (0m56.9s), 003/070 VUs, 396 complete and 0 interrupted iterations
+app_feed     [  95% ] 000/050 VUs  0m56.9s/1m0s  2.00 iters/s
+app_feed_q   [  95% ] 003/020 VUs  0m56.9s/1m0s  5.00 iters/s
+
+running (0m57.9s), 001/070 VUs, 405 complete and 0 interrupted iterations
+app_feed     [  97% ] 000/050 VUs  0m57.9s/1m0s  2.00 iters/s
+app_feed_q   [  97% ] 001/020 VUs  0m57.9s/1m0s  5.00 iters/s
+
+running (0m59.0s), 002/070 VUs, 411 complete and 0 interrupted iterations
+app_feed     [  98% ] 000/050 VUs  0m59.0s/1m0s  2.00 iters/s
+app_feed_q   [  98% ] 002/020 VUs  0m59.0s/1m0s  5.00 iters/s
+
+running (0m59.9s), 005/070 VUs, 415 complete and 0 interrupted iterations
+app_feed     [ 100% ] 000/050 VUs  0m59.9s/1m0s  2.00 iters/s
+app_feed_q   [ 100% ] 005/020 VUs  0m59.9s/1m0s  5.00 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{scenario:app_feed_q}
+    ✓ 'p(95)<999999' p(95)=1.5s
+
+    http_req_duration{scenario:app_feed}
+    ✓ 'p(95)<400' p(95)=210.81ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 422     6.96507/s
+    checks_succeeded...: 100.00% 422 out of 422
+    checks_failed......: 0.00%   0 out of 422
+
+    ✓ feed 200
+    ✓ feed q 200
+
+    HTTP
+    http_req_duration..............: avg=398.04ms med=297.56ms p(90)=880.65ms p(95)=1.18s    p(99)=2.38s    max=2.87s   
+      { expected_response:true }...: avg=398.04ms med=297.56ms p(90)=880.65ms p(95)=1.18s    p(99)=2.38s    max=2.87s   
+      { scenario:app_feed_q }......: avg=523.53ms med=373.78ms p(90)=1.04s    p(95)=1.5s     p(99)=2.48s    max=2.87s   
+      { scenario:app_feed }........: avg=85.87ms  med=57.63ms  p(90)=160.61ms p(95)=210.81ms p(99)=349.21ms max=880.81ms
+    http_req_failed................: 0.00% 0 out of 422
+    http_reqs......................: 422   6.96507/s
+
+    EXECUTION
+    iteration_duration.............: avg=400ms    med=299.29ms p(90)=881.28ms p(95)=1.18s    p(99)=2.38s    max=2.87s   
+    iterations.....................: 422   6.96507/s
+    vus............................: 5     min=0        max=10
+    vus_max........................: 70    min=70       max=70
+
+    NETWORK
+    data_received..................: 17 MB 275 kB/s
+    data_sent......................: 68 kB 1.1 kB/s
+
+
+
+
+running (1m00.6s), 000/070 VUs, 422 complete and 0 interrupted iterations
+app_feed   ✓ [ 100% ] 000/050 VUs  1m0s  2.00 iters/s
+app_feed_q ✓ [ 100% ] 000/020 VUs  1m0s  5.00 iters/s

@@ -1,0 +1,14 @@
+00000000-0000-4000-9000-000000000022 load-lister-22
+--- A. seeker sends through replica 2; the job runs on replica 1 (where the lister is present)
+{"data":{"message":{"id":"41c0a9c4-f77e-4209-8e36-979e10195454","conversation_id":"00000000-0000-4000-b000-000000000001"
+1
+{"data":{"claimed":1,"handled":1,"failed":0,"deferred":0,"unhandled":0,"byKind":{"message.push":1}},"error":null}
+last_push_at IS NULL (push suppressed)
+--- B. the same, but the job runs on replica 2 (the lister is not present there)
+{"data":{"message":{"id":"0020dcc0-69ee-4d35-89af-802596919c83","conversation_id":"00000000-0000-4000-b000-000000000001"
+{"data":{"claimed":1,"handled":1,"failed":0,"deferred":0,"unhandled":0,"byKind":{"message.push":1}},"error":null}
+last_push_at SET (push would be sent)
+--- C. control: replica 1 again
+{"data":{"message":{"id":"9500c931-0905-4454-af15-fd2797313696","conversation_id":"00000000-0000-4000-b000-000000000001"
+{"data":{"claimed":1,"handled":1,"failed":0,"deferred":0,"unhandled":0,"byKind":{"message.push":1}},"error":null}
+last_push_at IS NULL (push suppressed)

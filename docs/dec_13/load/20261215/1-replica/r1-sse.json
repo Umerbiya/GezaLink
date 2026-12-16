@@ -1,0 +1,1 @@
+{"bases":1,"cross_replica_probes":false,"connections":2000,"connected":2000,"held_after_ramp":1808,"held_at_end":2000,"failed":0,"dropped":0,"errors":{},"connect_ms":{"p50":3949,"p95":6701,"max":7468},"delivery_ms":{"n":509,"p50":264,"p95":2108,"max":3824},"probe_sends":509,"probe_lost":0,"events_received":1018,"ramp_s":34,"hold_s":90}

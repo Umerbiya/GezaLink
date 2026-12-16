@@ -7,7 +7,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 | A. Staging environment | R5.1 | **done 2026-12-15**: smoke list S1 to S12 passes (A.6) |
 | B. Rehearse the migration window, and the production window drafted from it | R5.2 | **done 2026-12-15**: rehearsed on the anonymized production dump (2 runs and a drain, all checks pass); the production window is B.10, version 1, approved on the owner's delegation |
 | C. Exit gates on staging | R5.3 | **written 2026-12-15**; the owner runs it and reports each item, the agent records the evidence (C.9) |
-| D. Load test and sizing | R5.4 | **written 2026-12-15**; the owner runs it and pastes the summaries, the agent records the numbers (D.8) |
+| D. Load test and sizing | R5.4 | **done 2026-12-16**: run by the agent over ssh on the owner's delegation; the numbers are in `docs/nov_30/stage_7_status.md` ("R5.4"), the decision is D.9 (two `api` replicas) |
 | E. Recovery drill and alerting | R5.5 | **written 2026-12-15**; the owner runs it and pastes the output, the agent records the evidence (E.8) and the observed RTO and RPO in `docs/ops/backups.md` |
 | F. The production release | R5.6 | not written |
 
@@ -189,7 +189,7 @@ unset DIRECT_URL DATABASE_URL PGPW
 for s in api scheduler portal; do nice -n 19 $DC build $s; free -h | head -2; done   # stop and tell me if "available" drops under ~1 GB
 $DC up -d
 $DC ps
-getent hosts api; $DC exec -T scheduler getent hosts api    # (see S12) the scheduler must resolve exactly one address
+getent hosts api; $DC exec -T scheduler getent ahostsv4 api | awk '{print $1}' | sort -u    # (see S12) since R5.4 the scheduler resolves the stack's two api replicas, and none of production's
 ```
 
 **7. The first staff account.** The empty database has no staff, and phone sign-up needs SMS (off on staging), so the first admin is created in SQL, once, as the superuser. **Unverified:** this was written from the schema and not run. Run it, paste the output, and if the password step fails, tell me and I adjust it. Use an address you can read in Mailpit's UI (any address works: Mailpit takes everything).
@@ -237,7 +237,7 @@ Run in order. Paste each command's output (or a screenshot for S8). **R5.1 is do
 | S9 | Nothing leaves by SMS, push or Resend | `for s in api portal scheduler; do $DC exec -T $s getent hosts exp.host smsethiopia.et api.africastalking.com api.resend.com; done` | every name resolves to `0.0.0.0` | pass: exp.host, smsethiopia.et, api.africastalking.com, api.resend.com resolve to 0.0.0.0 in api, portal and scheduler |
 | S10 | Staging is its own project, and only the edge is public | `docker ps --filter name=gezalink-staging --format '{{.Names}} {{.Ports}}'` | every staging container is `gezalink-staging-*`; the only host ports are `127.0.0.1:55434` and `127.0.0.1:18025` | pass: every container `gezalink-staging-*`; host ports only `127.0.0.1:55434` and `127.0.0.1:18025` |
 | S11 | Migrations complete | the `migrate status` line of A.4 step 5 | "Database schema is up to date!" | pass: "Database schema is up to date!" (all migrations through `20261222100000_v2_outbox_dead_letters`) |
-| S12 | Production untouched and no name crossover | the three step-0 commands again; `$DC exec -T scheduler getent hosts api` | the same `gezalink-prod-*` containers up, the same two 200s; the scheduler resolves **one** address (staging's `api`, not production's, which shares the Traefik network) | pass: the six `gezalink-prod-*` containers up before and after, prod `/api/health` and `api /health` 200; the staging scheduler resolves `api` to one address (172.22.0.6) |
+| S12 | Production untouched and no name crossover | the three step-0 commands again; `$DC exec -T scheduler getent hosts api` | the same `gezalink-prod-*` containers up, the same two 200s; the scheduler resolves **only this stack's `api` replicas** (one address before R5.4, two after: `getent ahostsv4 api`, none of production's, which shares the Traefik network) | pass: the six `gezalink-prod-*` containers up before and after, prod `/api/health` and `api /health` 200; the staging scheduler resolves `api` to one address (172.22.0.6) |
 
 **Run record (R5.1):** 2026-12-15, RC `54689d1` (HEAD of `v2/overnight-20261130` after R5.2's commits were also in the tree), images built on the server (about 10 min each for scheduler, api and portal at `nice 19`), the portal image has a staging-only `nodemailer` overlay (see deviations, R5.1). The staging admin is `admin@staging.gezalink.et`; its password was set through the reset link and handed to the owner. Anything not run is written as **not run**.
 
@@ -249,7 +249,7 @@ A rebuild is cheap, so prefer it to repairing: `$DC down -v` removes the volumes
 
 - R5.2 restores an anonymized production dump into this database (`pg_restore` with a Postgres 17 client, then the migrations newer than the dump) and must also empty `device_push_tokens` and scrub phone numbers, emails and sessions.
 - R5.3 needs a way to mark a test phone verified without SMS (`_record_phone_verification`, service role); not built here.
-- R5.4 must not run k6 against staging while production serves anyone, and its sizing result is not valid on a shared host.
+- R5.4 must not run k6 against staging while production serves anyone, and its sizing result is not valid on a shared host (Part D, done 2026-12-16: the numbers are recorded with that caveat).
 - R5.5 adds `--profile backup` with `gezalink-staging-backups` and its own token, and sets `archive_mode=on` again for the staging Postgres.
 
 
@@ -813,6 +813,21 @@ export REPLICAS=2 API_BASE=http://gezalink-staging-api-1:4000,http://gezalink-st
 
 Then run the **matrix block of D.3 again** (`LBL=r$REPLICAS` makes the labels `r2-...`). The scripts walk the two origins per call; `sse-soak.mjs` streams from one replica and sends through the other, so **every SSE probe in the 2-replica run crosses replicas** (`cross_replica_probes: true` in its output). `delivery_ms`, `probe_lost: 0` and `held_at_end: 2000` are the delivery check.
 
+### D.4b The capacity ladder (added after the first matrix)
+
+The first matrix put both replica counts far past the point where this host can serve at target (the host's 4 vCPUs are shared by `api`, Postgres and k6, and Postgres alone took up to 1.5 cores). So the matrix says "missed" but not "how much can be carried". The ladder runs lower rates, one at a time, for the same `REPLICAS` as the matrix, and reads off the highest rate whose p95 meets the target with under 1 % failures:
+
+```bash
+LBL=l$REPLICAS
+k6run $LBL-feed-10   search.js         -e RATE=10 -e DURATION=45s
+k6run $LBL-feed-20   search.js         -e RATE=20 -e DURATION=45s
+k6run $LBL-feed-30   search.js         -e RATE=30 -e DURATION=45s
+k6run $LBL-detail-10 listing-detail.js -e RATE=10 -e DURATION=45s    # 20 requests a second
+k6run $LBL-detail-20 listing-detail.js -e RATE=20 -e DURATION=45s
+k6run $LBL-send-5    message-send.js   -e RATE=5  -e DURATION=45s
+k6run $LBL-send-10   message-send.js   -e RATE=10 -e DURATION=45s
+```
+
 ### D.5 With two replicas: SSE delivery and push suppression (R5.4 step 2)
 
 Presence (`realtime/presence.ts`) is in memory, per replica, by design: a person with the thread open on replica 1 is "present" only to jobs that run on replica 1. The `message.push` job runs on whichever replica the scheduler's `POST /internal/jobs/drain` reaches. This check proves both outcomes. Staging cannot send a push (no tokens, Expo blackholed), so the evidence is the claim column `conversation_participants.last_push_at`: the job sets it only when it decides to push (`present` returns first), and it stays NULL when the push is suppressed.
@@ -871,19 +886,30 @@ shred -u ~/before-load.dump                                       # only after t
 
 ### D.8 Evidence and results
 
-Filled in as you report. The numbers themselves are recorded in `docs/nov_30/stage_7_status.md`, section "R5.4".
+Run on 2026-12-15 (matrix, ladder, D.5) and restored the same session (D.7). The agent ran it over ssh on the owner's delegation. Raw files: `docs/dec_13/load/20261215/{1-replica,2-replicas}/` (k6 text and JSON summaries, `*.stats` CPU samples, the SSE soak JSON, `d5-push-suppression.txt`). The numbers and their reading: `docs/nov_30/stage_7_status.md`, "R5.4 (dec-13)".
 
 | Item | Result | Evidence |
 |---|---|---|
-| (tree) the scripts accept `API_BASE` lists, free-text scenario | syntax checked with Node (`--check`); k6 itself not available on the workstation, so **not run before the staging run** | `infra/load/` |
-| 1 replica matrix | (waiting for the owner) | |
-| 2 replica matrix | (waiting for the owner) | |
-| SSE across replicas, push suppression (D.5) | (waiting for the owner) | |
+| (tree) the scripts accept `API_BASE` lists, free-text scenario | worked as written on k6 v2.4.0 and Node 22 | `infra/load/` |
+| D.1 host | 4 vCPU, 7.8 GB, load average about 5 and CPU 88 % idle before; production and staging healthy; nothing else of ours running | `stage_7_status.md` |
+| D.2 swap | rehearsal dump taken (2,038 entries, restored-checkable, shredded after D.7), `gezalink` renamed to `gezalink_rehearsal`, 30 migrations applied, fixture loaded in 68 s (50,000 listings, 2,000 threads, 7,000 sessions), smoke 200 | |
+| 1 replica matrix and ladder | every S7.2 send and detail target missed; feed met at 10/s | `1-replica/` |
+| 2 replica matrix and ladder | same targets missed; feed met up to 20/s; overload failures 2x to 7x lower; SSE holds 2,000 under send load | `2-replicas/` |
+| SSE across replicas, push suppression (D.5) | A: event written through replica 2 arrived on replica 1's stream, drain on 1: `last_push_at IS NULL` (suppressed). B: drain on 2: SET (push would be sent). C: control: suppressed. As designed. | `2-replicas/d5-push-suppression.txt` |
+| D.7 restore | `gezalink` is the rehearsal database again (63 listings, 0 load users); `gezalink_load` kept for a rerun; the first `up -d` started two replicas from the committed compose file (both healthy, Traefik 31 / 30, scheduler resolves the two); production unchanged | |
+
+Two things the first version of this runbook got wrong, fixed here: the compose project's replica numbering (scaling down with `--force-recreate` can leave `-2` and remove `-1`; use `$DC rm -sf api` then `up -d --scale api=1`), and D.4b's ladder, added after the matrix showed both counts past the point of meeting any target.
 
 ### D.9 Sizing and the decision
 
-(Filled in after the numbers: the targets met or missed, the proposed production replica count and the compose change, and the owner's decision.)
+**Production runs two `api` replicas** (`infra/docker-compose.prod.yml`: `deploy: replicas: ${API_REPLICAS:-2}`). Taken by the agent on the owner's delegation (2026-12-16, "choose the correct and better options"). The reasons, and why it is an availability decision and not a throughput promise, are in `stage_7_status.md`: the 4-vCPU host is the limit, the S7.2 send and detail targets are missed on it at one and at two replicas, and the launch goes ahead with the measured numbers (feed about 20 a second, SSE 2,000, single-digit sends a second at target).
 
+**R5.6 hand-offs.**
+- The production `up -d` creates the second replica from the file; no extra flag. Check afterwards: `docker ps --filter name=gezalink-prod-api` shows `-1` and `-2` healthy, and `docker exec gezalink-prod-scheduler-1 getent ahostsv4 api` lists the two.
+- Memory: about 300 MB more; the host had 2.7 GB available at the time of the run.
+- `API_REPLICAS=1` in `infra/.env` is the one-line rollback.
+- The standalone nginx edge (not used on this host) must be reloaded after `api` is recreated.
+- Run the Part D scripts against production's own read endpoints only, off-peak, after the release; never the fixture.
 
 ---
 

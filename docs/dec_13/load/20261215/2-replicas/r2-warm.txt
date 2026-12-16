@@ -1,0 +1,116 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /load/search.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 400 max VUs, 50s max duration (incl. graceful stop):
+              * app_feed: 20.00 iterations/s for 20s (maxVUs: 50-400, exec: appFeed, gracefulStop: 30s)
+
+
+running (00.9s), 001/050 VUs, 18 complete and 0 interrupted iterations
+app_feed   [   5% ] 001/050 VUs  00.9s/20s  20.00 iters/s
+
+running (01.9s), 002/050 VUs, 37 complete and 0 interrupted iterations
+app_feed   [  10% ] 002/050 VUs  01.9s/20s  20.00 iters/s
+
+running (02.9s), 001/050 VUs, 58 complete and 0 interrupted iterations
+app_feed   [  15% ] 001/050 VUs  02.9s/20s  20.00 iters/s
+
+running (03.9s), 001/050 VUs, 78 complete and 0 interrupted iterations
+app_feed   [  20% ] 001/050 VUs  03.9s/20s  20.00 iters/s
+
+running (04.9s), 001/050 VUs, 98 complete and 0 interrupted iterations
+app_feed   [  25% ] 001/050 VUs  04.9s/20s  20.00 iters/s
+
+running (05.9s), 002/050 VUs, 117 complete and 0 interrupted iterations
+app_feed   [  30% ] 002/050 VUs  05.9s/20s  20.00 iters/s
+
+running (06.9s), 001/050 VUs, 138 complete and 0 interrupted iterations
+app_feed   [  35% ] 001/050 VUs  06.9s/20s  20.00 iters/s
+
+running (07.9s), 002/050 VUs, 157 complete and 0 interrupted iterations
+app_feed   [  40% ] 002/050 VUs  07.9s/20s  20.00 iters/s
+
+running (08.9s), 003/050 VUs, 176 complete and 0 interrupted iterations
+app_feed   [  45% ] 003/050 VUs  08.9s/20s  20.00 iters/s
+
+running (09.9s), 001/050 VUs, 198 complete and 0 interrupted iterations
+app_feed   [  50% ] 001/050 VUs  09.9s/20s  20.00 iters/s
+
+running (10.9s), 002/050 VUs, 217 complete and 0 interrupted iterations
+app_feed   [  55% ] 002/050 VUs  10.9s/20s  20.00 iters/s
+
+running (11.9s), 001/050 VUs, 238 complete and 0 interrupted iterations
+app_feed   [  60% ] 001/050 VUs  11.9s/20s  20.00 iters/s
+
+running (12.9s), 002/050 VUs, 257 complete and 0 interrupted iterations
+app_feed   [  65% ] 002/050 VUs  12.9s/20s  20.00 iters/s
+
+running (13.9s), 002/050 VUs, 277 complete and 0 interrupted iterations
+app_feed   [  70% ] 002/050 VUs  13.9s/20s  20.00 iters/s
+
+running (14.9s), 001/050 VUs, 298 complete and 0 interrupted iterations
+app_feed   [  75% ] 001/050 VUs  14.9s/20s  20.00 iters/s
+
+running (15.9s), 001/050 VUs, 318 complete and 0 interrupted iterations
+app_feed   [  80% ] 001/050 VUs  15.9s/20s  20.00 iters/s
+
+running (16.9s), 001/050 VUs, 338 complete and 0 interrupted iterations
+app_feed   [  85% ] 001/050 VUs  16.9s/20s  20.00 iters/s
+
+running (17.9s), 009/050 VUs, 350 complete and 0 interrupted iterations
+app_feed   [  90% ] 009/050 VUs  17.9s/20s  20.00 iters/s
+
+running (18.9s), 003/050 VUs, 374 complete and 0 interrupted iterations
+app_feed   [  95% ] 003/050 VUs  18.9s/20s  20.00 iters/s
+
+running (19.9s), 005/050 VUs, 394 complete and 0 interrupted iterations
+app_feed   [ 100% ] 005/050 VUs  19.9s/20s  20.00 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{scenario:app_feed}
+    ✓ 'p(95)<400' p(95)=267.65ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 401     19.967008/s
+    checks_succeeded...: 100.00% 401 out of 401
+    checks_failed......: 0.00%   0 out of 401
+
+    ✓ feed 200
+
+    HTTP
+    http_req_duration..............: avg=96.51ms med=65.58ms p(90)=203.8ms  p(95)=267.65ms p(99)=458.54ms max=541.57ms
+      { expected_response:true }...: avg=96.51ms med=65.58ms p(90)=203.8ms  p(95)=267.65ms p(99)=458.54ms max=541.57ms
+      { scenario:app_feed }........: avg=96.51ms med=65.58ms p(90)=203.8ms  p(95)=267.65ms p(99)=458.54ms max=541.57ms
+    http_req_failed................: 0.00% 0 out of 401
+    http_reqs......................: 401   19.967008/s
+
+    EXECUTION
+    iteration_duration.............: avg=98.78ms med=67.02ms p(90)=208.35ms p(95)=270.55ms p(99)=459.74ms max=541.93ms
+    iterations.....................: 401   19.967008/s
+    vus............................: 5     min=1        max=9 
+    vus_max........................: 50    min=50       max=50
+
+    NETWORK
+    data_received..................: 28 MB 1.4 MB/s
+    data_sent......................: 63 kB 3.1 kB/s
+
+
+
+
+running (20.1s), 000/050 VUs, 401 complete and 0 interrupted iterations
+app_feed ✓ [ 100% ] 000/050 VUs  20s  20.00 iters/s

@@ -1,0 +1,194 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /load/search.js
+        output: -
+
+     scenarios: (100.00%) 1 scenario, 400 max VUs, 1m15s max duration (incl. graceful stop):
+              * app_feed: 30.00 iterations/s for 45s (maxVUs: 50-400, exec: appFeed, gracefulStop: 30s)
+
+
+running (0m01.0s), 011/050 VUs, 18 complete and 0 interrupted iterations
+app_feed   [   2% ] 011/050 VUs  01.0s/45s  30.00 iters/s
+
+running (0m02.0s), 002/050 VUs, 56 complete and 0 interrupted iterations
+app_feed   [   4% ] 002/050 VUs  02.0s/45s  30.00 iters/s
+
+running (0m03.0s), 001/050 VUs, 88 complete and 0 interrupted iterations
+app_feed   [   7% ] 001/050 VUs  03.0s/45s  30.00 iters/s
+
+running (0m04.0s), 001/050 VUs, 118 complete and 0 interrupted iterations
+app_feed   [   9% ] 001/050 VUs  04.0s/45s  30.00 iters/s
+
+running (0m05.0s), 003/050 VUs, 147 complete and 0 interrupted iterations
+app_feed   [  11% ] 003/050 VUs  05.0s/45s  30.00 iters/s
+
+running (0m06.0s), 001/050 VUs, 178 complete and 0 interrupted iterations
+app_feed   [  13% ] 001/050 VUs  06.0s/45s  30.00 iters/s
+
+running (0m07.0s), 004/050 VUs, 206 complete and 0 interrupted iterations
+app_feed   [  16% ] 004/050 VUs  07.0s/45s  30.00 iters/s
+
+running (0m08.0s), 003/050 VUs, 236 complete and 0 interrupted iterations
+app_feed   [  18% ] 003/050 VUs  08.0s/45s  30.00 iters/s
+
+running (0m09.0s), 003/050 VUs, 266 complete and 0 interrupted iterations
+app_feed   [  20% ] 003/050 VUs  09.0s/45s  30.00 iters/s
+
+running (0m10.0s), 001/050 VUs, 298 complete and 0 interrupted iterations
+app_feed   [  22% ] 001/050 VUs  10.0s/45s  30.00 iters/s
+
+running (0m11.0s), 005/050 VUs, 324 complete and 0 interrupted iterations
+app_feed   [  24% ] 005/050 VUs  11.0s/45s  30.00 iters/s
+
+running (0m12.0s), 003/050 VUs, 357 complete and 0 interrupted iterations
+app_feed   [  27% ] 003/050 VUs  12.0s/45s  30.00 iters/s
+
+running (0m13.0s), 003/050 VUs, 385 complete and 0 interrupted iterations
+app_feed   [  29% ] 003/050 VUs  13.0s/45s  30.00 iters/s
+
+running (0m14.0s), 004/050 VUs, 415 complete and 0 interrupted iterations
+app_feed   [  31% ] 004/050 VUs  14.0s/45s  30.00 iters/s
+
+running (0m15.0s), 003/050 VUs, 446 complete and 0 interrupted iterations
+app_feed   [  33% ] 003/050 VUs  15.0s/45s  30.00 iters/s
+
+running (0m16.0s), 003/050 VUs, 476 complete and 0 interrupted iterations
+app_feed   [  35% ] 003/050 VUs  16.0s/45s  30.00 iters/s
+
+running (0m17.0s), 001/050 VUs, 508 complete and 0 interrupted iterations
+app_feed   [  38% ] 001/050 VUs  17.0s/45s  30.00 iters/s
+
+running (0m18.0s), 001/050 VUs, 538 complete and 0 interrupted iterations
+app_feed   [  40% ] 001/050 VUs  18.0s/45s  30.00 iters/s
+
+running (0m19.0s), 001/050 VUs, 568 complete and 0 interrupted iterations
+app_feed   [  42% ] 001/050 VUs  19.0s/45s  30.00 iters/s
+
+running (0m20.0s), 002/050 VUs, 597 complete and 0 interrupted iterations
+app_feed   [  44% ] 002/050 VUs  20.0s/45s  30.00 iters/s
+
+running (0m21.0s), 002/050 VUs, 627 complete and 0 interrupted iterations
+app_feed   [  47% ] 002/050 VUs  21.0s/45s  30.00 iters/s
+
+running (0m22.0s), 004/050 VUs, 655 complete and 0 interrupted iterations
+app_feed   [  49% ] 004/050 VUs  22.0s/45s  30.00 iters/s
+
+running (0m23.0s), 004/050 VUs, 685 complete and 0 interrupted iterations
+app_feed   [  51% ] 004/050 VUs  23.0s/45s  30.00 iters/s
+
+running (0m24.0s), 005/050 VUs, 714 complete and 0 interrupted iterations
+app_feed   [  53% ] 005/050 VUs  24.0s/45s  30.00 iters/s
+
+running (0m25.0s), 001/050 VUs, 748 complete and 0 interrupted iterations
+app_feed   [  55% ] 001/050 VUs  25.0s/45s  30.00 iters/s
+
+running (0m26.0s), 001/050 VUs, 778 complete and 0 interrupted iterations
+app_feed   [  58% ] 001/050 VUs  26.0s/45s  30.00 iters/s
+
+running (0m27.0s), 004/050 VUs, 805 complete and 0 interrupted iterations
+app_feed   [  60% ] 004/050 VUs  27.0s/45s  30.00 iters/s
+
+running (0m28.0s), 002/050 VUs, 837 complete and 0 interrupted iterations
+app_feed   [  62% ] 002/050 VUs  28.0s/45s  30.00 iters/s
+
+running (0m29.0s), 009/050 VUs, 860 complete and 0 interrupted iterations
+app_feed   [  64% ] 009/050 VUs  29.0s/45s  30.00 iters/s
+
+running (0m30.0s), 001/050 VUs, 898 complete and 0 interrupted iterations
+app_feed   [  67% ] 001/050 VUs  30.0s/45s  30.00 iters/s
+
+running (0m31.0s), 001/050 VUs, 928 complete and 0 interrupted iterations
+app_feed   [  69% ] 001/050 VUs  31.0s/45s  30.00 iters/s
+
+running (0m32.0s), 001/050 VUs, 958 complete and 0 interrupted iterations
+app_feed   [  71% ] 001/050 VUs  32.0s/45s  30.00 iters/s
+
+running (0m33.0s), 008/050 VUs, 981 complete and 0 interrupted iterations
+app_feed   [  73% ] 008/050 VUs  33.0s/45s  30.00 iters/s
+
+running (0m34.0s), 008/050 VUs, 1011 complete and 0 interrupted iterations
+app_feed   [  75% ] 008/050 VUs  34.0s/45s  30.00 iters/s
+
+running (0m35.0s), 003/050 VUs, 1046 complete and 0 interrupted iterations
+app_feed   [  78% ] 003/050 VUs  35.0s/45s  30.00 iters/s
+
+running (0m36.0s), 023/050 VUs, 1053 complete and 0 interrupted iterations
+app_feed   [  80% ] 023/050 VUs  36.0s/45s  30.00 iters/s
+
+running (0m37.0s), 046/050 VUs, 1064 complete and 0 interrupted iterations
+app_feed   [  82% ] 046/050 VUs  37.0s/45s  30.00 iters/s
+
+running (0m38.0s), 053/053 VUs, 1073 complete and 0 interrupted iterations
+app_feed   [  85% ] 053/053 VUs  38.0s/45s  30.00 iters/s
+
+running (0m39.0s), 059/059 VUs, 1085 complete and 0 interrupted iterations
+app_feed   [  87% ] 059/059 VUs  39.0s/45s  30.00 iters/s
+
+running (0m40.0s), 047/060 VUs, 1127 complete and 0 interrupted iterations
+app_feed   [  89% ] 047/060 VUs  40.0s/45s  30.00 iters/s
+
+running (0m41.0s), 018/060 VUs, 1185 complete and 0 interrupted iterations
+app_feed   [  91% ] 018/060 VUs  41.0s/45s  30.00 iters/s
+
+running (0m42.0s), 029/060 VUs, 1205 complete and 0 interrupted iterations
+app_feed   [  93% ] 029/060 VUs  42.0s/45s  30.00 iters/s
+
+running (0m43.0s), 011/060 VUs, 1252 complete and 0 interrupted iterations
+app_feed   [  95% ] 011/060 VUs  43.0s/45s  30.00 iters/s
+
+running (0m44.0s), 014/060 VUs, 1279 complete and 0 interrupted iterations
+app_feed   [  98% ] 014/060 VUs  44.0s/45s  30.00 iters/s
+
+running (0m45.0s), 030/060 VUs, 1293 complete and 0 interrupted iterations
+app_feed   [ 100% ] 030/060 VUs  45.0s/45s  30.00 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{scenario:app_feed}
+    ✗ 'p(95)<400' p(95)=1.55s
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.37%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1325   29.131473/s
+    checks_succeeded...: 99.62% 1320 out of 1325
+    checks_failed......: 0.37%  5 out of 1325
+
+    ✗ feed 200
+      ↳  99% — ✓ 1320 / ✗ 5
+
+    HTTP
+    http_req_duration..............: avg=325.71ms med=95.94ms p(90)=886.7ms  p(95)=1.55s p(99)=2.7s  max=3.82s
+      { expected_response:true }...: avg=318.44ms med=95.21ms p(90)=862.87ms p(95)=1.52s p(99)=2.71s max=3.82s
+      { scenario:app_feed }........: avg=325.71ms med=95.94ms p(90)=886.7ms  p(95)=1.55s p(99)=2.7s  max=3.82s
+    http_req_failed................: 0.37%  5 out of 1325
+    http_reqs......................: 1325   29.131473/s
+
+    EXECUTION
+    dropped_iterations.............: 26     0.571636/s
+    iteration_duration.............: avg=327.93ms med=97.19ms p(90)=887.17ms p(95)=1.66s p(99)=2.7s  max=3.82s
+    iterations.....................: 1325   29.131473/s
+    vus............................: 28     min=1         max=59
+    vus_max........................: 60     min=50        max=60
+
+    NETWORK
+    data_received..................: 91 MB  2.0 MB/s
+    data_sent......................: 208 kB 4.6 kB/s
+
+
+
+
+running (0m45.5s), 000/060 VUs, 1325 complete and 0 interrupted iterations
+app_feed ✓ [ 100% ] 000/060 VUs  45s  30.00 iters/s
+time="2026-12-15T13:44:11Z" level=error msg="thresholds on metrics 'http_req_duration{scenario:app_feed}' have been crossed"

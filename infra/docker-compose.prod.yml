@@ -96,6 +96,24 @@ services:
     build: { context: ../, dockerfile: apps/api/Dockerfile }
     restart: unless-stopped
     env_file: [./env/api.env]
+    # R5.4 (AUD-015): two replicas. One Node process is CPU-bound (about 40 sends a second in S7.2; on the 4-vCPU shared staging host the
+    # single replica could not carry 40 sends a second: 70 % of the requests failed, against 10 % with two; with 2,000 SSE connections held
+    # and sends at 20 a second it dropped 199 connections, two held all 2,000) and one container is no failover. Numbers and the reasons
+    # for 2 rather than more: docs/nov_30/stage_7_status.md "R5.4", docs/dec_13/release_runbook.md Part D.
+    #   - No `container_name` and no published port, so the service scales: the replicas are `<project>-api-1`, `-2`.
+    #   - Traefik (traefik override): both containers carry the same labels, so they are the servers of one Traefik service.
+    #   - nginx (`--profile standalone`): `proxy_pass http://api:4000` resolves the name once, when nginx starts, to BOTH addresses; reload
+    #     nginx after recreating `api` (`docker compose exec nginx nginx -s reload`).
+    #   - scheduler: `http://api:4000` resolves to both replicas; every cron takes its own Postgres advisory lock and the outbox drain claims
+    #     rows, so a call landing on either is correct (the cron-health route reads the shared `cron_runs` table).
+    #   - Per replica, in memory: the SSE presence map (a push can go out although the reader has the thread open on the other replica;
+    #     measured in release_runbook D.5), `@fastify/rate-limit` counters (the per-IP backstop of 300 a minute is per replica), the
+    #     boot-time caches. Everything that must be shared (the message and auth limits, the revocation list) is already in Redis.
+    #   - Database connections: the pool is 10 per replica, so 20 for `api` plus 10 for the portal against pgBouncer's `default_pool_size`
+    #     of 25 server connections (transaction pooling, `max_client_conn` 500); Postgres `max_connections` is 100.
+    # `API_REPLICAS` (infra/.env) overrides it, for example 1 to run a single process while debugging.
+    deploy:
+      replicas: ${API_REPLICAS:-2}
     depends_on:
       pgbouncer: { condition: service_healthy }
       redis: { condition: service_started }

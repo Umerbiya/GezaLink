@@ -1,0 +1,95 @@
+13:09:25
+gezalink-staging-api-1 cpu=140.61% mem=314.5MiB / 768MiB
+gezalink-staging-redis-1 cpu=3.28% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=10.93% mem=1.543MiB / 128MiB
+gezalink-staging-postgres-1 cpu=24.09% mem=449.1MiB / 1GiB
+13:09:32
+gezalink-staging-api-1 cpu=123.75% mem=343.3MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.04% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=21.51% mem=1.582MiB / 128MiB
+gezalink-staging-postgres-1 cpu=37.95% mem=449.1MiB / 1GiB
+13:09:38
+gezalink-staging-api-1 cpu=137.04% mem=360.2MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.80% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=17.27% mem=1.578MiB / 128MiB
+gezalink-staging-postgres-1 cpu=24.98% mem=449.1MiB / 1GiB
+13:09:45
+gezalink-staging-api-1 cpu=132.66% mem=369.7MiB / 768MiB
+gezalink-staging-redis-1 cpu=0.88% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=26.47% mem=1.586MiB / 128MiB
+gezalink-staging-postgres-1 cpu=41.79% mem=449.1MiB / 1GiB
+13:09:52
+gezalink-staging-api-1 cpu=112.56% mem=383.6MiB / 768MiB
+gezalink-staging-redis-1 cpu=0.67% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=24.33% mem=1.582MiB / 128MiB
+gezalink-staging-postgres-1 cpu=58.59% mem=449.1MiB / 1GiB
+13:09:59
+gezalink-staging-api-1 cpu=89.60% mem=391MiB / 768MiB
+gezalink-staging-redis-1 cpu=6.01% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=41.23% mem=1.582MiB / 128MiB
+gezalink-staging-postgres-1 cpu=49.34% mem=449.1MiB / 1GiB
+13:10:07
+gezalink-staging-api-1 cpu=55.93% mem=390.8MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.08% mem=4.586MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=4.72% mem=1.527MiB / 128MiB
+gezalink-staging-postgres-1 cpu=10.22% mem=449.1MiB / 1GiB
+13:10:16
+gezalink-staging-api-1 cpu=112.84% mem=390.8MiB / 768MiB
+gezalink-staging-redis-1 cpu=23.02% mem=4.59MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=64.59% mem=1.512MiB / 128MiB
+gezalink-staging-postgres-1 cpu=55.35% mem=449.1MiB / 1GiB
+13:10:26
+gezalink-staging-api-1 cpu=8.56% mem=391.7MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.51% mem=4.602MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=5.75% mem=1.504MiB / 128MiB
+gezalink-staging-postgres-1 cpu=1.18% mem=449.2MiB / 1GiB
+13:10:34
+gezalink-staging-api-1 cpu=5.75% mem=393.3MiB / 768MiB
+gezalink-staging-redis-1 cpu=0.78% mem=4.605MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=0.23% mem=1.516MiB / 128MiB
+gezalink-staging-postgres-1 cpu=1.09% mem=449.1MiB / 1GiB
+13:10:40
+gezalink-staging-api-1 cpu=42.45% mem=393.4MiB / 768MiB
+gezalink-staging-redis-1 cpu=2.33% mem=4.621MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=9.73% mem=1.512MiB / 128MiB
+gezalink-staging-postgres-1 cpu=14.57% mem=451.3MiB / 1GiB
+13:10:47
+gezalink-staging-api-1 cpu=25.29% mem=393.4MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.18% mem=4.633MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=7.96% mem=1.504MiB / 128MiB
+gezalink-staging-postgres-1 cpu=9.55% mem=449.1MiB / 1GiB
+13:10:54
+gezalink-staging-api-1 cpu=17.38% mem=395.3MiB / 768MiB
+gezalink-staging-redis-1 cpu=2.05% mem=4.648MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=4.68% mem=1.504MiB / 128MiB
+gezalink-staging-postgres-1 cpu=4.94% mem=449MiB / 1GiB
+13:11:01
+gezalink-staging-api-1 cpu=36.70% mem=393.5MiB / 768MiB
+gezalink-staging-redis-1 cpu=2.07% mem=4.785MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=9.56% mem=1.523MiB / 128MiB
+gezalink-staging-postgres-1 cpu=3.23% mem=449.1MiB / 1GiB
+13:11:10
+gezalink-staging-api-1 cpu=32.91% mem=393.5MiB / 768MiB
+gezalink-staging-redis-1 cpu=2.14% mem=4.668MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=9.03% mem=1.527MiB / 128MiB
+gezalink-staging-postgres-1 cpu=16.70% mem=449.1MiB / 1GiB
+13:11:17
+gezalink-staging-api-1 cpu=37.23% mem=393.6MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.37% mem=4.668MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=27.45% mem=1.566MiB / 128MiB
+gezalink-staging-postgres-1 cpu=13.03% mem=449.1MiB / 1GiB
+13:11:23
+gezalink-staging-api-1 cpu=21.59% mem=393.5MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.23% mem=4.672MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=7.12% mem=1.535MiB / 128MiB
+gezalink-staging-postgres-1 cpu=19.39% mem=449.1MiB / 1GiB
+13:11:29
+gezalink-staging-api-1 cpu=3.69% mem=393.6MiB / 768MiB
+gezalink-staging-redis-1 cpu=1.03% mem=4.66MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=0.03% mem=1.504MiB / 128MiB
+gezalink-staging-postgres-1 cpu=0.02% mem=449.1MiB / 1GiB
+13:11:35
+gezalink-staging-api-1 cpu=1.07% mem=393MiB / 768MiB
+gezalink-staging-redis-1 cpu=2.53% mem=4.66MiB / 256MiB
+gezalink-staging-pgbouncer-1 cpu=0.04% mem=1.504MiB / 128MiB
+gezalink-staging-postgres-1 cpu=0.00% mem=449.1MiB / 1GiB

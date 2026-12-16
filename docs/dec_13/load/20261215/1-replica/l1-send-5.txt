@@ -1,0 +1,245 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+
+     execution: local
+        script: /load/message-send.js
+        output: -
+
+     scenarios: (100.00%) 2 scenarios, 600 max VUs, 1m15s max duration (incl. graceful stop):
+              * inbox: 3.00 iterations/s for 45s (maxVUs: 20-200, exec: inbox, gracefulStop: 30s)
+              * send: 5.00 iterations/s for 45s (maxVUs: 50-400, exec: send, gracefulStop: 30s)
+
+
+running (0m00.8s), 003/070 VUs, 5 complete and 0 interrupted iterations
+inbox   [   2% ] 001/020 VUs  00.8s/45s  3.00 iters/s
+send    [   2% ] 002/050 VUs  00.8s/45s  5.00 iters/s
+
+running (0m01.8s), 003/070 VUs, 12 complete and 0 interrupted iterations
+inbox   [   4% ] 001/020 VUs  01.8s/45s  3.00 iters/s
+send    [   4% ] 002/050 VUs  01.8s/45s  5.00 iters/s
+
+running (0m02.8s), 001/070 VUs, 23 complete and 0 interrupted iterations
+inbox   [   6% ] 000/020 VUs  02.8s/45s  3.00 iters/s
+send    [   6% ] 001/050 VUs  02.8s/45s  5.00 iters/s
+
+running (0m03.8s), 001/070 VUs, 31 complete and 0 interrupted iterations
+inbox   [   8% ] 000/020 VUs  03.8s/45s  3.00 iters/s
+send    [   8% ] 001/050 VUs  03.8s/45s  5.00 iters/s
+
+running (0m04.8s), 001/070 VUs, 39 complete and 0 interrupted iterations
+inbox   [  11% ] 000/020 VUs  04.8s/45s  3.00 iters/s
+send    [  11% ] 001/050 VUs  04.8s/45s  5.00 iters/s
+
+running (0m05.8s), 002/070 VUs, 46 complete and 0 interrupted iterations
+inbox   [  13% ] 001/020 VUs  05.8s/45s  3.00 iters/s
+send    [  13% ] 001/050 VUs  05.8s/45s  5.00 iters/s
+
+running (0m06.8s), 001/070 VUs, 55 complete and 0 interrupted iterations
+inbox   [  15% ] 000/020 VUs  06.8s/45s  3.00 iters/s
+send    [  15% ] 001/050 VUs  06.8s/45s  5.00 iters/s
+
+running (0m07.8s), 001/070 VUs, 63 complete and 0 interrupted iterations
+inbox   [  17% ] 000/020 VUs  07.8s/45s  3.00 iters/s
+send    [  17% ] 001/050 VUs  07.8s/45s  5.00 iters/s
+
+running (0m08.8s), 001/070 VUs, 71 complete and 0 interrupted iterations
+inbox   [  20% ] 000/020 VUs  08.8s/45s  3.00 iters/s
+send    [  20% ] 001/050 VUs  08.8s/45s  5.00 iters/s
+
+running (0m09.8s), 003/070 VUs, 77 complete and 0 interrupted iterations
+inbox   [  22% ] 001/020 VUs  09.8s/45s  3.00 iters/s
+send    [  22% ] 002/050 VUs  09.8s/45s  5.00 iters/s
+
+running (0m10.8s), 001/070 VUs, 87 complete and 0 interrupted iterations
+inbox   [  24% ] 000/020 VUs  10.8s/45s  3.00 iters/s
+send    [  24% ] 001/050 VUs  10.8s/45s  5.00 iters/s
+
+running (0m11.8s), 001/070 VUs, 95 complete and 0 interrupted iterations
+inbox   [  26% ] 000/020 VUs  11.8s/45s  3.00 iters/s
+send    [  26% ] 001/050 VUs  11.8s/45s  5.00 iters/s
+
+running (0m12.8s), 001/070 VUs, 103 complete and 0 interrupted iterations
+inbox   [  28% ] 000/020 VUs  12.8s/45s  3.00 iters/s
+send    [  28% ] 001/050 VUs  12.8s/45s  5.00 iters/s
+
+running (0m13.8s), 001/070 VUs, 111 complete and 0 interrupted iterations
+inbox   [  31% ] 000/020 VUs  13.8s/45s  3.00 iters/s
+send    [  31% ] 001/050 VUs  13.8s/45s  5.00 iters/s
+
+running (0m14.8s), 001/070 VUs, 119 complete and 0 interrupted iterations
+inbox   [  33% ] 000/020 VUs  14.8s/45s  3.00 iters/s
+send    [  33% ] 001/050 VUs  14.8s/45s  5.00 iters/s
+
+running (0m15.8s), 001/070 VUs, 127 complete and 0 interrupted iterations
+inbox   [  35% ] 000/020 VUs  15.8s/45s  3.00 iters/s
+send    [  35% ] 001/050 VUs  15.8s/45s  5.00 iters/s
+
+running (0m16.8s), 001/070 VUs, 135 complete and 0 interrupted iterations
+inbox   [  37% ] 000/020 VUs  16.8s/45s  3.00 iters/s
+send    [  37% ] 001/050 VUs  16.8s/45s  5.00 iters/s
+
+running (0m17.8s), 001/070 VUs, 143 complete and 0 interrupted iterations
+inbox   [  40% ] 000/020 VUs  17.8s/45s  3.00 iters/s
+send    [  40% ] 001/050 VUs  17.8s/45s  5.00 iters/s
+
+running (0m18.8s), 001/070 VUs, 151 complete and 0 interrupted iterations
+inbox   [  42% ] 000/020 VUs  18.8s/45s  3.00 iters/s
+send    [  42% ] 001/050 VUs  18.8s/45s  5.00 iters/s
+
+running (0m19.8s), 001/070 VUs, 159 complete and 0 interrupted iterations
+inbox   [  44% ] 000/020 VUs  19.8s/45s  3.00 iters/s
+send    [  44% ] 001/050 VUs  19.8s/45s  5.00 iters/s
+
+running (0m20.8s), 001/070 VUs, 167 complete and 0 interrupted iterations
+inbox   [  46% ] 000/020 VUs  20.8s/45s  3.00 iters/s
+send    [  46% ] 001/050 VUs  20.8s/45s  5.00 iters/s
+
+running (0m21.8s), 001/070 VUs, 175 complete and 0 interrupted iterations
+inbox   [  48% ] 000/020 VUs  21.8s/45s  3.00 iters/s
+send    [  48% ] 001/050 VUs  21.8s/45s  5.00 iters/s
+
+running (0m22.8s), 002/070 VUs, 182 complete and 0 interrupted iterations
+inbox   [  51% ] 001/020 VUs  22.8s/45s  3.00 iters/s
+send    [  51% ] 001/050 VUs  22.8s/45s  5.00 iters/s
+
+running (0m23.8s), 001/070 VUs, 191 complete and 0 interrupted iterations
+inbox   [  53% ] 000/020 VUs  23.8s/45s  3.00 iters/s
+send    [  53% ] 001/050 VUs  23.8s/45s  5.00 iters/s
+
+running (0m24.8s), 001/070 VUs, 199 complete and 0 interrupted iterations
+inbox   [  55% ] 000/020 VUs  24.8s/45s  3.00 iters/s
+send    [  55% ] 001/050 VUs  24.8s/45s  5.00 iters/s
+
+running (0m25.8s), 001/070 VUs, 207 complete and 0 interrupted iterations
+inbox   [  57% ] 000/020 VUs  25.8s/45s  3.00 iters/s
+send    [  57% ] 001/050 VUs  25.8s/45s  5.00 iters/s
+
+running (0m26.8s), 001/070 VUs, 215 complete and 0 interrupted iterations
+inbox   [  60% ] 000/020 VUs  26.8s/45s  3.00 iters/s
+send    [  60% ] 001/050 VUs  26.8s/45s  5.00 iters/s
+
+running (0m27.8s), 001/070 VUs, 223 complete and 0 interrupted iterations
+inbox   [  62% ] 000/020 VUs  27.8s/45s  3.00 iters/s
+send    [  62% ] 001/050 VUs  27.8s/45s  5.00 iters/s
+
+running (0m28.8s), 001/070 VUs, 231 complete and 0 interrupted iterations
+inbox   [  64% ] 000/020 VUs  28.8s/45s  3.00 iters/s
+send    [  64% ] 001/050 VUs  28.8s/45s  5.00 iters/s
+
+running (0m29.8s), 001/070 VUs, 239 complete and 0 interrupted iterations
+inbox   [  66% ] 000/020 VUs  29.8s/45s  3.00 iters/s
+send    [  66% ] 001/050 VUs  29.8s/45s  5.00 iters/s
+
+running (0m30.8s), 001/070 VUs, 247 complete and 0 interrupted iterations
+inbox   [  69% ] 000/020 VUs  30.8s/45s  3.00 iters/s
+send    [  69% ] 001/050 VUs  30.8s/45s  5.00 iters/s
+
+running (0m31.8s), 002/070 VUs, 254 complete and 0 interrupted iterations
+inbox   [  71% ] 001/020 VUs  31.8s/45s  3.00 iters/s
+send    [  71% ] 001/050 VUs  31.8s/45s  5.00 iters/s
+
+running (0m32.8s), 001/070 VUs, 263 complete and 0 interrupted iterations
+inbox   [  73% ] 000/020 VUs  32.8s/45s  3.00 iters/s
+send    [  73% ] 001/050 VUs  32.8s/45s  5.00 iters/s
+
+running (0m33.8s), 001/070 VUs, 271 complete and 0 interrupted iterations
+inbox   [  75% ] 000/020 VUs  33.8s/45s  3.00 iters/s
+send    [  75% ] 001/050 VUs  33.8s/45s  5.00 iters/s
+
+running (0m34.8s), 001/070 VUs, 279 complete and 0 interrupted iterations
+inbox   [  77% ] 000/020 VUs  34.8s/45s  3.00 iters/s
+send    [  77% ] 001/050 VUs  34.8s/45s  5.00 iters/s
+
+running (0m35.8s), 001/070 VUs, 287 complete and 0 interrupted iterations
+inbox   [  80% ] 000/020 VUs  35.8s/45s  3.00 iters/s
+send    [  80% ] 001/050 VUs  35.8s/45s  5.00 iters/s
+
+running (0m36.8s), 001/070 VUs, 295 complete and 0 interrupted iterations
+inbox   [  82% ] 000/020 VUs  36.8s/45s  3.00 iters/s
+send    [  82% ] 001/050 VUs  36.8s/45s  5.00 iters/s
+
+running (0m37.8s), 001/070 VUs, 303 complete and 0 interrupted iterations
+inbox   [  84% ] 000/020 VUs  37.8s/45s  3.00 iters/s
+send    [  84% ] 001/050 VUs  37.8s/45s  5.00 iters/s
+
+running (0m38.8s), 001/070 VUs, 311 complete and 0 interrupted iterations
+inbox   [  86% ] 000/020 VUs  38.8s/45s  3.00 iters/s
+send    [  86% ] 001/050 VUs  38.8s/45s  5.00 iters/s
+
+running (0m39.8s), 001/070 VUs, 319 complete and 0 interrupted iterations
+inbox   [  88% ] 000/020 VUs  39.8s/45s  3.00 iters/s
+send    [  88% ] 001/050 VUs  39.8s/45s  5.00 iters/s
+
+running (0m40.8s), 001/070 VUs, 327 complete and 0 interrupted iterations
+inbox   [  91% ] 000/020 VUs  40.8s/45s  3.00 iters/s
+send    [  91% ] 001/050 VUs  40.8s/45s  5.00 iters/s
+
+running (0m41.8s), 001/070 VUs, 335 complete and 0 interrupted iterations
+inbox   [  93% ] 000/020 VUs  41.8s/45s  3.00 iters/s
+send    [  93% ] 001/050 VUs  41.8s/45s  5.00 iters/s
+
+running (0m42.8s), 001/070 VUs, 343 complete and 0 interrupted iterations
+inbox   [  95% ] 000/020 VUs  42.8s/45s  3.00 iters/s
+send    [  95% ] 001/050 VUs  42.8s/45s  5.00 iters/s
+
+running (0m43.8s), 001/070 VUs, 351 complete and 0 interrupted iterations
+inbox   [  97% ] 000/020 VUs  43.8s/45s  3.00 iters/s
+send    [  97% ] 001/050 VUs  43.8s/45s  5.00 iters/s
+
+running (0m44.8s), 001/070 VUs, 359 complete and 0 interrupted iterations
+inbox   [ 100% ] 000/020 VUs  44.8s/45s  3.00 iters/s
+send    [ 100% ] 001/050 VUs  44.8s/45s  5.00 iters/s
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{scenario:inbox}
+    ✓ 'p(95)<400' p(95)=291.63ms
+
+    http_req_duration{scenario:send}
+    ✗ 'p(95)<250' p(95)=301.35ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 498     11.052782/s
+    checks_succeeded...: 100.00% 498 out of 498
+    checks_failed......: 0.00%   0 out of 498
+
+    ✓ inbox 200
+    ✓ thread 200
+    ✓ send 200
+
+    HTTP
+    http_req_duration..............: avg=115.36ms med=85.37ms p(90)=221.55ms p(95)=303.08ms p(99)=465.14ms max=627.74ms
+      { expected_response:true }...: avg=115.36ms med=85.37ms p(90)=221.55ms p(95)=303.08ms p(99)=465.14ms max=627.74ms
+      { scenario:inbox }...........: avg=108.11ms med=82.09ms p(90)=198.9ms  p(95)=291.63ms p(99)=412.61ms max=541.54ms
+      { scenario:send }............: avg=124.1ms  med=90.14ms p(90)=236.33ms p(95)=301.35ms p(99)=541.2ms  max=627.74ms
+    http_req_failed................: 0.00%  0 out of 498
+    http_reqs......................: 498    11.052782/s
+
+    EXECUTION
+    iteration_duration.............: avg=122.79ms med=90.01ms p(90)=231.73ms p(95)=319.45ms p(99)=522.29ms max=634.65ms
+    iterations.....................: 362    8.034352/s
+    vus............................: 1      min=1        max=3 
+    vus_max........................: 70     min=70       max=70
+
+    NETWORK
+    data_received..................: 2.1 MB 46 kB/s
+    data_sent......................: 142 kB 3.1 kB/s
+
+
+
+
+running (0m45.1s), 000/070 VUs, 362 complete and 0 interrupted iterations
+inbox ✓ [ 100% ] 000/020 VUs  45s  3.00 iters/s
+send  ✓ [ 100% ] 000/050 VUs  45s  5.00 iters/s
+time="2026-12-15T13:59:48Z" level=error msg="thresholds on metrics 'http_req_duration{scenario:send}' have been crossed"

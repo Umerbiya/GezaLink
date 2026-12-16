@@ -137,3 +137,56 @@ Measured on the same laptop and fixture as S7.2 (`gezalink_s72_load`, 50,000 lis
 - `pnpm generate:api`: no change to the generated files.
 - `infra/scripts/verify-legacy-sweep.sh`: the new "advisory lock" hits (the sweep's `advisor` pattern) are pinned; the only difference left is `marketplace-app/src/i18n/messages.ts` (68 against 67), the S6.5 drift S7.1 already reported, left for its owner.
 - `marketplace-app`: not changed.
+
+### R5.4 (dec-13): the S7.2 scripts on staging, with one and two API replicas (2026-12-15)
+
+The staging run S7.2 asked for (finding 5, "Open" above). Procedure and commands: `docs/dec_13/release_runbook.md` Part D; raw k6 output, JSON summaries and CPU samples: `docs/dec_13/load/20261215/` (no personal data in them). Run by the agent over ssh on the owner's delegation.
+
+**Setup.** The VPS `161.97.86.152` (the production machine: **4 vCPU, 7.8 GB, shared with `gezalink-prod` and three other tenants**; load average about 5 before the run, CPU 88 % idle), compose project `gezalink-staging`, `NODE_ENV=production` images, `api` memory ceiling 768 MB, pool 10 per process, Postgres 17 with staging's small settings (`shared_buffers` 256 MB, 50 connections), pgBouncer pool 25. The fixture `seed-load.sql` (50,000 listings, 7,000 people, 2,000 threads, 1 M events; 348 MB) went into a database swapped in under the name `gezalink` for the run; the rehearsal database was renamed aside and restored (63 listings back, 0 load users, production health unchanged). k6 v2.4.0 and the SSE soak ran as containers on the staging network, calling each replica by name (no Traefik, so no TLS or proxy cost). **k6, Postgres and the replicas all ran on the same 4 cores**: Postgres alone reached 155 % CPU, one API process 120 to 190 %, and the host load average was 6 to 19 during the runs.
+
+**Read these numbers as a floor for this machine and as a comparison between 1 and 2 replicas with a wide error bar, not as a clean measurement of the API.** Two results contradict a simple "twice the replicas, twice the capacity" reading, because the replicas, the database and the load generator compete for the same cores.
+
+| Test (p95, failed) | 1 replica | 2 replicas | Target |
+|---|---|---|---|
+| App feed, 50 rows (`x-app-feed: 2`), 10/s | 320 ms, 0 % | 262 ms, 0 % | p95 < 400 ms: met |
+| Same, 20/s | 541 ms, 0 % | **345 ms**, 0 % | met with 2 only |
+| Same, 30/s | 959 ms, 0 % | 1.55 s, 0.4 % | not met |
+| Same, **50/s** (dec-8 M9: p95 < 200 ms, 0 failed) | 2.61 s, 8.0 % | 3.63 s, 22.9 % | **not met** |
+| Legacy feed, 1,000 rows, 10/s | 4.16 s, 25.9 % | 4.77 s, 4.2 % | not met |
+| Legacy feed, 20/s | 9.65 s, 83.3 % | 4.84 s, 44.1 % | not met |
+| App detail (listing + lister card), 10 screens/s | 687 ms, 0 % | 2.74 s, 0 % | p95 < 400 ms: not met |
+| App detail, 50 screens/s | 15.2 s, 72.3 % | 11.5 s, 50.0 % | not met |
+| Send, 5/s (+ inbox 2.5/s) | 301 ms, 0 % (inbox 292 ms) | 1.35 s, 0 % | p95 < 250 ms: **not met** (1 replica by 51 ms) |
+| Send, 10/s | 5.41 s, 0.2 % | 1.61 s, 0 % | not met |
+| Send, **20/s** (+ inbox 10/s) | 4.16 s, 1.5 % | 3.93 s, 0.04 % | **not met** |
+| Send, 40/s | 11.6 s, **69.6 %** | 7.89 s, **10.0 %** | not met |
+| SSE, 2,000 connections held 90 s | 2,000 held, 0 dropped; send-to-event p50 264 ms, **p95 2.1 s**, 0 of 509 probes lost | 2,000 held, 0 dropped; every probe crossed replicas: p50 172 ms, **p95 704 ms**, 0 of 547 lost | 2,000 held: **met** |
+| SSE 2,000 with sends at 20/s | **1,801** held (199 failed connects), 83 of 88 probes lost | 2,000 held, delivery p95 4.2 s, 36 of 340 probes lost; sends p95 13.0 s, 8.1 % failed | 1 replica: not met; 2: held, slow |
+| Free text `q` (50-row page), 5/s | p50 374 ms, **p95 1.5 s**, 0 failed | p50 516 ms, p95 4.16 s, 3.1 % failed (a busy moment on the host) | the S7.2 target (400 ms): **not met** |
+| Free text `q`, 15/s | p95 4.7 s, 51 % of all requests failed | p95 6.3 s, 42 % failed | not met |
+
+For R8.1 (free-text search): on one replica the app's `q` search is p50 about 0.4 s and p95 about 1.5 s at 5 a second, and it falls over at 15 a second; S7.2's in-process, sequential figures (p95 384 to 725 ms) are the same query without queueing. Four `ILIKE`s ORed across joins on 50,000 listings is the cost; the plan's rework (a `tsvector` or trigram column) is still needed before launch traffic is searched by text.
+
+**What the replicas did and did not do.**
+- **Did:** at overload they fail far less (send at 40/s: 70 % to 10 % failed; legacy feed at 10/s: 26 % to 4 %; 2,000 SSE connections held under send load, which one process could not do) and SSE delivery crosses replicas as designed (an event written through one replica arrives on a stream held on the other: `probe_lost: 0`, p95 0.7 s).
+- **Did not:** raise the rate that meets the targets by much (feed 10/s to 20/s; none for send or detail) and in three rows made the p95 worse (feed at 50/s, send at 5/s, detail at 10/s). **This machine is CPU-bound as a whole**: two Node processes, Postgres and k6 want more than 4 cores, so a second replica moves work around more than it adds capacity. The lever for throughput on this host is more cores or a separate database host, not the replica count.
+- **The failure mode under overload is a 500**: `Transaction API error: Unable to start a transaction in the given time` (Prisma's interactive-transaction wait on the pool of 10 per process): about 9,700 of them in the first matrix, plus `readiness lost` seven times (the readiness probe times out and Docker marks the container unhealthy, which does not restart it). It is not a 429 or 503 with a retry hint. Not changed here; proposed for Stage 8.
+- **Push suppression with two replicas** (`release_runbook` D.5, exactly as the design says): the thread open on replica 1, a message sent through replica 2, the push job drained on replica 1 -> `last_push_at` stays NULL (suppressed); the same job drained on replica 2 -> `last_push_at` set (the push would go out although the reader has the thread open); a control on replica 1 -> suppressed. The scheduler drains through `api`, which now resolves to both replicas, so about half of the "reader present" cases still push. Accepted by the S5.1 spec; a Redis-backed presence would remove it.
+
+**Targets, as the plan asks (step 3).**
+
+| Target | Result on this host |
+|---|---|
+| p95 search < 400 ms | met up to **10/s with 1 replica and 20/s with 2** (feed, 50 rows); free-text and the legacy 1,000-row feed not met |
+| App feed at 50/s | **not met** (either count) |
+| p95 send < 250 ms | **not met** at 5, 10, 20 and 40 a second (1 replica at 5/s is 301 ms) |
+| 2,000 SSE connections | **met** (held, 0 dropped, 0 probes lost) |
+
+**Decision (taken by the agent on the owner's delegation, 2026-12-16: "choose the correct and better options"): production runs two `api` replicas** (`deploy.replicas: ${API_REPLICAS:-2}` in `infra/docker-compose.prod.yml`), **for availability and overload behaviour, not for a throughput claim**: a restart or crash of one process no longer takes the API down (AUD-015's "no failover"), the overload failure rate fell by a factor of two to seven and the SSE soak holds under send load. More than two is not proposed: the host has 4 cores shared with Postgres and the other tenants, each replica costs about 300 MB and a pool of 10 (20 for `api` plus 10 for the portal against pgBouncer's 25 server connections, `max_client_conn` 500, Postgres `max_connections` 100). `API_REPLICAS=1` in `infra/.env` undoes it. **The S7.2 send and detail targets are not met on this machine and the launch goes ahead with the measured numbers** (the plan's rule, "the owner decides"): launch traffic is a small fraction of the rates above (the 20 sends a second here is every one of 2,000 people writing at once), production holds test data only, and the same scripts are the post-release check (R5.6). Sizing past two replicas is a hardware decision (more vCPU, or Postgres on its own host), recorded as open below. **Verified on staging with the committed compose file**: `docker compose up -d` alone starts `gezalink-staging-api-1` and `-2`, both healthy; Traefik split 40 probes 31 / 30; the scheduler resolves `api` to exactly the two staging replicas; production was untouched (six `gezalink-prod-*` containers up, both health URLs 200 before and after).
+
+Open after R5.4:
+- Capacity beyond launch size needs more cores or a database host; re-run `search.js`, `message-send.js` and the soak on the production machine after release, off-peak, against production's own data (the fixture and its fake sessions are staging-only, so the send and detail scripts need a few real test accounts instead).
+- The pool-exhaustion 500 (above) should answer 503 with `Retry-After`; and the request log (two info lines per request) is on in production: its share of the CPU was **not measured**.
+- Free-text search rework (R8.1) with the numbers above as its baseline.
+- The fixture is built the CI way, so it does not carry R5.3's `_cfg` grant finding; it measures API and database cost per request, not that bug.
+- This run never exercised Traefik, TLS or the portal's own pages.
