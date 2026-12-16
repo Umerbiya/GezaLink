@@ -37,6 +37,20 @@ const presignOrigin = (() => {
   }
 })();
 
+// The origin of `apps/api` (dec-13 R5.3 finding F3). The browser opens an `EventSource` to `<api>/v1/events` (chat and inbox in real
+// time, `hooks/use-realtime-topics.ts`) and calls the API's other endpoints with fetch; `connect-src 'self'` refused both, so the web
+// inbox fell back to polling (about 20 s from send to display). A build arg like the CDN host: `headers()` is baked into the
+// standalone build, and the hook itself reads the same variable.
+const apiOrigin = (() => {
+  const raw = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
   // Node standalone container (docs/api/migration-to-rest-api.md Phase 7) — emits
   // .next/standalone, a self-contained server bundle copied into the runtime image.
@@ -138,7 +152,8 @@ const nextConfig: NextConfig = {
               "font-src 'self' https://fonts.gstatic.com data:",
               // openfreemap.org: MapLibre vector basemap — style JSON, vector tiles, glyph PBFs, sprite JSON.
               // the presign origin: a message photo is PUT straight to the private bucket (components/inbox/upload.ts)
-              `connect-src 'self' https://tiles.openfreemap.org${presignOrigin ? ` ${presignOrigin}` : ''}`,
+              // the API origin: the real-time stream (EventSource) and the calls the browser makes to apps/api (F3)
+              `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''} https://tiles.openfreemap.org${presignOrigin ? ` ${presignOrigin}` : ''}`,
               "frame-ancestors 'none'",
               // S7.1: no plugins, no <base> hijack, forms post only to this origin (Server Actions included)
               "object-src 'none'",
