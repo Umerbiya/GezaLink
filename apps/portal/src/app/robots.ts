@@ -19,6 +19,8 @@ export default function robots(): MetadataRoute.Robots {
           '/*/auth',
           // The body of a 410 (S6.6): not a page to index.
           '/*/gone',
+          // The body of a 404 for a hidden or unknown listing (dec-13 F4b).
+          '/*/listing-unavailable',
         ],
       },
     ],

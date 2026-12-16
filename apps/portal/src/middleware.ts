@@ -16,8 +16,9 @@ import { isPortalRole, isRemovedAdminRoute, isRouteAllowed } from '@/lib/route-r
  *   2. Public marketplace paths (`/`, `/listings`, `/map`, `/company/*`, …)
  *      are handled by i18n alone — NO role lookup, keeping guest page views
  *      free of a network round-trip. The one exception is a listing's own
- *      address, which asks (and remembers for a minute) whether the listing is
- *      gone, because only the proxy can answer 410 (S6.6).
+ *      address, which asks (and remembers for seconds) whether the listing is
+ *      gone, hidden or unknown, because only the proxy can set a 410 or a real
+ *      404 for it (S6.6, dec-13 F4).
  *   3. Admin paths (`/{locale}/admin/*`) additionally enforce RBAC.
  *
  * Route → Allowed roles (locale-stripped), the full table is `ROUTE_RULES`:
@@ -184,31 +185,46 @@ async function isRevoked(request: NextRequest, access: PortalAccess): Promise<bo
 // ---------------------------------------------------------------------------
 
 const LISTING_PAGE = /^\/listings\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-const GONE_TTL_MS = 60_000;
-const GONE_CACHE_MAX = 5000;
-/** Per process, a minute: a crawler walking thousands of ids costs one lookup each, a person reloading a page costs none. */
-const goneCache = new Map<string, { gone: boolean; at: number }>();
 
 /**
- * Is this listing's page gone (a take-down, a deletion, or closed for more than 30 days)? A page cannot answer 410 itself, so the proxy
- * asks `/api/listing-availability/<id>` and rewrites to the marketplace's "gone" page with that status. Any failure is "no": the page
- * then decides for itself (a 404 at worst), never a 410 from a guess.
+ * What the proxy does with a listing address: `ok` (let the page render: live, closed inside its 30 days, or the lookup failed),
+ * `gone` (410), or `not_found` (404: hidden or unknown).
  */
-async function isListingGone(request: NextRequest, id: string): Promise<boolean> {
+type ListingGate = 'ok' | 'gone' | 'not_found';
+
+/**
+ * How long a lookup is remembered, per process. `gone` is terminal (a removed, archived or deleted listing never returns, and a closed
+ * one past its 30 days stays past them), so it is kept for minutes. Every other answer can change at any moment (a lister resumes a
+ * paused listing, a moderator takes one down), and the cost of asking again is one primary-key read, so it is kept for seconds: a
+ * crawler walking thousands of ids costs one lookup each either way, and a take-down shows up as 410 within this window (dec-13 R5.3, F4a;
+ * it used to be a minute for everything).
+ */
+const GATE_TTL_MS: Record<ListingGate, number> = { gone: 5 * 60_000, ok: 10_000, not_found: 10_000 };
+const GATE_CACHE_MAX = 5000;
+const goneCache = new Map<string, { gate: ListingGate; at: number }>();
+
+/**
+ * What this listing's address should answer. A page cannot choose its status (`notFound()` is a 200 once the route's `loading.tsx` has
+ * streamed its shell, F4b; and a 410 is not something a page can say at all), so the proxy asks `/api/listing-availability/<id>` and
+ * rewrites: a gone listing to the marketplace's "gone" page with 410, a hidden or unknown one to its "unavailable" page with 404. Any
+ * failure is `ok`: the page then decides for itself (a 404 body at worst), never a 410 or a 404 from a guess.
+ */
+async function listingGate(request: NextRequest, id: string): Promise<ListingGate> {
   const hit = goneCache.get(id);
-  if (hit && Date.now() - hit.at < GONE_TTL_MS) return hit.gone;
+  if (hit && Date.now() - hit.at < GATE_TTL_MS[hit.gate]) return hit.gate;
   try {
     const res = await fetch(new URL(`/api/listing-availability/${id}`, request.nextUrl.origin), {
       signal: AbortSignal.timeout(2000),
       cache: 'no-store',
     });
-    if (!res.ok) return false;
+    if (!res.ok) return 'ok';
     const { kind } = (await res.json()) as { kind?: string };
-    if (goneCache.size >= GONE_CACHE_MAX) goneCache.clear();
-    goneCache.set(id, { gone: kind === 'gone', at: Date.now() });
-    return kind === 'gone';
+    const gate: ListingGate = kind === 'gone' ? 'gone' : kind === 'hidden' || kind === 'missing' ? 'not_found' : 'ok';
+    if (goneCache.size >= GATE_CACHE_MAX) goneCache.clear();
+    goneCache.set(id, { gate, at: Date.now() });
+    return gate;
   } catch {
-    return false;
+    return 'ok';
   }
 }
 
@@ -314,18 +330,19 @@ export async function middleware(request: NextRequest) {
     return handleI18n(request);
   }
 
-  // ── A listing that is gone answers 410 (S6.6) ─────────────────────────────
+  // ── A listing that is gone answers 410, a hidden or unknown one 404 (S6.6, F4) ──
   // Only a locale-prefixed GET or HEAD of a listing address. Everything else on the public site stays lookup-free.
   const listingMatch = LISTING_PAGE.exec(rest);
-  if (
-    listingMatch &&
-    pathname !== rest &&
-    (request.method === 'GET' || request.method === 'HEAD') &&
-    (await isListingGone(request, listingMatch[1].toLowerCase()))
-  ) {
-    const response = NextResponse.rewrite(new URL(`/${locale}/gone`, request.url), { status: 410 });
-    response.headers.set('X-Robots-Tag', 'noindex');
-    return response;
+  if (listingMatch && pathname !== rest && (request.method === 'GET' || request.method === 'HEAD')) {
+    const gate = await listingGate(request, listingMatch[1].toLowerCase());
+    if (gate !== 'ok') {
+      const gone = gate === 'gone';
+      const response = NextResponse.rewrite(new URL(`/${locale}/${gone ? 'gone' : 'listing-unavailable'}`, request.url), {
+        status: gone ? 410 : 404,
+      });
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
+    }
   }
 
   // ── Public marketplace: i18n only, no role lookup ─────────────────────────
