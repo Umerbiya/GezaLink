@@ -204,6 +204,17 @@ const GATE_CACHE_MAX = 5000;
 const goneCache = new Map<string, { gate: ListingGate; at: number }>();
 
 /**
+ * Where the lookup goes. In production it is this process itself, on loopback: `request.nextUrl.origin` is built from the forwarded
+ * headers, so behind the edge proxy it is `https://<host>` plus the container's own port, which nothing answers. Every lookup then
+ * failed, the failure meant "let the page decide", and the gate never ran (dec-13 R5.3, found on staging: it is why a removed listing
+ * answered 200 for minutes and a hidden one was a soft 404). Outside production (`next dev`, tests) the request's own origin is right.
+ */
+function lookupOrigin(request: NextRequest): string {
+  if (process.env.NODE_ENV !== 'production') return request.nextUrl.origin;
+  return process.env.PORTAL_INTERNAL_ORIGIN || `http://127.0.0.1:${process.env.PORT || '3000'}`;
+}
+
+/**
  * What this listing's address should answer. A page cannot choose its status (`notFound()` is a 200 once the route's `loading.tsx` has
  * streamed its shell, F4b; and a 410 is not something a page can say at all), so the proxy asks `/api/listing-availability/<id>` and
  * rewrites: a gone listing to the marketplace's "gone" page with 410, a hidden or unknown one to its "unavailable" page with 404. Any
@@ -213,7 +224,7 @@ async function listingGate(request: NextRequest, id: string): Promise<ListingGat
   const hit = goneCache.get(id);
   if (hit && Date.now() - hit.at < GATE_TTL_MS[hit.gate]) return hit.gate;
   try {
-    const res = await fetch(new URL(`/api/listing-availability/${id}`, request.nextUrl.origin), {
+    const res = await fetch(new URL(`/api/listing-availability/${id}`, lookupOrigin(request)), {
       signal: AbortSignal.timeout(2000),
       cache: 'no-store',
     });

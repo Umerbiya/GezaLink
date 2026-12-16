@@ -63,6 +63,38 @@ describe('the proxy and a gone listing', () => {
     expect(res.status).toBe(200);
   });
 
+  describe('where the lookup goes (the real cause of F4, found on staging)', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const urlOfLookup = () => String((fetchMock.mock.calls[0] as [URL])[0]);
+
+    it('in production asks this process on loopback, not the forwarded origin (behind the edge proxy that origin is unreachable)', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('PORT', '3000');
+      const id = uid();
+      answer('missing');
+      const res = await middleware(req(`/en/listings/${id}`)); // the request says https://gezalink.test, as Traefik's headers would
+      expect(res.status).toBe(404);
+      expect(urlOfLookup()).toBe(`http://127.0.0.1:3000/api/listing-availability/${id}`);
+    });
+
+    it('honours PORTAL_INTERNAL_ORIGIN when it is set', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('PORTAL_INTERNAL_ORIGIN', 'http://portal:3000');
+      const id = uid();
+      answer('gone');
+      await middleware(req(`/en/listings/${id}`));
+      expect(urlOfLookup()).toBe(`http://portal:3000/api/listing-availability/${id}`);
+    });
+
+    it('outside production uses the request’s own origin (next dev, tests)', async () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      const id = uid();
+      answer('ok');
+      await middleware(req(`/en/listings/${id}`));
+      expect(urlOfLookup()).toBe(`https://gezalink.test/api/listing-availability/${id}`);
+    });
+  });
+
   describe('how long an answer is remembered (F4a)', () => {
     beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
     afterEach(() => vi.useRealTimers());
