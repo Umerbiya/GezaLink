@@ -541,3 +541,5 @@ It failed six times in a row, at load averages from 15 down to 3.7 and against t
 
 ### Not checked here
 Production flags on (R5.6), push delivery (not testable on staging by design), the phone half of C4.7.
+
+- **F2 re-verified on staging (2026-12-16, dec-13 R5.3 re-run).** The staging-only grant was revoked first (`_cfg` ACL back to `{gezalink_owner, service_role}`, the production ACL) and `GET /v1/config` then read `billing_enforce: false` although the table says true (the symptom). `migrate deploy` applied `20261223100000_v2_cfg_member_execute` (recorded checksum `e53b2ced0b55…` equals the file); the ACL is now `{gezalink_owner, service_role, anon, authenticated}`, `/v1/config` reads `true`, and a fresh member (phone verified) calling `GET /v1/listings/:id/submit-plan` on a draft got **200** with `mode: payment` and two posting-fee options (it was a 500). **Not re-run:** the rest of the Stage 4 boxes (they passed with the workaround, whose only difference from the fix is the grant's origin). **Still open:** the read-only production ACL query above.

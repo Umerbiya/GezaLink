@@ -4,3 +4,4 @@
 20261220100000_v2_live_edit_spot_check
 20261221100000_v2_media_pending_revision
 20261222100000_v2_outbox_dead_letters
+20261223100000_v2_cfg_member_execute

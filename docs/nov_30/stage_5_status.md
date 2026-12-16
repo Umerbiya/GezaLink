@@ -367,3 +367,5 @@ Updated as each phase lands. Plan: `implementation_plan/stage-5-engagement.md`. 
 
 ### Not checked here
 v1 RPC stub removal (S7.3/R6.4), production flags on (R5.6), delivery to a real handset.
+
+- **F3 re-verified on staging, in part (2026-12-16, dec-13 R5.3 re-run).** The rebuilt portal serves `connect-src 'self' https://api.staging.gezalink.et https://tiles.openfreemap.org <presign origin>`. In a headless Chrome on a staging page, a `fetch` to the API origin is allowed and a control origin (`example.org`) is refused by the CSP, and an `EventSource` to `/v1/events` ends in a 401 with **no CSP violation** (it is unauthenticated). Server side, with real member tokens, a message sent by the seeker reached the lister's `inbox:<profile>` stream **256 ms** after the send. **Not tested:** the signed-in page's own `EventSource` (no member browser session; the Chrome extension was not connected, and credentials were not typed into the page), so "the inbox updates in about a second in a browser" rests on the CSP result plus the stream timing, not on one observation. Two devices, push and the other C5 boxes were not re-run.
