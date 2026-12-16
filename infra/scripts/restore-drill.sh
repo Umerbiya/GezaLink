@@ -96,7 +96,7 @@ q() { docker exec -i "$CONTAINER" psql -U postgres -d gezalink -X -q --no-psqlrc
 echo "→ roles: roles.sql, then a NOLOGIN stand-in for every other role the dump names"
 psqlc < "$REPO/infra/postgres/ci/roles.sql" >/dev/null
 docker exec "$CONTAINER" sh -c 'pg_restore --schema-only -f - /tmp/drill.dump' \
-  | grep -oE '(OWNER TO|GRANT [A-Z, ()_a-z"]+ TO|REVOKE [A-Z, ()_a-z"]+ FROM|ROLE) "?[a-z_][a-z0-9_]*"?' \
+  | grep -oE '(OWNER TO|GRANT [A-Za-z0-9, ()_."]+ TO|REVOKE [A-Za-z0-9, ()_."]+ FROM|ROLE) "?[a-z_][a-z0-9_]*"?' \
   | grep -oE '"?[a-z_][a-z0-9_]*"?$' | tr -d '"' | sort -u > "$WORKDIR/roles.txt" || true
 while read -r role; do
   [[ -z "$role" || "$role" == "postgres" || "$role" == "public" ]] && continue

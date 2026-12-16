@@ -8,7 +8,7 @@ Started by R5.1 (staging). R5.2 adds the migration rehearsal, R5.3 the exit gate
 | B. Rehearse the migration window, and the production window drafted from it | R5.2 | **done 2026-12-15**: rehearsed on the anonymized production dump (2 runs and a drain, all checks pass); the production window is B.10, version 1, approved on the owner's delegation |
 | C. Exit gates on staging | R5.3 | **written 2026-12-15**; the owner runs it and reports each item, the agent records the evidence (C.9) |
 | D. Load test and sizing | R5.4 | **done 2026-12-16**: run by the agent over ssh on the owner's delegation; the numbers are in `docs/nov_30/stage_7_status.md` ("R5.4"), the decision is D.9 (two `api` replicas) |
-| E. Recovery drill and alerting | R5.5 | **written 2026-12-15**; the owner runs it and pastes the output, the agent records the evidence (E.8) and the observed RTO and RPO in `docs/ops/backups.md` |
+| E. Recovery drill and alerting | R5.5 | **done 2026-12-16**: run by the agent over ssh on the owner's delegation; the drill and one alert with its recovery are recorded (E.8, `docs/dec_13/dr/`); **production has no nightly backup and its WAL archive is filling the disk (E.9): decide before R5.6** |
 | F. The production release | R5.6 | not written |
 
 ---
@@ -966,6 +966,8 @@ time infra/scripts/restore-drill.sh --port 55436 2>&1 | tee ~/restore-drill-$(da
 echo "exit=${PIPESTATUS[0]}"
 ```
 
+**If E.2 shows there is no nightly (as on 2026-12-16), drill an on-demand dump instead** (read only on production): `docker exec gezalink-prod-postgres-1 pg_dump -U postgres -Fc gezalink > /root/r55/prod.dump` (directory mode 700), then `infra/scripts/restore-drill.sh --dump /root/r55/prod.dump --port 55436`, and `shred -u` the dump afterwards. That proves the restore, not the backup job.
+
 It fetches the newest `daily/` object (its R2 time is printed), restores with `pg_restore -j 4`, runs the structural checks, prints the table and row totals, then the **measured RTO** (fetch, `pg_restore`, total) and the **dump's age**. Exit 0 and no `FAIL` is a pass. Only the five expected `auth`-shim errors are tolerated (B.3 lists them); any other `pg_restore` error stops the script, paste it.
 
 Then, in the same shell:
@@ -1081,10 +1083,21 @@ $DC logs --since 12m scheduler | grep -E 'cron health'      # RECOVERED cron-hea
 
 | Item | Result | Evidence |
 |---|---|---|
-| (tree) `restore-drill.sh`: `--port`, dump age, fetch time, no leftover volume | tested locally with a stub `rclone` and a junk dump: picks the newest name, prints its time, refuses a taken port, leaves no container or volume. **The full restore path was not rerun locally** (the S7.2 drill of 2026-12-08 covers it; the script's restore code is unchanged) | `infra/scripts/restore-drill.sh` |
-| E.2 production backup facts | (waiting for the owner) | |
-| E.3 restore drill of the newest nightly | (waiting for the owner) | |
-| E.5 one alert and its recovery | (waiting for the owner) | |
-| E.6 API-down alert | (optional; waiting) | |
-| E.7 production webhook | (waiting for the owner) | |
-| RTO and RPO written into `docs/ops/backups.md` | (after the drill) | |
+| (tree) `restore-drill.sh`: `--port`, dump age, fetch time, no leftover volume, role regex | the first three tested locally with a stub `rclone` and a junk dump (newest name chosen, port refusal, no container or volume left); **the role regex was found broken by the first real run** (it missed `archive_reader`, as B.3 had found by hand) and fixed; the second run passes | `infra/scripts/restore-drill.sh`, `dr/restore-drill.log` |
+| E.2 production backup facts | **no backup service on production**, no `backup.env`, no R2 bucket `gezalink-backups` (created empty on 2026-12-16), WAL archive 49.2 GB and growing 4.6 GB a day, 20 GB free | E.9, `docs/ops/backups.md` |
+| E.3 restore drill | PASS on a fresh `pg_dump` of production (not the nightly: there is none). 27 s total, `pg_restore` 11 s, 14 checks ok, 130 tables and 4,775 rows equal to production's, nothing left behind | `dr/restore-drill.log` |
+| E.5 one alert and its recovery | stop 06:03:39, by-hand read at 06:28:40 (`boost-expiry` and `viewing-reminder` stale), start 06:38:03; alerts for `boost-expiry`, `offer-expiry` and `viewing-reminder` delivered 06:40:00; **recoveries delivered 07:40:02** for those three and for `cron-health`, after four polls had failed on the `held_since` bug (E.9) | `dr/alert-test.out`, `dr/webhook-deliveries.log` (the stand-in receiver's log, `dr/webhook-receiver.js`) |
+| E.6 API-down alert | run, **not proven**: the API was stopped 06:50:43 to 07:03:47, but `cron-health` was already in the `unreachable` state from the HTTP 500 of 06:50:01, so no new alert was due (the same state repeats once every 6 hours) | `dr/alert-test.out` |
+| E.7 production webhook | **not done**: no real webhook exists (`ALERT_WEBHOOK_URL` is unset on both servers). Production's scheduler already runs the S7.2 code (`scheduler started` carries `alertWebhook`, value `unset`), so the variable takes effect when it is set and the container recreated | |
+| RTO and RPO written into `docs/ops/backups.md` | done | `docs/ops/backups.md`, "Recovery objectives" |
+
+### E.9 Run record, and what must be decided before R5.6
+
+**What was done differently from E.1 to E.7.** The agent ran the steps. Nobody had set a webhook, so staging's `ALERT_WEBHOOK_URL` points at `http://webhook:8080/hook`, a 20-line receiver in the container `gezalink-staging-webhook` (staging network only, 64 MB; `dr/webhook-receiver.js`) that appends every POST to a file: the delivery log stands in for the channel, so **delivery to a human is not proven**; when the owner has a real webhook, put it in `infra/env/scheduler.env` on each server and recreate the scheduler (`up -d --force-recreate scheduler`), then remove the receiver. The drill used `--dump` on a `pg_dump` taken from `gezalink-prod-postgres-1` (read only, apps running) because there is no nightly in R2; the dump was shredded afterwards, and no production credential was read or used. The check in E.5 step 3 (a 30-minute stop) and the start in the minute ending in 8 or 9 worked as designed.
+
+**Open before R5.6 (owner decisions; none of them was changed by R5.5):**
+
+1. **Production has no nightly backup**, so R5.6's rollback rests on the W2 pre-deploy dump alone. To turn the service on, someone with Cloudflare token rights makes an R2 API token scoped to `gezalink-backups` (object read and write); then `infra/env/backup.env` on production (copy of the example, `BACKUP_DATABASE_URL` with the Postgres password from `infra/secrets/pg_password`), `docker compose -p gezalink-prod ... up -d backup`, and a first `docker exec gezalink-prod-backup-1 backup-full.sh`. (The agent was not allowed to reuse production's application R2 key for this, and the Cloudflare connection cannot create tokens.) Then repeat E.3 against the R2 object: that is the drill the plan asked for.
+2. **The WAL archive will fill the disk in about four days** (E.9 numbers in `docs/ops/backups.md`). It is useless without a base backup. Prune it (the segments are copies; Postgres does not read them again) and either set `archive_mode = off` in the R5.6 window or make the backup service prune what it ships; starting the backup service first would upload 49 GB.
+3. **`GET /internal/cron/health` returns 500 while a job holds its lock** (production runs it): false "unreachable" alerts at about four polls in five and a late recovery. A small `apps/api` fix with a test; not in R5.5's files.
+4. **A real webhook**, one per environment (E.0), and nothing yet watches a dead scheduler (E.0).
