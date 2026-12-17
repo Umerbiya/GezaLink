@@ -1,0 +1,43 @@
+# F2 re-check on the final staging build, 2026-12-17T05:43:30Z
+## _cfg ACL on staging (no workaround grant)
+{gezalink_owner=X/gezalink_owner,service_role=X/gezalink_owner,anon=X/gezalink_owner,authenticated=X/gezalink_owner}
+## member (r53-lister2) creates a draft and asks for its submit plan
+draft 29c83147-f513-4bf1-8a39-46349f796ccf
+submit-plan HTTP 200
+{'status': 'draft', 'kind': 'submit', 'mode': 'payment'} options 2
+## /v1/config billing_enforce (table says true)
+"billing_enforce":true
+
+# F4 stopwatch on the final build, listing 4, 2026-12-17T05:43:38Z
+listing fbecfc36-817b-4a38-8de0-4ab49296a7d1
+active:
+  +0s 200
+  +7s 200
+  +10s 200
+paused at 05:44:00 (expect 404 within 10 s):
+  +0s 404
+  +5s 404
+  +8s 404
+  +11s 404
+  +17s 404
+  +20s 404
+  +23s 404
+resumed at 05:44:32 (expect 200 within 10 s):
+  +0s 404
+  +2s 200
+  +6s 200
+  +12s 200
+  +15s 200
+  +23s 200
+  +26s 200
+REMOVED at 05:45:13 (expect 410 within 10 s):
+  +0s 410
+  +3s 410
+  +6s 410
+  +9s 410
+  +12s 410
+  +15s 410
+  +19s 410
+  +22s 410
+  +25s 410
+  +28s 410

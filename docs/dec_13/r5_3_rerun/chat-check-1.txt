@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-17T04:59:44.859Z",
+  "signIn": "HTTP 200",
+  "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+  "title": "Messages · Gezalink",
+  "hasSeekerFirst": false,
+  "eventSourceRequests": 1,
+  "sendStatus": 200,
+  "shownAfterMs": 16301,
+  "sseEventsAfterSend": [],
+  "eventSourceUrls": [
+    "https://api.staging.gezalink.et/v1/events?topics=<redacted>"
+  ],
+  "cspErrors": [],
+  "otherErrors": []
+}

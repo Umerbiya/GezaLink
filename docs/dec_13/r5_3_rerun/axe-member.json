@@ -1,0 +1,89 @@
+{
+ "at": "2026-12-17T05:31:51.437Z",
+ "axe": "4.11.4",
+ "rules": "wcag2a, wcag2aa, wcag21a, wcag21aa",
+ "viewport": "1366x900",
+ "signIn": 200,
+ "results": [
+  {
+   "path": "/en/dashboard",
+   "finalPath": "/en/dashboard",
+   "redirected": false,
+   "violations": [],
+   "passes": 30,
+   "incomplete": 2
+  },
+  {
+   "path": "/en/dashboard/plan",
+   "finalPath": "/en/dashboard/plan",
+   "redirected": false,
+   "violations": [],
+   "passes": 25,
+   "incomplete": 0
+  },
+  {
+   "path": "/en/dashboard/invoices",
+   "finalPath": "/en/dashboard/invoices",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/en/dashboard/listings/new",
+   "finalPath": "/en/dashboard/listings/new",
+   "redirected": false,
+   "violations": [],
+   "passes": 24,
+   "incomplete": 0
+  },
+  {
+   "path": "/en/inbox",
+   "finalPath": "/en/inbox",
+   "redirected": false,
+   "violations": [],
+   "passes": 25,
+   "incomplete": 0
+  },
+  {
+   "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+   "finalPath": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+   "redirected": false,
+   "violations": [],
+   "passes": 25,
+   "incomplete": 0
+  },
+  {
+   "path": "/en/account",
+   "finalPath": "/en/account",
+   "redirected": false,
+   "violations": [],
+   "passes": 26,
+   "incomplete": 1
+  },
+  {
+   "path": "/en/account/notifications",
+   "finalPath": "/en/account/notifications",
+   "redirected": false,
+   "violations": [],
+   "passes": 26,
+   "incomplete": 1
+  },
+  {
+   "path": "/en/offers",
+   "finalPath": "/en/offers",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/en/viewings",
+   "finalPath": "/en/viewings",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  }
+ ]
+}

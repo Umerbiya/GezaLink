@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-17T05:24:55.669Z",
+  "signIn": "HTTP 200",
+  "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+  "title": "Messages · Gezalink",
+  "hasSeekerFirst": false,
+  "eventSourceRequests": 1,
+  "sendStatus": 200,
+  "sendTookMs": 7937,
+  "shownAfterMs": 10490,
+  "sseEventsAfterSend": [
+    {
+      "name": "inbox:<id>",
+      "afterMs": 7007
+    }
+  ],
+  "eventSourceUrls": [
+    "https://api.staging.gezalink.et/v1/events?topics=<redacted>"
+  ],
+  "net": [
+    {
+      "ev": "request",
+      "cookiesSent": [
+        "__Secure-gezalink.session_token",
+        "__Secure-gezalink.session_data"
+      ],
+      "cookiesBlocked": [],
+      "hasCookieHeader": true
+    },
+    {
+      "ev": "response",
+      "status": 200,
+      "mime": "text/event-stream",
+      "acao": "https://staging.gezalink.et",
+      "acac": "true"
+    }
+  ],
+  "after": [
+    "POST /en/inbox/:id start+486ms took 412ms",
+    "POST /en/inbox/:id start+898ms took 866ms",
+    "POST /en/inbox/:id start+1764ms took 956ms",
+    "POST /en/inbox/:id start+2720ms took 458ms",
+    "POST /en/inbox/:id start+3178ms took 169ms",
+    "POST /en/inbox/:id start+7007ms took 576ms",
+    "POST /en/inbox/:id start+7263ms took 796ms",
+    "POST /en/inbox/:id start+7585ms took 2460ms",
+    "POST /en/inbox/:id start+10045ms took ?ms",
+    "POST /en/inbox/:id start+10482ms took ?ms"
+  ],
+  "cspErrors": [],
+  "otherErrors": []
+}

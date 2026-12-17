@@ -1,0 +1,39 @@
+{
+  "at": "2026-12-17T05:22:23.220Z",
+  "signIn": "HTTP 200",
+  "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+  "title": "Messages · Gezalink",
+  "hasSeekerFirst": false,
+  "eventSourceRequests": 1,
+  "sendStatus": 200,
+  "shownAfterMs": 7706,
+  "sseEventsAfterSend": [
+    {
+      "name": "inbox:<id>",
+      "afterMs": 1799
+    }
+  ],
+  "eventSourceUrls": [
+    "https://api.staging.gezalink.et/v1/events?topics=<redacted>"
+  ],
+  "net": [
+    {
+      "ev": "request",
+      "cookiesSent": [
+        "__Secure-gezalink.session_token",
+        "__Secure-gezalink.session_data"
+      ],
+      "cookiesBlocked": [],
+      "hasCookieHeader": true
+    },
+    {
+      "ev": "response",
+      "status": 200,
+      "mime": "text/event-stream",
+      "acao": "https://staging.gezalink.et",
+      "acac": "true"
+    }
+  ],
+  "cspErrors": [],
+  "otherErrors": []
+}
