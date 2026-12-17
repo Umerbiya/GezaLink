@@ -70,3 +70,36 @@ where n.nspname = 'public' and p.prokind = 'f'
 
 **Then (Claude runs):** sign in as the seeker on the phone with that build, allow notifications, background the app; from the browser as the lister send a message; **expected:** the `message.push` row in `job_outbox` is `done`, a `notification_logs` row for channel `push` is `sent`, and the notification appears on the phone within the debounce (the thread is not open, so no 2-minute suppression applies). Tap it: it opens `/inbox/<id>`.
 **Evidence:** the two rows, a photo of the notification, the time stamps. **Remove the egress exception afterwards.**
+
+### 5a. What exactly I need you to approve for push (decision requested; nothing below has been done)
+
+**Pre-check done (read only, 2026-12-17):** staging's `device_push_tokens` holds **0 rows** (the anonymizer deletes the table, `infra/scripts/anonymize-dump.sql` line 169, and the count confirms it). So opening the gateway could only ever reach the one token the test phone registers. SMS and e-mail gateways stay blocked either way (`api.africastalking.com`, `smsethiopia.et`, `api.resend.com` are separate lines).
+
+1. **Staging egress exception (a change on `gezalink-staging-*` only).**
+   - Edit `/opt/gezalink-staging/infra/docker-compose.staging.override.yml`, anchor `x-no-egress`: comment out the single line `- "exp.host:0.0.0.0"`.
+   - Recreate the three services that carry the anchor: `$DC up -d --no-deps api scheduler portal` (`$DC` as in the runbook; env and compose only, no rebuild).
+   - Verify: `docker exec gezalink-staging-api-1 getent hosts exp.host` no longer prints `0.0.0.0`.
+   - **Revert at the end of the test, the same way** (restore the line, recreate, verify `getent` prints `0.0.0.0` again) and write the two timestamps in the evidence.
+2. **A development build of the app for the test phone.** Two ways; both need something only you have:
+   - **EAS cloud build** (`eas build -p android --profile development`): needs you signed in to the Expo account that owns project `9718b32d-e600-40db-9b43-747afd019154`, run by you (I do not type account passwords), or an Expo access token you give me for this one build.
+   - **Local build** (`./gradlew assembleDebug` in `marketplace-app/android`, the folder is committed): needs the **Android SDK** (command-line tools, a platform, build-tools, about 3 to 4 GB from `dl.google.com`) and Gradle's dependencies (about 1 GB from Maven Central and Google). That is a download, so I ask first. The JDK on this machine is 21.
+   - **Either way:** a Firebase project with an Android app whose package is `com.Gezalink.app`, its **`google-services.json`** (placed at `marketplace-app/android/app/`, not committed), and the **FCM v1 service-account key uploaded to Expo** for this project (`eas credentials`), or Expo's push service cannot deliver to the device. Without Firebase there is no way to get an Android device token, so this is the real blocker.
+   - **The build must point at staging.** `eas.json`'s `development` profile still names the retired Cloudflare worker and `cdn.dangts.et`; the build needs `EXPO_PUBLIC_API_BASE_URL=https://api.staging.gezalink.et`, `EXPO_PUBLIC_MEDIA_CDN_BASE=https://cdn-staging.gezalink.et`, `EXPO_PUBLIC_WEB_BASE_URL=https://staging.gezalink.et` set for the build, not committed.
+   - The phone already has an older `com.Gezalink.app` 1.0.0; the new build has the same package, so that one must be uninstalled first (it is not used in this test), or the build gets a debug `applicationIdSuffix`. Your phone, your call.
+3. **Then I run** the test of section 5 and the revert of step 1.
+
+### 6. Resuming the phone checks (needs one action from you)
+
+**Blocker:** `adb devices` shows `R8YX81NWVTE unauthorized`. Unlock the phone and accept **"Allow USB debugging?"** (tick "Always allow from this computer"); if no prompt appears, unplug and replug the cable, or Settings → Developer options → Revoke USB debugging authorizations, then replug. I cannot accept it for you.
+
+**Then (staging only, same setup as before):** `cd marketplace-app`, a git-ignored `.env.local` with the three staging `EXPO_PUBLIC_*` values, `EXPO_OFFLINE=1 npx expo start --localhost --clear`, `adb reverse tcp:8081 tcp:8081`, open the project in Expo Go. Sign-in as `r53-seeker2` works (its phone number is set on staging). The second device is the desktop browser as `r53-lister2`.
+
+| Check | Steps | Expected | Evidence |
+|---|---|---|---|
+| C5.1 two-device messaging | seeker on the phone opens the R53 thread; each side sends a text; lister sends a photo; seeker sends a photo (this needs a test image on the phone: I would `adb push` one to `/sdcard/Pictures/` and **ask before accepting any Android permission dialog**) | each message appears on the other device within the F3 limits, once, in order, with the photo shown | screenshots (`adb exec-out screencap -p`), `logcat` excerpt, the `messages` rows by `client_id` |
+| Offline queue | on the phone turn on airplane mode (a **setting on your phone**: I ask before I toggle it), send two messages, turn it off | both go out after reconnect, in order, **each stored once** (`select client_id, count(*) ... group by 1` shows 1) | the queue screenshot, the two rows |
+| C4.7(c) Premium strip and Featured | needs two live listings on staging with a live boost (buy or grant on staging as admin, a staging action) | the strip is labelled and sits above the organic results on page 1; Featured shows on Home; neither says "verified" | screenshots on the phone and the same search on the web |
+| C0.6 | the app against staging for the walk in C0.6 of the runbook | as written there | screenshots |
+| C6.7 parity | every row of the checklist in `docs/nov_30/stage_6_status.md`, web against phone | each row marked same or listed as a difference | the filled table |
+
+The first row is a latency check too: it adds a phone-side number to F3's "recipient display" diagnostic, but **it does not replace the original criterion**.

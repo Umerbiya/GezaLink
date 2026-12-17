@@ -73,9 +73,7 @@ results (`bench-v4-host.json` is empty). I did not rerun until it passed. **The 
 passed.** What the data does show: on the recipient side, the time from the message being committed to it being on screen was about 0.5 to 0.65 s at the median
 for parts 2 and 3 (host and local), against about 1.5 to 3.5 s before; the long tails that remain track the sender's request time and the host load, not the app.
 
-**Decision for the owner.** The criterion as written includes the sender's own network leg, which this workstation cannot control. Either (a) accept the
-recipient-side measure (commit to display, median at most 1 s and none over 5 s) as the criterion, which part 3 met on the host-mode batch (median 497 ms, max 2.3 s) but I have not
-re-run on part 4 with a healthy path; or (b) rerun the original criterion from a machine with a clean path to the VPS. I did not redefine it.
+**Decision (owner, 2026-12-17): the original criterion stands.** Recipient-side commit to display is kept as a separate diagnostic and does not replace it. **F3 is NOT PASSED** until the original criterion is demonstrated on a reliable path; the failed measurements above are preserved as they are. See the addendum at the end for the path evidence and the prepared rerun.
 
 ## 4. The intermittent stage-4 planner test
 
@@ -162,3 +160,53 @@ with the owners as before; F4a's original "410 eventually", which is still unexp
 ## Evidence in `docs/dec_13/r5_3_rerun2/`
 
 `bench/` (every benchmark result and its load samples, plus the workstation-to-host timing), `planner/` (loop logs before and after, the captured failing plan, the SQL), `gates/` (stages 4, 5, 6, listing gate, migration checksums, signed-in browser check, axe in Amharic, the root run), `harness/` (the scripts that produced them; credentials are read from files outside the repository and are not in any of them).
+
+
+---
+
+# Addendum, 2026-12-17 (after the owner's decisions of the same day)
+
+## A1. F3 stays NOT PASSED; why the rerun has not happened, and what is ready
+
+**The workstation's path to staging is the problem, and it is upstream of the VPS.** Evidence (`r5_3_rerun2/network/`):
+
+- `mtr -T -P 443` to `161.97.86.152`, 40 probes: hop 1 (the home router) is clean (avg 5.9 ms, 0% loss); **hop 2, `10.44.128.1` (the ISP's first hop; the 10.x address suggests carrier-grade NAT), loses 10% and ranges from 4.6 ms to 5.2 s (avg 494 ms)**; later hops show the same bursts (hop 9 loses 42%, which may be ICMP rate limiting). The last hop, the VPS, averaged 757 ms with a worst of 5.2 s while its best was 99 ms.
+- 20 TCP connects each to `:443` and `:22`: all succeed, but 5 of 20 and 3 of 20 take over 1 s (a lost SYN retransmitted). Cloudflare and Google from the same machine are fine, so it is the route, not this machine's Wi-Fi.
+- On the VPS side: 80,721 retransmitted segments and 16,680 SYN retransmits since boot, but NIC error and drop counters are 0 and `TcpExtListenOverflows` is 0 (3 `ListenDrops`).
+- **A reliability gate** (`harness/f3-network-gate.sh`: 30 sequential `/health` requests, each on a new connection; all must succeed, none may exceed 1.5 s, the median connect must be under 0.25 s) **fails from this machine today**: 1 failed, 15 over 1.5 s (`network/f3-network-gate-20261217-workstation.txt`).
+
+**What is ready.** `harness/f3-run.sh` runs the original criterion once, from whichever machine it is on: gate, three batches of ten sends (the seeker's POST leaves **this** machine, the recipient is a signed-in headless Chrome on the same machine), gate again, then `f3-stats.py`. A run is **valid only if both gates pass**; otherwise it writes "NOT VALID" and no verdict, so a bad path can neither fail nor pass the criterion by accident. `f3-stats.py` prints, for the 30 runs: p50, p95, max and the count over 5 s of send-to-display (the criterion: median at most 2,000 ms and none over 5,000 ms; a timed-out or never-displayed run counts as a failure, it is never dropped), plus the diagnostics (sender request duration, commit-to-display, event-to-display) and the timeouts. I checked `f3-stats.py` against the part-3 data and it reproduces the earlier figures exactly (p50 1,971, p95 5,292, max 5,585 ms, 3 runs over 5 s: NOT MET).
+A background watcher on this workstation re-runs the gate every 8 minutes for up to 4 hours and performs the one valid run if the path recovers (`scratchpad/f3/watch.log`). **The fastest route to a verdict is to run `f3-run.sh` from a machine on another network (or this one on a wired or other connection); it needs the three small input files next to the script, which I will hand over out of band, not in the repository.**
+
+## A2. The listing page's "missing title" (axe `document-title`)
+
+**Cause: the page had not finished streaming when it was measured.** Next.js streams the page's `<title>` after the shell; on this workstation's path the shell arrived and the head had not by 7 to 9 s. From the VPS itself, the served HTML has exactly one `<title>` for both listings in `/en` and `/am`; through a persistent SSH tunnel to the host (so the browser's handshakes happen on the host), with the harness waiting for `readyState = complete`:
+
+- `document.title` is "R53 recheck chat listing: 18,000 ETB / month, Gezalink" and "R53 signed-in chat listing: 21,000 ETB / month, Gezalink" in `/en` and `/am` (1 `<title>` element each, `<h1>` present).
+- **axe (WCAG 2.0 and 2.1, A and AA), signed in, `/en` and `/am` of the first listing and `/en` of the second: 0 violations, 28 passes each** (`gates/axe-listing-clean.json`). The earlier violation is withdrawn as a defect of the page; it remains a reminder that on a very slow link the title arrives late (a streamed-metadata effect, not a missing title).
+
+## A3. New finding F5: an intermittent React hydration error on public listing pages
+
+While checking the title I saw `Uncaught Error: Minified React error #418` (hydration: the server HTML did not match the client render). **Scope:** it occurs on `/{en,am}/listings/<id>` for a guest in most loads (every one of five separate runs showed it at least once; in the last scope run 2 of the 3 listing loads did, the third did not, so it is intermittent) and on **none** of the nine other public pages checked (`/en`, `/en/search`, `/en/map`, `/en/agencies`, `/en/help`, `/en/pricing`, `/en/auth/login`, `/am`, `/am/search`). React recovers by re-rendering on the client, so the page works and axe passes, but it costs a re-render and hides real mismatches.
+**Not yet found:** the cause. What I ruled out: dates and locale formatting in the page itself (they run in a server component), and the async release-flag controls (they appear after hydration by design). The text and structure diffs of server HTML against the hydrated DOM are confounded by streaming and by those async controls, so they did not localise it (`harness/hydration-diff*.mjs`). The next step needs the non-minified message, which only a development build prints (it names the element): run the portal locally in `next dev` against a database and open a listing page. It has a likely owner in S6.3 (the listing page), is not caused by the F3 changes (those touch only the inbox), and I have not seen whether production shows it (I did not load production pages). **It is not a release gate by itself; I list it so it is decided, not lost.**
+
+## A4. Disk: the plan is written, nothing run
+
+`docs/dec_13/r5_3_disk_cleanup_plan.md`, with every resource identifier, size, in-use state, impact and the exact command, each needing your approval. Headlines: the WAL archive is 55 GB of which the real content is tiny (16 MiB segments compress to about 23 KiB; 120 MB of WAL written since 2026-12-03), growing 4.6 GB a day, so **25 GB free reaches your 15 GB minimum in about two days**; there is no base backup, so the archive cannot restore anything today. The plan preserves everything in a compressed copy first (no deletion, no setting change), proposes a base-backup rehearsal as the "verified recovery plan" before pruning with `pg_archivecleanup`, and keeps any archiving setting change as a separate approval. Docker's "10 GB reclaimable" is more than half other projects' images (four untagged dtfms images, 4.6 GB, which are not ours). **Add to B.10 P2:** tag the current production images (`docker tag gezalink-prod-api:latest gezalink-prod-api:pre-r56`, and portal and scheduler) before building, since a build of `latest` would overwrite the only rollback image.
+
+## A5. Prepared for the checks still open
+
+`r5_3_external_checks.md` now holds: section 5a, the exact push approval request (the one-line egress change, the development build and its Firebase and FCM needs, the build pointing at staging, the staging token count of 0), and section 6, the phone resumption steps and the table of device checks. The phone is `unauthorized` in ADB until you accept the USB-debugging prompt on it.
+
+## A6. Status after the decisions
+
+| Item | State |
+|---|---|
+| F3 original criterion | **NOT PASSED**, rerun waits for a reliable path (gate fails today); procedure and watcher ready |
+| Listing-page axe and title | **Passed** from a stable path; earlier result explained |
+| F5 hydration error on listing pages | **New, open**, cause not found, not a gate by itself |
+| Disk | plan awaiting approval; **a hard capacity issue within about two days** |
+| Android two-device, parity, Premium and Featured | blocked on the ADB prompt |
+| Real push | blocked on your approval and the Firebase and Expo items |
+| Amharic, Upstash x2, production `_cfg` | open, procedures written |
+| R5.3 | **BLOCKED**; no Gate-Passed; R5.6 not started |

@@ -1,0 +1,33 @@
+{
+ "at": "2026-12-17T10:30:04.946Z",
+ "axe": "4.11.4",
+ "rules": "wcag2a, wcag2aa, wcag21a, wcag21aa",
+ "viewport": "1366x900",
+ "signIn": 200,
+ "results": [
+  {
+   "path": "/en/listings/a05e1868-91f4-4237-8595-52b0aa168fe0",
+   "finalPath": "/en/listings/a05e1868-91f4-4237-8595-52b0aa168fe0",
+   "redirected": false,
+   "violations": [],
+   "passes": 28,
+   "incomplete": 1
+  },
+  {
+   "path": "/am/listings/a05e1868-91f4-4237-8595-52b0aa168fe0",
+   "finalPath": "/am/listings/a05e1868-91f4-4237-8595-52b0aa168fe0",
+   "redirected": false,
+   "violations": [],
+   "passes": 28,
+   "incomplete": 1
+  },
+  {
+   "path": "/en/listings/6457de76-ed45-45c4-8785-251968060863",
+   "finalPath": "/en/listings/6457de76-ed45-45c4-8785-251968060863",
+   "redirected": false,
+   "violations": [],
+   "passes": 28,
+   "incomplete": 1
+  }
+ ]
+}

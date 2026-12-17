@@ -1,0 +1,89 @@
+### df
+/dev/sda1       146G  121G   25G  84% /
+
+### images: id, repo:tag, size, created, containers using it (running or stopped)
+sha256:1404a|custom-erpnext:v16|2.01 GB|2026-10-17|used-by:erpnext-v16-queue-long-1,erpnext-v16-queue-short-1,erpnext-v16-backend-1,erpnext-v16-scheduler-1,erpnext-v16-websocket-1,erpnext-v16-frontend-1,erpnext-v16-configurator-1,erpnext-v16-custom-image-builder-1
+sha256:f7a84|rental-web:local|0.65 GB|2026-10-23|used-by:rental-web-1
+sha256:2b430|rental-api:local|0.45 GB|2026-10-23|used-by:rental-api-1
+sha256:48d19|gezalink-staging-api:latest|0.44 GB|2026-12-17|used-by:gezalink-staging-api-2,gezalink-staging-api-1
+sha256:1f1ce|gezalink-prod-api:latest|0.44 GB|2026-12-12|used-by:gezalink-prod-api-1
+sha256:af33d|gezalink-prod-api:pre-v2|0.40 GB|2026-10-21|used-by:NONE
+sha256:e175c|dtfms/backend:vps,localhost:5055/dtfms/backend:vps|0.38 GB|2026-11-26|used-by:dtfms-mcp-1,dtfms-beat-1,dtfms-worker-1,dtfms-api-1,dtfms-migrate-1
+sha256:11dee|dtfms/backend:prev|0.38 GB|2026-11-24|used-by:NONE
+sha256:f6314|gezalink-staging-scheduler:latest|0.37 GB|2026-12-15|used-by:gezalink-staging-scheduler-1
+sha256:8ca4a|gezalink-prod-scheduler:pre-v2|0.35 GB|2026-10-21|used-by:NONE
+sha256:ddabb|gezalink-prod-scheduler:latest|0.34 GB|2026-12-12|used-by:gezalink-prod-scheduler-1
+sha256:0ac3f|dtfms/frontend:vps,localhost:5055/dtfms/frontend:vps|0.34 GB|2026-11-27|used-by:dtfms-web-1
+sha256:080aa|dtfms/frontend:prev|0.34 GB|2026-11-27|used-by:NONE
+sha256:de7bb|gezalink-prod-backup:latest|0.16 GB|2026-12-12|used-by:NONE
+sha256:d74ee|postgres:17|0.16 GB|2026-09-19|used-by:gezalink-staging-postgres-1,gezalink-prod-postgres-1
+sha256:c961a|postgres:15|0.16 GB|2026-10-06|used-by:rental-db-1
+sha256:1beaa|postgres:16|0.16 GB|2026-10-28|used-by:dtfms-db-1
+sha256:982e2|clamav/clamav:1.4|0.15 GB|2026-10-26|used-by:dtfms-clamav-1
+sha256:b1072|gezalink-staging-portal:latest|0.10 GB|2026-12-17|used-by:gezalink-staging-portal-1
+sha256:9313b|gezalink-prod-portal:latest|0.10 GB|2026-12-12|used-by:gezalink-prod-portal-1
+sha256:6055d|mariadb:10.6|0.10 GB|2026-05-15|used-by:erpnext-v16-db-1
+sha256:2c1c6|gezalink-staging-portal:overlay|0.10 GB|2026-12-15|used-by:NONE
+sha256:cdf96|gezalink-prod-portal:pre-v2|0.09 GB|2026-10-22|used-by:NONE
+sha256:2dcba|node:22-alpine|0.06 GB|2026-12-09|used-by:gezalink-staging-webhook
+sha256:f51c7|traefik:v2.11|0.05 GB|2026-05-11|used-by:erpnext-v16-traefik-1
+sha256:3c7eb|rental-minio:2025-10-15|0.05 GB|2026-10-12|used-by:rental-storage-1
+sha256:b6b6e|redis:7|0.04 GB|2026-10-28|used-by:dtfms-redis-1
+sha256:3d8e5|grafana/k6:latest|0.04 GB|2026-11-12|used-by:NONE
+sha256:858f0|redis:7-alpine|0.02 GB|2026-09-17|used-by:gezalink-staging-redis-1,gezalink-prod-redis-1
+sha256:1f1a1|axllent/mailpit:latest|0.02 GB|2026-12-13|used-by:gezalink-staging-mailpit-1
+sha256:c9ab3|redis:6.2-alpine|0.01 GB|2026-05-07|used-by:erpnext-v16-redis-cache-1,erpnext-v16-redis-queue-1
+sha256:a3d8a|registry:2|0.01 GB|2023-10-02|used-by:dtfms-registry
+sha256:deacd|alpine:latest|0.00 GB|2026-12-16|used-by:NONE
+sha256:d9e85|alpine:3.20|0.00 GB|2026-04-16|used-by:gezalink-staging-walarchive-init-1,gezalink-prod-walarchive-init-1
+sha256:a7dcf|gezalink-prod-pgbouncer:latest|0.00 GB|2026-12-12|used-by:gezalink-prod-pgbouncer-1
+sha256:1361e|gezalink-staging-pgbouncer:latest|0.00 GB|2026-12-12|used-by:gezalink-staging-pgbouncer-1
+
+### dangling
+2338f630dad4 436MB 2 days ago
+07616aebb7e7 1.93GB 2 weeks ago
+b818c12662b7 1.93GB 3 weeks ago
+90c8233660bb 1.52GB 3 weeks ago
+76f682ff3a0c 1.9GB 3 weeks ago
+
+### build cache (verbose, top by size)
+ID:           0gxnzdtds4n6kicn0hm373m5y	Shared:       true	Size:         443B	Last used:    2 hours ago	ID:           b1og2b97d4hpy7qekik9vxopb
+Shared:       false	Size:         8.192kB	Last used:    2 hours ago	ID:           ub2zq0o7n6ar1khxmz8xiegp1	Shared:       false
+Size:         8.192kB	Last used:    2 hours ago	ID:           5jb0f0eabfmbcl6nc19b435tw	Shared:       true	Size:         8.284kB
+Last used:    2 hours ago	ID:           ucm5towd5t24gz3barq141e0p	Shared:       false	Size:         12.29kB	Last used:    2 hours ago
+ID:           qc84s0requa23yl7fws0mn6ti	Shared:       false	Size:         20.48kB	Last used:    2 hours ago	ID:           1xx3rfda9zvpqz2u24g2wcpf5
+Shared:       false	Size:         24.58kB	Last used:    2 hours ago	ID:           ep63htpaou19bbojidgdw1kkt	Shared:       false
+Size:         24.58kB	Last used:    2 hours ago	ID:           f6b46r4ywi8fc8jxx33dlwzrc	Shared:       false	Size:         24.58kB
+Last used:    2 hours ago	ID:           n3g9yc46zq5kdtydvql03tquz	Shared:       false	Size:         24.58kB	Last used:    2 hours ago
+ID:           nb4ux8jv7qh74hkq99818qebg	Shared:       false	Size:         24.58kB	Last used:    2 hours ago	ID:           w0ebh4fbi0fd89bdb6vj2lwum
+Shared:       false	Size:         24.58kB	Last used:    2 hours ago	ID:           yb8e7ro4weelzb0ydsaewr0ch	Shared:       false
+Size:         24.58kB	Last used:    2 hours ago	ID:           smdrc1aoa0z3nkhre3weg6az9	Shared:       false	Size:         28.67kB
+Last used:    2 hours ago	ID:           he5ngosneddq63g6h8cfxxdui	Shared:       false	Size:         41.14kB	Last used:    2 hours ago
+ID:           l4g1s2n5o0uybz6b4x0fhgd20	Shared:       false	Size:         41.14kB	Last used:    2 hours ago	ID:           pjskaqj07ryv7x3pu4rwsk7vf
+Shared:       false	Size:         41.14kB	Last used:    2 hours ago	ID:           skqbywisd136hpmxupj2inhu5	Shared:       true
+Size:         41.14kB	Last used:    2 hours ago	ID:           j4vpkh7i2ea6ds4347dyfpaiy	Shared:       false	Size:         127kB
+Last used:    2 hours ago	ID:           tsj0mu5fcggaho96epj0cqd1r	Shared:       false	Size:         512kB	Last used:    2 hours ago
+ID:           3rrbjh9hj4tv2pc7cft3khoys	Shared:       false	Size:         1.208MB	Last used:    2 hours ago	ID:           r7jldt81uryoejz8cagtb32xt
+Shared:       true	Size:         1.262MB	Last used:    2 hours ago	ID:           hxhlflmhaxkvs4fgesh6l9vlk	Shared:       false
+Size:         1.313MB	Last used:    2 hours ago	ID:           s86zjj1s7tg7kz35dn6cqieyz	Shared:       false	Size:         1.313MB
+Last used:    2 hours ago	ID:           iwe7vmfyf4l8xerkciu8lbg68	Shared:       false	Size:         1.313MB	Last used:    2 hours ago
+ID:           l172js221b4z6g102cmyxiw70	Shared:       true	Size:         1.313MB	Last used:    2 hours ago	ID:           kwmx820n2ecaie3cdivcr0mmq
+Shared:       true	Size:         3.874MB	Last used:    2 hours ago	ID:           rsbbu6id9kty5mb832yqx1yog	Shared:       false
+Size:         11.77MB	Last used:    2 hours ago	ID:           9g6idal24edzbrq2ollyps36w	Shared:       true	Size:         11.77MB
+Last used:    2 hours ago	ID:           nlcpoz7k45vk9h8i5772mkh58	Shared:       false	Size:         11.78MB	Last used:    2 hours ago
+ID:           16860m1pt6bz3hthenh5a1z9k	Shared:       false	Size:         11.78MB	Last used:    2 hours ago	ID:           xi24degn3aqpfkmgi2rdflfw9
+Shared:       false	Size:         25.33MB	Last used:    2 hours ago	ID:           btupvwnhcz3uj80el31ot3689	Shared:       false
+Size:         25.35MB	Last used:    2 hours ago	ID:           q4ct8t37h0xqk6oniqd863u9p	Shared:       false	Size:         25.35MB
+Last used:    2 hours ago	ID:           uhlwofm2kffsox1ue8a2s5dbn	Shared:       false	Size:         25.35MB	Last used:    2 hours ago
+ID:           wbf5oboukju3ffaa55fyfudco	Shared:       false	Size:         25.35MB	Last used:    2 hours ago	ID:           ng5cjkzeksh4zuzzbrwxklnge
+Shared:       false	Size:         35.76MB	Last used:    2 hours ago	ID:           sordetyfp4b40i8egempdty2r	Shared:       true
+Size:         56.41MB	Last used:    2 hours ago	ID:           lp4dedrg0dqeytu1ge9qa86f0	Shared:       false	Size:         186.2MB
+Last used:    2 hours ago	ID:           ydiz7wx8x6ubd46ezwitjsywn	Shared:       false	Size:         186.2MB	Last used:    2 hours ago
+ID:           q69efduz1xbovmtx9mr6fg45u	Shared:       true	Size:         186.2MB	Last used:    2 hours ago	ID:           k07nzzzo2c9aorimq79egnl6p
+Shared:       false	Size:         186.2MB	Last used:    2 hours ago	ID:           me6jnxcoujcknys7c1o95064q	Shared:       false
+Size:         282.9MB	Last used:    2 hours ago	ID:           t1cm8lc2h8zad06qyidciu1qc	Shared:       false	Size:         316.3MB
+Last used:    2 hours ago	ID:           9d7z45w868ilrxcrw8zkzsb3h	Shared:       false	Size:         316.3MB	Last used:    2 hours ago
+ID:           fpgc7ttwtru2hfecu23zgv0w4	Shared:       false	Size:         316.3MB	Last used:    2 hours ago	ID:           rtjgyr40mcrucdf4umttmoqcu
+Shared:       false	Size:         316.3MB	Last used:    2 hours ago	ID:           l8p5rxs9rx1jtme7ouab4fl7g	Shared:       false
+Size:         1.408GB	Last used:    2 hours ago	ID:           adwgwfpn3cg3wv6ity9ajxh0f	Shared:       false	Size:         1.795GB
+Last used:    2 hours ago	Shared:		260.9MB			

@@ -1,0 +1,2 @@
+probes 30, failed 1, over 1.5 s 15, median connect 0.111497s, max total 10s
+GATE FAIL: the path is not reliable; do not record an F3 result from here
