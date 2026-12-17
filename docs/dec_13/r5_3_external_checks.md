@@ -88,6 +88,43 @@ where n.nspname = 'public' and p.prokind = 'f'
    - The phone already has an older `com.Gezalink.app` 1.0.0; the new build has the same package, so that one must be uninstalled first (it is not used in this test), or the build gets a debug `applicationIdSuffix`. Your phone, your call.
 3. **Then I run** the test of section 5 and the revert of step 1.
 
+### 5b. The exact egress change, for the owner's review (prepared 2026-12-17; **not applied**)
+
+The owner approved the staging push setup **in principle, subject to reviewing this exact change**. Run nothing below until you say so.
+
+**The change** (one line, in `/opt/gezalink-staging/infra/docker-compose.staging.override.yml`, anchor `x-no-egress`):
+
+```diff
+ x-no-egress: &no_egress
+-  - "exp.host:0.0.0.0"              # Expo push (packages/api/src/push.ts)
++  # - "exp.host:0.0.0.0"   # OPEN for the C5.7 push test; `staging-push-egress.sh close` restores it
+   - "api.africastalking.com:0.0.0.0" # SMS_PROVIDER=africastalking
+   - "smsethiopia.et:0.0.0.0"        # SMS_PROVIDER=smsethiopia
+   - "api.resend.com:0.0.0.0"        # EMAIL_PROVIDER=resend (staging uses smtp -> mailpit)
+```
+
+It is applied and reverted by `docs/dec_13/r5_3_rerun2/harness/staging-push-egress.sh open|close|status` (written, syntax-checked, `status` run read only: the line is active and the api container resolves `exp.host` to `0.0.0.0`). `open` backs the file up to `<file>.before-push`, edits the one line, checks that compose still parses and recreates `api`, `scheduler` and `portal` of the **`gezalink-staging`** project with `up -d --no-build --no-deps` (env and compose only, no rebuild, about a minute with two api replicas). `close` restores the backup, recreates the same three, and exits non-zero unless `getent hosts exp.host` prints `0.0.0.0` again.
+
+| | |
+|---|---|
+| **Destination and port** | `exp.host`, TCP **443** (HTTPS). The one request the code makes is `POST https://exp.host/--/api/v2/push/send` (`packages/api/src/push.ts`, `EXPO_PUSH_ENDPOINT`). Expo then calls Google's FCM from its own servers; staging makes no connection to Google |
+| **What leaves staging** | per push: the recipient's Expo token, the title and body (for a message: the sender's display name, the listing title and up to 300 characters of the message text), and a `data` object with the link. No phone number, e-mail address or password. The senders and text are the staging test accounts' |
+| **Who can receive it** | only a device whose token is in `device_push_tokens`. That table has **0 rows** on staging (the anonymizer deletes it) and would hold the one token of the test phone. Recheck the count before `open` and after the test, and list the owners of any row |
+| **What stays blocked** | SMS (`api.africastalking.com`, `smsethiopia.et`) and e-mail (`api.resend.com`) are other lines of the same list and are not touched; staging still sends mail to Mailpit only |
+| **Security impact** | api, scheduler and portal of staging may open outbound HTTPS to one hostname for the length of the test (planned: under an hour). The risk is a real person's device token reaching staging in that window; with 0 rows now, the only token that should appear is the test phone's, and the count and owner check above would show anything else |
+| **Staging only, because** | the file edited lives in `/opt/gezalink-staging`, which is not a git checkout and which production never reads; production is project `gezalink-prod`, built from `/opt/gezalink-deploy` with `docker-compose.traefik.override.yml`; every compose call in the script is `-p gezalink-staging`; the script has no command that names `gezalink-prod`. Production's `getent hosts exp.host` is not touched |
+| **Rollback** | `staging-push-egress.sh close`. By hand: `cd /opt/gezalink-staging && cp -p infra/docker-compose.staging.override.yml.before-push infra/docker-compose.staging.override.yml && docker compose -p gezalink-staging -f infra/docker-compose.prod.yml -f infra/docker-compose.staging.override.yml up -d --no-build --no-deps api scheduler portal`, then `docker exec gezalink-staging-api-1 getent hosts exp.host` must print `0.0.0.0` |
+| **Evidence kept** | the `open` and `close` timestamps, the `getent` output of both, the token count before and after |
+
+**Credentials: how they are handled (the owner's conditions).**
+1. **A dedicated staging Firebase project** (for example `gezalink-staging`), created by you in your Google account, with one Android app. Never the production Firebase project and never a production key. The app id is `com.Gezalink.app` as the repo has it today; a separate Firebase project can register the same id. Because the phone already has the old `com.Gezalink.app` 1.0.0, either uninstall it (your phone) or let me add an `APP_VARIANT` switch in `marketplace-app` that gives the staging build the id `com.Gezalink.app.staging` (a small code change to `app.json`'s config, which I would propose as its own reviewed commit; it also lets both apps coexist). Your choice.
+2. **`google-services.json`** from that project: kept out of Git (`git check-ignore` confirms `marketplace-app/android/app/google-services.json` is ignored by the `/android` rule). Preferred: an EAS environment variable of type *file*, visibility *secret* (`eas env:create`), so the file is on Expo's build machine and never on this one. Alternative: copy it into the ignored path yourself.
+3. **The FCM v1 service-account key** is uploaded by **you** to Expo with `eas credentials` (Android, "Google Service Account Key for Push Notifications (FCM V1)"). It is never pasted into this chat, never given to me, never committed. After the test, delete the key in Firebase (or the whole staging project) and remove it from Expo.
+4. **The build**: you run `eas build -p android --profile development` signed in as yourself, with the three staging values (`EXPO_PUBLIC_API_BASE_URL=https://api.staging.gezalink.et`, `EXPO_PUBLIC_MEDIA_CDN_BASE=https://cdn-staging.gezalink.et`, `EXPO_PUBLIC_WEB_BASE_URL=https://staging.gezalink.et`) set for that build only, not written to `eas.json` (its `development` profile still names the retired worker). If you would rather I run it, an Expo access token with the narrowest scope, in my environment for that one build and revoked afterwards. A local Gradle build needs the Android SDK download (about 3 to 4 GB), which I ask for separately.
+5. Expo's push endpoint is called **without** an access token by this code, so nothing in the repo or the staging env holds an Expo secret.
+
+**When you approve, in order:** you create the Firebase project, the `google-services.json` and the Expo upload; the build exists; you tell me the phone is ready; I check `device_push_tokens` (0), run `open`, run the C5.7 test (section 5), record the evidence, run `close`, and confirm the blocked state. Until then the gateway stays blocked.
+
 ### 6. Resuming the phone checks (needs one action from you)
 
 **Blocker:** `adb devices` shows `R8YX81NWVTE unauthorized`. Unlock the phone and accept **"Allow USB debugging?"** (tick "Always allow from this computer"); if no prompt appears, unplug and replug the cable, or Settings → Developer options → Revoke USB debugging authorizations, then replug. I cannot accept it for you.

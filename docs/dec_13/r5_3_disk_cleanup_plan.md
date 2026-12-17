@@ -32,6 +32,8 @@ At today's growth rate that number is reached about 2 days from now unless the W
 
 ### 1.1 Preserve everything in a compressed copy (no deletion, no setting change)
 
+> **DONE 2026-12-17** (owner approved): `/opt/gezalink-backups/walarchive-20261217.tar.zst`, 38.7 MB, SHA-256 and per-file verification pass; details in `r5_3_wal_recovery.md`. It differs from the command below in two ways: a file list taken first (segments at least 2 minutes old) instead of `tar -C ... .`, and `zstd -6` instead of `-10`.
+
 - **Space:** writes about 0.1 GB to `/opt/gezalink-backups/` (already on the same disk, currently 25 MB); reclaims 0.
 - **Impact:** read only on the archive; CPU for a few minutes at low priority on a 4-core shared host (`nice`, `ionice`); no effect on Postgres or any service.
 - **Proposed command (run on the host, as the user that owns `/opt/gezalink-backups`):**
@@ -45,6 +47,8 @@ At today's growth rate that number is reached about 2 days from now unless the W
   Acceptance: the segment count in the archive equals the count on the volume at the moment of the copy (the volume keeps growing, so compare with the listing taken just before), `zstd -t` passes, the checksum is written.
 
 ### 1.2 The recovery plan that makes pruning safe (a base backup, rehearsed first)
+
+> **Scratch rehearsal DONE 2026-12-17** (`harness/wal-rehearsal.sh`, results in `r5_3_wal_recovery.md`). **The production `pg_basebackup` is NOT approved and NOT done**; it and everything after it are in `r5_3_wal_pruning_proposal.md`, which supersedes 1.2 to 1.4 here.
 
 The database is 23 MB, so a physical base backup is about 100 MB and takes seconds. With one, the archive from that moment on **is** a usable point-in-time recovery chain, and everything before the backup's start segment is provably useless.
 

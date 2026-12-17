@@ -1,0 +1,38 @@
+
+== image: postgres (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)
+
+== 1. primary with archiving (archive_timeout=5s so the rehearsal is quick; production uses 300s)
+rows before the base backup: 1000
+
+== 2. base backup (-X none, checksummed manifest) and verification
+NOTICE:  all required WAL segments have been archived
+backup successfully verified
+
+== 3. record T1, then write rows that must NOT be in a recovery to T1
+T1 = 2026-12-17 12:51:54.912818+00 (UTC)
+primary: A-after-backup=500 B-after-T1=300 pre-backup=1000 
+archived segments: 8
+
+== 4. point-in-time recovery to T1 (expect pre-backup=1000, A=500, no B)
+r53-wal-restore-pitr: in_recovery=f  rows: A-after-backup=500 pre-backup=1000 
+    2026-12-17 12:52:07.848 UTC [35] LOG:  recovery stopping before commit of transaction 741, time 2026-12-17 12:51:58.093871+00
+    2026-12-17 12:52:07.848 UTC [35] LOG:  last completed transaction was at log time 2026-12-17 12:51:44.579674+00
+    2026-12-17 12:52:07.879 UTC [35] LOG:  selected new timeline ID: 2
+    2026-12-17 12:52:07.904 UTC [35] LOG:  archive recovery complete
+
+== 5. recovery to the end of the archive (expect B=300 as well)
+r53-wal-restore-latest: in_recovery=f  rows: A-after-backup=500 B-after-T1=300 pre-backup=1000 
+    2026-12-17 12:52:09.753 UTC [34] LOG:  last completed transaction was at log time 2026-12-17 12:51:58.093871+00
+    2026-12-17 12:52:09.773 UTC [34] LOG:  selected new timeline ID: 2
+    2026-12-17 12:52:09.790 UTC [34] LOG:  archive recovery complete
+
+== 6. recovery from a gzip-COMPRESSED archive to T1 (the retention option)
+117440850	/work/archive
+1585692	/work/archive_gz
+r53-wal-restore-gz: in_recovery=f  rows: A-after-backup=500 pre-backup=1000 
+    2026-12-17 12:52:12.710 UTC [35] LOG:  recovery stopping before commit of transaction 741, time 2026-12-17 12:51:58.093871+00
+    2026-12-17 12:52:12.710 UTC [35] LOG:  last completed transaction was at log time 2026-12-17 12:51:44.579674+00
+    2026-12-17 12:52:12.788 UTC [35] LOG:  selected new timeline ID: 2
+    2026-12-17 12:52:12.805 UTC [35] LOG:  archive recovery complete
+
+REHEARSAL FINISHED

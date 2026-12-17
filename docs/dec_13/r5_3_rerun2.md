@@ -185,7 +185,7 @@ A background watcher on this workstation re-runs the gate every 8 minutes for up
 - `document.title` is "R53 recheck chat listing: 18,000 ETB / month, Gezalink" and "R53 signed-in chat listing: 21,000 ETB / month, Gezalink" in `/en` and `/am` (1 `<title>` element each, `<h1>` present).
 - **axe (WCAG 2.0 and 2.1, A and AA), signed in, `/en` and `/am` of the first listing and `/en` of the second: 0 violations, 28 passes each** (`gates/axe-listing-clean.json`). The earlier violation is withdrawn as a defect of the page; it remains a reminder that on a very slow link the title arrives late (a streamed-metadata effect, not a missing title).
 
-## A3. New finding F5: an intermittent React hydration error on public listing pages
+## A3. New finding F5: an intermittent React hydration error on public listing pages (RESOLVED in B2: root cause found and fixed in `e414825`)
 
 While checking the title I saw `Uncaught Error: Minified React error #418` (hydration: the server HTML did not match the client render). **Scope:** it occurs on `/{en,am}/listings/<id>` for a guest in most loads (every one of five separate runs showed it at least once; in the last scope run 2 of the 3 listing loads did, the third did not, so it is intermittent) and on **none** of the nine other public pages checked (`/en`, `/en/search`, `/en/map`, `/en/agencies`, `/en/help`, `/en/pricing`, `/en/auth/login`, `/am`, `/am/search`). React recovers by re-rendering on the client, so the page works and axe passes, but it costs a re-render and hides real mismatches.
 **Not yet found:** the cause. What I ruled out: dates and locale formatting in the page itself (they run in a server component), and the async release-flag controls (they appear after hydration by design). The text and structure diffs of server HTML against the hydrated DOM are confounded by streaming and by those async controls, so they did not localise it (`harness/hydration-diff*.mjs`). The next step needs the non-minified message, which only a development build prints (it names the element): run the portal locally in `next dev` against a database and open a listing page. It has a likely owner in S6.3 (the listing page), is not caused by the F3 changes (those touch only the inbox), and I have not seen whether production shows it (I did not load production pages). **It is not a release gate by itself; I list it so it is decided, not lost.**
@@ -210,3 +210,91 @@ While checking the title I saw `Uncaught Error: Minified React error #418` (hydr
 | Real push | blocked on your approval and the Firebase and Expo items |
 | Amharic, Upstash x2, production `_cfg` | open, procedures written |
 | R5.3 | **BLOCKED**; no Gate-Passed; R5.6 not started |
+
+---
+
+# Addendum B: the owner's decisions of 2026-12-17, second message ("F3, F5, WAL Recovery and Android")
+
+## B1. What was authorised, and what I did with it
+
+| Decision | Done | Not done, on purpose |
+|---|---|---|
+| F3: keep the original criterion; run `f3-run.sh` from another machine; both gates; keep failed runs; stop this machine's watcher | watcher **stopped** (its try 2 had failed the gate again: 1 of 30 probes failed, 8 over 1.5 s, max 10 s); nothing redefined | the run itself: it needs another machine (B3) |
+| WAL: compressed copy, checksum, decompression, isolated recovery rehearsal | all four (B4) | pruning, archive or retention settings, deleting WAL, a production base backup: none approved, none done |
+| B.10 P2: tag api and portal as `pre-R5.6`, record immutable digests, verify rollback, no broad pruning | runbook Amendment 2, P2 row and commands, rollback commands; rollback **verified on staging** (B5) | nothing on production was tagged or changed (it is the window's step) |
+| F5: reproduce with `next dev`, find the cause, fix without suppressing, test all three listings en and am repeatedly | **fixed and verified** (B2) | |
+| Android: after you accept the USB prompt | not started: ADB lists **no device at all** now (B7) | |
+| Push: prepare the exact egress change | prepared (B6) | not applied |
+
+## B2. F5: root cause, fix, evidence, production risk
+
+**Cause.** `useMessagingEnabled` (`apps/portal/hooks/use-inbox-unread.ts`) returned the shared react-query cache's answer on its first render. The listing page's contact card (`ListingContact`, mobile bar, then `MessageLister`) hydrates later than the header, which also asks for the flag. When the header's request had resolved first, the card's first **client** render saw `true` and drew the "Message" button; the server HTML, rendered with an empty cache, had `null` there. It is a race between a Server Action and React's selective hydration, which is why it was intermittent, and why only listing pages showed it (the one page with a flag-gated control in a late-hydrating block).
+
+**How it was found.** A local `next dev` (unminified React) on a fixture database did not reproduce it: the fixture has the flag off, so both sides rendered nothing. On a copy of the staging data (a read-only `pg_dump` of the 19 MB staging database restored into a scratch database in the local container; deleted afterwards) it reproduced on **6 of 6** loads, and React's diff named the element: `+ <button type="button" ... aria-label="Message">` inside `ListingContact > MobileBar > MessageLister > Button` (`f5/local-dev-reproduction-before-fix.txt`). I also compared the HTML the origin serves with the HTML the public hostname serves: byte-identical (389,013 bytes each, no Cloudflare header), so no edge rewrite is involved.
+
+**Fix** (`e414825`, no error suppressed): `useHydrated` (`useSyncExternalStore` with a server snapshot of `false`) holds the flag's answer back for the hydration render; the query still starts at once, and the button appears one render later. The offers, viewings and phone-reveal controls start from `useState(false)` and flip in an effect, so they could not race and are unchanged. The header badge (`useInboxUnread`) uses the same hook and is covered.
+
+**Evidence.**
+
+| Check | Before | After |
+|---|---|---|
+| Local `next dev`, copy of staging data, `TZ=UTC` | 6 of 6 loads with the hydration error | **0 of 30** (3 listings x en and am x 5 loads), and the Message button is present after hydration in both languages |
+| **Staging, the real minified build**, guest, 3 listings x en and am, through a tunnel | **12 of 14** loads raised #418 | **0 of 18** (3 rounds, `f5/staging-minified-*-fix.txt`) |
+| New test `hooks/use-messaging-enabled.test.ts` | fails without the fix (`ON` instead of `OFF`) | passes |
+| Portal gates, forced, no cache | | type-check clean; lint 0 errors (35 warnings, pre-existing); **773 tests pass** (771 + 2); legacy sweep: no new hits |
+
+**Production risk.** I checked production **read only** (a `grep` in the running portal's bundle and a `select` on `feature_flags`; I did not load any production page). Production's current portal image **already contains** the messaging code (`messagingEnabledAction` is in its server bundle), so the unfixed hook is there. It is **latent, not active**: every `v2_*` flag is `false` on production (`v2_messaging|f`), so the flag answers false on the server and on the client, nothing is drawn on either side, and no mismatch can occur. It would have become real the moment `v2_messaging` was switched on for a build without this fix: listing pages would have raised an uncaught hydration error on most loads (React recovers by discarding the server HTML for that part and re-rendering it on the client, so the page works, with extra render work, a possible layout shift where the bar redraws, and an error in any client-error monitoring; no data or authorization effect). R5.6 rebuilds the portal anyway (B.10 Amendment 1), so the fix ships with it; the rule to keep is **no flag is switched on in production until the image carrying `e414825` is live**. **What I did not re-run:** the stage 4, 5 and 6 gate scripts after `e414825`; the change is a client hook in the portal and touches no API, SQL or migration, so the portal's own suite stands as its proof, not the full gate set. The staging portal runs the fixed build (image `6b724dfcc73f`, the fifth staging portal build today).
+
+## B3. F3: still NOT PASSED
+
+Nothing was redefined. The failed measurements, the path evidence (`network/`), and the diagnostic metrics are all still in this report and its folder. `harness/f3-run.sh` is ready; it runs the original criterion and is valid only if the reliability gate passes before **and** after. It needs a machine that passes the gate (this one does not: ISP hop 2 loses about 10% with bursts to 5 s), Node 22 or later, `curl`, `python3`, and three small files that must not go through Git: `conv.json` (the staging conversation id and the two accounts), `stok.txt` (a staging session token) and `lister.pw` (the staging test account's password). **Secure transfer, proposed:** you tell me which machine, and give me its `age` public key (or tell me the recipient to use with `gpg`); I encrypt the three files to it, write the ciphertext to a path you name, and you carry it by a channel of your choice; the passphrase never goes in chat. Staging only; the token and the password are those of the test accounts and can be rotated after the run. If you would rather run it yourself on a good connection, the commands are at the top of `f3-run.sh`.
+
+## B4. The WAL archive (details in `r5_3_wal_recovery.md`; the proposal in `r5_3_wal_pruning_proposal.md`)
+
+- **Copy:** `/opt/gezalink-backups/walarchive-20261217.tar.zst`, 38.7 MB from 54.4 GiB; SHA-256 `d7a8bafc1d56...c024` (full value in the document, with the `.sha256` file beside it); `sha256sum -c` and `zstd -t` pass; **every one of the 3,483 members is byte-identical to its original** (0 mismatches). The originals were only read. Free space unchanged at 25 GB.
+- **Chain:** one timeline, contiguous from segment 1 to `D/9B`, no gap. It still cannot restore production, because there is no base backup.
+- **Rehearsal (isolated, `--network none`):** `pg_verifybackup` passed; point-in-time recovery stopped before the recorded commit (1,000 + 500 rows present, the later 300 absent); recovery to the end restored all 1,800; recovery from a gzip archive worked and the archive was 98.6% smaller.
+- **Proposal** (nothing approved): production base backup, verification restores, pruning, setting change, each a separate yes, with the retention table. Time-sensitive: about two days to the 15 GB minimum.
+
+## B5. Rollback images and the disk gate (B.10 P2, Amendment 2)
+
+- Runbook updated: P2 now has the disk gate (at least 15 GB free, prefer 20%, read immediately before the build), the `pre-R5.6` tags for api, portal and scheduler, the recorded image IDs, "no Docker pruning, other projects' images untouched", and the R1/R2 rollback as retag plus `up -d --no-build --force-recreate` with the ID check.
+- **Digests:** a locally built image has no registry digest; the immutable reference is the image ID. Read on 2026-12-17, read only: portal `9313b6113137f712056ba60691bc9aec14a13a5f548abf7d2e12081c1c60aa5e`, api `1f1ce895f183968bff9b5226609491216b55fe05db512cf8da19ad06a3861a58`, scheduler `ddabbb16bb3fe6074ad06f0f7b5086f0157578c8866bbf7851fce45848705dea`, and the running containers use exactly those. They are not tagged yet: P2 re-reads and tags on the day.
+- **Rollback verified on staging** with a distinct image: portal `b10728595b52` tagged, `latest` pointed at another build and recreated (`2c1c68d78be3`, HTTP 200), then the runbook's rollback (retag, `--no-build` recreate): back on `b10728595b52`, HTTP 200. Not verified: the same on `gezalink-prod`, and a database restore in sequence with it; the window is the first time, hence the ordering in R1/R2.
+
+## B6. Push: the exact change is prepared, not applied
+
+`r5_3_external_checks.md` section 5b: the one-line diff, destination (`exp.host`, TCP 443, one POST), what data leaves staging, the staging-only evidence, the rollback command, and the dedicated-Firebase and Expo credential handling (the FCM key uploaded by you with `eas credentials`, never to me or Git; `google-services.json` ignored by Git). Script: `harness/staging-push-egress.sh open|close|status` (only `status` has run).
+
+## B7. Android: blocked
+
+`adb devices` printed no device at all (earlier it listed `R8YX81NWVTE unauthorized`), so the phone is unplugged, in another USB mode, or USB debugging was switched off. I cannot see or fix that from here. When the phone is connected, unlocked and you accept "Allow USB debugging?", `adb devices` must say `device`; then I start two-device messaging, the offline queue, Premium/Featured and the parity checklist on staging only.
+
+## B8. Status, pass or fail
+
+| Check | Status |
+|---|---|
+| F3 original criterion (median send-to-display <= 2 s, none over 5 s) | **NOT PASSED** (never demonstrated; reliable-path run pending) |
+| F5 hydration mismatch | **PASSED**: fixed and verified on the real staging build (0 of 18; before 12 of 14) |
+| Listing-page axe and title | PASSED (stable path) |
+| Stage 4, 5, 6 gates and the root type-check, lint, tests on the tree before `e414825` | PASSED (section 8); not re-run in full after `e414825` (portal suite and gates re-run) |
+| C5.1 two-device messaging, offline queue, C4.7(c), C0.6, C6.7 | **NOT RUN** (no device) |
+| C5.7 real-device push | **NOT RUN** (needs Firebase, Expo, a build, your yes to 5b) |
+| Native Amharic sign-off (R6.5) | **OPEN** |
+| Upstash suspension propagation, staff-revoke propagation | **OPEN** (needs a staging-only Upstash database) |
+| Production `_cfg` read-only ACL query | **OPEN** (needs an authorised operator; query written) |
+| Disk capacity for the production builds | **NOT MET YET** (25 GB free, 84% used; owner is freeing space) |
+| Lighthouse C6.6, Rich Results C6.8, runbook C.8 items | DEFERRED, owners recorded earlier, not waived |
+| R5.3 | **BLOCKED**. No Gate-Passed commit, no push, no production change. R5.6 not started |
+
+## B9. Outstanding risks
+
+1. F3 is the only gate whose product behaviour is unproven; the server and the app were fixed, the path to measure it is not available from this machine.
+2. Disk: the production builds are blocked on capacity, and the archive eats about 4.6 GB a day.
+3. No restorable base backup exists on production (a finding in its own right, independent of R5.6).
+4. Push cannot be proven until Firebase and a device build exist; messages without push are the fallback behaviour.
+5. Everything not run on a physical phone (C5.1, C4.7(c), C0.6, C6.7) is unproven on a phone.
+
+## Evidence added
+
+`f5/` (reproduction diff, staging before and after, local after), `wal/` (rehearsal output, copy verification), harness: `f5-local.mjs`, `wal-rehearsal.sh`, `staging-push-egress.sh`.

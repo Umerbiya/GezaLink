@@ -1,0 +1,72 @@
+--- /en/listings/a05e1868-91f4-4237-8595-52b0aa168fe0 run 1: 1 console error/warning(s), 1 hydration
+EXCEPTION Error: Hydration failed because the server rendered HTML didn't match the client. As a result this tree will be regenerated on the client. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+https://react.dev/link/hydration-mismatch
+
+  ...
+    <SegmentViewNode type="page" pagePath="[locale]/(...">
+      <SegmentTrieNode>
+      <ListingDetailPage>
+        <PageContainer>
+          <div className="mx-auto w-...">
+            <RecordView>
+            <ListingViewBeacon>
+            <script>
+            <script>
+            <nav>
+            <div className="grid gap-8...">
+              <div>
+              <div className="lg:col-span-1">
+                <section>
+                <div className="lg:sticky ...">
+                  <ListingContact listingId="a05e1868-9..." title="R53 rechec..." price="18000" purpose="rent" ...>
+                    <Card>
+                    <MobileBar>
+                      <div inert={false} className="fixed inse...">
+                        <div className="mx-auto fl...">
+                          <div>
+                          <MessageLister variant="bar" listingId="a05e1868-9...">
+                            <Button type="button" variant="outline" size="touch" shape="pill" className="" ...>
+                              <Button data-slot="button" className={"group/bu..."} type="button" disabled={false} ...>
++                               <button
++                                 type="button"
++                                 onClick={function}
++                                 onMouseDown={function}
++                                 onKeyDown={function}
++                                 onKeyUp={function}
++                                 onPointerDown={function}
++                                 tabIndex={0}
++                                 disabled={false}
++                                 data-slot="button"
++                                 aria-label="Message"
++                                 ref={function}
++                                 className={"group/button inline-flex shrink-0 items-center justify-center border bg..."}
++                               >
+                  ...
+            ...
+        ...
+    ...
+
+    at throwOnHydrationMismatch (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:3142:56)
+    at beginWork (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:6616:918)
+    at runWithFiberInDEV (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:777:74)
+    at performUnitOfWork (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:9440:97)
+    at workLoopConcurrentByScheduler (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:9436:58)
+    at renderRootConcurrent (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:9419:71)
+    at performWorkOnRoot (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:8947:150)
+    at performWorkOnRootViaSchedulerTask (http://localhost:3100/_next/static/chunks/0wza_next_dist_compiled_react-dom_cjs_react-dom-client_development_1-6-l4mgp_ot6.js:10140:9)
+    at MessagePort.perfor
+SUMMARY {
+ "/en/listings/a05e1868-91f4-4237-8595-52b0aa168fe0": {
+  "loads": 1,
+  "withHydrationError": 1
+ }
+}
