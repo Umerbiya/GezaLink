@@ -3,6 +3,7 @@
  * replies and the queue rules are `@Gezalink/core-sdk/messaging` (the Expo app carries a copy held equal by a fixture).
  */
 
+import type { QueryClient } from '@tanstack/react-query';
 import {
   MESSAGE_EDIT_WINDOW_MS,
   MESSAGE_IMAGE_TYPES,
@@ -13,6 +14,20 @@ import {
 } from '@Gezalink/core-sdk/messaging';
 
 export { MESSAGE_MAX_ATTACHMENTS };
+
+/**
+ * Refetches every inbox query (the badge, the list, the open thread's header and its messages) after a realtime event or a write.
+ *
+ * **The thread's messages go first.** Next runs Server Actions one at a time, in the order they were called, and the messages are the one
+ * answer a reader is waiting for; invalidating `['inbox']` as a whole called the badge, the list and the header ahead of them, so a new
+ * message showed after three or four round trips instead of one (dec-13 R5.3 F3, `docs/dec_13/r5_3_rerun2.md`).
+ * The rest follow in the same tick, so nothing is refreshed less than before.
+ */
+export async function refreshInbox(qc: QueryClient): Promise<void> {
+  const first = qc.invalidateQueries({ queryKey: ['inbox', 'messages'] });
+  const rest = qc.invalidateQueries({ queryKey: ['inbox'], predicate: (q) => q.queryKey[1] !== 'messages' });
+  await Promise.all([first, rest]);
+}
 
 /**
  * How often the screens ask again. With `NEXT_PUBLIC_API_BASE_URL` set the screens also listen to the SSE topics (`conversation:<id>`,

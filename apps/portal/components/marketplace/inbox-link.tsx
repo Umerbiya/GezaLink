@@ -6,6 +6,7 @@ import { MessageSquare } from 'lucide-react';
 import { unreadBadgeText } from '@Gezalink/core-sdk/messaging';
 import { Link } from '@/i18n/navigation';
 import { useInboxUnread } from '@/hooks/use-inbox-unread';
+import { refreshInbox } from '@/lib/inbox';
 import { useRealtimeTopics } from '@/hooks/use-realtime-topics';
 import { useAuthStore } from '@/stores/auth';
 
@@ -23,7 +24,7 @@ export function InboxLink() {
   const userId = useAuthStore((s) => s.userId);
   const queryClient = useQueryClient();
   useRealtimeTopics(enabled && signedIn && userId ? [`inbox:${userId}`] : [], () => {
-    void queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    void refreshInbox(queryClient);
   });
   if (!enabled || !signedIn) return null;
   const badge = unreadBadgeText(count);

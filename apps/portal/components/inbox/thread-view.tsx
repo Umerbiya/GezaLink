@@ -43,7 +43,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { chatErrorKey } from '@/lib/chat-errors';
-import { imageProblem, MESSAGE_MAX_ATTACHMENTS, newClientId, POLL_MS } from '@/lib/inbox';
+import { imageProblem, MESSAGE_MAX_ATTACHMENTS, newClientId, POLL_MS, refreshInbox } from '@/lib/inbox';
 import { cn, formatEtb, priceUnitForPurpose } from '@/lib/utils';
 import { Composer } from './composer';
 import { CounterpartBadges } from './counterpart-badges';
@@ -143,7 +143,7 @@ export function ThreadView({ id }: { id: string }) {
   const rows = useMemo(() => withDaySeparators(messages, new Date()), [messages]);
   const lastMineSeq = useMemo(() => [...messages].reverse().find((m) => m.mine && !m.deleted)?.seq ?? 0, [messages]);
 
-  const refreshAll = useCallback(() => void qc.invalidateQueries({ queryKey: ['inbox'] }), [qc]);
+  const refreshAll = useCallback(() => void refreshInbox(qc), [qc]);
 
   /** Puts a server message into the cached page, replacing the copy it already has. */
   const upsert = useCallback(
@@ -170,7 +170,7 @@ export function ThreadView({ id }: { id: string }) {
         markedSeq.current = 0;
         return;
       }
-      void qc.invalidateQueries({ queryKey: ['inbox'] });
+      void refreshInbox(qc);
     });
   }, [head, latest.data, messages, id, qc]);
 
