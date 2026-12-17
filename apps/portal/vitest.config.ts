@@ -18,7 +18,7 @@ export default defineConfig({
   esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
-    include: ['lib/**/*.test.ts', 'src/**/*.test.ts', 'components/**/*.test.ts'],
+    include: ['lib/**/*.test.ts', 'src/**/*.test.ts', 'components/**/*.test.ts', 'hooks/**/*.test.ts'],
     globals: false,
   },
   resolve: {
