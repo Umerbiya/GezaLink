@@ -22,7 +22,12 @@ export const appConfig = {
   callCenterTelegram: 'gezalink',
   /** Support contact shown on the About screen. */
   supportEmail: 'support@gezalink.com',
-  supportWebsite: 'https://gezalink.com',
+  /**
+   * The portal's origin: every "open this on the web" link (Help centre, Terms, Privacy, agency pages, pricing) is built from it.
+   * `EXPO_PUBLIC_WEB_BASE_URL` sets it per build (staging builds open staging pages); the default is the site's own domain.
+   * It was `https://gezalink.com`, which does not serve the portal, so every one of those links was dead (dec-13 R5.3 F6).
+   */
+  supportWebsite: (process.env.EXPO_PUBLIC_WEB_BASE_URL ?? '').trim().replace(/\/+$/, '') || 'https://gezalink.et',
 } as const;
 
 /** AsyncStorage keys — device-local, non-authoritative caches and preferences. */
