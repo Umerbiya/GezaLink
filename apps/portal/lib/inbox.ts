@@ -15,19 +15,34 @@ import {
 
 export { MESSAGE_MAX_ATTACHMENTS };
 
+/** How long a thread must be quiet before its housekeeping (badge, list, header) is refreshed. */
+export const INBOX_QUIET_MS = 3_000;
+
+const quietTimers = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
+
 /**
  * Refetches the inbox queries (the badge, the list, the open thread's header and its messages) after a realtime event or a write.
  *
- * **The thread's messages go first, alone, and the rest only once they are back.** Next runs Server Actions one at a time, in the order they
- * were called, and the messages are the one answer a reader is waiting for. Invalidating `['inbox']` as a whole called the badge, the list
- * and the header ahead of them, and then `markRead` called the lot again: about nine actions per incoming message, so the next message
- * queued behind the last one's housekeeping and showed 7 to 15 s late (dec-13 R5.3 F3, `docs/dec_13/r5_3_rerun2.md`).
+ * Next runs Server Actions one at a time, in the order they were called, and the thread's messages are the one answer a reader waits for.
+ * Invalidating `['inbox']` as a whole called the badge, the list and the header ahead of them, and then `markRead` called the lot again:
+ * about nine actions per incoming message, so the next message queued behind the last one's housekeeping and showed 7 to 15 s late
+ * (dec-13 R5.3 F3, `docs/dec_13/r5_3_rerun2.md`). So:
+ *
+ * 1. **The messages go first, alone.** The call returns when they are back.
+ * 2. **The housekeeping waits until the thread has been quiet** (`quietMs`, 3 s), and messages that arrive close together share one round.
+ *    With no thread open there are no messages to wait for, so the badge and the list refresh at once.
  *
  * `messages: false` is for a write that cannot change the messages (the read pointer moving), so they are not fetched again for nothing.
  */
-export async function refreshInbox(qc: QueryClient, opts: { messages?: boolean } = {}): Promise<void> {
+export async function refreshInbox(qc: QueryClient, opts: { messages?: boolean; quietMs?: number } = {}): Promise<void> {
+  const rest = () => void qc.invalidateQueries({ queryKey: ['inbox'], predicate: (q) => q.queryKey[1] !== 'messages' });
+  const inThread = qc.getQueryCache().findAll({ queryKey: ['inbox', 'messages'], type: 'active' }).length > 0;
   if (opts.messages !== false) await qc.invalidateQueries({ queryKey: ['inbox', 'messages'] });
-  await qc.invalidateQueries({ queryKey: ['inbox'], predicate: (q) => q.queryKey[1] !== 'messages' });
+  if (!inThread) return rest();
+  clearTimeout(quietTimers.get(qc));
+  const quiet = opts.quietMs ?? INBOX_QUIET_MS;
+  if (quiet <= 0) return rest();
+  quietTimers.set(qc, setTimeout(() => { quietTimers.delete(qc); rest(); }, quiet));
 }
 
 /**
