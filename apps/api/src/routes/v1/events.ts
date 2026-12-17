@@ -64,7 +64,13 @@ export async function registerEventsRoute(app: FastifyInstance): Promise<void> {
     // the connection.
     reply.hijack();
     const res = reply.raw;
-    res.writeHead(200, SSE_HEADERS);
+    // `hijack()` skips Fastify's own writing of the reply headers, so what `@fastify/cors` and helmet set on `reply` (the portal's
+    // `EventSource` is cross-origin and sends credentials) would never leave the process: the browser refused every stream with
+    // `MissingAllowOriginHeader` and the inbox fell back to polling (dec-13 R5.3 F3). The streaming headers win on a clash.
+    const head: Record<string, string | number | string[]> = {};
+    for (const [name, value] of Object.entries(reply.getHeaders())) if (value !== undefined) head[name.toLowerCase()] = value;
+    for (const [name, value] of Object.entries(SSE_HEADERS)) head[name.toLowerCase()] = value; // lower-cased: one line per header
+    res.writeHead(200, head);
     res.write(': connected\n\n');
 
     const unsubscribes = topics.map((topic) =>
