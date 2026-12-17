@@ -266,7 +266,7 @@ Nothing was redefined. The failed measurements, the path evidence (`network/`), 
 
 `r5_3_external_checks.md` section 5b: the one-line diff, destination (`exp.host`, TCP 443, one POST), what data leaves staging, the staging-only evidence, the rollback command, and the dedicated-Firebase and Expo credential handling (the FCM key uploaded by you with `eas credentials`, never to me or Git; `google-services.json` ignored by Git). Script: `harness/staging-push-egress.sh open|close|status` (only `status` has run).
 
-## B7. Android: blocked
+## B7. Android: blocked (superseded: the phone was authorised later; results in Addendum C)
 
 `adb devices` printed no device at all (earlier it listed `R8YX81NWVTE unauthorized`), so the phone is unplugged, in another USB mode, or USB debugging was switched off. I cannot see or fix that from here. When the phone is connected, unlocked and you accept "Allow USB debugging?", `adb devices` must say `device`; then I start two-device messaging, the offline queue, Premium/Featured and the parity checklist on staging only.
 
@@ -278,13 +278,18 @@ Nothing was redefined. The failed measurements, the path evidence (`network/`), 
 | F5 hydration mismatch | **PASSED**: fixed and verified on the real staging build (0 of 18; before 12 of 14) |
 | Listing-page axe and title | PASSED (stable path) |
 | Stage 4, 5, 6 gates and the root type-check, lint, tests on the tree before `e414825` | PASSED (section 8); not re-run in full after `e414825` (portal suite and gates re-run) |
-| C5.1 two-device messaging, offline queue, C4.7(c), C0.6, C6.7 | **NOT RUN** (no device) |
+| C5.1 text and photos, phone and browser both ways | **PASSED** for delivery, order and once-only (section C2); receive latency on the phone is a **finding** (C3) |
+| C5.1 offline queue | **FAILED on the shipped code, fixed (F7), PASSED after the fix** on 3 runs (C4) |
+| C4.7(c) Premium and Featured on web and phone | **PASSED** (C5) |
+| C0.6 two devices signed in on staging | **PASSED** (phone and browser, staging data only) |
+| C6.7 parity walk | **WALKED** for every row reachable by navigation; gaps listed in C6; found F6 (fixed) |
 | C5.7 real-device push | **NOT RUN** (needs Firebase, Expo, a build, your yes to 5b) |
 | Native Amharic sign-off (R6.5) | **OPEN** |
 | Upstash suspension propagation, staff-revoke propagation | **OPEN** (needs a staging-only Upstash database) |
 | Production `_cfg` read-only ACL query | **OPEN** (needs an authorised operator; query written) |
 | Disk capacity for the production builds | **NOT MET YET** (25 GB free, 84% used; owner is freeing space) |
 | Lighthouse C6.6, Rich Results C6.8, runbook C.8 items | DEFERRED, owners recorded earlier, not waived |
+| F6 the app's dead "open on the web" host | **FIXED** in the tree (C6), verified on the phone |
 | R5.3 | **BLOCKED**. No Gate-Passed commit, no push, no production change. R5.6 not started |
 
 ## B9. Outstanding risks
@@ -295,6 +300,53 @@ Nothing was redefined. The failed measurements, the path evidence (`network/`), 
 4. Push cannot be proven until Firebase and a device build exist; messages without push are the fallback behaviour.
 5. Everything not run on a physical phone (C5.1, C4.7(c), C0.6, C6.7) is unproven on a phone.
 
-## Evidence added
+## Evidence added (Addendum B)
 
 `f5/` (reproduction diff, staging before and after, local after), `wal/` (rehearsal output, copy verification), harness: `f5-local.mjs`, `wal-rehearsal.sh`, `staging-push-egress.sh`.
+
+## C. Android phone results (staging only, 2026-12-17, UTC)
+
+Setup: Samsung SM-A065F, Android 16, Expo Go 58.0.7 against a local Metro with a git-ignored `.env.local` holding the three staging values; signed in as `r53-seeker2`. The second device was a real signed-in headless Chrome as `r53-lister2` (`harness/lister-watch.mjs`, `lister-photo.mjs`, `lister-send.mjs`; they read the password from a file outside Git). Every time below is read from the `messages` rows (`created_at`) or from a `uiautomator` UI-tree poll on the phone. Screenshots and the parity walk text are in `r5_3_rerun2/android/`.
+
+### C1. What I did on the phone and what I asked first
+- You connected and authorised the phone. For **photos** I did **not** ask a separate question: I had said I would ask before accepting any Android permission dialog, but none appeared (the system Photo Picker opened without one), and I treated the photo send as covered by your approval of two-device messaging on staging. I tapped only my own test image (a generated gradient PNG pushed to `/sdcard/Pictures/`). The picker shows the owner's gallery thumbnails; I took one screenshot of it, did not keep it, and deleted it. The test image was removed from the phone afterwards.
+- For the **offline queue** you approved toggling Wi-Fi (`svc wifi disable` / `enable`). Wi-Fi is on again. Mobile data was not touched. The phone really was offline each time (the phone's own `ping` could not resolve the API host).
+
+### C2. C5.1 text and photos: PASSED (delivery, order, once only)
+| Direction | Result |
+|---|---|
+| Phone sends text | one `messages` row with a `client_id`, committed about 1 s after the tap |
+| Phone to lister browser | 4 sends, commit to display 1.97, 2.6, 1.9, 1.4 s; each stored once, in order |
+| Lister to phone | 5 sends; see C3 for the times |
+| Phone sends a photo | row `kind = image`, 1 attachment key under `messages/<conversation>/`, committed 15:06:59.805; shown as "Sent" on the phone; the lister's browser showed the image |
+| Lister sends a photo | row `kind = image`, committed 15:08:22.386 (browser click 15:08:20.0); shown on the phone in the thread (`android/photo-received.png`) |
+
+### C3. Finding M1: a message reaches the phone in 4 to 12 s, because the app polls
+The app has no realtime socket; the open thread polls (the design says every 5 s). Five timed lister-to-phone sends were visible on the phone **3.8, 8.6, 11.9, 5.7 and 6.3 s** after the send (each includes about 1 s of `uiautomator` overhead). The web F3 criterion (median <= 2 s, none over 5 s) was written for the web and is **not applied here**: whether the phone needs the same limit, or a socket, is your decision. I have not changed the app for it. The phone's own sent message appeared on the phone after more than 5 s once; I did not time that case properly.
+
+### C4. Finding F7 (new): the offline queue did not send after Wi-Fi came back. Fixed.
+- **Test:** Wi-Fi off, send messages from the app, Wi-Fi on. While offline the app showed "You're offline" and each message "Waiting to send", and the server held 0 rows (correct).
+- **Result on the shipped code, twice:** with Wi-Fi back, the messages stayed "Waiting to send" for more than 3 minutes. Foregrounding the app did not send them (60 s polled). They were sent only when the app was reloaded, once each, in order (rows 290 and 291 at 15:16:04.508 and 15:16:05.975).
+- **Cause (partly established):** a temporary debug log showed that the flush made by the render that knows the connection is back found the `flushing` lock already set (`flushing: true, isOnline: true, q: [queued]`) and returned at once, so nothing ever sent them. The reconnect callback runs its flush before React re-renders, with `isOnline` still false. What I did **not** establish is the exact path that left the lock set. The fix does not depend on it.
+- **Fix** (`marketplace-app/src/providers/inbox-provider.tsx`): `flush` returns before taking the lock when offline (the reconnect effect sends the queue), a call that arrives while one runs asks for one more pass, and an effect on `isOnline` flushes once the render that knows the connection is back. The debug logging is not in the commit.
+- **Result after the fix, on a fresh Metro:** 3 messages over 2 runs, each stored once, in order: `C51-FIX3` committed 5.4 s after Wi-Fi on; `C51-FINAL-1` and `C51-FINAL-2` 4.4 s and 5.3 s after (rows 298 and 299; `android/offline-final-*.png`).
+- **A caution about my own evidence:** two intermediate runs "after the fix" still failed. Metro's file watcher had stopped picking up edits (its log feed also stopped, and the `adb reverse` list was empty), so those runs executed old code. I restarted Metro (my process) and only the runs above count. There is **no automated test** for this provider (the repo has no React harness for the app's providers); the evidence is the phone run, which should be repeated on a development build before release.
+
+### C5. C4.7(c) Premium and Featured: PASSED
+I applied the boosts through the real SQL door `_apply_boost` as the owner "Staging Lister" on staging, which is a **recorded staging change**: Premium on "Gate test C receipt rejection" (`0da76ef5...`, boost `bd84e53f...`) and Featured on "Gate test E double confirm" (`2897acdf...`, boost `442d53eb...`), active 12-17 14:50 to 12-23 from a credit entitlement (both entitlements are now used). On the phone the search page shows the labelled strip "Premium listings: Promoted placement. These match your search." with the Premium listing first, a "Premium" badge, and a "Featured" badge on E. The web matches: `/en/listings` shows the same strip and order, `/en` "Featured homes" has E, `/en/addis-ababa/apartments-for-rent` shows "Featured in Addis Ababa". No boost label says "verified" ("Verified Owner" is the separate trust badge). **Difference:** the phone's Home is a plain ranked feed with no "Featured homes" section, while the parity row says "Featured first on the home feed".
+
+### C6. C6.7 parity walk, and finding F6 (fixed)
+Every screen below opened with real content and no error: My listings, Verification, My offers, My viewings, Agency page, Plan and billing, Invoices, Saved searches, Notifications, Notification settings, Contact preferences, Profile; the listing detail (facts, amenities, approximate map, lister card, "Report this listing", Make an offer / Message / Request a viewing / Show phone); Favorites (a heart showed in Saved, then I removed it again). **Not tested:** payments and uploads (rows 19, 20, 25), deep links (row 14; needs a development build, not Expo Go), the three rows marked as gaps (3 Recently reduced shelf, 18 bulk actions, 23 Billed to), and rows 26 and 27 (decisions are yours). The gallery image is blank because the staging CDN holds no media for the seed listings.
+- **F6:** `appConfig.supportWebsite` was hard-coded to `https://gezalink.com`, a host that does not serve the portal, so Help centre, Terms, Privacy, About, agency and pricing links in the app were dead. It now reads `EXPO_PUBLIC_WEB_BASE_URL`, default `https://gezalink.et` (which serves `/en/help` with 200). Verified on the phone: Help centre opens `staging.gezalink.et/en/help` (`android/help-after-fix.png`). Test: `src/config/app-config.test.ts`.
+- **Correction to A-section scope notes:** `/en/search` is a **404 on the web** (the page is `/en/listings`). My F5 scope list counted it as a clean page; that measurement was of a 404. The F5 conclusion stands (the 18 staging loads after the fix were on the three listing pages).
+
+### C7. App gates after both fixes
+`npx tsc --noEmit` clean; `npx eslint .` 0 errors (1 warning, in a generated `.expo` file); `npx jest` **39 suites, 522 tests passed**.
+
+### C8. Not done, and what is left for you
+Push on the device (C5.7), F3 from a reliable machine, native Amharic sign-off, the Upstash checks, the production `_cfg` ACL query, the production base backup (approval A), disk capacity, and the deferred items are all as in B8 and B9. Staging changes today beyond Addendum B: two boosts (above), one favorite added and removed, the test messages in conversation `0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b` (text, two photos, queue tests), and the staging portal rebuilt with the F5 fix.
+
+
+## Evidence added (Addendum C)
+
+`android/` (screenshots, `parity-walk-1.txt`, `parity-walk-2.txt`), harness: `lister-send.mjs`, `lister-watch.mjs`, `lister-photo.mjs`, `seen.sh`, `walk.sh` (they read credentials from files outside the repo).

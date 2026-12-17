@@ -127,7 +127,9 @@ It is applied and reverted by `docs/dec_13/r5_3_rerun2/harness/staging-push-egre
 
 ### 6. Resuming the phone checks (needs one action from you)
 
-**Blocker:** `adb devices` shows `R8YX81NWVTE unauthorized`. Unlock the phone and accept **"Allow USB debugging?"** (tick "Always allow from this computer"); if no prompt appears, unplug and replug the cable, or Settings → Developer options → Revoke USB debugging authorizations, then replug. I cannot accept it for you.
+**Update 2026-12-17: the phone was authorised and the checks ran; results are in `r5_3_rerun2.md` Addendum C (C5.1 passed with a polling-latency finding, the offline queue failed and was fixed, C4.7(c) passed, C6.7 walked). Push (C5.7) is still not run.** The text below is the original plan.
+
+**Original blocker:** `adb devices` showed `R8YX81NWVTE unauthorized`. Unlock the phone and accept **"Allow USB debugging?"** (tick "Always allow from this computer"); if no prompt appears, unplug and replug the cable, or Settings → Developer options → Revoke USB debugging authorizations, then replug. I cannot accept it for you.
 
 **Then (staging only, same setup as before):** `cd marketplace-app`, a git-ignored `.env.local` with the three staging `EXPO_PUBLIC_*` values, `EXPO_OFFLINE=1 npx expo start --localhost --clear`, `adb reverse tcp:8081 tcp:8081`, open the project in Expo Go. Sign-in as `r53-seeker2` works (its phone number is set on staging). The second device is the desktop browser as `r53-lister2`.
 
