@@ -667,7 +667,7 @@ d('report and the moderator\'s window', () => {
 
       await w.asService();
       const audit = await w.rows<{ action: string; actor_id: string }>(
-        `SELECT action, actor_id FROM audit_logs WHERE entity_type = 'conversation' AND entity_id = $1::uuid ORDER BY created_at`, conversation_id);
+        `SELECT action, actor_id FROM audit_logs WHERE entity_type = 'conversation' AND entity_id = $1::uuid ORDER BY created_at, action DESC`, conversation_id); // same transaction, so the same created_at: the tiebreaker keeps it deterministic (it failed intermittently in the R5.3 re-run)
       expect(audit.map((a) => a.action)).toEqual(['message_reported', 'conversation_read_by_staff']);
       expect(audit[1]!.actor_id).toBe(mod);
       const none = await w.rows(`SELECT 1 FROM audit_logs WHERE entity_id = $1::uuid`, calm.conversation_id);
