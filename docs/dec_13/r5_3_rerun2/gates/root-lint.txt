@@ -1,0 +1,386 @@
+• turbo 2.9.16
+
+   • Packages in scope: @Gezalink/api, @Gezalink/api-client, @Gezalink/api-server, @Gezalink/auth, @Gezalink/core-sdk, @Gezalink/database, @Gezalink/portal, @Gezalink/scheduler, @Gezalink/ui-web
+   • Running lint in 9 packages
+   • Remote caching disabled
+
+@Gezalink/database:build: cache bypass, force executing be764df0bc8cfb34
+@Gezalink/database:build: 
+@Gezalink/database:build: > @Gezalink/database@1.0.0 build /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+@Gezalink/database:build: > pnpm db:generate
+@Gezalink/database:build: 
+@Gezalink/database:build: 
+@Gezalink/database:build: > @Gezalink/database@1.0.0 db:generate /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+@Gezalink/database:build: > prisma generate
+@Gezalink/database:build: 
+@Gezalink/database:build: Loaded Prisma config from prisma.config.ts.
+@Gezalink/database:build: 
+@Gezalink/database:build: Prisma schema loaded from prisma/schema.prisma.
+@Gezalink/database:build: 
+@Gezalink/database:build: ✔ Generated Prisma Client (v7.8.0) to ./../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react@19.0.14_react-dom@19.2.4_react@19.2.4__react@1_44fe7ue5c5diiljnxv3wbj37qy/node_modules/@prisma/client in 543ms
+@Gezalink/database:build: 
+@Gezalink/database:build: Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+@Gezalink/database:build: 
+@Gezalink/database:build: 
+@Gezalink/core-sdk:lint: cache bypass, force executing fbb879f858ffbf5a
+@Gezalink/core-sdk:build: cache bypass, force executing 24429dd80dc037b3
+@Gezalink/core-sdk:build: 
+@Gezalink/core-sdk:build: > @Gezalink/core-sdk@1.0.0 build /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk
+@Gezalink/core-sdk:build: > tsc --noEmit
+@Gezalink/core-sdk:build: 
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: > @Gezalink/core-sdk@1.0.0 lint /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk
+@Gezalink/core-sdk:lint: > eslint src/
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk/src/network/client.ts
+@Gezalink/core-sdk:lint:   37:20  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:   76:40  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:   83:39  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk/src/network/errors.ts
+@Gezalink/core-sdk:lint:   5:20   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:   7:100  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk/src/sanitizers/listings.ts
+@Gezalink/core-sdk:lint:    8:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:    8:77  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:   37:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:   37:79  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk/src/telemetry/logger.ts
+@Gezalink/core-sdk:lint:   76:86  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint:   87:35  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk/src/telemetry/types.ts
+@Gezalink/core-sdk:lint:   28:27  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/core-sdk:lint: 
+@Gezalink/core-sdk:lint: ✖ 12 problems (0 errors, 12 warnings)
+@Gezalink/core-sdk:lint: 
+@Gezalink/auth:lint: cache bypass, force executing 77b2e25dd231ecfc
+@Gezalink/api:lint: cache bypass, force executing afb90d366722c749
+@Gezalink/portal:lint: cache bypass, force executing 8cdea7d4d4437b56
+@Gezalink/auth:lint: 
+@Gezalink/auth:lint: > @Gezalink/auth@1.0.0 lint /home/omar/Desktop/Project/GezaLink/propertylink/packages/auth
+@Gezalink/auth:lint: > eslint src/
+@Gezalink/auth:lint: 
+@Gezalink/api:lint: 
+@Gezalink/api:lint: > @Gezalink/api@1.0.0 lint /home/omar/Desktop/Project/GezaLink/propertylink/packages/api
+@Gezalink/api:lint: > eslint src/
+@Gezalink/api:lint: 
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: > @Gezalink/portal@1.0.0 lint /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal
+@Gezalink/portal:lint: > eslint
+@Gezalink/portal:lint: 
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/email/transports.ts
+@Gezalink/api:lint:   24:79   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   24:102  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/geography.ts
+@Gezalink/api:lint:    27:29   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:    27:97   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:    27:110  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   281:68   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   326:73   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/modules/billing/__tests__/double-confirm.db.test.ts
+@Gezalink/api:lint:   48:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/modules/billing/__tests__/invoices-concurrency.db.test.ts
+@Gezalink/api:lint:   49:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/modules/billing/__tests__/invoices.db.test.ts
+@Gezalink/api:lint:   105:71  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   211:32  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   282:81  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/modules/identity/__tests__/account-deletion.db.test.ts
+@Gezalink/api:lint:   103:36  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   201:61  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   222:44  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   225:49  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   232:44  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   255:48  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/notifications.ts
+@Gezalink/api:lint:    29:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:    70:36  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:    95:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   156:18  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   161:55  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   179:55  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/public/auth.ts
+@Gezalink/api:lint:   102:96  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   136:30  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   216:30  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint:   377:30  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/public/member-account.ts
+@Gezalink/api:lint:   22:58  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: /home/omar/Desktop/Project/GezaLink/propertylink/packages/api/src/public/notifications.ts
+@Gezalink/api:lint:   8:33  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/api:lint: 
+@Gezalink/api:lint: ✖ 30 problems (0 errors, 30 warnings)
+@Gezalink/api:lint: 
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/agency/agency-form.tsx
+@Gezalink/portal:lint:   91:43  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/agency/agency-form.tsx:91:43
+@Gezalink/portal:lint:   89 |   // The address follows the business name until the person types their own.
+@Gezalink/portal:lint:   90 |   useEffect(() => {
+@Gezalink/portal:lint: > 91 |     if (mode === 'create' && !slugEdited) setV((s) => ({ ...s, slug: slugify(s.business_name) }));
+@Gezalink/portal:lint:      |                                           ^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   92 |   }, [mode, slugEdited, v.business_name]);
+@Gezalink/portal:lint:   93 |
+@Gezalink/portal:lint:   94 |   useEffect(() => {  react-hooks/set-state-in-effect
+@Gezalink/portal:lint:   96:26  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/agency/agency-form.tsx:96:26
+@Gezalink/portal:lint:   94 |   useEffect(() => {
+@Gezalink/portal:lint:   95 |     if (mode !== 'create') return;
+@Gezalink/portal:lint: > 96 |     if (v.slug === '') { setSlug('idle'); return; }
+@Gezalink/portal:lint:      |                          ^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   97 |     if (!isValidSlug(v.slug)) { setSlug('invalid'); return; }
+@Gezalink/portal:lint:   98 |     setSlug('checking');
+@Gezalink/portal:lint:   99 |     let live = true;                                                            react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/geography/CityManager.tsx
+@Gezalink/portal:lint:   6:10  warning  'formatETB' is defined but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/layout/TopBar.tsx
+@Gezalink/portal:lint:   6:10  warning  'Button' is defined but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/listing-wizard/posting-fee.tsx
+@Gezalink/portal:lint:   52:26  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/listing-wizard/posting-fee.tsx:52:26
+@Gezalink/portal:lint:   50 |   }, [listingId, onChange]);
+@Gezalink/portal:lint:   51 |
+@Gezalink/portal:lint: > 52 |   useEffect(() => { void load(); }, [load, refreshKey]);
+@Gezalink/portal:lint:      |                          ^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   53 |
+@Gezalink/portal:lint:   54 |   const choose = (days: number) => {
+@Gezalink/portal:lint:   55 |     setDuration(days);  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/listing-wizard/review-step.tsx
+@Gezalink/portal:lint:   46:26  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/listing-wizard/review-step.tsx:46:26
+@Gezalink/portal:lint:   44 |   }, [listingId, onResult]);
+@Gezalink/portal:lint:   45 |
+@Gezalink/portal:lint: > 46 |   useEffect(() => { void run(); }, [run, refreshKey]);
+@Gezalink/portal:lint:      |                          ^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   47 |
+@Gezalink/portal:lint:   48 |   const message = (r: CheckRow): string => {
+@Gezalink/portal:lint:   49 |     const key = `${r.check}.${r.status}`;  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/listings/ListingsTable.tsx
+@Gezalink/portal:lint:    44:19  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/listings/ListingsTable.tsx:44:19
+@Gezalink/portal:lint:   42 |
+@Gezalink/portal:lint:   43 |   const [searchInput, setSearchInput] = useState(searchQuery);
+@Gezalink/portal:lint: > 44 |   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
+@Gezalink/portal:lint:      |                   ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   45 |
+@Gezalink/portal:lint:   46 |   const updateParams = (patch: Record<string, string | null>, opts?: { resetPage?: boolean }) => {
+@Gezalink/portal:lint:   47 |     const params = new URLSearchParams(searchParams.toString());  react-hooks/set-state-in-effect
+@Gezalink/portal:lint:   176:5   warning  Unused eslint-disable directive (no problems were reported from 'react-hooks/exhaustive-deps')
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/marketplace/auth-modal-host.tsx
+@Gezalink/portal:lint:   116:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/marketplace/auth-modal-host.tsx:116:5
+@Gezalink/portal:lint:   114 |   useEffect(() => {
+@Gezalink/portal:lint:   115 |     if (!open) return;
+@Gezalink/portal:lint: > 116 |     setStep(START_STEP[storeMode]);
+@Gezalink/portal:lint:       |     ^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   117 |     setLoading(false);
+@Gezalink/portal:lint:   118 |     setError(null);
+@Gezalink/portal:lint:   119 |     setIdentifier('');  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/marketplace/notifications-bell.tsx
+@Gezalink/portal:lint:   28:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/marketplace/notifications-bell.tsx:28:7
+@Gezalink/portal:lint:   26 |   useEffect(() => {
+@Gezalink/portal:lint:   27 |     if (!ready || !userId) {
+@Gezalink/portal:lint: > 28 |       setCount(0);
+@Gezalink/portal:lint:      |       ^^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   29 |       return;
+@Gezalink/portal:lint:   30 |     }
+@Gezalink/portal:lint:   31 |     let cancelled = false;  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/marketplace/property-card.tsx
+@Gezalink/portal:lint:   7:3  warning  'Percent' is defined but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/moderation/moderation-bits.tsx
+@Gezalink/portal:lint:   4:10  warning  'Badge' is defined but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/notifications/NotificationBell.tsx
+@Gezalink/portal:lint:   5:16  warning  'Check' is defined but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/plan/plan-view.tsx
+@Gezalink/portal:lint:   45:9  warning  'live' is assigned a value but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/ui/carousel.tsx
+@Gezalink/portal:lint:   98:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/ui/carousel.tsx:98:5
+@Gezalink/portal:lint:    96 |   React.useEffect(() => {
+@Gezalink/portal:lint:    97 |     if (!api) return
+@Gezalink/portal:lint: >  98 |     onSelect(api)
+@Gezalink/portal:lint:       |     ^^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:    99 |     api.on("reInit", onSelect)
+@Gezalink/portal:lint:   100 |     api.on("select", onSelect)
+@Gezalink/portal:lint:   101 |  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/ui/data-table.tsx
+@Gezalink/portal:lint:   52:17  warning  Compilation Skipped: Use of incompatible library
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: This API returns functions which cannot be memoized without leading to stale UI. To prevent this, by default React Compiler will skip memoizing this component/hook. However, you may see issues if values from this API are passed to other components/hooks that are memoized.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/components/ui/data-table.tsx:52:17
+@Gezalink/portal:lint:   50 |   emptyState,
+@Gezalink/portal:lint:   51 | }: DataTableProps<TData, TValue>) {
+@Gezalink/portal:lint: > 52 |   const table = useReactTable({
+@Gezalink/portal:lint:      |                 ^^^^^^^^^^^^^ TanStack Table's `useReactTable()` API returns functions that cannot be memoized safely
+@Gezalink/portal:lint:   53 |     data,
+@Gezalink/portal:lint:   54 |     columns,
+@Gezalink/portal:lint:   55 |     getCoreRowModel: getCoreRowModel(),  react-hooks/incompatible-library
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/lib/invoices.test.ts
+@Gezalink/portal:lint:    9:159  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint:    9:204  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint:   49:20   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint:   49:28   warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/postcss.config.mjs
+@Gezalink/portal:lint:   1:1  warning  Assign object to a variable before exporting as module default  import/no-anonymous-default-export
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/admin/geography/[cityId]/page.tsx
+@Gezalink/portal:lint:   30:83  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint:   41:40  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/admin/geography/page.tsx
+@Gezalink/portal:lint:   14:79  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint:   20:34  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/admin/layout.tsx
+@Gezalink/portal:lint:   50:65  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/admin/notifications/page.tsx
+@Gezalink/portal:lint:   29:90  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint:   36:43  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/auth/login/page.tsx
+@Gezalink/portal:lint:   146:9  warning  Do not use `window.location.assign()` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/auth/mobile-callback/page.tsx
+@Gezalink/portal:lint:   23:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/auth/mobile-callback/page.tsx:23:7
+@Gezalink/portal:lint:   21 |     const to = new URLSearchParams(window.location.search).get('to');
+@Gezalink/portal:lint:   22 |     if (!to) {
+@Gezalink/portal:lint: > 23 |       setError('Missing return destination. Please retry sign-in from the app.');
+@Gezalink/portal:lint:      |       ^^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   24 |       return;
+@Gezalink/portal:lint:   25 |     }
+@Gezalink/portal:lint:   26 |  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/auth/reset-password/page.tsx
+@Gezalink/portal:lint:   167:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+@Gezalink/portal:lint: * Update external systems with the latest state from React.
+@Gezalink/portal:lint: * Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/auth/reset-password/page.tsx:167:5
+@Gezalink/portal:lint:   165 |    */
+@Gezalink/portal:lint:   166 |   useEffect(() => {
+@Gezalink/portal:lint: > 167 |     setPageState(token ? 'form' : 'no_session');
+@Gezalink/portal:lint:       |     ^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+@Gezalink/portal:lint:   168 |   }, [token]);
+@Gezalink/portal:lint:   169 |
+@Gezalink/portal:lint:   170 |   const handleBlur = useCallback(  react-hooks/set-state-in-effect
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/[locale]/auth/setup/page.tsx
+@Gezalink/portal:lint:   38:93  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/app/api/auth/[...all]/route.test.ts
+@Gezalink/portal:lint:   4:25  warning  '_req' is defined but never used   @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint:   5:26  warning  '_args' is defined but never used  @typescript-eslint/no-unused-vars
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal/src/lib/empty-module.ts
+@Gezalink/portal:lint:   9:1  warning  Assign object to a variable before exporting as module default  import/no-anonymous-default-export
+@Gezalink/portal:lint: 
+@Gezalink/portal:lint: ✖ 35 problems (0 errors, 35 warnings)
+@Gezalink/portal:lint:   0 errors and 1 warning potentially fixable with the `--fix` option.
+@Gezalink/portal:lint: 
+
+ Tasks:    6 successful, 6 total
+Cached:    0 cached, 6 total
+  Time:    20.064s 
+
+ WARNING  no output files found for task @Gezalink/core-sdk#build. Please check your `outputs` key in `turbo.json`
+ WARNING  no output files found for task @Gezalink/database#build. Please check your `outputs` key in `turbo.json`

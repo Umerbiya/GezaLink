@@ -1,0 +1,77 @@
+
+v2 stage 6 gate  (stage-6-admin-and-experience.md)
+
+A. Standard verification
+  PASS  pnpm type-check
+  PASS  pnpm lint
+  PASS  pnpm test
+  PASS  pnpm generate:api changes nothing
+  PASS  marketplace-app tsc
+  PASS  marketplace-app eslint
+  PASS  marketplace-app jest
+
+B. Database-backed suites
+        db: postgres://postgres:postgres@127.0.0.1:32776/gezalink_v2gate_387775 (scratch)
+  PASS  prisma migrate deploy on the scratch database (31 migrations found)
+  PASS  prisma migrate status is clean
+  PASS  @Gezalink/api-server suite
+  PASS  @Gezalink/api-server: no test skipped for want of a database
+  PASS  @Gezalink/api database suites
+  PASS  @Gezalink/api database suites: no test skipped for want of a database
+  PASS  @Gezalink/api database tests ran: 1167
+  PASS  apps/api boots and answers /health on :4398
+  PASS  GET /v1/config is 200
+  PASS  GET /v1/locations/cities is 200
+  PASS  POST /internal/cron/* without the secret is 401
+
+C. Stage 6 checks
+  PASS  migration *_v2_admin_console exists
+  PASS  migration *_v2_users_staff exists
+  PASS  migration *_v2_seo_closed_listings exists
+  PASS  SQL door _set_feature_flag is defined
+  PASS  SQL door _settings_save is defined
+  PASS  SQL door _set_profile_status is defined
+  PASS  SQL door _staff_assign is defined
+  PASS  SQL door _users_search is defined
+  PASS  SQL door _user_detail is defined
+  PASS  SQL door _dash_moderation is defined
+  PASS  SQL door _dash_payments is defined
+  PASS  admin/moderation/listings exists
+  PASS  admin/moderation/reports exists
+  PASS  admin/verifications exists
+  PASS  admin/users exists
+  PASS  admin/staff exists
+  PASS  admin/flags exists
+  PASS  admin/settings exists
+  PASS  admin/audit exists
+  PASS  admin/payments exists
+  PASS  admin/orders exists
+  PASS  admin/invoices exists
+  PASS  admin/revenue exists
+  PASS  admin/catalog exists
+  PASS  admin/plans exists
+  PASS  admin/bank-accounts exists
+  PASS  admin/system/jobs exists
+  PASS  runbook docs/ops/moderation.md exists
+  PASS  runbook docs/ops/payments.md exists
+  PASS  runbook docs/ops/admin-console.md exists
+  PASS  navigation is pinned role by role (sidebar-nav.test.ts)
+  PASS  console.db.test.ts (dashboard shaped by role)
+  PASS  box 2: portal en/am parity test (am-parity.test.ts)
+  PASS  box 2: the app's i18n test checks Amharic
+  PASS  the Amharic review sheet exists
+  WARN  box 2: the Amharic review sheet is not signed off (a native speaker has to; R6.5 owns it)
+  PASS  box 3: lighthouserc.cjs exists
+  PASS  box 3: Lighthouse asserts per page (assertMatrix)
+  PASS  box 4: stage_6_status.md carries the web <-> mobile parity checklist
+  PASS  docs/nov_30/stage_6_status.md exists
+        NOT checkable from this checkout (dec-13 release_runbook.md Part C):
+          - box 1: Admin, Moderator and Finance each doing their runbook tasks in a browser on staging, with no psql
+          - box 2: a native Amharic speaker's sign-off
+          - box 3: a measured Lighthouse run against staging and an accessibility pass on the main flows
+          - box 4: the open rows of the parity checklist, looked at on a device
+
+39 passed, 1 warning(s), 0 skipped, 0 failed
+  PASS  stage-6.sh exited 0
+
+19 passed, 0 warning(s), 0 skipped, 0 failed

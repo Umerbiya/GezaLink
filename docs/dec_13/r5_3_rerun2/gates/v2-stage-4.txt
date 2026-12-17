@@ -1,0 +1,89 @@
+
+v2 stage 4 gate  (stage-4-monetization.md)
+
+A. Standard verification
+  PASS  pnpm type-check
+  PASS  pnpm lint
+  PASS  pnpm test
+  PASS  pnpm generate:api changes nothing
+  PASS  marketplace-app tsc
+  PASS  marketplace-app eslint
+  PASS  marketplace-app jest
+
+B. Database-backed suites
+        db: postgres://postgres:postgres@127.0.0.1:32774/gezalink_v2gate_357259 (scratch)
+  PASS  prisma migrate deploy on the scratch database (31 migrations found)
+  PASS  prisma migrate status is clean
+  PASS  @Gezalink/api-server suite
+  PASS  @Gezalink/api-server: no test skipped for want of a database
+  PASS  @Gezalink/api database suites
+  PASS  @Gezalink/api database suites: no test skipped for want of a database
+  PASS  @Gezalink/api database tests ran: 1167
+  PASS  apps/api boots and answers /health on :4398
+  PASS  GET /v1/config is 200
+  PASS  GET /v1/locations/cities is 200
+  PASS  POST /internal/cron/* without the secret is 401
+
+C. Stage 4 checks
+  PASS  migration *_v2_catalog_plans exists
+  PASS  migration *_v2_orders_payments exists
+  PASS  migration *_v2_entitlements exists
+  PASS  migration *_v2_posting_fee_flow exists
+  PASS  migration *_v2_listing_boosts exists
+  PASS  migration *_v2_subscriptions exists
+  PASS  migration *_v2_invoices exists
+  PASS  SQL door _move_order is defined
+  PASS  SQL door _attach_order_listings is defined
+  PASS  SQL door _mint_order_entitlements is defined
+  PASS  SQL door _consume_listing_slot is defined
+  PASS  SQL door _consume_boost is defined
+  PASS  SQL door _apply_boost is defined
+  PASS  SQL door _cancel_my_boost is defined
+  PASS  SQL door _boost_tick is defined
+  PASS  SQL door _subscription_tick is defined
+  PASS  SQL door _apply_order_subscriptions is defined
+  PASS  SQL door _issue_invoice is defined
+  PASS  SQL door _expire_orders is defined
+  PASS  guard entity 'order' is seeded 'enforce'
+  PASS  guard entity 'entitlement' is seeded 'enforce'
+  PASS  guard entity 'boost' is seeded 'enforce'
+  PASS  guard entity 'subscription' is seeded 'enforce'
+  PASS  box 1: posting-fee-flow.db.test.ts (fee, reject, resubmit, expiry, renewal)
+  PASS  box 2: boosts.db.test.ts (apply, cancel, queue, expire, buy)
+  PASS  box 2: search-ranking.db.test.ts (Premium strip, Featured shelf, sorts)
+  PASS  box 3: subscriptions.db.test.ts (clock-shifted lifecycle)
+  PASS  box 4: double-confirm.db.test.ts (two real connections, one set of entitlements)
+  PASS  box 5: invoices-concurrency.db.test.ts (gapless under a race and a rollback)
+  PASS  box 5: invoice-pdf.test.ts (en and am)
+  PASS  evidence docs/nov_30/stage_4_gate/invoice-en.pdf is a PDF
+  PASS  evidence docs/nov_30/stage_4_gate/invoice-am.pdf is a PDF
+  PASS  scheduler runs order-expiry
+  PASS  scheduler runs boost-expiry
+  PASS  scheduler runs subscription-cycle
+  PASS  admin/payments exists
+  PASS  admin/orders exists
+  PASS  admin/invoices exists
+  PASS  admin/revenue exists
+  PASS  admin/catalog exists
+  PASS  admin/plans exists
+  PASS  admin/bank-accounts exists
+  PASS  invoice.render job exists
+  PASS  listing.review job exists
+  PASS  billing_enforce defaults to false in the schema
+  PASS  no migration sets billing_enforce to true
+  PASS  no migration seeds a feature flag as enabled
+  PASS  flag v2_billing is declared
+  PASS  flag v2_boosts is declared
+  PASS  flag v2_subscriptions is declared
+  PASS  docs/nov_30/stage_4_status.md exists
+  PASS  docs/ops/payments.md (Finance runbook) exists
+        NOT checkable from this checkout (a deployed environment):
+          - the same flows on a hosted staging stack: no staging exists (S0.5 documented it, never provisioned it)
+          - receipt upload and the invoice PDF through a real R2 bucket and a presigned URL
+          - the Finance console and the Boost dialog clicked in a browser; the mobile screens on a device
+          - production: v2_billing / v2_boosts / v2_subscriptions off and billing_enforce false on the deployed config
+
+52 passed, 0 warning(s), 0 skipped, 0 failed
+  PASS  stage-4.sh exited 0
+
+19 passed, 0 warning(s), 0 skipped, 0 failed

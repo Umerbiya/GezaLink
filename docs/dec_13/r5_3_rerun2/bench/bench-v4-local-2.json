@@ -1,0 +1,192 @@
+{
+ "at": "2026-12-17T08:54:55.775Z",
+ "n": 10,
+ "runs": [
+  {
+   "k": 1,
+   "status": 200,
+   "sendMs": 1082,
+   "sseAtMs": null,
+   "shownMs": null,
+   "afterCommitMs": null,
+   "afterSseMs": null,
+   "refetch": []
+  },
+  {
+   "k": 2,
+   "error": "UND_ERR_CONNECT_TIMEOUT"
+  },
+  {
+   "k": 3,
+   "error": "UND_ERR_CONNECT_TIMEOUT"
+  },
+  {
+   "k": 4,
+   "status": 200,
+   "sendMs": 951,
+   "sseAtMs": null,
+   "shownMs": null,
+   "afterCommitMs": null,
+   "afterSseMs": null,
+   "refetch": [
+    "GET /_next/static/chunks/031zzhvt_2p3j.css +989 took 1",
+    "GET /_next/static/chunks/1g0-_c3b131nx.css +990 took 1",
+    "GET /_next/static/chunks/1qyyrbd6u4bvg.js +991 took 18",
+    "GET /_next/static/chunks/0ro-9pt8monlx.js +992 took 1",
+    "GET /_next/static/chunks/3ozydsbe4r4z8.js +993 took 1",
+    "GET /_next/static/chunks/2fbwqro_s728u.js +994 took 1",
+    "GET /_next/static/chunks/2ddmkvk5ej3ie.js +995 took 0",
+    "GET /_next/static/chunks/turbopack-077hmtqrhcoji.js +995 took 1",
+    "GET /_next/static/chunks/0yjvepooh6f7l.js +996 took 0",
+    "GET /_next/static/chunks/0tggy7efdw0lc.js +996 took 1",
+    "GET /_next/static/chunks/3xia9tklzapkv.js +997 took 1",
+    "GET /_next/static/chunks/2jtsvk9iq92is.js +998 took 0",
+    "GET /_next/static/chunks/27ce5pcd99ah4.js +998 took 1",
+    "GET /_next/static/chunks/02wsraun_xzxx.js +999 took 1",
+    "GET /_next/static/chunks/22m_3g942bm8i.js +1000 took 0",
+    "GET /_next/static/chunks/2kmyp2u0g9_lt.js +1001 took 0",
+    "GET /_next/static/chunks/3w8f3ule6gvjm.js +1001 took 0",
+    "GET /_next/static/chunks/314oham25s4g9.js +1001 took 1",
+    "GET /_next/static/chunks/3xz5m1ompbtkk.js +1002 took 2",
+    "GET /_next/static/chunks/0q0yb2aka0idi.js +1004 took 0",
+    "GET /_next/static/chunks/0ljd_0y7k6o8d.js +1004 took 1",
+    "GET /_next/static/chunks/3e96_-jn58-5u.js +1005 took 1",
+    "GET /_next/static/chunks/196tgedaagu9c.js +1006 took 1",
+    "GET /_next/static/chunks/3zq2f596r2iyt.js +1007 took 6781",
+    "GET /_next/static/chunks/2tr_9af9q5jn0.js +1007 took 0",
+    "GET /_next/static/chunks/1p4epi0-2lfey.js +1008 took 1579",
+    "GET /_next/static/chunks/34f0atszulfkx.js +1008 took 353",
+    "GET /_next/static/chunks/3g4bbl2ujhr1y.js +1008 took 1580",
+    "GET /_next/static/chunks/2fo76ypy_m2zf.js +1008 took 0",
+    "GET /_next/static/chunks/23cb7j_m3hj93.js +1009 took 0"
+   ]
+  },
+  {
+   "k": 5,
+   "status": 200,
+   "sendMs": 447,
+   "sseAtMs": null,
+   "shownMs": 2296,
+   "afterCommitMs": 1849,
+   "afterSseMs": null,
+   "refetch": [
+    "POST /en/inbox/:id +168 took 303",
+    "POST /en/inbox/:id +467 took 206",
+    "POST /en/inbox/:id +672 took 153",
+    "POST /en/inbox/:id +825 took 165",
+    "POST /en/inbox/:id +990 took 163",
+    "GET /en/listings?purpose=sale&_rsc=XwTL42TSyr4M3G7V +1173 took 267",
+    "GET /en/listings?purpose=rent&_rsc=XwTL42TSyr4M3G7V +1173 took 378",
+    "GET /en/map?_rsc=XwTL42TSyr4M3G7V +1174 took 378",
+    "GET /en/dashboard/analytics?_rsc=XwTL42TSyr4M3G7V +1174 took 268",
+    "POST /en/inbox/:id +1176 took 378",
+    "GET /en/dashboard/plan?_rsc=XwTL42TSyr4M3G7V +1440 took 197",
+    "GET /en/dashboard/invoices?_rsc=XwTL42TSyr4M3G7V +1441 took 198",
+    "GET /en/offers?_rsc=XwTL42TSyr4M3G7V +1551 took 199",
+    "GET /en/offers/received?_rsc=XwTL42TSyr4M3G7V +1553 took 198",
+    "POST /en/inbox/:id +1554 took 396",
+    "GET /en/listings?purpose=sale&_rsc=Na-G-LUmHchJRslr +1638 took 215",
+    "GET /en/listings?purpose=rent&_rsc=k7_qUWna4wS3cYRS +1639 took 211",
+    "GET /en/map?_rsc=k7_qUWna4wS3cYRS +1750 took 201",
+    "GET /en/dashboard/analytics?_rsc=k7_qUWna4wS3cYRS +1751 took 201",
+    "GET /en/dashboard/plan?_rsc=k7_qUWna4wS3cYRS +1850 took 177",
+    "GET /_next/static/chunks/3-65ybskyr7r8.js +1853 took 175",
+    "GET /en/dashboard/invoices?_rsc=k7_qUWna4wS3cYRS +1853 took 174",
+    "POST /en/inbox/:id +1928 took 281",
+    "GET /en/offers?_rsc=k7_qUWna4wS3cYRS +1951 took 165",
+    "GET /en/offers/received?_rsc=k7_qUWna4wS3cYRS +1952 took 171",
+    "GET /en/listings?_rsc=XwTL42TSyr4M3G7V +2027 took 135"
+   ]
+  },
+  {
+   "k": 6,
+   "status": 200,
+   "sendMs": 4232,
+   "sseAtMs": null,
+   "shownMs": 19301,
+   "afterCommitMs": 15069,
+   "afterSseMs": null,
+   "refetch": [
+    "POST /en/inbox/:id +4261 took 4410",
+    "POST /en/inbox/:id +8671 took 1026",
+    "POST /en/inbox/:id +9695 took 6253",
+    "POST /en/inbox/:id +15912 took 3337"
+   ]
+  },
+  {
+   "k": 7,
+   "status": 200,
+   "sendMs": 410,
+   "sseAtMs": 1244,
+   "shownMs": 7703,
+   "afterCommitMs": 7293,
+   "afterSseMs": 6459,
+   "refetch": [
+    "POST /en/inbox/:id +2131 took 3458",
+    "POST /en/inbox/:id +5589 took 2071"
+   ]
+  },
+  {
+   "k": 8,
+   "error": "UND_ERR_CONNECT_TIMEOUT"
+  },
+  {
+   "k": 9,
+   "status": 200,
+   "sendMs": 590,
+   "sseAtMs": 1462,
+   "shownMs": null,
+   "afterCommitMs": null,
+   "afterSseMs": null,
+   "refetch": [
+    "POST /en/inbox/:id +2751 took 2196",
+    "POST /en/inbox/:id +4947 took 4044",
+    "POST /en/inbox/:id +8991 took 6939"
+   ]
+  },
+  {
+   "k": 10,
+   "status": 200,
+   "sendMs": 12563,
+   "sseAtMs": 9709,
+   "shownMs": null,
+   "afterCommitMs": null,
+   "afterSseMs": null,
+   "refetch": []
+  }
+ ],
+ "signIn": "HTTP 200",
+ "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+ "eventSourceRequests": 0,
+ "summary": {
+  "mode": "local",
+  "runs": 10,
+  "failedSends": 3,
+  "sendToDisplay": {
+   "n": 3,
+   "p50": 7703,
+   "p95": 19301,
+   "max": 19301
+  },
+  "commitToDisplay": {
+   "n": 3,
+   "p50": 7293,
+   "p95": 15069,
+   "max": 15069
+  },
+  "sseToDisplay": {
+   "n": 1,
+   "p50": 6459,
+   "p95": 6459,
+   "max": 6459
+  },
+  "sendRequest": {
+   "n": 7,
+   "p50": 951,
+   "p95": 12563,
+   "max": 12563
+  }
+ },
+ "cspErrors": [],
+ "eventSourceUrls": 1
+}

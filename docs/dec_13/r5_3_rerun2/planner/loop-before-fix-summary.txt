@@ -1,0 +1,6 @@
+run 1 start 08:10:46
+run 1 exit 0       Tests  1167 passed (1167)
+run 2 start 08:11:56
+run 2 exit 1       Tests  1 failed | 1166 passed (1167)
+PLAN FAILURE in run 2
+done

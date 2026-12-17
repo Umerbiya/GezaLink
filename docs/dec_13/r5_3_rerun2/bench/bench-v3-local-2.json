@@ -1,0 +1,179 @@
+{
+ "at": "2026-12-17T08:42:54.740Z",
+ "n": 10,
+ "runs": [
+  {
+   "k": 1,
+   "status": 200,
+   "sendMs": 903,
+   "sseAtMs": 905,
+   "shownMs": 2120,
+   "afterCommitMs": 1217,
+   "afterSseMs": 1215,
+   "refetch": [
+    "POST /en/inbox/:id +905 took 1189"
+   ]
+  },
+  {
+   "k": 2,
+   "status": 200,
+   "sendMs": 2317,
+   "sseAtMs": 2287,
+   "shownMs": 2680,
+   "afterCommitMs": 363,
+   "afterSseMs": 393,
+   "refetch": [
+    "POST /en/inbox/:id +43 took 240",
+    "POST /en/inbox/:id +209 took 229",
+    "POST /en/inbox/:id +2287 took 357"
+   ]
+  },
+  {
+   "k": 3,
+   "status": 200,
+   "sendMs": 1387,
+   "sseAtMs": 488,
+   "shownMs": 1389,
+   "afterCommitMs": 2,
+   "afterSseMs": 901,
+   "refetch": [
+    "POST /en/inbox/:id +6 took 333",
+    "POST /en/inbox/:id +488 took 364",
+    "POST /en/inbox/:id +869 took 341"
+   ]
+  },
+  {
+   "k": 4,
+   "status": 200,
+   "sendMs": 1195,
+   "sseAtMs": 1175,
+   "shownMs": 1776,
+   "afterCommitMs": 581,
+   "afterSseMs": 601,
+   "refetch": [
+    "POST /en/inbox/:id +136 took 270",
+    "POST /en/inbox/:id +406 took 415",
+    "POST /en/inbox/:id +821 took 274",
+    "POST /en/inbox/:id +1175 took 566"
+   ]
+  },
+  {
+   "k": 5,
+   "status": 200,
+   "sendMs": 1931,
+   "sseAtMs": 1914,
+   "shownMs": 2359,
+   "afterCommitMs": 428,
+   "afterSseMs": 445,
+   "refetch": [
+    "POST /en/inbox/:id +218 took 390",
+    "POST /en/inbox/:id +501 took 626",
+    "POST /en/inbox/:id +1127 took 806",
+    "POST /en/inbox/:id +1933 took 390"
+   ]
+  },
+  {
+   "k": 6,
+   "status": 200,
+   "sendMs": 2168,
+   "sseAtMs": 2171,
+   "shownMs": 2607,
+   "afterCommitMs": 439,
+   "afterSseMs": 436,
+   "refetch": [
+    "POST /en/inbox/:id +214 took 330",
+    "POST /en/inbox/:id +544 took 335",
+    "POST /en/inbox/:id +879 took 797",
+    "POST /en/inbox/:id +2171 took 404"
+   ]
+  },
+  {
+   "k": 7,
+   "status": 200,
+   "sendMs": 218,
+   "sseAtMs": 220,
+   "shownMs": 1341,
+   "afterCommitMs": 1123,
+   "afterSseMs": 1121,
+   "refetch": [
+    "POST /en/inbox/:id +99 took 485",
+    "POST /en/inbox/:id +583 took 725"
+   ]
+  },
+  {
+   "k": 8,
+   "status": 200,
+   "sendMs": 1789,
+   "sseAtMs": 1791,
+   "shownMs": 2419,
+   "afterCommitMs": 630,
+   "afterSseMs": 628,
+   "refetch": [
+    "POST /en/inbox/:id +1791 took 576"
+   ]
+  },
+  {
+   "k": 9,
+   "status": 200,
+   "sendMs": 2501,
+   "sseAtMs": 2502,
+   "shownMs": 5271,
+   "afterCommitMs": 2770,
+   "afterSseMs": 2769,
+   "refetch": [
+    "POST /en/inbox/:id +1584 took 1054",
+    "POST /en/inbox/:id +2638 took 794",
+    "POST /en/inbox/:id +3432 took 605",
+    "POST /en/inbox/:id +4037 took 1188"
+   ]
+  },
+  {
+   "k": 10,
+   "status": 200,
+   "sendMs": 512,
+   "sseAtMs": 475,
+   "shownMs": 860,
+   "afterCommitMs": 348,
+   "afterSseMs": 385,
+   "refetch": [
+    "POST /en/inbox/:id +90 took 298",
+    "POST /en/inbox/:id +270 took 304",
+    "POST /en/inbox/:id +505 took 323"
+   ]
+  }
+ ],
+ "signIn": "HTTP 200",
+ "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+ "eventSourceRequests": 1,
+ "summary": {
+  "mode": "local",
+  "runs": 10,
+  "failedSends": 0,
+  "sendToDisplay": {
+   "n": 10,
+   "p50": 2120,
+   "p95": 5271,
+   "max": 5271
+  },
+  "commitToDisplay": {
+   "n": 10,
+   "p50": 439,
+   "p95": 2770,
+   "max": 2770
+  },
+  "sseToDisplay": {
+   "n": 10,
+   "p50": 601,
+   "p95": 2769,
+   "max": 2769
+  },
+  "sendRequest": {
+   "n": 10,
+   "p50": 1387,
+   "p95": 2501,
+   "max": 2501
+  }
+ },
+ "cspErrors": [],
+ "eventSourceUrls": 1
+}

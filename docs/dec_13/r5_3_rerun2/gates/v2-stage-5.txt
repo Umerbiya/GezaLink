@@ -1,0 +1,88 @@
+
+v2 stage 5 gate  (stage-5-engagement.md)
+
+A. Standard verification
+  PASS  pnpm type-check
+  PASS  pnpm lint
+  PASS  pnpm test
+  PASS  pnpm generate:api changes nothing
+  PASS  marketplace-app tsc
+  PASS  marketplace-app eslint
+  PASS  marketplace-app jest
+
+B. Database-backed suites
+        db: postgres://postgres:postgres@127.0.0.1:32775/gezalink_v2gate_379269 (scratch)
+  PASS  prisma migrate deploy on the scratch database (31 migrations found)
+  PASS  prisma migrate status is clean
+  PASS  @Gezalink/api-server suite
+  PASS  @Gezalink/api-server: no test skipped for want of a database
+  PASS  @Gezalink/api database suites
+  PASS  @Gezalink/api database suites: no test skipped for want of a database
+  PASS  @Gezalink/api database tests ran: 1167
+  PASS  apps/api boots and answers /health on :4398
+  PASS  GET /v1/config is 200
+  PASS  GET /v1/locations/cities is 200
+  PASS  POST /internal/cron/* without the secret is 401
+
+C. Stage 5 checks
+  PASS  migration *_v2_messaging exists
+  PASS  migration *_v2_offers exists
+  PASS  migration *_v2_viewings exists
+  PASS  migration *_v2_contact_analytics exists
+  PASS  migration *_v2_notifications exists
+  PASS  SQL door _open_conversation is defined
+  PASS  SQL door _send_message is defined
+  PASS  SQL door _conversation_sync is defined
+  PASS  SQL door _moderation_read_conversation is defined
+  PASS  SQL door _submit_offer is defined
+  PASS  SQL door _counter_offer is defined
+  PASS  SQL door _accept_offer is defined
+  PASS  SQL door _decline_offer is defined
+  PASS  SQL door _withdraw_offer is defined
+  PASS  SQL door _rescind_offer is defined
+  PASS  SQL door _expire_offers is defined
+  PASS  SQL door _request_viewing is defined
+  PASS  SQL door _confirm_viewing is defined
+  PASS  SQL door _reschedule_viewing is defined
+  PASS  SQL door _cancel_viewing is defined
+  PASS  SQL door _finish_viewing is defined
+  PASS  SQL door _viewing_tick is defined
+  PASS  SQL door _reveal_phone is defined
+  PASS  SQL door _notification_allowed is defined
+  PASS  guard entity 'conversation' is seeded 'enforce'
+  PASS  guard entity 'offer' is seeded 'enforce'
+  PASS  guard entity 'viewing' is seeded 'enforce'
+  PASS  box 1, 2: conversations.db.test.ts (threads, block, report, staff read only on a report, limits)
+  PASS  box 1: offers.db.test.ts (counter, accept -> under_offer, rescind, expiry)
+  PASS  box 1: viewings.db.test.ts (request, confirm, reschedule, outcome, the location gate)
+  PASS  phone reveal: contact.db.test.ts
+  PASS  box 3: digest.db.test.ts
+  PASS  box 3: notifications.db.test.ts (preferences, locked categories)
+  PASS  scheduler runs message-digest
+  PASS  scheduler runs offer-expiry
+  PASS  scheduler runs viewing-reminder
+  PASS  scheduler runs stats-rollup
+  PASS  portal /inbox exists
+  PASS  portal /offers exists
+  PASS  portal /viewings exists
+  PASS  app inbox screens exist
+  PASS  app viewings screens exist
+  PASS  app offers screens exist
+  PASS  realtime topic authorization exists
+  PASS  apps/api jobs (message.push, notification.send) exist
+  PASS  no migration seeds a feature flag as enabled
+  PASS  flag v2_messaging is declared
+  PASS  flag v2_offers is declared
+  PASS  flag v2_viewings is declared
+  PASS  flag v2_phone_reveal is declared
+  PASS  docs/nov_30/stage_5_status.md exists
+        NOT checkable from this checkout (a deployed environment; dec-13 release_runbook.md Part C):
+          - box 1: chat between a browser and a phone in real time; the offer and viewing flows clicked end to end
+          - box 3: a push and an email digest actually delivered (staging has Mailpit only, push is blocked by design)
+          - box 4: removing the v1 RPC stubs is S7.3, after the compatibility window; they answer 410 until then
+          - box 5: flags on in PRODUCTION is the release (R5.6), not a staging check
+
+51 passed, 0 warning(s), 0 skipped, 0 failed
+  PASS  stage-5.sh exited 0
+
+19 passed, 0 warning(s), 0 skipped, 0 failed

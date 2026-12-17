@@ -1,0 +1,71 @@
+• turbo 2.9.16
+
+   • Packages in scope: @Gezalink/api, @Gezalink/api-client, @Gezalink/api-server, @Gezalink/auth, @Gezalink/core-sdk, @Gezalink/database, @Gezalink/portal, @Gezalink/scheduler, @Gezalink/ui-web
+   • Running type-check in 9 packages
+   • Remote caching disabled
+
+@Gezalink/database:build: cache bypass, force executing be764df0bc8cfb34
+@Gezalink/api-client:type-check: cache bypass, force executing c837582a58008092
+@Gezalink/database:type-check: cache bypass, force executing 19fcca9be30ec9af
+@Gezalink/scheduler:type-check: cache bypass, force executing 796c9e91e2390940
+@Gezalink/scheduler:type-check: 
+@Gezalink/scheduler:type-check: > @Gezalink/scheduler@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/apps/scheduler
+@Gezalink/scheduler:type-check: > tsc --noEmit
+@Gezalink/scheduler:type-check: 
+@Gezalink/api-client:type-check: 
+@Gezalink/api-client:type-check: > @Gezalink/api-client@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/packages/api-client
+@Gezalink/api-client:type-check: > tsc --noEmit
+@Gezalink/api-client:type-check: 
+@Gezalink/database:build: 
+@Gezalink/database:build: > @Gezalink/database@1.0.0 build /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+@Gezalink/database:build: > pnpm db:generate
+@Gezalink/database:build: 
+@Gezalink/database:type-check: 
+@Gezalink/database:type-check: > @Gezalink/database@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+@Gezalink/database:type-check: > tsc --noEmit
+@Gezalink/database:type-check: 
+@Gezalink/database:build: 
+@Gezalink/database:build: > @Gezalink/database@1.0.0 db:generate /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+@Gezalink/database:build: > prisma generate
+@Gezalink/database:build: 
+@Gezalink/database:build: Loaded Prisma config from prisma.config.ts.
+@Gezalink/database:build: 
+@Gezalink/database:build: Prisma schema loaded from prisma/schema.prisma.
+@Gezalink/database:build: 
+@Gezalink/database:build: ✔ Generated Prisma Client (v7.8.0) to ./../../node_modules/.pnpm/@prisma+client@7.8.0_prisma@7.8.0_@types+react@19.0.14_react-dom@19.2.4_react@19.2.4__react@1_44fe7ue5c5diiljnxv3wbj37qy/node_modules/@prisma/client in 519ms
+@Gezalink/database:build: 
+@Gezalink/database:build: Start by importing your Prisma Client (See: https://pris.ly/d/importing-client)
+@Gezalink/database:build: 
+@Gezalink/database:build: 
+@Gezalink/core-sdk:type-check: cache bypass, force executing 41d64d4b5c40ca6c
+@Gezalink/core-sdk:build: cache bypass, force executing 24429dd80dc037b3
+@Gezalink/core-sdk:build: 
+@Gezalink/core-sdk:build: > @Gezalink/core-sdk@1.0.0 build /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk
+@Gezalink/core-sdk:build: > tsc --noEmit
+@Gezalink/core-sdk:build: 
+@Gezalink/core-sdk:type-check: 
+@Gezalink/core-sdk:type-check: > @Gezalink/core-sdk@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/packages/core-sdk
+@Gezalink/core-sdk:type-check: > tsc --noEmit
+@Gezalink/core-sdk:type-check: 
+@Gezalink/auth:type-check: cache bypass, force executing c8a306989e990d47
+@Gezalink/api-server:type-check: cache bypass, force executing aac3a179a1802952
+@Gezalink/portal:type-check: cache bypass, force executing 005b760835216463
+@Gezalink/api-server:type-check: 
+@Gezalink/api-server:type-check: > @Gezalink/api-server@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/apps/api
+@Gezalink/api-server:type-check: > tsc --noEmit
+@Gezalink/api-server:type-check: 
+@Gezalink/portal:type-check: 
+@Gezalink/portal:type-check: > @Gezalink/portal@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/apps/portal
+@Gezalink/portal:type-check: > tsc --noEmit
+@Gezalink/portal:type-check: 
+@Gezalink/auth:type-check: 
+@Gezalink/auth:type-check: > @Gezalink/auth@1.0.0 type-check /home/omar/Desktop/Project/GezaLink/propertylink/packages/auth
+@Gezalink/auth:type-check: > tsc --noEmit
+@Gezalink/auth:type-check: 
+
+ Tasks:    9 successful, 9 total
+Cached:    0 cached, 9 total
+  Time:    10.539s 
+
+ WARNING  no output files found for task @Gezalink/core-sdk#build. Please check your `outputs` key in `turbo.json`
+ WARNING  no output files found for task @Gezalink/database#build. Please check your `outputs` key in `turbo.json`

@@ -1,0 +1,12 @@
+ok    GET  /en/listings/<unknown> -> 404
+ok         /en/listings/<unknown> carries x-robots-tag noindex
+ok    HEAD /en/listings/<unknown> -> 404
+ok    GET  /am/listings/<unknown> -> 404
+ok         /am/listings/<unknown> carries x-robots-tag noindex
+ok    HEAD /am/listings/<unknown> -> 404
+ok    live listing -> 200
+ok    removed listing -> 410
+ok    inside the container, plain request -> 404
+ok    inside the container, Traefik's forwarded headers -> 404
+---
+every check passed

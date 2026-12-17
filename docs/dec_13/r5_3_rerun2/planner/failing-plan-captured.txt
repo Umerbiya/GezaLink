@@ -1,0 +1,16 @@
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/performance-reliability.db.test.ts > S7.2: the search reads use the listing indexes (database) > Recommended, Newest and the price sorts each have their index
+AssertionError: expected 'Limit  (cost=8.16..8.17 rows=1 width=…' to contain 'listings_live_published_idx'
+
+- Expected
++ Received
+
+- listings_live_published_idx
++ Limit  (cost=8.16..8.17 rows=1 width=24)
++   ->  Sort  (cost=8.16..8.17 rows=1 width=24)
++         Sort Key: published_at DESC NULLS LAST, id
++         ->  Index Scan using listings_live_rank_idx on listings  (cost=0.12..8.15 rows=1 width=24)
++               Filter: (status = ANY (ARRAY[('active'::cstring)::"ListingStatus", ('under_offer'::cstring)::"ListingStatus"]))
+
+ ❯ src/__tests__/performance-reliability.db.test.ts:119:10

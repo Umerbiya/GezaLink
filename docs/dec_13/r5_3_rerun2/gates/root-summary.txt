@@ -1,0 +1,7 @@
+== type-check start 10:06:34
+== type-check exit 0 end 10:06:45
+== lint start 10:06:45
+== lint exit 0 end 10:07:05
+== test start 10:07:05
+== test exit 0 end 10:07:46
+done

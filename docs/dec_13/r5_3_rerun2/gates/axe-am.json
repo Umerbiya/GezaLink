@@ -1,0 +1,113 @@
+{
+ "at": "2026-12-17T09:54:14.382Z",
+ "axe": "4.11.4",
+ "rules": "wcag2a, wcag2aa, wcag21a, wcag21aa",
+ "viewport": "1366x900",
+ "signIn": 200,
+ "results": [
+  {
+   "path": "/am/dashboard",
+   "finalPath": "/am/dashboard",
+   "redirected": false,
+   "violations": [],
+   "passes": 30,
+   "incomplete": 2
+  },
+  {
+   "path": "/am/dashboard/plan",
+   "finalPath": "/am/dashboard/plan",
+   "redirected": false,
+   "violations": [],
+   "passes": 25,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/dashboard/invoices",
+   "finalPath": "/am/dashboard/invoices",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/dashboard/listings/new",
+   "finalPath": "/am/dashboard/listings/new",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/dashboard/listings/29c83147-f513-4bf1-8a39-46349f796ccf/edit",
+   "finalPath": "/am/dashboard/listings/29c83147-f513-4bf1-8a39-46349f796ccf/edit",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/inbox",
+   "finalPath": "/am/inbox",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+   "finalPath": "/am/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/account",
+   "finalPath": "/am/account",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/account/notifications",
+   "finalPath": "/am/account/notifications",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/offers",
+   "finalPath": "/am/offers",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/viewings",
+   "finalPath": "/am/viewings",
+   "redirected": false,
+   "violations": [],
+   "passes": 23,
+   "incomplete": 0
+  },
+  {
+   "path": "/am/listings/a05e1868-91f4-4237-8595-52b0aa168fe0",
+   "finalPath": "/am/listings/a05e1868-91f4-4237-8595-52b0aa168fe0",
+   "redirected": false,
+   "violations": [
+    {
+     "id": "document-title",
+     "impact": "serious",
+     "nodes": 1,
+     "help": "Documents must have <title> element to aid in navigation",
+     "target": "html"
+    }
+   ],
+   "passes": 22,
+   "incomplete": 0
+  }
+ ]
+}

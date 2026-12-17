@@ -1,0 +1,154 @@
+{
+ "at": "2026-12-17T08:52:49.154Z",
+ "n": 10,
+ "runs": [
+  {
+   "k": 1,
+   "status": 200,
+   "sendMs": 1188,
+   "sseAtMs": 1090,
+   "shownMs": 2049,
+   "afterCommitMs": 861,
+   "afterSseMs": 959,
+   "refetch": [
+    "POST /en/inbox/:id +1090 took 918"
+   ]
+  },
+  {
+   "k": 2,
+   "status": 200,
+   "sendMs": 1255,
+   "sseAtMs": 1259,
+   "shownMs": 2468,
+   "afterCommitMs": 1213,
+   "afterSseMs": 1209,
+   "refetch": [
+    "POST /en/inbox/:id +1259 took 1176"
+   ]
+  },
+  {
+   "k": 3,
+   "status": 200,
+   "sendMs": 1499,
+   "sseAtMs": 1721,
+   "shownMs": 3154,
+   "afterCommitMs": 1655,
+   "afterSseMs": 1433,
+   "refetch": [
+    "POST /en/inbox/:id +1721 took 1364",
+    "POST /en/inbox/:id +2412 took 712"
+   ]
+  },
+  {
+   "k": 4,
+   "status": 200,
+   "sendMs": 2248,
+   "sseAtMs": 1786,
+   "shownMs": 15659,
+   "afterCommitMs": 13411,
+   "afterSseMs": 13873,
+   "refetch": [
+    "POST /en/inbox/:id +1786 took 13831"
+   ]
+  },
+  {
+   "k": 5,
+   "status": 200,
+   "sendMs": 1494,
+   "sseAtMs": 1200,
+   "shownMs": 2908,
+   "afterCommitMs": 1414,
+   "afterSseMs": 1708,
+   "refetch": [
+    "POST /en/inbox/:id +1200 took 1656"
+   ]
+  },
+  {
+   "k": 6,
+   "status": 200,
+   "sendMs": 3406,
+   "sseAtMs": 3212,
+   "shownMs": 5011,
+   "afterCommitMs": 1605,
+   "afterSseMs": 1799,
+   "refetch": [
+    "POST /en/inbox/:id +3213 took 1763"
+   ]
+  },
+  {
+   "k": 7,
+   "status": 200,
+   "sendMs": 4220,
+   "sseAtMs": 3187,
+   "shownMs": 5634,
+   "afterCommitMs": 1414,
+   "afterSseMs": 2447,
+   "refetch": [
+    "POST /en/inbox/:id +1431 took 1662",
+    "POST /en/inbox/:id +3188 took 2414"
+   ]
+  },
+  {
+   "k": 8,
+   "status": 200,
+   "sendMs": 2594,
+   "sseAtMs": 2315,
+   "shownMs": 4073,
+   "afterCommitMs": 1479,
+   "afterSseMs": 1758,
+   "refetch": [
+    "POST /en/inbox/:id +2315 took 1707"
+   ]
+  },
+  {
+   "k": 9,
+   "status": 200,
+   "sendMs": 2526,
+   "sseAtMs": 2527,
+   "shownMs": 4374,
+   "afterCommitMs": 1848,
+   "afterSseMs": 1847,
+   "refetch": [
+    "POST /en/inbox/:id +2527 took 1808"
+   ]
+  },
+  {
+   "k": 10,
+   "error": "UND_ERR_CONNECT_TIMEOUT"
+  }
+ ],
+ "signIn": "HTTP 200",
+ "path": "/en/inbox/0e6db2fd-ac6a-48ee-a3ff-07b0d35b337b",
+ "eventSourceRequests": 1,
+ "summary": {
+  "mode": "local",
+  "runs": 10,
+  "failedSends": 1,
+  "sendToDisplay": {
+   "n": 9,
+   "p50": 4073,
+   "p95": 15659,
+   "max": 15659
+  },
+  "commitToDisplay": {
+   "n": 9,
+   "p50": 1479,
+   "p95": 13411,
+   "max": 13411
+  },
+  "sseToDisplay": {
+   "n": 9,
+   "p50": 1758,
+   "p95": 13873,
+   "max": 13873
+  },
+  "sendRequest": {
+   "n": 9,
+   "p50": 2248,
+   "p95": 4220,
+   "max": 4220
+  }
+ },
+ "cspErrors": [],
+ "eventSourceUrls": 1
+}
