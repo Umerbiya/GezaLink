@@ -1,0 +1,1 @@
+# self-hosted: no pg_cron, no cron schema. Scheduling is apps/scheduler -> apps/api /internal/cron/:job.

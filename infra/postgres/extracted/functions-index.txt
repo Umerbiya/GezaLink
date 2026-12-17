@@ -1,70 +1,330 @@
-_cfg(p_key text)|SECURITY DEFINER|gezalink
-_feature_flags_audit()|SECURITY DEFINER|gezalink
-_feature_flags_stamp()|invoker|gezalink
-_legacy_listing_status(p_status "ListingStatus")|invoker|gezalink
-_normalize_phone(p_raw text)|SECURITY DEFINER|gezalink
-_profile_active(p_profile uuid)|SECURITY DEFINER|gezalink
-_profile_verified_contacts(p_profile uuid, OUT phone text, OUT email text)|SECURITY DEFINER|gezalink
-_require_staff(p_roles text[])|SECURITY DEFINER|gezalink
-_transition_listing(p_id uuid, p_to "ListingStatus", p_from "ListingStatus")|SECURITY DEFINER|gezalink
-_transition_listings(p_ids uuid[], p_to "ListingStatus", p_from "ListingStatus")|SECURITY DEFINER|gezalink
-_transition_verification(p_id uuid, p_to "VerificationStatus", p_from "VerificationStatus")|SECURITY DEFINER|gezalink
-become_owner()|invoker|gezalink
-cancel_my_requirement(p_requirement_id uuid)|invoker|gezalink
-cancel_showing(p_showing_id uuid)|invoker|gezalink
-confirm_offer_draft(p_offer_id uuid)|invoker|gezalink
-confirm_showing(p_showing_id uuid)|invoker|gezalink
-create_find_me_request(p_contact text, p_name text, p_purpose text, p_property_types text[], p_sub_city_id uuid, p_budget_min numeric, p_budget_max numeric, p_bedrooms_min integer, p_bathrooms_min integer, p_area_min integer, p_area_max integer, p_move_in_from date, p_move_in_to date, p_occupant_count integer, p_notes text, p_saved_search_id uuid, p_device_id text, p_sub_city_name text)|invoker|gezalink
-create_inquiry(p_listing_id uuid, p_device_id text, p_ip text)|invoker|gezalink
-current_profile_role()|SECURITY DEFINER|gezalink
-delete_notification(p_id uuid)|SECURITY DEFINER|gezalink
-fn_audit_legacy_actions()|SECURITY DEFINER|gezalink
-fn_guard_status_transition()|SECURITY DEFINER|gezalink
-fn_notify_in_app_notification()|invoker|gezalink
-get_boost_options()|invoker|gezalink
-get_broker_status()|SECURITY DEFINER|gezalink
-get_my_appointments()|invoker|gezalink
-get_my_avatar_url()|SECURITY DEFINER|gezalink
-get_my_boost_requests()|invoker|gezalink
-get_my_listings()|SECURITY DEFINER|gezalink
-get_my_notifications()|SECURITY DEFINER|gezalink
-get_my_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid)|invoker|gezalink
-get_my_requirements()|invoker|gezalink
-get_notification_prefs()|SECURITY DEFINER|gezalink
-get_offer_contact(p_offer_id uuid)|invoker|gezalink
-get_offer_thread(p_offer_id uuid)|invoker|gezalink
-get_public_offer_counts(p_listing_ids uuid[])|invoker|gezalink
-list_cities()|SECURITY DEFINER|gezalink
-list_feature_flags()|SECURITY DEFINER|gezalink
-list_sub_cities()|SECURITY DEFINER|gezalink
-listing_accepts_offers(p_status "ListingStatus", p_deleted_at timestamp with time zone)|invoker|gezalink
-listing_is_discoverable(p_status "ListingStatus", p_deleted_at timestamp with time zone)|invoker|gezalink
-mark_all_notifications_read()|SECURITY DEFINER|gezalink
-mark_notification_read(p_id uuid)|SECURITY DEFINER|gezalink
-notify_saved_search_matches()|SECURITY DEFINER|gezalink
-owner_add_listing_media(p_listing_id uuid, p_storage_url text, p_is_primary boolean, p_sort_order integer)|SECURITY DEFINER|gezalink
-owner_clear_deal(p_id uuid)|invoker|gezalink
-owner_create_listing(p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink
-owner_delete_listing(p_id uuid)|SECURITY DEFINER|gezalink
-owner_delete_listing_media(p_media_id uuid)|SECURITY DEFINER|gezalink
-owner_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|gezalink
-owner_get_listing(p_id uuid)|SECURITY DEFINER|gezalink
-owner_get_listing_video(p_listing_id uuid)|SECURITY DEFINER|gezalink
-owner_list_listing_media(p_listing_id uuid)|SECURITY DEFINER|gezalink
-owner_list_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid, p_bucket text)|invoker|gezalink
-owner_notify_self(p_template text, p_title text, p_body text, p_deep_link text, p_payload jsonb)|SECURITY DEFINER|gezalink
-owner_renew_listing(p_id uuid)|SECURITY DEFINER|gezalink
-owner_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|gezalink
-owner_set_media_order(p_listing_id uuid, p_ids uuid[])|SECURITY DEFINER|gezalink
-owner_set_primary_media(p_media_id uuid)|SECURITY DEFINER|gezalink
-owner_submit_listing(p_id uuid)|SECURITY DEFINER|gezalink
-owner_update_listing(p_id uuid, p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink
-register_push_token(p_token text, p_platform text)|SECURITY DEFINER|gezalink
-report_fall_through(p_offer_id uuid)|invoker|gezalink
-report_listing(p_listing_id uuid, p_reasons text[], p_note text)|SECURITY DEFINER|gezalink
-request_boost(p_listing_id uuid, p_package_id uuid, p_bank_account_id uuid, p_bank_reference text)|invoker|gezalink
-respond_offer(p_offer_id uuid, p_action text, p_counter_amount numeric)|invoker|gezalink
-submit_offer(p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date)|invoker|gezalink
-update_my_avatar(p_avatar_url text)|SECURITY DEFINER|gezalink
-update_notification_prefs(p_prefs jsonb)|SECURITY DEFINER|gezalink
-withdraw_offer(p_offer_id uuid)|invoker|gezalink
+_accept_offer(p_offer uuid)|SECURITY DEFINER|gezalink_owner
+_actor_role_in(p_roles text[], p_write boolean)|SECURITY DEFINER|gezalink_owner
+_agency_fields_ok(p_uid uuid, p_business_name text, p_about_en text, p_about_am text, p_sub_city_id uuid, p_office_phone text, p_website text, p_languages text[], p_logo_key text, p_cover_key text)|SECURITY DEFINER|gezalink_owner
+_apply_boost(p_listing uuid, p_kind "BoostKind", p_duration_days integer)|SECURITY DEFINER|gezalink_owner
+_apply_order_boosts(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_apply_order_subscriptions(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_attach_order_listings(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_attach_order_posting_fees(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_attach_order_stock_lines(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_attached_listing_slot(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_auto_publish_listing(p_id uuid, p_run uuid, p_expires_at timestamp with time zone, p_spot_check boolean)|SECURITY DEFINER|gezalink_owner
+_billing_row_audit()|SECURITY DEFINER|gezalink_owner
+_billing_stamp()|invoker|gezalink_owner
+_block_user(p_blocked uuid)|SECURITY DEFINER|gezalink_owner
+_boost_blocker(p_listing uuid, p_kind "BoostKind")|SECURITY DEFINER|gezalink_owner
+_boost_blockers(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_boost_tick()|SECURITY DEFINER|gezalink_owner
+_cancel_boost_row(p_boost uuid, p_reason text, p_actor uuid, p_notify boolean)|SECURITY DEFINER|gezalink_owner
+_cancel_listing_boosts(p_listing uuid, p_reason text)|SECURITY DEFINER|gezalink_owner
+_cancel_my_boost(p_boost uuid)|SECURITY DEFINER|gezalink_owner
+_cancel_my_subscription(p_sub uuid, p_cancel boolean)|SECURITY DEFINER|gezalink_owner
+_cancel_viewing(p_viewing uuid, p_reason text)|SECURITY DEFINER|gezalink_owner
+_catalog_price_audit()|SECURITY DEFINER|gezalink_owner
+_catalog_price_immutable()|invoker|gezalink_owner
+_catalog_price_insert()|SECURITY DEFINER|gezalink_owner
+_catalog_product_activate_guard()|SECURITY DEFINER|gezalink_owner
+_cfg(p_key text)|SECURITY DEFINER|gezalink_owner
+_chat_conversation(p_conv uuid, p_uid uuid, p_lock boolean)|SECURITY DEFINER|gezalink_owner
+_chat_counterpart(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_chat_rows(p_uid uuid, p_conv uuid, p_box text, p_q text, p_before timestamp with time zone, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_chat_uid()|SECURITY DEFINER|gezalink_owner
+_confirm_viewing(p_viewing uuid, p_starts_at timestamp with time zone, p_meeting_note text)|SECURITY DEFINER|gezalink_owner
+_consume_boost(p_kind "EntitlementKind", p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_consume_listing_slot(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_conversation_has_open_report(p_conv uuid)|SECURITY DEFINER|gezalink_owner
+_conversation_sync(p_conv uuid)|SECURITY DEFINER|gezalink_owner
+_conversation_system_message(p_conv uuid, p_code text, p_vars jsonb)|SECURITY DEFINER|gezalink_owner
+_counter_offer(p_offer uuid, p_amount numeric, p_note text)|SECURITY DEFINER|gezalink_owner
+_dash_moderation(p_listing_sla_hours integer, p_verification_sla_hours integer)|SECURITY DEFINER|gezalink_owner
+_dash_monetization(p_days integer)|SECURITY DEFINER|gezalink_owner
+_dash_payments(p_sla_hours integer)|SECURITY DEFINER|gezalink_owner
+_dash_platform()|SECURITY DEFINER|gezalink_owner
+_decline_offer(p_offer uuid, p_reason text)|SECURITY DEFINER|gezalink_owner
+_decline_viewing(p_viewing uuid, p_reason text)|SECURITY DEFINER|gezalink_owner
+_delete_message(p_message uuid)|SECURITY DEFINER|gezalink_owner
+_delete_my_account(p_reason text)|SECURITY DEFINER|gezalink_owner
+_digest_candidates(p_after interval, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_do_refresh(p_listing uuid, p_entitlement uuid)|SECURITY DEFINER|gezalink_owner
+_downgrade_my_subscription(p_sub uuid, p_plan uuid)|SECURITY DEFINER|gezalink_owner
+_drop_listing_event_partitions(p_keep_months integer)|SECURITY DEFINER|gezalink_owner
+_edit_message(p_message uuid, p_body text)|SECURITY DEFINER|gezalink_owner
+_effective_contact_channels(p_channels text[], p_phone text, p_telegram text)|invoker|gezalink_owner
+_enqueue_listing_notification(p_listing uuid, p_key text, p_vars jsonb)|SECURITY DEFINER|gezalink_owner
+_ensure_listing_event_partitions(p_ahead integer)|SECURITY DEFINER|gezalink_owner
+_ent_log(p_entitlement uuid, p_event text, p_actor uuid, p_listing uuid, p_note text)|SECURITY DEFINER|gezalink_owner
+_entitlement_ledger_immutable()|invoker|gezalink_owner
+_entitlement_valid_until(p_entitlement uuid)|SECURITY DEFINER|gezalink_owner
+_expire_entitlements()|SECURITY DEFINER|gezalink_owner
+_expire_offers(p_limit integer)|SECURITY DEFINER|gezalink_owner
+_expire_orders()|SECURITY DEFINER|gezalink_owner
+_expire_verifications()|SECURITY DEFINER|gezalink_owner
+_feature_flags_audit()|SECURITY DEFINER|gezalink_owner
+_feature_flags_stamp()|invoker|gezalink_owner
+_featured_next_start(p_city uuid, p_days integer, p_ignore uuid)|SECURITY DEFINER|gezalink_owner
+_finance_invoice(p_invoice uuid)|SECURITY DEFINER|gezalink_owner
+_finance_invoices_search(p_q text, p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer)|SECURITY DEFINER|gezalink_owner
+_finance_order_detail(p_order uuid)|SECURITY DEFINER|gezalink_owner
+_finance_order_items(p_order uuid)|SECURITY DEFINER|gezalink_owner
+_finance_order_lines(p_order uuid)|SECURITY DEFINER|gezalink_owner
+_finance_order_receipts(p_order uuid)|SECURITY DEFINER|gezalink_owner
+_finance_orders_queue(p_status text, p_limit integer, p_offset integer)|SECURITY DEFINER|gezalink_owner
+_finance_orders_search(p_status text, p_q text, p_limit integer, p_offset integer)|SECURITY DEFINER|gezalink_owner
+_finance_receipt_duplicates(p_order uuid)|SECURITY DEFINER|gezalink_owner
+_finance_user_orders(p_user uuid, p_exclude uuid, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_finish_viewing(p_viewing uuid, p_outcome text)|SECURITY DEFINER|gezalink_owner
+_flag_audience_ok(p_audience jsonb)|invoker|gezalink_owner
+_flag_history(p_key text, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_flags_admin_list()|SECURITY DEFINER|gezalink_owner
+_grant_entitlement(p_user uuid, p_kind "EntitlementKind", p_category "ListingCategory", p_purpose "ListingPurpose", p_duration_days integer, p_quantity integer, p_valid_until timestamp with time zone, p_note text)|SECURITY DEFINER|gezalink_owner
+_has_active_subscription(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_has_analytics_plan(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_has_verified_phone(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_hide_message(p_message uuid)|SECURITY DEFINER|gezalink_owner
+_import_v1_featured_boosts()|SECURITY DEFINER|gezalink_owner
+_invoice_immutable()|invoker|gezalink_owner
+_issue_invoice(p_order uuid, p_actor uuid, p_issued_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_legacy_listing_status(p_status "ListingStatus")|invoker|gezalink_owner
+_listing_analytics(p_listing uuid, p_days integer)|SECURITY DEFINER|gezalink_owner
+_listing_contact_channels(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_listing_content_hash(l listings)|invoker|gezalink_owner
+_listing_events_default_rows()|SECURITY DEFINER|gezalink_owner
+_listing_lister(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_listing_quality_score(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_log_listing_event(p_listing uuid, p_kind "ListingEventKind", p_actor uuid, p_source "ListingEventSource", p_session uuid)|SECURITY DEFINER|gezalink_owner
+_make_listing_event_partition(p_month date)|SECURITY DEFINER|gezalink_owner
+_mark_conversation_read(p_conv uuid, p_upto uuid)|SECURITY DEFINER|gezalink_owner
+_mark_digest_sent(p_items jsonb)|SECURITY DEFINER|gezalink_owner
+_mark_subscription_renewal(p_sub uuid, p_window text)|SECURITY DEFINER|gezalink_owner
+_message_edit_window()|invoker|gezalink_owner
+_message_keys_ok(p_conversation uuid, p_keys text[])|invoker|gezalink_owner
+_message_push_claim(p_conv uuid, p_recipient uuid, p_window interval)|SECURITY DEFINER|gezalink_owner
+_messages_due_for_purge(p_after interval, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_mint_order_entitlements(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_moderation_read_conversation(p_conv uuid, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_moderation_reported_conversations(p_limit integer)|SECURITY DEFINER|gezalink_owner
+_move_listing(p_id uuid, p_to "ListingStatus", p_from "ListingStatus", p_expires_at timestamp with time zone, p_reason text)|SECURITY DEFINER|gezalink_owner
+_move_order(p_id uuid, p_to "OrderStatus", p_reason_code text, p_note text)|SECURITY DEFINER|gezalink_owner
+_move_revision(p_id uuid, p_to "ListingRevisionStatus", p_from "ListingRevisionStatus", p_reason_code text, p_note text)|SECURITY DEFINER|gezalink_owner
+_move_verification(p_id uuid, p_to "VerificationStatus", p_reason_code text, p_note text, p_expires_on date)|SECURITY DEFINER|gezalink_owner
+_my_blocked_users()|SECURITY DEFINER|gezalink_owner
+_my_contact_preferences()|SECURITY DEFINER|gezalink_owner
+_my_conversation(p_conv uuid)|SECURITY DEFINER|gezalink_owner
+_my_inbox(p_box text, p_q text, p_limit integer, p_before timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_my_listing_stats(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_my_notification_preferences()|SECURITY DEFINER|gezalink_owner
+_my_offer(p_offer uuid)|SECURITY DEFINER|gezalink_owner
+_my_offers(p_box text, p_status text, p_limit integer, p_before timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_my_offers_by_ids(p_ids uuid[])|SECURITY DEFINER|gezalink_owner
+_my_unread_count()|SECURITY DEFINER|gezalink_owner
+_my_viewing(p_viewing uuid)|SECURITY DEFINER|gezalink_owner
+_my_viewings(p_box text, p_status text, p_limit integer, p_before timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_my_viewings_by_ids(p_ids uuid[])|SECURITY DEFINER|gezalink_owner
+_next_entitlement(p_user uuid, p_kind "EntitlementKind", p_category "ListingCategory", p_purpose "ListingPurpose")|SECURITY DEFINER|gezalink_owner
+_normalize_phone(p_raw text)|SECURITY DEFINER|gezalink_owner
+_notification_allowed(p_profile uuid, p_category text, p_channel text)|SECURITY DEFINER|gezalink_owner
+_notification_caller(p_write boolean)|SECURITY DEFINER|gezalink_owner
+_notification_pair_ok(p_category text, p_channel text)|invoker|gezalink_owner
+_offer_amount_ok(p_price numeric, p_amount numeric)|invoker|gezalink_owner
+_offer_for_update(p_offer uuid, p_uid uuid)|SECURITY DEFINER|gezalink_owner
+_offer_log(p_offer uuid, p_actor uuid, p_event "OfferEventKind", p_amount numeric, p_note text)|SECURITY DEFINER|gezalink_owner
+_offer_response_interval()|invoker|gezalink_owner
+_offer_rows(p_uid uuid, p_offers uuid[], p_box text, p_status text, p_before timestamp with time zone, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_offer_set_status(p_id uuid, p_to "OfferStatus", p_reason text)|SECURITY DEFINER|gezalink_owner
+_open_conversation(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_orders_stamp()|invoker|gezalink_owner
+_outbox_deferred_summary(p_limit integer)|SECURITY DEFINER|gezalink_owner
+_outbox_replay(p_ids bigint[], p_action text, p_replayable_kinds text[])|SECURITY DEFINER|gezalink_owner
+_pair_blocked(p_a uuid, p_b uuid)|SECURITY DEFINER|gezalink_owner
+_peek_boost_start(p_listing uuid, p_days integer)|SECURITY DEFINER|gezalink_owner
+_peek_listing_slot(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+_peek_subscription_product(p_plan uuid, p_period "BillingPeriod", p_action text)|SECURITY DEFINER|gezalink_owner
+_photo_duplicate_counts(p_listing uuid, p_max_distance integer)|SECURITY DEFINER|gezalink_owner
+_price_band(p_sub_city uuid, p_purpose "ListingPurpose", p_type "PropertyType", p_exclude uuid)|SECURITY DEFINER|gezalink_owner
+_profile_active(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_profile_member_badge(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_profile_trust_badges(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_profile_verified_contacts(p_profile uuid, OUT phone text, OUT email text)|SECURITY DEFINER|gezalink_owner
+_publish_renewed_listing(p_id uuid, p_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_purge_messages(p_ids uuid[])|SECURITY DEFINER|gezalink_owner
+_record_listing_check_run(p_listing uuid, p_run uuid, p_trigger text, p_revision uuid, p_results jsonb)|SECURITY DEFINER|gezalink_owner
+_record_listing_events(p_events jsonb)|SECURITY DEFINER|gezalink_owner
+_record_phone_verification(p_profile uuid, p_phone text)|SECURITY DEFINER|gezalink_owner
+_refresh_listing_quality()|SECURITY DEFINER|gezalink_owner
+_refresh_profile_activity_stats()|SECURITY DEFINER|gezalink_owner
+_release_listing_slot(p_listing uuid, p_reason text)|SECURITY DEFINER|gezalink_owner
+_remind_listing_expiry(p_days integer)|SECURITY DEFINER|gezalink_owner
+_remind_order_expiry()|SECURITY DEFINER|gezalink_owner
+_remind_verification_expiry()|SECURITY DEFINER|gezalink_owner
+_report_message(p_message uuid, p_reason text, p_note text)|SECURITY DEFINER|gezalink_owner
+_request_live_edit_spot_check(p_listing uuid, p_run uuid)|SECURITY DEFINER|gezalink_owner
+_request_viewing(p_listing uuid, p_starts timestamp with time zone[], p_ends timestamp with time zone[], p_note text)|SECURITY DEFINER|gezalink_owner
+_require_staff(p_roles text[])|SECURITY DEFINER|gezalink_owner
+_reschedule_featured(p_city uuid)|SECURITY DEFINER|gezalink_owner
+_reschedule_viewing(p_viewing uuid, p_starts timestamp with time zone[], p_ends timestamp with time zone[], p_meeting_note text, p_note text)|SECURITY DEFINER|gezalink_owner
+_rescind_offer(p_offer uuid, p_note text)|SECURITY DEFINER|gezalink_owner
+_resolve_conversation_reports(p_conv uuid, p_outcome text, p_note text)|SECURITY DEFINER|gezalink_owner
+_reveal_phone(p_listing uuid, p_channel "ContactChannel")|SECURITY DEFINER|gezalink_owner
+_revenue_rows(p_from timestamp with time zone, p_to timestamp with time zone, p_bucket text)|SECURITY DEFINER|gezalink_owner
+_revenue_summary(p_from timestamp with time zone, p_to timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_review_spot_check(p_id uuid, p_outcome text, p_note text)|SECURITY DEFINER|gezalink_owner
+_revision_media_carry(p_from uuid, p_to uuid)|SECURITY DEFINER|gezalink_owner
+_revoke_order_entitlements(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_revoke_order_stock(p_order uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_send_message(p_conv uuid, p_body text, p_attachment_keys text[], p_client_id uuid)|SECURITY DEFINER|gezalink_owner
+_set_conversation_flags(p_conv uuid, p_archived boolean, p_muted boolean)|SECURITY DEFINER|gezalink_owner
+_set_feature_flag(p_key text, p_enabled boolean, p_audience jsonb)|SECURITY DEFINER|gezalink_owner
+_set_my_contact_preferences(p_channels text[], p_telegram text)|SECURITY DEFINER|gezalink_owner
+_set_notification_locale(p_locale text)|SECURITY DEFINER|gezalink_owner
+_set_notification_preference(p_category text, p_channel text, p_enabled boolean)|SECURITY DEFINER|gezalink_owner
+_set_profile_status(p_profile uuid, p_status text, p_reason text)|SECURITY DEFINER|gezalink_owner
+_settings_current()|SECURITY DEFINER|gezalink_owner
+_settings_history(p_limit integer)|SECURITY DEFINER|gezalink_owner
+_settings_save(p_patch jsonb, p_note text)|SECURITY DEFINER|gezalink_owner
+_staff_assign(p_profile uuid, p_role text, p_full_name text, p_phone text, p_email text)|SECURITY DEFINER|gezalink_owner
+_staff_entitlement_ledger(p_profile uuid, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_staff_invite_check(p_email text, p_phone text)|SECURITY DEFINER|gezalink_owner
+_staff_list()|SECURITY DEFINER|gezalink_owner
+_staff_user_entitlements(p_profile uuid, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_stamp_listing_review(p_id uuid)|SECURITY DEFINER|gezalink_owner
+_start_boost(p_listing uuid, p_kind "BoostKind", p_entitlement uuid, p_days integer)|SECURITY DEFINER|gezalink_owner
+_stats_rollup(p_days integer)|SECURITY DEFINER|gezalink_owner
+_sub_add_period(p_from timestamp with time zone, p_period "BillingPeriod")|invoker|gezalink_owner
+_sub_backed_listings(p_sub uuid)|SECURITY DEFINER|gezalink_owner
+_sub_cancel_open_orders(p_sub uuid, p_action text, p_note text)|SECURITY DEFINER|gezalink_owner
+_sub_end(p_sub uuid, p_to "SubscriptionStatus", p_reason text, p_trim boolean)|SECURITY DEFINER|gezalink_owner
+_sub_expire_available(p_sub uuid, p_slots_only boolean, p_note text)|SECURITY DEFINER|gezalink_owner
+_sub_grace_days()|invoker|gezalink_owner
+_sub_mint_credits(p_sub uuid)|SECURITY DEFINER|gezalink_owner
+_sub_notice(p_user uuid, p_key text, p_entity uuid, p_vars jsonb)|SECURITY DEFINER|gezalink_owner
+_sub_open_renewal_order(p_sub uuid)|SECURITY DEFINER|gezalink_owner
+_sub_prorata_credits(p_old_sub uuid, p_user uuid, p_fraction numeric, p_until timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_sub_set_expiry(p_sub uuid, p_to timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+_sub_sync_slots(p_sub uuid)|SECURITY DEFINER|gezalink_owner
+_sub_trim_listings(p_sub uuid, p_keep integer, p_note text)|SECURITY DEFINER|gezalink_owner
+_submit_offer(p_listing uuid, p_amount numeric, p_move_in_date date, p_lease_term_months integer, p_financing_note text, p_message text)|SECURITY DEFINER|gezalink_owner
+_subscription_renewals_due()|SECURITY DEFINER|gezalink_owner
+_subscription_tick()|SECURITY DEFINER|gezalink_owner
+_take_entitlement(p_user uuid, p_kind "EntitlementKind", p_category "ListingCategory", p_purpose "ListingPurpose", p_listing uuid, p_actor uuid)|SECURITY DEFINER|gezalink_owner
+_transition_listing(p_id uuid, p_to "ListingStatus", p_from "ListingStatus")|SECURITY DEFINER|gezalink_owner
+_transition_listings(p_ids uuid[], p_to "ListingStatus", p_from "ListingStatus")|SECURITY DEFINER|gezalink_owner
+_transition_verification(p_id uuid, p_to "VerificationStatus", p_from "VerificationStatus")|SECURITY DEFINER|gezalink_owner
+_unblock_user(p_blocked uuid)|SECURITY DEFINER|gezalink_owner
+_update_notification_template(p_key text, p_channel text, p_locale text, p_title text, p_body text)|SECURITY DEFINER|gezalink_owner
+_user_detail(p_profile uuid)|SECURITY DEFINER|gezalink_owner
+_users_search(p_q text, p_role text, p_account_type text, p_status text, p_badge text, p_plan text, p_limit integer, p_offset integer)|SECURITY DEFINER|gezalink_owner
+_viewing_build_slots(p_starts timestamp with time zone[], p_ends timestamp with time zone[])|invoker|gezalink_owner
+_viewing_for_update(p_viewing uuid, p_uid uuid)|SECURITY DEFINER|gezalink_owner
+_viewing_headline_start(p_viewing uuid)|invoker|gezalink_owner
+_viewing_log(p_viewing uuid, p_actor uuid, p_event "ViewingEventKind", p_note text)|SECURITY DEFINER|gezalink_owner
+_viewing_max_ahead()|invoker|gezalink_owner
+_viewing_min_lead()|invoker|gezalink_owner
+_viewing_notify(p_viewing uuid, p_key text, p_recipient uuid)|SECURITY DEFINER|gezalink_owner
+_viewing_rows(p_uid uuid, p_ids uuid[], p_box text, p_status text, p_before timestamp with time zone, p_limit integer)|SECURITY DEFINER|gezalink_owner
+_viewing_set_status(p_id uuid, p_to "ViewingStatus")|SECURITY DEFINER|gezalink_owner
+_viewing_slots_shape_ok(p_slots tstzrange[])|invoker|gezalink_owner
+_viewing_tick(p_limit integer)|SECURITY DEFINER|gezalink_owner
+_withdraw_offer(p_offer uuid, p_note text)|SECURITY DEFINER|gezalink_owner
+agency_slug_available(p_slug text)|SECURITY DEFINER|gezalink_owner
+become_agency(p_business_name text, p_slug text, p_about_en text, p_about_am text, p_office_address text, p_sub_city_id uuid, p_office_phone text, p_website text, p_languages text[], p_logo_key text, p_cover_key text)|SECURITY DEFINER|gezalink_owner
+become_owner()|invoker|gezalink_owner
+cancel_my_requirement(p_requirement_id uuid)|invoker|gezalink_owner
+cancel_showing(p_showing_id uuid)|invoker|gezalink_owner
+confirm_offer_draft(p_offer_id uuid)|invoker|gezalink_owner
+confirm_showing(p_showing_id uuid)|invoker|gezalink_owner
+create_find_me_request(p_contact text, p_name text, p_purpose text, p_property_types text[], p_sub_city_id uuid, p_budget_min numeric, p_budget_max numeric, p_bedrooms_min integer, p_bathrooms_min integer, p_area_min integer, p_area_max integer, p_move_in_from date, p_move_in_to date, p_occupant_count integer, p_notes text, p_saved_search_id uuid, p_device_id text, p_sub_city_name text)|invoker|gezalink_owner
+create_inquiry(p_listing_id uuid, p_device_id text, p_ip text)|invoker|gezalink_owner
+current_actor()|SECURITY DEFINER|gezalink_owner
+current_profile_role()|SECURITY DEFINER|gezalink_owner
+delete_notification(p_id uuid)|SECURITY DEFINER|gezalink_owner
+ensure_lister_account()|SECURITY DEFINER|gezalink_owner
+fn_audit_legacy_actions()|SECURITY DEFINER|gezalink_owner
+fn_audit_verification_submitted()|SECURITY DEFINER|gezalink_owner
+fn_contact_reveals_immutable()|invoker|gezalink_owner
+fn_conversations_follow_listing()|SECURITY DEFINER|gezalink_owner
+fn_enqueue_media_analysis()|SECURITY DEFINER|gezalink_owner
+fn_guard_status_transition()|SECURITY DEFINER|gezalink_owner
+fn_listing_boosts_cancel()|SECURITY DEFINER|gezalink_owner
+fn_listing_events_append_only()|invoker|gezalink_owner
+fn_listing_events_conversation()|SECURITY DEFINER|gezalink_owner
+fn_listing_events_favorite()|SECURITY DEFINER|gezalink_owner
+fn_listing_events_offer()|SECURITY DEFINER|gezalink_owner
+fn_listing_events_viewing()|SECURITY DEFINER|gezalink_owner
+fn_listing_price_history()|SECURITY DEFINER|gezalink_owner
+fn_listing_stamp_approved_media()|SECURITY DEFINER|gezalink_owner
+fn_listings_sync_sub_slots()|SECURITY DEFINER|gezalink_owner
+fn_messages_follow_account()|SECURITY DEFINER|gezalink_owner
+fn_notification_templates_guard()|invoker|gezalink_owner
+fn_notify_conversation()|invoker|gezalink_owner
+fn_notify_in_app_notification()|invoker|gezalink_owner
+fn_notify_message()|invoker|gezalink_owner
+fn_notify_participant()|invoker|gezalink_owner
+fn_offers_follow_listing()|SECURITY DEFINER|gezalink_owner
+fn_revision_media_follow_status()|SECURITY DEFINER|gezalink_owner
+fn_stamp_listing_closed()|invoker|gezalink_owner
+fn_stamp_review_queued()|invoker|gezalink_owner
+fn_viewings_follow_listing()|SECURITY DEFINER|gezalink_owner
+get_boost_options()|invoker|gezalink_owner
+get_broker_status()|SECURITY DEFINER|gezalink_owner
+get_my_appointments()|invoker|gezalink_owner
+get_my_avatar_url()|SECURITY DEFINER|gezalink_owner
+get_my_boost_requests()|invoker|gezalink_owner
+get_my_listings()|SECURITY DEFINER|gezalink_owner
+get_my_notifications()|SECURITY DEFINER|gezalink_owner
+get_my_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid)|invoker|gezalink_owner
+get_my_requirements()|invoker|gezalink_owner
+get_notification_prefs()|SECURITY DEFINER|gezalink_owner
+get_offer_contact(p_offer_id uuid)|invoker|gezalink_owner
+get_offer_thread(p_offer_id uuid)|invoker|gezalink_owner
+get_public_offer_counts(p_listing_ids uuid[])|invoker|gezalink_owner
+list_cities()|SECURITY DEFINER|gezalink_owner
+list_feature_flags()|SECURITY DEFINER|gezalink_owner
+list_sub_cities()|SECURITY DEFINER|gezalink_owner
+listing_accepts_offers(p_status "ListingStatus", p_deleted_at timestamp with time zone)|invoker|gezalink_owner
+listing_is_discoverable(p_status "ListingStatus", p_deleted_at timestamp with time zone)|invoker|gezalink_owner
+mark_all_notifications_read()|SECURITY DEFINER|gezalink_owner
+mark_notification_read(p_id uuid)|SECURITY DEFINER|gezalink_owner
+moderation_decisions(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+moderation_lister_summary(p_owner uuid)|SECURITY DEFINER|gezalink_owner
+moderation_listing_place(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+moderation_listing_reports(p_listing uuid)|SECURITY DEFINER|gezalink_owner
+moderation_photo_matches(p_listing uuid, p_max_distance integer)|SECURITY DEFINER|gezalink_owner
+moderation_queue(p_tab text, p_limit integer, p_offset integer)|SECURITY DEFINER|gezalink_owner
+moderation_tab_counts()|SECURITY DEFINER|gezalink_owner
+moderation_text_policy()|SECURITY DEFINER|gezalink_owner
+my_account_facts()|SECURITY DEFINER|gezalink_owner
+my_agency()|SECURITY DEFINER|gezalink_owner
+notify_saved_search_matches()|SECURITY DEFINER|gezalink_owner
+owner_add_listing_media(p_listing_id uuid, p_storage_url text, p_is_primary boolean, p_sort_order integer)|SECURITY DEFINER|gezalink_owner
+owner_clear_deal(p_id uuid)|invoker|gezalink_owner
+owner_create_listing(p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+owner_delete_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_delete_listing_media(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_delete_listing_video(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_get_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_get_listing_video(p_listing_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_list_listing_media(p_listing_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_list_offers(p_limit integer, p_cursor_updated_at timestamp with time zone, p_cursor_id uuid, p_bucket text)|invoker|gezalink_owner
+owner_notify_self(p_template text, p_title text, p_body text, p_deep_link text, p_payload jsonb)|SECURITY DEFINER|gezalink_owner
+owner_renew_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_request_video_upload(p_listing_id uuid, p_content_type text, p_size_bytes integer)|SECURITY DEFINER|gezalink_owner
+owner_set_media_order(p_listing_id uuid, p_ids uuid[])|SECURITY DEFINER|gezalink_owner
+owner_set_primary_media(p_media_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_submit_listing(p_id uuid)|SECURITY DEFINER|gezalink_owner
+owner_update_listing(p_id uuid, p_title text, p_description text, p_price numeric, p_property_type text, p_purpose text, p_sub_city_id uuid, p_bedrooms integer, p_bathrooms integer, p_area_sqm numeric, p_is_furnished boolean, p_has_parking boolean, p_has_generator boolean, p_has_water_tank boolean, p_has_elevator boolean, p_has_security_guard boolean, p_has_balcony_terrace boolean, p_lat numeric, p_lng numeric, p_floor_count integer, p_woreda text, p_is_negotiable boolean, p_construction_status text, p_kitchens integer, p_nearby_schools text[], p_nearby_hospitals text[], p_nearby_markets text[], p_deal_price numeric, p_deal_expires_at timestamp with time zone)|SECURITY DEFINER|gezalink_owner
+public_agency_page(p_slug text)|SECURITY DEFINER|gezalink_owner
+public_lister_page(p_id uuid)|SECURITY DEFINER|gezalink_owner
+register_push_token(p_token text, p_platform text)|SECURITY DEFINER|gezalink_owner
+report_fall_through(p_offer_id uuid)|invoker|gezalink_owner
+report_listing(p_listing_id uuid, p_reasons text[], p_note text)|SECURITY DEFINER|gezalink_owner
+request_boost(p_listing_id uuid, p_package_id uuid, p_bank_account_id uuid, p_bank_reference text)|invoker|gezalink_owner
+respond_offer(p_offer_id uuid, p_action text, p_counter_amount numeric)|invoker|gezalink_owner
+sub_city_exists(p_id uuid)|SECURITY DEFINER|gezalink_owner
+submit_offer(p_listing_id uuid, p_amount numeric, p_occupant_count integer, p_move_in_date date, p_lease_duration_months integer, p_occupant_type text, p_has_pets boolean, p_move_in_end date)|invoker|gezalink_owner
+update_agency_profile(p_business_name text, p_about_en text, p_about_am text, p_office_address text, p_sub_city_id uuid, p_office_phone text, p_website text, p_languages text[], p_logo_key text, p_cover_key text)|SECURITY DEFINER|gezalink_owner
+update_my_avatar(p_avatar_url text)|SECURITY DEFINER|gezalink_owner
+update_notification_prefs(p_prefs jsonb)|SECURITY DEFINER|gezalink_owner
+verification_queue(p_tab text, p_kind text, p_limit integer, p_offset integer)|SECURITY DEFINER|gezalink_owner
+verification_subject(p_verification uuid)|SECURITY DEFINER|gezalink_owner
+verification_tab_counts()|SECURITY DEFINER|gezalink_owner
+withdraw_offer(p_offer_id uuid)|invoker|gezalink_owner
