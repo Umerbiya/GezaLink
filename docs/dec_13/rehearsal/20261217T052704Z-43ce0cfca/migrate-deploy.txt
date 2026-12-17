@@ -1,0 +1,38 @@
+
+> @Gezalink/database@1.0.0 db:migrate:deploy /home/omar/Desktop/Project/GezaLink/propertylink/packages/database
+> prisma migrate deploy
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+Datasource "db": PostgreSQL database "gezalink_rehearse", schemas "public" at "localhost:55434"
+
+31 migrations found in prisma/migrations
+
+Applying migration `20261217100000_v2_contact_preferences`
+Applying migration `20261218100000_v2_account_deletion`
+Applying migration `20261219100000_v2_removal_archives_listings`
+Applying migration `20261220100000_v2_live_edit_spot_check`
+Applying migration `20261221100000_v2_media_pending_revision`
+Applying migration `20261222100000_v2_outbox_dead_letters`
+Applying migration `20261223100000_v2_cfg_member_execute`
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20261217100000_v2_contact_preferences/
+    └─ migration.sql
+  └─ 20261218100000_v2_account_deletion/
+    └─ migration.sql
+  └─ 20261219100000_v2_removal_archives_listings/
+    └─ migration.sql
+  └─ 20261220100000_v2_live_edit_spot_check/
+    └─ migration.sql
+  └─ 20261221100000_v2_media_pending_revision/
+    └─ migration.sql
+  └─ 20261222100000_v2_outbox_dead_letters/
+    └─ migration.sql
+  └─ 20261223100000_v2_cfg_member_execute/
+    └─ migration.sql
+
+All migrations have been successfully applied.
