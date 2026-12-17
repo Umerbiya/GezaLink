@@ -83,6 +83,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   const [sentTick, setSentTick] = useState(0);
   const queueRef = useRef<QueuedMessage[]>([]);
   const flushing = useRef(false);
+  const flushAgain = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushRef = useRef<() => Promise<void>>(async () => {});
 
@@ -107,7 +108,15 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   }, [userId, enabled]);
 
   const flush = useCallback(async () => {
-    if (!userId || !enabled || flushing.current) return;
+    if (!userId || !enabled) return;
+    // A call that arrives while one is running asks for one more pass when it ends (it may hold news the running pass has not read).
+    if (flushing.current) {
+      flushAgain.current = true;
+      return;
+    }
+    // Offline nothing can go out, so take no lock: the reconnect (the effect on `isOnline` below) is what sends the queue. A pass that
+    // parked the queue as "offline" while holding the lock is how a phone test left two messages "Waiting to send" after Wi-Fi came back.
+    if (!isOnline) return;
     flushing.current = true;
     try {
       const waiting = new Set<string>();
@@ -116,7 +125,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
         if (!item || item.state === 'failed') continue;
         // Order inside a thread: nothing goes out behind a message that is waiting for its backoff or the connection.
         if (waiting.has(item.conversation_id)) continue;
-        if (!isOnline || (item.retryAt && Date.now() < item.retryAt)) {
+        if (item.retryAt && Date.now() < item.retryAt) {
           waiting.add(item.conversation_id);
           continue;
         }
@@ -146,6 +155,10 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       }
     } finally {
       flushing.current = false;
+    }
+    if (flushAgain.current) {
+      flushAgain.current = false;
+      void flushRef.current();
     }
     // One timer for the soonest backoff that is left.
     const due = queueRef.current.map((m) => m.retryAt).filter((t): t is number => t !== null);
@@ -179,10 +192,19 @@ export function InboxProvider({ children }: { children: ReactNode }) {
 
   useOnReconnect(() => {
     // The connection is back: waiting messages go at once, whatever their backoff was.
+    // (This runs in the same tick as the state change, before React has re-rendered with `isOnline` true, so the `flush` it holds still
+    // sees "offline" and parks the messages: the effect below is what actually sends them. dec-13 R5.3 F7.)
     commit(queueRef.current.map((m) => (m.state === 'queued' ? { ...m, retryAt: null } : m)));
     void flush();
     refreshUnread();
   });
+
+  // Once the render that knows the connection is back has committed, `flushRef` holds a `flush` that agrees, so send what is waiting.
+  // Without this, a queue parked by the reconnect callback above stayed parked until the app was foregrounded or restarted (the retry
+  // timer was cleared with the backoff), which a phone test found: Wi-Fi back on, two messages "Waiting to send" for over three minutes.
+  useEffect(() => {
+    if (isOnline) void flushRef.current();
+  }, [isOnline]);
 
   // The unread badge: on sign-in, on a floor interval, and every time the app comes to the foreground (which also flushes the queue).
   useEffect(() => {
