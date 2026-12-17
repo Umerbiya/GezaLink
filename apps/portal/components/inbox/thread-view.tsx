@@ -170,7 +170,7 @@ export function ThreadView({ id }: { id: string }) {
         markedSeq.current = 0;
         return;
       }
-      void refreshInbox(qc);
+      void refreshInbox(qc, { messages: false }); // the read pointer changes the badge, the list and the header, never the messages
     });
   }, [head, latest.data, messages, id, qc]);
 

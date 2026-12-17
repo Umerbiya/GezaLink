@@ -16,17 +16,18 @@ import {
 export { MESSAGE_MAX_ATTACHMENTS };
 
 /**
- * Refetches every inbox query (the badge, the list, the open thread's header and its messages) after a realtime event or a write.
+ * Refetches the inbox queries (the badge, the list, the open thread's header and its messages) after a realtime event or a write.
  *
- * **The thread's messages go first.** Next runs Server Actions one at a time, in the order they were called, and the messages are the one
- * answer a reader is waiting for; invalidating `['inbox']` as a whole called the badge, the list and the header ahead of them, so a new
- * message showed after three or four round trips instead of one (dec-13 R5.3 F3, `docs/dec_13/r5_3_rerun2.md`).
- * The rest follow in the same tick, so nothing is refreshed less than before.
+ * **The thread's messages go first, alone, and the rest only once they are back.** Next runs Server Actions one at a time, in the order they
+ * were called, and the messages are the one answer a reader is waiting for. Invalidating `['inbox']` as a whole called the badge, the list
+ * and the header ahead of them, and then `markRead` called the lot again: about nine actions per incoming message, so the next message
+ * queued behind the last one's housekeeping and showed 7 to 15 s late (dec-13 R5.3 F3, `docs/dec_13/r5_3_rerun2.md`).
+ *
+ * `messages: false` is for a write that cannot change the messages (the read pointer moving), so they are not fetched again for nothing.
  */
-export async function refreshInbox(qc: QueryClient): Promise<void> {
-  const first = qc.invalidateQueries({ queryKey: ['inbox', 'messages'] });
-  const rest = qc.invalidateQueries({ queryKey: ['inbox'], predicate: (q) => q.queryKey[1] !== 'messages' });
-  await Promise.all([first, rest]);
+export async function refreshInbox(qc: QueryClient, opts: { messages?: boolean } = {}): Promise<void> {
+  if (opts.messages !== false) await qc.invalidateQueries({ queryKey: ['inbox', 'messages'] });
+  await qc.invalidateQueries({ queryKey: ['inbox'], predicate: (q) => q.queryKey[1] !== 'messages' });
 }
 
 /**
