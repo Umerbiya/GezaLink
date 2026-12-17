@@ -170,7 +170,9 @@ export function ThreadView({ id }: { id: string }) {
         markedSeq.current = 0;
         return;
       }
-      void refreshInbox(qc, { messages: false }); // the read pointer changes the badge, the list and the header, never the messages
+      // the read pointer changes the badge, the list and the header, never the messages: the badge clears now, the rest when the thread is quiet
+      void qc.invalidateQueries({ queryKey: ['inbox', 'unread'] });
+      void refreshInbox(qc, { messages: false });
     });
   }, [head, latest.data, messages, id, qc]);
 

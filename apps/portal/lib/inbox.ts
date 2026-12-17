@@ -16,7 +16,7 @@ import {
 export { MESSAGE_MAX_ATTACHMENTS };
 
 /** How long a thread must be quiet before its housekeeping (badge, list, header) is refreshed. */
-export const INBOX_QUIET_MS = 3_000;
+export const INBOX_QUIET_MS = 8_000;
 
 const quietTimers = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
 
@@ -29,7 +29,7 @@ const quietTimers = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
  * (dec-13 R5.3 F3, `docs/dec_13/r5_3_rerun2.md`). So:
  *
  * 1. **The messages go first, alone.** The call returns when they are back.
- * 2. **The housekeeping waits until the thread has been quiet** (`quietMs`, 3 s), and messages that arrive close together share one round.
+ * 2. **The housekeeping waits until the thread has been quiet** (`quietMs`, 8 s: a chat is a message every few seconds, and the next one must not queue behind it), and messages that arrive close together share one round.
  *    With no thread open there are no messages to wait for, so the badge and the list refresh at once.
  *
  * `messages: false` is for a write that cannot change the messages (the read pointer moving), so they are not fetched again for nothing.
