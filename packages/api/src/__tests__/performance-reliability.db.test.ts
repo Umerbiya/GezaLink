@@ -106,6 +106,28 @@ describe.skipIf(!hasDatabase)('S7.2: the search reads use the listing indexes (d
     const rows = await w.rows<{ 'QUERY PLAN': string }>(`EXPLAIN ${sql}`, ...params);
     return rows.map((r) => r['QUERY PLAN']).join('\n');
   };
+  /**
+   * A planner choice is a cost comparison, and on an empty or never-analysed `listings` (the state the rest of the suite finds the table in, or
+   * leaves it in) the candidate plans cost within a cent of each other: the Newest query was once planned as a Sort over
+   * `listings_live_rank_idx` rather than `listings_live_published_idx` (dec-13 R5.3, found by reproducing it on a CI-built database), and
+   * with about 60 analysed rows the first query switched to a bitmap scan of `listings_property_type_purpose_idx`. The statistics were what
+   * varied, not the indexes. So the question is asked of a table that looks like production's: a few thousand rows of mixed status, price
+   * and age, and `ANALYZE`, all inside this rolled-back transaction. The foreign keys and triggers are skipped for the fixture rows
+   * (`replica`), which exist to give the planner numbers and are never read. Nothing is relaxed: every assertion below is as it was.
+   */
+  const withListingStatistics = async (w: World) => {
+    await w.rows(`SET LOCAL session_replication_role = replica`);
+    await w.rows(`
+      INSERT INTO public.listings (title, price, property_type, purpose, sub_city_id, owner_id, updated_at, status, ranked_at, quality_score, activated_at, published_at, deleted_at)
+      SELECT 'plan fixture ' || g, 1000 + (g * 37) % 90000, 'apartment', (ARRAY['rent', 'sale'])[1 + g % 2]::"ListingPurpose",
+             gen_random_uuid(), gen_random_uuid(), now(),
+             (ARRAY['draft', 'active', 'active', 'active', 'under_offer', 'rented', 'paused', 'expired'])[1 + g % 8]::"ListingStatus",
+             now() - (g * interval '1 minute'), g % 100, now() - (g * interval '1 minute'), now() - (g * interval '2 minutes'),
+             CASE WHEN g % 20 = 0 THEN now() END
+      FROM generate_series(1, 4000) g`);
+    await w.rows(`SET LOCAL session_replication_role = origin`);
+    await w.rows(`ANALYZE public.listings`);
+  };
   // what Prisma sends for LISTING_DISCOVERABLE
   const DISCOVERABLE = `status IN (CAST($1::text AS "ListingStatus"), CAST($2::text AS "ListingStatus")) AND deleted_at IS NULL`;
   const LIVE = ['active', 'under_offer'];
@@ -113,6 +135,7 @@ describe.skipIf(!hasDatabase)('S7.2: the search reads use the listing indexes (d
   it('Recommended, Newest and the price sorts each have their index', () =>
     inWorld(async (w) => {
       await w.asService();
+      await withListingStatistics(w);
       expect(await plan(w, `SELECT id FROM public.listings WHERE ${DISCOVERABLE} AND purpose = CAST($3::text AS "ListingPurpose") ORDER BY ranked_at DESC NULLS LAST, quality_score DESC, activated_at DESC NULLS LAST, id LIMIT 25`, ...LIVE, 'rent'))
         .toContain('listings_live_rank_idx');
       expect(await plan(w, `SELECT id FROM public.listings WHERE ${DISCOVERABLE} ORDER BY published_at DESC NULLS LAST, id LIMIT 25`, ...LIVE))
