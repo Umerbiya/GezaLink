@@ -1120,3 +1120,21 @@ $DC logs --since 12m scheduler | grep -E 'cron health'      # RECOVERED cron-hea
 2. **The WAL archive will fill the disk in about four days** (E.9 numbers in `docs/ops/backups.md`). It is useless without a base backup. Prune it (the segments are copies; Postgres does not read them again) and either set `archive_mode = off` in the R5.6 window or make the backup service prune what it ships; starting the backup service first would upload 49 GB.
 3. **`GET /internal/cron/health` returns 500 while a job holds its lock** (production runs it): false "unreachable" alerts at about four polls in five and a late recovery. A small `apps/api` fix with a test; not in R5.5's files.
 4. **A real webhook**, one per environment (E.0), and nothing yet watches a dead scheduler (E.0).
+
+
+---
+
+## Part F. R5.6 execution log (production window)
+
+**Authorisation.** 2026-12-17, in chat: "I accept the open gates, authorize R5.6", after `docs/dec_13/r5_3_consolidated_report.md`. The gates the owner accepted as open are the ones that report lists as NOT PASSED, NOT RUN, OPEN or NOT MET (F3 web latency, push on a device, Amharic sign-off, the Upstash checks, the production `_cfg` read-only query, disk below the 20% preference) plus the deferred items. R5.3 stays `Dec13-Blocked`. Release commit `RC` = `40c74f8dde4f21246370fc13624068603993471a` (the code equals `4f34bbb`; `40c74f8` is the empty start commit).
+
+**P1 (2026-12-17 ~17:36 UTC, read only).** Production records 135 migrations. The pending set, by `comm` against the repo, is exactly the seven of Amendment 1 (`20261217100000_v2_contact_preferences` ... `20261223100000_v2_cfg_member_execute`). The checksums of the first six equal `rehearsal/20261215T083943Z-60e07fbfa/pending-checksums.txt`; the seventh is `e53b2ced0b55a86e829dee6d1bb94f25633f3363da88869e8c543b37ec9c8521` (rehearsed on staging, Amendment 1). The 135 recorded names that are not in the repo are the archived early migrations, as documented. PASS.
+
+**P2 (2026-12-17, 17:39 to 17:52 UTC).**
+- (a) Disk before the first build: **23 GB free, 85% used (15% free)**: above the 15 GB absolute minimum, below the 20% preference (accepted by the owner). Written to `/opt/gezalink-backups/df-before-build-20261217T173943Z.txt`. Disk **after** the three builds: **15.3 GB free, 90% used**. That is 0.3 GB above the minimum, so there is no further room for builds; the WAL archive adds about 4.6 GB a day.
+- (b) Tags: `gezalink-prod-{api,portal,scheduler}:pre-R5.6`, recorded in `/opt/gezalink-backups/images-pre-R5.6-20261217T173943Z.txt`. Immutable IDs: api `sha256:1f1ce895f183968bff9b5226609491216b55fe05db512cf8da19ad06a3861a58`, portal `sha256:9313b6113137f712056ba60691bc9aec14a13a5f548abf7d2e12081c1c60aa5e`, scheduler `sha256:ddabbb16bb3fe6074ad06f0f7b5086f0157578c8866bbf7851fce45848705dea`. The running containers reported exactly these IDs.
+- (c) Code: `git archive 40c74f8` of `apps packages infra` and the root manifests, copied into `/opt/gezalink-deploy` with `rsync -rc --backup`, excluding `infra/env`, `infra/.env*`, `infra/secrets`, no `--delete`. The 161 files it replaced are kept in `/opt/gezalink-backups/deploy-tree-pre-R5.6-20261217T173943Z/`. A second dry run showed 0 differences. The one operational change in the compose file is intended: R4.3 readiness health checks and R5.4 `replicas: ${API_REPLICAS:-2}` for api (diff read before copying).
+- Build: `docker compose -p gezalink-prod -f docker-compose.prod.yml -f docker-compose.traefik.override.yml build api portal scheduler` (the scheduler's tree changed), log `/opt/gezalink-backups/r56-build-20261217.log`, about 10 minutes. New image IDs (not yet running): api `b9c58f2d6e97`, portal `4fe17ffebbac`, scheduler `163b957b4baf`. No pruning of any kind; other projects' images untouched.
+- Nothing was stopped or restarted. Production still runs the `pre-R5.6` images.
+
+**Next:** the window (W1 to W9). It needs the owner's go and a time, because the site is down from W1 to W6 (about 15 minutes).
