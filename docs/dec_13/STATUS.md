@@ -23,7 +23,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R6.1 Billing switch-on prerequisites (S7.1 A1, Q1) (needs DEC-6)
 - R6.2 Mobile release candidate
 - R6.3 Notification template editor
 - R6.5 Launch content sign-off (needs DEC-6)
@@ -97,14 +96,14 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⛔ Blocked | R5.2 ✅ |  | AUD-001, AUD-019 | 2026-12-17 | `6012fca` `406d5bf` `6ac4452` `6be847b` `4f34bbb` |
 | R5.4 | Load test and replica sizing | ops | ✅ Done | R5.2 ✅ |  | AUD-015 | 2026-12-16 | `1964781` `3eb698b` |
 | R5.5 | Disaster recovery drill and alerting | ops | ✅ Done | R5.1 ✅ |  | AUD-018 | 2026-12-16 | `7edfcd2` `989765b` `0354714` |
-| R5.6 | Production release window | ops | ✅ Done | R5.2 ✅, R5.3, R5.4 ✅, R5.5 ✅ |  | AUD-001 | 2026-12-18 | `40c74f8` `dff417d` `4df4026` `5abe467` `bfb2cb7` `8e75901` `d6fd04d` `0194222` `18b4889` `18d7d00` `0ce65af` `ab6ef52` `c659435` `8c00596` `75959b5` `46e2fcf` `4996990` |
+| R5.6 | Production release window | ops | ✅ Done | R5.2 ✅, R5.3, R5.4 ✅, R5.5 ✅ |  | AUD-001 | 2026-12-18 | `40c74f8` `dff417d` `4df4026` `5abe467` `bfb2cb7` `8e75901` `d6fd04d` `0194222` `18b4889` `18d7d00` `0ce65af` `ab6ef52` `c659435` `8c00596` `75959b5` `46e2fcf` `4996990` `fa2f8de` |
 | Gate | Stage 5 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 6: Launch completion
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⬜ Not started | R5.6 ✅ | DEC-6 | AUD-019 |  |  |
+| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⛔ Blocked | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` |
 | R6.2 | Mobile release candidate | build | ⬜ Not started | R3.2 ✅, R5.6 ✅ |  | AUD-005, AUD-021, AUD-032 |  |  |
 | R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started (waits for R6.2) | R6.2 |  | AUD-016 |  |  |
