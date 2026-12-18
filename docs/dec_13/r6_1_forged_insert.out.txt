@@ -1,0 +1,43 @@
+--- 1. forged amount (1.00 against a 100.00 posting fee), as authenticated
+BEGIN
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"65575b8a-4666-4823-ba3a-e29b633bd6c9","role":"authenticated"}
+(1 row)
+INSERT 0 1
+ROLLBACK
+--- 2. the right amount, same buyer, same path (positive control, rolled back)
+BEGIN
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"65575b8a-4666-4823-ba3a-e29b633bd6c9","role":"authenticated"}
+(1 row)
+psql:<stdin>:7: ERROR:  P0001: price_mismatch
+DETAIL:  unit_amount is not the price's amount
+CONTEXT:  PL/pgSQL function fn_order_items_price_matches() line 31 at RAISE
+INSERT 0 1
+ quantity | unit_amount 
+----------+-------------
+        1 |      100.00
+(1 row)
+INSERT 0 1
+ROLLBACK
+--- 3. back-dated order (created_at 3 days ago), as authenticated
+BEGIN
+SET
+                              set_config                               
+-----------------------------------------------------------------------
+ {"sub":"65575b8a-4666-4823-ba3a-e29b633bd6c9","role":"authenticated"}
+(1 row)
+INSERT 0 1
+ROLLBACK
+--- rows left behind
+ leftover_orders 
+-----------------
+               0
+(1 row)
+psql:<stdin>:21: ERROR:  P0001: price_mismatch
+DETAIL:  the order's created_at is not recent
+CONTEXT:  PL/pgSQL function fn_order_items_price_matches() line 43 at RAISE
