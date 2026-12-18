@@ -16,6 +16,11 @@ import { circlePolygon } from './geo';
 // keeps the brand pins, price info and area circles readable on top.
 const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
+// The worker MapLibre runs its tile work in. A bundled production build cannot work out the worker's URL
+// itself (it computed '' and started a worker from the page, which the CSP refused), so the host app serves
+// the files and we say where. `apps/portal/scripts/copy-maplibre-worker.mjs` puts them in public/maplibre/.
+const WORKER_URL = '/maplibre/maplibre-gl-worker.mjs';
+
 // Brand palette (`#0E7A57` primary). Kept as hex
 // literals because marker HTML is injected raw and can't rely on the consuming
 // app's Tailwind token scan.
@@ -324,6 +329,7 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
   useEffect(() => {
     if (!containerRef.current) return;
 
+    if (maplibregl.getWorkerUrl() !== WORKER_URL) maplibregl.setWorkerUrl(WORKER_URL);
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLE,

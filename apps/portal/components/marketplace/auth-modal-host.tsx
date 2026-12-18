@@ -73,7 +73,7 @@ type AuthResult = { success: boolean; error?: string; code?: AuthErrorCode };
  * rendered from their `code` (`auth.errors.<code>`), never from the server's
  * English sentence — that is only the fallback when a code is missing.
  */
-export function AuthModalHost() {
+export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boolean }) {
   const t = useTranslations('auth');
   const tCommon = useTranslations('common');
   const open = useAuthModalStore((s) => s.open);
@@ -276,7 +276,7 @@ export function AuthModalHost() {
   const description = (() => {
     switch (step) {
       case 'signin':
-        return t('signInSubtitle');
+        return googleEnabled ? t('signInSubtitle') : t('signInSubtitleNoGoogle');
       case 'reg_channel':
         return t('registerSubtitle');
       case 'reg_otp':
@@ -334,11 +334,15 @@ export function AuthModalHost() {
                 {loading ? t('signingIn') : t('signInAction')}
               </Button>
 
-              <Divider label={t('or')} />
+              {googleEnabled && (
+                <>
+                  <Divider label={t('or')} />
 
-              <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
-                {t('google')}
-              </Button>
+                  <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
+                    {t('google')}
+                  </Button>
+                </>
+              )}
 
               <div className="pt-1 text-center text-sm text-muted-foreground">
                 {t('newHere')}{' '}
@@ -372,10 +376,14 @@ export function AuthModalHost() {
                 {loading ? t('sending') : t('sendCode')}
               </Button>
 
-              <Divider label={t('or')} />
-              <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
-                {t('google')}
-              </Button>
+              {googleEnabled && (
+                <>
+                  <Divider label={t('or')} />
+                  <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
+                    {t('google')}
+                  </Button>
+                </>
+              )}
 
               <BackLink onClick={() => setStep('signin')} label={t('backToSignIn')} />
             </>

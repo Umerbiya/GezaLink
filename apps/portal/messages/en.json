@@ -280,6 +280,7 @@
   "auth": {
     "signIn": "Sign in",
     "signInSubtitle": "Use your email or phone and password, or continue with Google.",
+    "signInSubtitleNoGoogle": "Use your email or phone and password.",
     "createAccount": "Create your account",
     "registerSubtitle": "Register with a phone number, email, or Google.",
     "resetPassword": "Reset your password",

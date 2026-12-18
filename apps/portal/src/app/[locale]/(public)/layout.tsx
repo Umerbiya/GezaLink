@@ -16,6 +16,15 @@ import { MarketplaceToaster } from '@/components/marketplace/toaster';
  */
 export const revalidate = 600;
 
+/**
+ * "Continue with Google" is offered only where Google OAuth is configured (Better Auth skips the provider
+ * without both values, so the button would fail on every click). Production had neither at the dec-13
+ * release; adding them to the portal and api env turns the button on at the next page regeneration.
+ */
+function googleSignInConfigured(): boolean {
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="marketplace flex min-h-screen flex-col bg-background text-foreground">
@@ -24,7 +33,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
         {children}
       </main>
       <SiteFooter />
-      <AuthModalHost />
+      <AuthModalHost googleEnabled={googleSignInConfigured()} />
       <AuthIntentOpener />
       <MarketplaceToaster />
     </div>

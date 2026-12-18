@@ -280,6 +280,7 @@
   "auth": {
     "signIn": "ግባ",
     "signInSubtitle": "ኢሜልዎን ወይም ስልክ ቁጥርዎን ከይለፍ ቃል ጋር ይጠቀሙ፣ ወይም በGoogle ይቀጥሉ።",
+    "signInSubtitleNoGoogle": "ኢሜልዎን ወይም ስልክ ቁጥርዎን ከይለፍ ቃል ጋር ይጠቀሙ።",
     "createAccount": "አካውንትዎን ይፍጠሩ",
     "registerSubtitle": "በስልክ ቁጥር፣ በኢሜል ወይም በGoogle ይመዝገቡ።",
     "resetPassword": "የይለፍ ቃልዎን ዳግም ያስጀምሩ",

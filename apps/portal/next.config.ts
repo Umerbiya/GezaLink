@@ -159,7 +159,9 @@ const nextConfig: NextConfig = {
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'",
-              "worker-src blob:",  // required by react-dropzone and maplibre-gl
+              // maplibre-gl starts its worker from /maplibre/ (same origin, see scripts/copy-maplibre-worker.mjs);
+              // blob: stays for react-dropzone previews and maplibre's cross-origin fallback
+              "worker-src 'self' blob:",
             ].join('; '),
           },
           {
