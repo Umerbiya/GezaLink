@@ -5,7 +5,7 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `███████████████████░░░░░░░░░░░` 23/37 (62%)
+**Phases:** `███████████████████░░░░░░░░░░░` 24/37 (65%)
 
 **Findings closed:** `█████████████████░░░░░░░░░░░░░` 20/35 (57%).
 
@@ -23,11 +23,16 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
+- R6.1 Billing switch-on prerequisites (S7.1 A1, Q1) (needs DEC-6)
+- R6.2 Mobile release candidate
 - R6.3 Notification template editor
 - R6.5 Launch content sign-off (needs DEC-6)
 - R7.1 Docs and comments reality sync
 - R7.2 Remove dead code and artefacts
 - R7.4 Lint warnings to zero
+- R8.1 Free-text search on an index
+- R8.2 proxy.ts and the deny-list on self-hosted Redis (needs DEC-5)
+- R8.3 dec-8 M11 complexity refactors
 
 | Stage | Theme | Progress | Phases done | Exit gate |
 |---|---|---|---|---|
@@ -35,7 +40,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | 2 | [Security and privacy defects](implementation_plan/stage-2-security-privacy.md) | `██████████` 100% | 6/6 | 🟡 phases done, gate pending |
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██████████` 100% | 5/5 | 🟡 phases done, gate pending |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
-| 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `███████░░░` 67% | 4/6 | ⬜ |
+| 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `████████░░` 83% | 5/6 | ⬜ |
 | 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
 | 7 | [Cleanup track (no behaviour change)](implementation_plan/stage-7-cleanup.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 8 | [After launch](implementation_plan/stage-8-post-launch.md) | `░░░░░░░░░░` 0% | 0/3 | ⬜ |
@@ -89,18 +94,18 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R5.1 | Staging environment | ops | ✅ Done | R1.1 ✅, R1.2 ✅, R1.3 ✅ | DEC-4 | AUD-001 | 2026-12-15 | `de1b2e1` `058286a` `d7b47af` `54689d1` `04a476e` `023e0a5` |
 | R5.2 | Rehearse the migration window on an anonymized production dump | ops | ✅ Done | R5.1 ✅ | DEC-4 | AUD-001 | 2026-12-15 | `ae511f5` `8284f6b` `b58dd87` `40fb701` `60e07fb` `a677613` `14d5e28` |
-| R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⛔ Blocked | R5.2 ✅ |  | AUD-001, AUD-019 | 2026-12-15 | `6012fca` `406d5bf` `6ac4452` |
+| R5.3 | v2 exit gates on staging (Stages 4, 5 and 6) | ops | ⛔ Blocked | R5.2 ✅ |  | AUD-001, AUD-019 | 2026-12-17 | `6012fca` `406d5bf` `6ac4452` `6be847b` `4f34bbb` |
 | R5.4 | Load test and replica sizing | ops | ✅ Done | R5.2 ✅ |  | AUD-015 | 2026-12-16 | `1964781` `3eb698b` |
 | R5.5 | Disaster recovery drill and alerting | ops | ✅ Done | R5.1 ✅ |  | AUD-018 | 2026-12-16 | `7edfcd2` `989765b` `0354714` |
-| R5.6 | Production release window | ops | ⬜ Not started (waits for R5.3) | R5.2 ✅, R5.3, R5.4 ✅, R5.5 ✅ |  | AUD-001 |  |  |
+| R5.6 | Production release window | ops | ✅ Done | R5.2 ✅, R5.3, R5.4 ✅, R5.5 ✅ |  | AUD-001 | 2026-12-18 | `40c74f8` `dff417d` `4df4026` `5abe467` `bfb2cb7` `8e75901` `d6fd04d` `0194222` `18b4889` `18d7d00` `0ce65af` `ab6ef52` `c659435` `8c00596` `75959b5` `46e2fcf` `4996990` |
 | Gate | Stage 5 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 6: Launch completion
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⬜ Not started (waits for R5.6) | R5.6 | DEC-6 | AUD-019 |  |  |
-| R6.2 | Mobile release candidate | build | ⬜ Not started (waits for R5.6) | R3.2 ✅, R5.6 |  | AUD-005, AUD-021, AUD-032 |  |  |
+| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⬜ Not started | R5.6 ✅ | DEC-6 | AUD-019 |  |  |
+| R6.2 | Mobile release candidate | build | ⬜ Not started | R3.2 ✅, R5.6 ✅ |  | AUD-005, AUD-021, AUD-032 |  |  |
 | R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started (waits for R6.2) | R6.2 |  | AUD-016 |  |  |
 | R6.5 | Launch content sign-off | ops | ⬜ Not started | none | DEC-6 | AUD-026, AUD-027 |  |  |
@@ -120,9 +125,9 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R8.1 | Free-text search on an index | build | ⬜ Not started (waits for R5.6) | R5.6 |  | AUD-014 |  |  |
-| R8.2 | proxy.ts and the deny-list on self-hosted Redis | build | ⬜ Not started (waits for R5.6) | R5.6 | DEC-5 | AUD-022 |  |  |
-| R8.3 | dec-8 M11 complexity refactors | cleanup | ⬜ Not started (waits for R5.6) | R5.6 |  |  |  |  |
+| R8.1 | Free-text search on an index | build | ⬜ Not started | R5.6 ✅ |  | AUD-014 |  |  |
+| R8.2 | proxy.ts and the deny-list on self-hosted Redis | build | ⬜ Not started | R5.6 ✅ | DEC-5 | AUD-022 |  |  |
+| R8.3 | dec-8 M11 complexity refactors | cleanup | ⬜ Not started | R5.6 ✅ |  |  |  |  |
 | Gate | Stage 8 exit gate | | ⬜ Not passed | | | |  | |
 
 ## How to update
