@@ -105,7 +105,9 @@ function readMediaConfig(): R2Config | null {
 /**
  * The private bucket's config.
  *
- * Credentials fall back to the media token because the runbook provisions two
+ * Credentials fall back to the media token (a BLANK value counts as unset: `||`, not `??`;
+ * the shipped env examples leave both lines empty, and on production that made the private
+ * bucket look unconfigured, dec-13 R5.6) because the runbook provisions two
  * bucket-scoped tokens but a single account-scoped token also works, and
  * requiring four more env vars to enable the *safer* store would be an incentive
  * in the wrong direction. `R2_DOCS_BUCKET` itself has no fallback: if it is
@@ -115,8 +117,8 @@ function readMediaConfig(): R2Config | null {
 function readDocsConfig(): R2Config | null {
   const endpoint = process.env.R2_ENDPOINT;
   const bucket = process.env.R2_DOCS_BUCKET;
-  const accessKeyId = process.env.R2_DOCS_ACCESS_KEY_ID ?? process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_DOCS_SECRET_ACCESS_KEY ?? process.env.R2_SECRET_ACCESS_KEY;
+  const accessKeyId = process.env.R2_DOCS_ACCESS_KEY_ID || process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_DOCS_SECRET_ACCESS_KEY || process.env.R2_SECRET_ACCESS_KEY;
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
   return { endpoint, bucket, accessKeyId, secretAccessKey };
 }
