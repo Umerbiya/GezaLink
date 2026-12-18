@@ -51,3 +51,10 @@ Owner decisions this needs: the recovery point objective (5 minutes now; what is
 ## 5. What I will not do without a yes
 
 Run A. Run C. Run D. Delete any file under `/var/lib/docker/volumes/gezalink-prod_walarchive`. Touch the temporary files I left on the host (`/tmp/walarchive-20261217.files`, `/tmp/walverify.py`, `/tmp/walverify.out`, `/tmp/walarchive-20261217.log`), which I will remove with the owner's approval of this proposal or on request.
+
+## 6. Status after the owner's approval of A and the small cleanup (2026-12-18)
+
+- **A done.** `pg_basebackup` (tar, gzip, `-X none`, fast checkpoint, SHA-256 manifest) taken 04:56 UTC; copied to `/opt/gezalink-backups/base-20261218T045619Z/` (6.1 MB, `SHA256SUMS` beside it); the temporary copy inside the container was removed. Start segment `S` = `000000010000000E00000011` (redo LSN `E/11000028`), timeline 1. No setting changed, no downtime.
+- **B, first part done.** The base plus the archive was restored in a throwaway `postgres:17` container with `--network none` (archive volume mounted read-only) to the earliest consistent point (`E/11000158`): `listings` 54, `profiles` 23, `orders` 0 and `_prisma_migrations` 142, all equal to production. From `S` the archive has no gap. The scratch container and its directory were removed.
+- **Not yet shown:** a recovery to a chosen target time on data written after the base (precondition 4), and the retention numbers (precondition 5). So **C (pruning) and D (stopping the growth) remain unapproved and undone**; the 57 GB archive is untouched.
+- **Small cleanup done** (owner-approved, images only, by name, no prune): removed `gezalink-prod-{portal,api,scheduler}:pre-v2`, `gezalink-staging-portal:overlay` and one unused untagged staging image. `pre-R5.6` tags intact. Free space 15 GB to 19 GB (88% used). My four `/tmp` files and the 38 MB archive copy were not touched.
