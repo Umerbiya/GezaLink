@@ -5,15 +5,15 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `█████████████████████░░░░░░░░░` 26/37 (70%)
+**Phases:** `██████████████████████░░░░░░░░` 27/37 (73%)
 
-**Findings closed:** `████████████████████░░░░░░░░░░` 23/35 (66%).
+**Findings closed:** `█████████████████████░░░░░░░░░` 24/35 (69%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `██████████` 8/8 | 0 |
-| Medium | `██████░░░░` 10/16 | 6 |
+| Medium | `███████░░░` 11/16 | 5 |
 | Low | `████░░░░░░` 4/9 | 5 |
 
 **Open Critical and High findings:**
@@ -22,7 +22,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R6.3 Notification template editor
 - R6.4 Compatibility close-out, re-sequenced after the store release
 - R6.5 Launch content sign-off (needs DEC-6)
 - R7.1 Docs and comments reality sync
@@ -39,7 +38,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██████████` 100% | 5/5 | 🟡 phases done, gate pending |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `████████░░` 83% | 5/6 | ⬜ |
-| 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `████░░░░░░` 40% | 2/5 | ⬜ |
+| 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `██████░░░░` 60% | 3/5 | ⬜ |
 | 7 | [Cleanup track (no behaviour change)](implementation_plan/stage-7-cleanup.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 8 | [After launch](implementation_plan/stage-8-post-launch.md) | `░░░░░░░░░░` 0% | 0/3 | ⬜ |
 
@@ -104,7 +103,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 |---|---|---|---|---|---|---|---|---|
 | R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ✅ Done | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` `3f08f21` `81834f6` |
 | R6.2 | Mobile release candidate | build | ✅ Done | R3.2 ✅, R5.6 ✅ |  | AUD-005, AUD-021, AUD-032 | 2026-12-18 | `e0f5209` `490dc7d` |
-| R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
+| R6.3 | Notification template editor | build | ✅ Done | R1.3 ✅ |  | AUD-017 | 2026-12-18 | `a82ca60` `e71ec7d` |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started | R6.2 ✅ |  | AUD-016 |  |  |
 | R6.5 | Launch content sign-off | ops | ⬜ Not started | none | DEC-6 | AUD-026, AUD-027 |  |  |
 | Gate | Stage 6 exit gate | | ⬜ Not passed | | | |  | |
