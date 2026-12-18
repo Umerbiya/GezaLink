@@ -52,3 +52,25 @@ export type { ChannelOutcome, PushMessage, SendDb, SendDeps, SendOptions, SendRe
 
 export { getMyNotificationPreferences, setMyNotificationLocale, setMyNotificationPreference } from './service';
 export type { NotificationPreferences, SetPreferenceInput } from './service';
+
+export {
+  checkTemplateWording,
+  getNotificationTemplate,
+  listNotificationTemplates,
+  previewNotificationTemplate,
+  resetNotificationTemplate,
+  sampleVariables,
+  saveNotificationTemplate,
+  TEMPLATE_BODY_MAX,
+  TEMPLATE_TITLE_MAX,
+} from './templates-admin';
+export type {
+  NotificationTemplateRow,
+  PreviewInput,
+  SaveTemplateInput,
+  TemplateAddress,
+  TemplateFilter,
+  TemplatePreview,
+  TemplateProblem,
+  TemplateProblemCode,
+} from './templates-admin';

@@ -1,4 +1,4 @@
-# Admin console runbook: dashboard, flags, settings, background jobs
+# Admin console runbook: dashboard, flags, settings, background jobs, notification templates
 
 For the three staff roles (Admin, Moderator, Finance). Built in S6.1. Every task below is done in the console, never in SQL.
 
@@ -58,3 +58,17 @@ Some work runs in the background through a queue (`job_outbox`): the notice a li
 **If a job parks again after a replay**, stop: the cause is not fixed. The same page shows the new error. Do not replay it in a loop.
 
 Checking it by hand (a scratch stack only): make a handler fail five times, for example by pointing the private bucket at an address nothing answers on and confirming an order for an invoice, then watch `jobs/dead-letters` raise and the job appear on the page, restore the bucket, press **Replay**, and the PDF appears (`invoice_pdf_pending` stops).
+
+## Notification templates (`/admin/notifications/templates`, Admin) (R6.3)
+
+Every notice the platform sends (the bell, the push, the email) has its words in a table, one row per key, channel and language. Until R6.3 a typo in a notice meant SQL on production. Now an Admin fixes it here. Moderator and Finance cannot open the page (the log at `/admin/notifications` is theirs; **Templates** in the sidebar is not).
+
+- **Find the row.** Filter by part of the key (`order`, `viewing.reminder`), the channel (Bell and push, Push only, Email) and the language (English, Amharic). The table shows whether a row still has the code's own wording (**Default**) or has been **Edited**, and when.
+- **Edit.** Click **Edit**. The form has the title (an email's subject, the heading of a bell notice and of a push) and the message. The list on the right is every placeholder the notice can fill: click one to insert it at the cursor. A placeholder marked *derived* is a phrase the code builds in the recipient's language (a reason, a date, a plural); you can move it around but its sentence is not edited here. A bell row also serves the push of the same notice.
+- **Preview.** It is rendered by the same function the sender uses, over sample values (a made-up listing, person, amount and date), so the layout and the placeholders are what a recipient gets; only the values are samples. It updates a moment after you stop typing. If a placeholder is wrong the preview says so and shows nothing until it is fixed.
+- **What is refused**, shown under the field it is in, and checked again by the database when you save: a placeholder the notice cannot fill (the message names it, for example `{{nonsense}}`); a half-written one (`{{listing_title}`, or spaces inside the braces); an exclamation mark or an emoji (the copy rule: a notice states the fact calmly); an empty title or message; a title over 200 or a message over 2,000 characters. Nothing is saved when any of these applies, and the Save button stays off until the preview is clean.
+- **Save.** The next notice of that kind uses the new words; nothing already sent changes. Saving words identical to what is stored does nothing. Each real change writes one `notification_template_edited` audit row with the old and the new title and message and who did it.
+- **Reset to default** writes the code's own wording for that key and language back, after a confirmation, and audits it like any edit. The default shown under **The code's default wording** is what a fresh database is seeded with. If a later release changes a default string, rows nobody edited follow it through a migration; a row you edited keeps your words, and Reset brings it to the new default.
+- **What cannot be changed here:** new keys, channels or placeholders, a row's links and category. Those are code and a migration. The Amharic is a draft for the native-speaker review (`docs/nov_30/amharic_review.md`): edit it here once it has been reviewed.
+
+Checking an edit by hand (a scratch stack only): edit `listing.approved`, bell, English, save, approve a listing as a moderator, and the lister's bell shows the new title. Press **Reset to default** and the next approval shows the original.

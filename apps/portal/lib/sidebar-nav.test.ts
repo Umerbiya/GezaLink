@@ -13,6 +13,7 @@ const KEPT_HREFS = new Set([
   '/admin/staff',
   '/admin/flags',
   '/admin/system/jobs',
+  '/admin/notifications/templates',
   '/admin/listings',
   '/admin/moderation/listings',
   '/admin/moderation/reports',
@@ -78,11 +79,11 @@ describe('sidebar navigation', () => {
     }
   });
 
-  it('every role keeps the dashboard and notifications; only admin is shown settings, flags, audit, jobs, locations and staff', () => {
+  it('every role keeps the dashboard and notifications; only admin is shown settings, flags, audit, jobs, templates, locations and staff', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
       expect(hrefs, role).toEqual(expect.arrayContaining(['/admin', '/admin/notifications']));
-      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/system/jobs', '/admin/geography', '/admin/staff']) {
+      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/system/jobs', '/admin/notifications/templates', '/admin/geography', '/admin/staff']) {
         expect(hrefs.includes(href), `${role} / ${href}`).toBe(role === 'admin');
       }
       // the v1 name of settings is a redirect now, never a link
@@ -123,7 +124,7 @@ describe('the information architecture, per role (spec §4)', () => {
       'Payments: Queue, Orders, Invoices, Revenue',
       'Catalog: Prices, Plans, Bank accounts',
       'People: Users, Staff',
-      'Platform: Locations, Settings, Flags, Audit, Jobs, Notifications',
+      'Platform: Locations, Settings, Flags, Audit, Jobs, Notifications, Templates',
     ]);
   });
 

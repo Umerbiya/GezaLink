@@ -60,6 +60,8 @@ const SPEC_4: [route: string, admin: RouteAccess, moderator: RouteAccess, financ
   ['/admin/audit', 'full', 'none', 'none'],
   // dec-13 R4.1: the parked background jobs. Not in spec §4 (it predates the page); Admin only like the rest of Platform.
   ['/admin/system/jobs', 'full', 'none', 'none'],
+  // dec-13 R6.3: the notification template editor. Not in spec §4; Admin only, though the log beside it (`/admin/notifications`) is open to all staff.
+  ['/admin/notifications/templates', 'full', 'none', 'none'],
 ];
 
 /** The v1 routes that stand in for a spec route, and the rule of the route they stand in for. */
