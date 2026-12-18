@@ -39,3 +39,14 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      # dec-13 R6.2 (AUD-021). Fails a `production` build profile that has no
+      # EXPO_PUBLIC_API_BASE_URL (the app crashes at start-up without it) or that points at a
+      # retired host. The URL is an EAS environment variable, so this reads it with
+      # `eas env:list production`, which needs the EXPO_TOKEN repository secret; without the
+      # token the check fails rather than pass unverified. Rules and rationale:
+      # marketplace-app/scripts/check-eas-config.cjs.
+      - name: EAS config check
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: node scripts/check-eas-config.cjs

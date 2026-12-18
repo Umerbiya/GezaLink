@@ -11,9 +11,9 @@
       "pnpm": "9.15.9",
       "node": "20.19.0",
       "env": {
-        "EXPO_PUBLIC_WEB_BASE_URL": "https://gezalink-portal.oubi539.workers.dev",
-        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.dangts.et"
-      }
+        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.gezalink.et"
+      },
+      "environment": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -24,9 +24,9 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_WEB_BASE_URL": "https://gezalink-portal.oubi539.workers.dev",
-        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.dangts.et"
-      }
+        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.gezalink.et"
+      },
+      "environment": "preview"
     },
     "production": {
       "channel": "production",
@@ -34,9 +34,9 @@
       "pnpm": "9.15.9",
       "node": "20.19.0",
       "env": {
-        "EXPO_PUBLIC_WEB_BASE_URL": "https://gezalink-portal.oubi539.workers.dev",
-        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.dangts.et"
-      }
+        "EXPO_PUBLIC_MEDIA_CDN_BASE": "https://cdn.gezalink.et"
+      },
+      "environment": "production"
     }
   },
   "submit": {
