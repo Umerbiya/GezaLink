@@ -40,7 +40,6 @@ const ETHIOPIC = /[ሀ-፿]/;
 const ALLOW_LATIN = new Set([
   'auth.phonePlaceholder',
   'auth.emailPlaceholder',
-  'auth.otpPlaceholder',
   'profileForm.emailPlaceholder',
   // S5.5: each language is named in its own script, so the English option reads "English" in the Amharic catalog too.
   'notificationPrefs.locales.en',

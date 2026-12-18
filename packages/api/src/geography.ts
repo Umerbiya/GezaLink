@@ -1,5 +1,6 @@
 'use server';
 import { err, appError, getErrorCode } from './errors';
+import { normalizePlaceAlternates, type PlaceAlternatesInput } from '@Gezalink/core-sdk/search';
 
 import { prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
@@ -53,6 +54,17 @@ function normalizeSlug(input?: string | null): { value: string | null } | { erro
   return { value: slug };
 }
 
+/**
+ * The smart search's other names (`name_am`, `aliases`), cleaned by `normalizePlaceAlternates`. Left out of the write when the caller
+ * sent neither, so a form that does not know them cannot reset them. A change rebuilds the place's search documents (a trigger).
+ */
+function alternatesData(name: string, input: PlaceAlternatesInput): { data: Partial<{ name_am: string | null; aliases: string[] }> } | { error: string } {
+  if (input.name_am === undefined && input.aliases === undefined) return { data: {} };
+  const r = normalizePlaceAlternates(name, input);
+  if ('error' in r) return r;
+  return { data: { ...(input.name_am !== undefined ? { name_am: r.name_am } : {}), ...(input.aliases !== undefined ? { aliases: r.aliases } : {}) } };
+}
+
 /** A City row is already client-safe (no Decimal columns since S2.3 dropped the anti-leakage threshold). */
 const serializeCity = <T,>(c: T): T => c;
 
@@ -80,7 +92,7 @@ export async function listCities() {
   }
 }
 
-export interface CityInput {
+export interface CityInput extends PlaceAlternatesInput {
   name: string;
   country?: string;
   timezone?: string;
@@ -96,6 +108,9 @@ export async function createCity(input: CityInput) {
     const name = input.name?.trim();
     if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'City name is required.') };
 
+    const alt = alternatesData(name, input);
+    if ('error' in alt) return { data: null, error: appError('VALIDATION_ERROR', alt.error) };
+
     const existing = await prisma.city.findUnique({ where: { name } });
     if (existing) {
       return { data: null, error: appError('CONFLICT', 'City name already exists.') };
@@ -107,6 +122,7 @@ export async function createCity(input: CityInput) {
           name,
           country: input.country?.trim() || undefined,
           timezone: input.timezone?.trim() || undefined,
+          ...alt.data,
         },
       });
       await logAudit(tx, 'city', newCity.id, profile.id, null, newCity, `Created city: ${name}`);
@@ -131,6 +147,9 @@ export async function updateCity(id: string, input: CityInput) {
     const name = input.name?.trim();
     if (!name) return { data: null, error: appError('VALIDATION_ERROR', 'City name is required.') };
 
+    const alt = alternatesData(name, input);
+    if ('error' in alt) return { data: null, error: appError('VALIDATION_ERROR', alt.error) };
+
     const existingName = await prisma.city.findUnique({ where: { name } });
     if (existingName && existingName.id !== id) {
       return { data: null, error: appError('CONFLICT', 'City name already exists.') };
@@ -144,6 +163,7 @@ export async function updateCity(id: string, input: CityInput) {
           name,
           country: input.country?.trim() || undefined,
           timezone: input.timezone?.trim() || undefined,
+          ...alt.data,
         },
       });
       await logAudit(tx, 'city', id, profile.id, oldCity, updatedCity, `Updated city: ${name}`);
@@ -246,7 +266,7 @@ export async function listSubCitiesByCity(cityId: string) {
   }
 }
 
-export interface SubCityInput {
+export interface SubCityInput extends PlaceAlternatesInput {
   name: string;
   slug?: string | null;
   polygon?: unknown;
@@ -264,6 +284,8 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
 
     const slug = normalizeSlug(input.slug);
     if ('error' in slug) return { data: null, error: appError('VALIDATION_ERROR', slug.error) };
+    const alt = alternatesData(name, input);
+    if ('error' in alt) return { data: null, error: appError('VALIDATION_ERROR', alt.error) };
 
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: cityId, name } }
@@ -279,6 +301,7 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
           name,
           slug: slug.value,
           polygon: input.polygon !== undefined ? (input.polygon as any) : undefined,
+          ...alt.data,
         },
       });
       await logAudit(tx, 'sub_city', newSub.id, profile.id, null, newSub, `Created sub-city: ${name}`);
@@ -309,6 +332,8 @@ export async function updateSubCity(id: string, input: SubCityInput) {
 
     const slug = normalizeSlug(input.slug);
     if ('error' in slug) return { data: null, error: appError('VALIDATION_ERROR', slug.error) };
+    const alt = alternatesData(name, input);
+    if ('error' in alt) return { data: null, error: appError('VALIDATION_ERROR', alt.error) };
 
     const existing = await prisma.subCity.findUnique({
       where: { city_id_name: { city_id: oldSub.city_id, name } }
@@ -324,6 +349,7 @@ export async function updateSubCity(id: string, input: SubCityInput) {
           name,
           slug: slug.value,
           ...(input.polygon !== undefined ? { polygon: input.polygon as any } : {}),
+          ...alt.data,
         },
       });
       await logAudit(tx, 'sub_city', id, profile.id, oldSub, updatedSub, `Updated sub-city: ${name}`);

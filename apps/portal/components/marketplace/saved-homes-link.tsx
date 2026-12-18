@@ -23,7 +23,7 @@ export function SavedHomesLink({ className }: { className?: string }) {
       aria-label={count > 0 ? t('savedHomesCount', { count }) : t('savedHomes')}
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'icon' }),
-        'relative size-10 rounded-full text-muted-foreground hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-brand-text',
+        'relative size-10 rounded-full lg:size-9 text-muted-foreground hover:text-foreground aria-[current=page]:bg-secondary aria-[current=page]:text-brand-text',
         className,
       )}
     >

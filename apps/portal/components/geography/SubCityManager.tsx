@@ -31,6 +31,9 @@ interface SubCityItem {
   slug: string | null;
   polygon: unknown | null;
   is_active: boolean;
+  /** Smart search: the Amharic name and other spellings it is searched by. */
+  name_am?: string | null;
+  aliases?: string[];
   _count: { listings: number; subcity_admins: number; local_brokers: number };
 }
 
@@ -52,7 +55,7 @@ export function SubCityManager({
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentSubCity, setCurrentSubCity] = useState<SubCityItem | null>(null);
-  const [form, setForm] = useState({ name: '', slug: '', polygon: '' });
+  const [form, setForm] = useState({ name: '', slug: '', polygon: '', name_am: '', aliases: '' });
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [subCityToDelete, setSubCityToDelete] = useState<SubCityItem | null>(null);
@@ -62,7 +65,7 @@ export function SubCityManager({
 
   const openCreate = () => {
     setCurrentSubCity(null);
-    setForm({ name: '', slug: '', polygon: '' });
+    setForm({ name: '', slug: '', polygon: '', name_am: '', aliases: '' });
     setError(null);
     setIsModalOpen(true);
   };
@@ -73,6 +76,8 @@ export function SubCityManager({
       name: subCity.name,
       slug: subCity.slug ?? '',
       polygon: subCity.polygon ? JSON.stringify(subCity.polygon, null, 2) : '',
+      name_am: subCity.name_am ?? '',
+      aliases: (subCity.aliases ?? []).join(', '),
     });
     setError(null);
     setIsModalOpen(true);
@@ -101,7 +106,13 @@ export function SubCityManager({
       }
     }
 
-    const input = { name: form.name, slug: form.slug.trim() === '' ? null : form.slug.trim(), polygon };
+    const input = {
+      name: form.name,
+      slug: form.slug.trim() === '' ? null : form.slug.trim(),
+      polygon,
+      name_am: form.name_am,
+      aliases: form.aliases,
+    };
     startTransition(async () => {
       const res = currentSubCity
         ? await updateSubCity(currentSubCity.id, input)
@@ -185,6 +196,7 @@ export function SubCityManager({
                       <div className="flex items-center gap-2">
                         <MapPin className="h-4 w-4 text-cyan-400" />
                         {sub.name}
+                        {sub.name_am ? <span lang="am" className="text-muted-foreground font-normal">{sub.name_am}</span> : null}
                         {!sub.is_active && <Badge variant="secondary" className="text-amber-500">Inactive</Badge>}
                         {sub.polygon ? <Badge variant="secondary" className="text-cyan-400">Polygon</Badge> : null}
                       </div>
@@ -265,6 +277,28 @@ export function SubCityManager({
                 className="bg-card border-border focus-visible:ring-indigo-500"
               />
               <p className="text-xs text-muted-foreground">Lowercase letters, numbers, and single hyphens. Preserved across renames.</p>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="sub-city-name-am" className="text-sm font-medium text-muted-foreground">Amharic name (optional)</label>
+              <Input
+                id="sub-city-name-am"
+                lang="am"
+                value={form.name_am}
+                onChange={(e) => setForm((f) => ({ ...f, name_am: e.target.value }))}
+                placeholder="e.g. ቦሌ"
+                className="bg-card border-border focus-visible:ring-indigo-500"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="sub-city-aliases" className="text-sm font-medium text-muted-foreground">Other spellings and area names (optional)</label>
+              <Input
+                id="sub-city-aliases"
+                value={form.aliases}
+                onChange={(e) => setForm((f) => ({ ...f, aliases: e.target.value }))}
+                placeholder="e.g. Kazanchis, Qirqos"
+                className="bg-card border-border focus-visible:ring-indigo-500"
+              />
+              <p className="text-xs text-muted-foreground">Comma-separated, up to 20. Search and suggestions match these, in either language.</p>
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-muted-foreground">Polygon GeoJSON (optional)</label>

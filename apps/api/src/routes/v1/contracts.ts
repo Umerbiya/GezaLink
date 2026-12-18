@@ -43,6 +43,7 @@ import { DomainError, isDomainError, isPermissionDenied, loadSessionActor, type 
 import { extractPgMessage, withUser } from '@Gezalink/api/rpc-core';
 import * as admin from '@Gezalink/api/modules/admin';
 import * as billing from '@Gezalink/api/modules/billing';
+import * as discovery from '@Gezalink/api/modules/discovery';
 import * as engagement from '@Gezalink/api/modules/engagement';
 import * as identity from '@Gezalink/api/modules/identity';
 import * as listings from '@Gezalink/api/modules/listings';
@@ -120,6 +121,11 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
       paid_at: input.paid_at,
       bank_reference: input.bank_reference,
     }),
+  // Smart search (flag `v2_smart_search`): public reads, the flag asked in the service.
+  'discovery.countMatches': ({ tx, actor, input }) => discovery.countMatches(tx, actor, input),
+  'discovery.search': ({ tx, actor, input }) => discovery.search(tx, actor, input),
+  'discovery.searchMap': ({ tx, actor, input }) => discovery.searchMap(tx, actor, input),
+  'discovery.suggest': ({ tx, actor, input }) => discovery.suggestContract(tx, actor, input),
   'engagement.acceptOffer': ({ tx, actor, input }) => engagement.acceptOffer(tx, need(actor), { id: input.id }),
   'engagement.counterOffer': ({ tx, actor, input }) => engagement.counterOffer(tx, need(actor), { id: input.id, amount: input.amount, note: input.note }),
   'engagement.declineOffer': ({ tx, actor, input }) => engagement.declineOffer(tx, need(actor), { id: input.id, reason: input.reason }),

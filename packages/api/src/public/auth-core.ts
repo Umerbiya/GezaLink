@@ -67,6 +67,8 @@ export type AuthErrorCode =
   | 'invalid_name'
   | 'identity_taken'
   | 'unauthorized'
+  // Client-side only: the two password fields differ.
+  | 'password_mismatch'
   // Client-side fallback when an OTP request fails without a server code.
   | 'send_failed'
   | 'generic';
@@ -86,6 +88,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   invalid_name: 'Enter your name.',
   identity_taken: 'That email or phone is already in use.',
   unauthorized: 'Your session has expired. Please sign in again.',
+  password_mismatch: 'The two passwords do not match.',
   send_failed: 'Could not send the code.',
   generic: 'Something went wrong. Please try again.',
 };
@@ -138,7 +141,7 @@ export function authErrorCode(raw: string | null | undefined): AuthErrorCode {
   if (m.includes('already registered') || m.includes('already exists') || m.includes('user_already')) {
     return 'account_exists';
   }
-  if (m.includes('token has expired') || m.includes('expired') || m.includes('invalid_otp') || m.includes('invalid token')) {
+  if (m.includes('token has expired') || m.includes('expired') || m.includes('invalid_otp') || m.includes('invalid otp') || m.includes('invalid token') || m.includes('invalid code') || m.includes('incorrect')) {
     return 'invalid_code';
   }
   if (m.includes('rate') || m.includes('too many') || m.includes('over_request_rate')) {

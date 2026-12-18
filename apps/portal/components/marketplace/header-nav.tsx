@@ -12,7 +12,7 @@ export type { HeaderNavItem };
  */
 export function HeaderNav({ items, label }: { items: HeaderNavItem[]; label: string }) {
   return (
-    <nav className="hidden items-center gap-1 text-sm font-medium md:flex" aria-label={label}>
+    <nav className="ml-4 hidden items-center gap-1 lg:flex" aria-label={label}>
       <Suspense fallback={<NavLinks items={items} />}>
         <ActiveNavLinks items={items} />
       </Suspense>

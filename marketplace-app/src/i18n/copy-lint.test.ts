@@ -42,6 +42,8 @@ const VERIFIED_OK: Record<string, string> = {
   'listingError.already_verified': 'a document a moderator approved',
   'notifPrefs.category.security.hint': 'the trust badges, in the security category',
   'onboarding.slide2.subtitle': 'names the two trust badges',
+  'filters.verifiedOnly': 'the smart search filter on the two trust badges',
+  'filters.verifiedOnlyHint': 'names the two trust badges',
 };
 
 describe('copy lint: notices', () => {

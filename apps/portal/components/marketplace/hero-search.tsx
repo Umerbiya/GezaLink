@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react';
 import { PurposeTabs, type PurposeTabValue } from '@/components/marketplace/purpose-tabs';
 import { SearchBar } from '@/components/marketplace/search-bar';
+import type { SearchHint } from '@/components/marketplace/rotating-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { SearchPurpose } from '@/lib/marketplace-types';
 
@@ -13,18 +14,22 @@ import type { SearchPurpose } from '@/lib/marketplace-types';
  *
  * `SearchBar` reads `?q` through `useSearchParams`, so it sits in a Suspense boundary and the home
  * page can stay statically rendered.
+ *
+ * `hints` are the rotating example searches, one set per tab, so Rent shows rentals and Buy sales.
  */
-export function HeroSearch({ placeholder }: { placeholder: string }) {
+export type HeroSearchHints = Record<SearchPurpose, readonly SearchHint[]>;
+
+export function HeroSearch({ placeholder, hints }: { placeholder: string; hints?: HeroSearchHints }) {
   const [purpose, setPurpose] = useState<SearchPurpose>('sale');
   return (
-    <div className="space-y-3">
+    <div className="flex w-full flex-col items-center gap-3">
       <PurposeTabs
         includeAll={false}
         value={purpose}
         onChange={(next: PurposeTabValue) => next !== 'all' && setPurpose(next)}
       />
-      <Suspense fallback={<Skeleton className="h-14 w-full rounded-full" />}>
-        <SearchBar placeholder={placeholder} size="lg" purpose={purpose} />
+      <Suspense fallback={<Skeleton className="h-14 w-full rounded-full bg-white/40" />}>
+        <SearchBar placeholder={placeholder} hints={hints?.[purpose]} size="lg" purpose={purpose} className="w-full" />
       </Suspense>
     </div>
   );

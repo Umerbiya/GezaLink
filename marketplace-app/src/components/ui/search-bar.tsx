@@ -12,6 +12,10 @@ export interface SearchBarProps {
   onPress?: () => void;
   autoFocus?: boolean;
   className?: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  /** The keyboard's Search key. */
+  onSubmitEditing?: () => void;
 }
 
 /** Rounded search field. Acts as a button when `onPress` is provided. */
@@ -22,6 +26,9 @@ export function SearchBar({
   onPress,
   autoFocus,
   className,
+  onFocus,
+  onBlur,
+  onSubmitEditing,
 }: SearchBarProps) {
   const colors = useThemeColors();
   const inner = (
@@ -49,6 +56,9 @@ export function SearchBar({
           placeholder={placeholder}
           placeholderTextColor={colors.ink.muted}
           autoFocus={autoFocus}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          onSubmitEditing={onSubmitEditing}
           returnKeyType="search"
           style={{ flex: 1, fontSize: 15, color: colors.ink.DEFAULT, padding: 0 }}
         />

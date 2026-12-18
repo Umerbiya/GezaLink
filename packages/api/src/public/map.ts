@@ -2,7 +2,9 @@ import 'server-only';
 import { prisma } from '@Gezalink/database';
 import { Prisma } from '@Gezalink/database';
 import type { SearchFilters, SearchListingResult } from './search';
-import { buildWhere, buildOrderBy, serializeCards, SEARCH_SELECT } from './search';
+import { buildWhere, buildOrderBy, cardsFor, serializeCards, SEARCH_SELECT, smartSearchOn, toInterpretationResult, type SearchResultInterpretation } from './search';
+import { smartMap } from '../modules/discovery/search';
+import type { SearchQuery } from '@Gezalink/core-sdk/search';
 import { jitterCoord } from '../geo-obfuscation';
 
 export type LatLng = { lat: number; lng: number };
@@ -28,6 +30,8 @@ export type MapViewResult = {
   listings: SearchListingResult[];
   /** True match count for the viewport (may exceed the returned cap). */
   total: number;
+  /** Smart search only: what the text was read as. */
+  interpretation?: SearchResultInterpretation;
 };
 
 const MAP_VIEW_CAP = 200;
@@ -42,6 +46,7 @@ export async function getMapViewListings(
   bounds: { sw: LatLng; ne: LatLng },
   filters: SearchFilters
 ): Promise<MapViewResult> {
+  if (await smartSearchOn()) return getSmartMapView(bounds, filters);
   const where: Prisma.ListingWhereInput = {
     ...buildWhere(filters),
     lat: { gte: bounds.sw.lat, lte: bounds.ne.lat },
@@ -82,4 +87,28 @@ export async function getMapViewListings(
   });
 
   return { pins, listings, total };
+}
+
+/**
+ * The smart search's map (flag `v2_smart_search`): the viewport is tested in SQL against the coordinates `mobile_listings` lets out (the
+ * blurred point when the lister hid the pin), up to 300 pins, and the cards are those same listings in the same order.
+ */
+async function getSmartMapView(bounds: { sw: LatLng; ne: LatLng }, filters: SearchFilters): Promise<MapViewResult> {
+  const r = await smartMap(prisma, filters as SearchQuery, bounds);
+  const listings = await cardsFor(prisma, r.pins.map((p) => p.id));
+  const cover = new Map(listings.map((c) => [c.id, c.primary_image_url]));
+  const pins: MapPin[] = r.pins
+    .filter((p) => cover.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      lat: p.lat,
+      lng: p.lng,
+      price: p.price,
+      purpose: p.purpose,
+      property_type: p.property_type,
+      title: p.title,
+      primary_image_url: cover.get(p.id) ?? null,
+      show_map: p.show_map,
+    }));
+  return { pins, listings, total: r.total, interpretation: toInterpretationResult(r.interpretation) };
 }

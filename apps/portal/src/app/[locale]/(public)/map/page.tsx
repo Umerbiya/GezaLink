@@ -32,7 +32,7 @@ export default async function MapPage({ params }: { params: Promise<{ locale: st
     return [];
   });
   return (
-    <Suspense fallback={<div className="h-[calc(100dvh-4rem)]"><MapLoading /></div>}>
+    <Suspense fallback={<div className="h-[calc(100dvh-var(--header-h))]"><MapLoading /></div>}>
       <MapView subCities={subCities} />
     </Suspense>
   );

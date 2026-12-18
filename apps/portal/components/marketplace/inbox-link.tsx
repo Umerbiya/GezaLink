@@ -32,7 +32,7 @@ export function InboxLink() {
     <Link
       href="/inbox"
       aria-label={badge ? t('linkUnread', { count }) : t('link')}
-      className="relative grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative grid size-10 place-items-center lg:size-9 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <MessageSquare className="size-5" aria-hidden />
       {badge ? (

@@ -6,6 +6,8 @@
     "savedHomes": "የተቀመጡ ቤቶች",
     "savedSearches": "የተቀመጡ ፍለጋዎች",
     "signUpLogin": "ይመዝገቡ / ይግቡ",
+    "logIn": "ይግቡ",
+    "signUp": "ይመዝገቡ",
     "account": "አካውንት",
     "map": "ካርታ",
     "savedHomesCount": "የተቀመጡ ቤቶች ({count})",
@@ -35,10 +37,51 @@
     "heroSubtitle": "በአዲስ አበባ ለኪራይና ለሽያጭ የሚቀርቡ ቤቶች። ባለቤቱን ወይም ኤጀንሲውን እራስዎ ያነጋግሩ፤ ደላላም ኮሚሽንም የለም።",
     "trustedBadge": "በቀጥታ ከባለቤቶችና ከኤጀንሲዎች",
     "searchPlaceholder": "በክፍለ ከተማ፣ ሰፈር ወይም የንብረት መለያ ፈልግ...",
+    "searchHints": {
+      "sale": [
+        {
+          "full": "በ<em>አዲስ አበባ</em> የሚሸጡ ቤቶችን ያግኙ…",
+          "short": "ቤቶች በ<em>አዲስ አበባ</em>…"
+        },
+        {
+          "full": "በ<em>ሲኤምሲ</em> የሚሸጡ አፓርታማዎችን ይፈልጉ…",
+          "short": "አፓርታማዎች በ<em>ሲኤምሲ</em>…"
+        },
+        {
+          "full": "በ<em>አያት</em> የሚሸጥ መሬት ያስሱ…",
+          "short": "መሬት በ<em>አያት</em>…"
+        },
+        {
+          "full": "በአቅራቢያዎ ያሉ የንግድ ቦታዎችን ያስሱ…",
+          "short": "የንግድ ቦታዎች…"
+        }
+      ],
+      "rent": [
+        {
+          "full": "በ<em>ቦሌ</em> የሚከራዩ አፓርታማዎችን ይፈልጉ…",
+          "short": "አፓርታማዎች በ<em>ቦሌ</em>…"
+        },
+        {
+          "full": "በ<em>ሳርቤት</em> የሚከራዩ ቤቶችን ያግኙ…",
+          "short": "ቤቶች በ<em>ሳርቤት</em>…"
+        },
+        {
+          "full": "በ<em>ካዛንቺስ</em> የሚከራዩ ቢሮዎችን ያስሱ…",
+          "short": "ቢሮዎች በ<em>ካዛንቺስ</em>…"
+        },
+        {
+          "full": "በአቅራቢያዎ የሚከራዩ የንግድ ቦታዎችን ያስሱ…",
+          "short": "የንግድ ቦታዎች…"
+        }
+      ]
+    },
     "searchButton": "ፈልግ",
     "featuredPremiumHomes": "ተመራጭ የፕሪሚየም ቤቶች",
     "featuredSubtitle": "ባለቤቶቻቸው ወደ መነሻ ገጽ ያስተዋወቋቸው ቤቶች",
     "viewAll": "ሁሉንም እይ",
+    "seeAllHomes": "ሁሉንም ቤቶች ይመልከቱ",
+    "railPrevious": "ቤቶችን ወደ ግራ ያሸብልሉ",
+    "railNext": "ቤቶችን ወደ ቀኝ ያሸብልሉ",
     "howItWorks": "ኪራይ ሊንክ እንዴት እንደሚሰራ",
     "howItWorksSubtitle": "ቤት ያግኙ፣ ከጀርባው ማን እንዳለ ይወቁ፣ ከዚያም በቀጥታ ያነጋግሯቸው።",
     "browseInventory": "ንብረቶችን ያስሱ",
@@ -286,7 +329,6 @@
     "resetPassword": "የይለፍ ቃልዎን ዳግም ያስጀምሩ",
     "forgotSubtitle": "የዳግም ማስጀመሪያ ኮዱን የት እንላክልዎ?",
     "otpSubtitle": "ወደ {target} የተላከውን ኮድ ያስገቡ።",
-    "resetOtpSubtitle": "አሁን የላክንልዎትን ኮድ ያስገቡ።",
     "detailsSubtitle": "አካውንትዎን ለማጠናቀቅ ስም እና የይለፍ ቃል ያስቀምጡ።",
     "newPasswordSubtitle": "ለአካውንትዎ አዲስ የይለፍ ቃል ይምረጡ።",
     "yourPhone": "ስልክዎ",
@@ -310,9 +352,17 @@
     "changePhone": "ቁጥር ቀይር",
     "changeEmail": "ኢሜል ቀይር",
     "change": "ቀይር",
-    "otpPlaceholder": "123456",
     "verify": "አረጋግጥ",
     "verifying": "በማረጋገጥ ላይ…",
+    "otpLabel": "የማረጋገጫ ኮድ",
+    "resendCode": "ኮዱን እንደገና ላክ",
+    "resendIn": "ኮዱን እንደገና ለመላክ {seconds} ሰከንድ",
+    "codeResent": "አዲስ ኮድ ልከንልዎታል።",
+    "showPassword": "የይለፍ ቃል አሳይ",
+    "hidePassword": "የይለፍ ቃል ደብቅ",
+    "confirmPasswordPlaceholder": "የይለፍ ቃል ያረጋግጡ",
+    "passwordRuleLength": "ቢያንስ {min} ቁምፊ",
+    "passwordsMatch": "የይለፍ ቃሎቹ ተመሳሳይ ናቸው",
     "fullName": "ሙሉ ስም",
     "passwordCreatePlaceholder": "የይለፍ ቃል ይፍጠሩ (ቢያንስ {min} ቁምፊ)",
     "createAccountAction": "አካውንት ፍጠር",
@@ -339,7 +389,8 @@
       "identity_taken": "ያ ኢሜል ወይም ስልክ አስቀድሞ ጥቅም ላይ ውሏል።",
       "unauthorized": "ክፍለ ጊዜዎ አብቅቷል። እባክዎ እንደገና ይግቡ።",
       "generic": "የሆነ ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።",
-      "send_failed": "ኮዱን መላክ አልተቻለም።"
+      "send_failed": "ኮዱን መላክ አልተቻለም።",
+      "password_mismatch": "ሁለቱ የይለፍ ቃሎች አይመሳሰሉም።"
     },
     "channelLabel": "በስልክ ወይም በኢሜል"
   },

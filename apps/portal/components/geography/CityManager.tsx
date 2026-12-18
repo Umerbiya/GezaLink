@@ -31,6 +31,9 @@ interface CityItem {
   country: string;
   timezone: string;
   is_active: boolean;
+  /** Smart search: the Amharic name and other spellings it is searched by. */
+  name_am?: string | null;
+  aliases?: string[];
   _count: { sub_cities: number };
 }
 
@@ -42,7 +45,7 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentCity, setCurrentCity] = useState<CityItem | null>(null);
-  const [form, setForm] = useState({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ });
+  const [form, setForm] = useState({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ, name_am: '', aliases: '' });
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [cityToDelete, setCityToDelete] = useState<CityItem | null>(null);
@@ -54,7 +57,7 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
 
   const openCreate = () => {
     setCurrentCity(null);
-    setForm({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ });
+    setForm({ name: '', country: DEFAULT_COUNTRY, timezone: DEFAULT_TZ, name_am: '', aliases: '' });
     setError(null);
     setIsModalOpen(true);
   };
@@ -65,6 +68,8 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
       name: city.name,
       country: city.country,
       timezone: city.timezone,
+      name_am: city.name_am ?? '',
+      aliases: (city.aliases ?? []).join(', '),
     });
     setError(null);
     setIsModalOpen(true);
@@ -85,6 +90,8 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
       name: form.name,
       country: form.country,
       timezone: form.timezone,
+      name_am: form.name_am,
+      aliases: form.aliases,
     };
     startTransition(async () => {
       const res = currentCity ? await updateCity(currentCity.id, input) : await createCity(input);
@@ -159,6 +166,7 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
                       <div className="flex items-center gap-2">
                         <MapPin className="h-4 w-4 text-indigo-400" />
                         {city.name}
+                        {city.name_am ? <span lang="am" className="text-muted-foreground font-normal">{city.name_am}</span> : null}
                         {!city.is_active && (
                           <Badge variant="secondary" className="text-amber-500">Inactive</Badge>
                         )}
@@ -245,6 +253,28 @@ export function CityManager({ initialCities, actorRole }: { initialCities: CityI
                   className="bg-card border-border focus-visible:ring-indigo-500"
                 />
               </div>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="city-name-am" className="text-sm font-medium text-muted-foreground">Amharic name (optional)</label>
+              <Input
+                id="city-name-am"
+                lang="am"
+                value={form.name_am}
+                onChange={(e) => setForm((f) => ({ ...f, name_am: e.target.value }))}
+                placeholder="e.g. አዲስ አበባ"
+                className="bg-card border-border focus-visible:ring-indigo-500"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="city-aliases" className="text-sm font-medium text-muted-foreground">Other spellings (optional)</label>
+              <Input
+                id="city-aliases"
+                value={form.aliases}
+                onChange={(e) => setForm((f) => ({ ...f, aliases: e.target.value }))}
+                placeholder="e.g. Addis, Finfinne"
+                className="bg-card border-border focus-visible:ring-indigo-500"
+              />
+              <p className="text-xs text-muted-foreground">Comma-separated, up to 20. Search and suggestions match these, in either language.</p>
             </div>
             {error && <p className="text-sm text-red-400">{error}</p>}
           </div>

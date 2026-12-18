@@ -1,5 +1,4 @@
 import { getTranslations } from 'next-intl/server';
-import { Plus } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { BrandIcon } from '@/components/brand/brand-icon';
@@ -16,16 +15,19 @@ import { MobileNav } from '@/components/marketplace/mobile-nav';
 import { cn } from '@/lib/utils';
 
 /**
- * Sticky marketplace header. A server component: the brand, the nav links, "List property" and the
- * client islands (drawer, saved homes, bell, theme, language, auth) are all in the server HTML, so a
- * static or ISR page ships a working header before any JavaScript runs (audit C-16). Only the scroll
- * shadow (`HeaderShell`) and the active-link highlight (`HeaderNav`) need the client.
+ * Sticky marketplace header, `--header-h` (56px) tall. A server component: the brand, the nav links,
+ * "List property" and the client islands (drawer, saved homes, bell, theme, language, auth) are all in
+ * the server HTML, so a static or ISR page ships a working header before any JavaScript runs (audit
+ * C-16). Only the scroll shadow (`HeaderShell`) and the active-link highlight (`HeaderNav`) need the
+ * client.
+ *
+ * Two groups: brand + browse links on the left, tools + account on the right. The right side is a
+ * hierarchy: one filled button (Sign up), one outlined (List property), everything else quiet.
  *
  * What shows where (every control has a home at every width; nothing is unreachable):
- *   < sm      menu · logo · bell · sign-in (icon)         theme + language live in the drawer
- *   sm – md   menu · logo · theme · language · bell · sign-in (label)
- *   md – lg   logo · nav · [+] · heart · bell · theme · language · sign-in (icon)
- *   ≥ lg      logo · nav · List property · heart · bell · theme · language · sign-in (label)
+ *   < sm      menu · logo · inbox · bell · sign up          theme, language, saved homes, list property live in the drawer
+ *   sm – lg   menu · logo · inbox · bell · theme · language · sign up (or account)
+ *   ≥ lg      logo · nav | list property · heart · inbox · bell · theme · language · log in · sign up
  */
 export async function SiteHeader() {
   const nav = await getTranslations('nav');
@@ -47,7 +49,8 @@ export async function SiteHeader() {
       >
         {common('skipToContent')}
       </a>
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-(--header-h) max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
+        {/* Left: brand, then the browse links right beside it. */}
         <div className="flex min-w-0 items-center gap-1">
           <MobileNav items={items} />
           <Link
@@ -59,27 +62,31 @@ export async function SiteHeader() {
             <BrandIcon variant="dark" className="hidden size-7 shrink-0 dark:block" />
             <BrandWordmark className="hidden min-[360px]:inline" />
           </Link>
+          <HeaderNav items={items} label={common('primaryNav')} />
         </div>
 
-        <HeaderNav items={items} label={common('primaryNav')} />
-
-        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+        {/* Right: tools, then the account actions. */}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
           <Link
             href="/dashboard"
             className={cn(
-              buttonVariants({ variant: 'secondary' }),
-              'hidden size-10 rounded-full p-0 text-sm font-semibold md:inline-flex lg:size-auto lg:h-10 lg:gap-1.5 lg:px-4',
+              buttonVariants({ variant: 'outline' }),
+              'mr-1 hidden h-9 rounded-full border-primary/40 px-4 text-sm font-semibold text-brand-text hover:bg-secondary hover:text-brand-text lg:inline-flex',
             )}
           >
-            <Plus className="size-4" strokeWidth={2.5} aria-hidden />
-            <span className="sr-only lg:not-sr-only">{nav('listProperty')}</span>
+            {nav('listProperty')}
           </Link>
-          <SavedHomesLink className="hidden md:inline-flex" />
+          <span className="mx-1 hidden h-5 w-px bg-border lg:block" aria-hidden />
+          <SavedHomesLink className="hidden lg:inline-flex" />
           <InboxLink />
           <NotificationsBell />
-          <ThemeToggle className="hidden size-10 rounded-full sm:inline-flex" />
+          <ThemeToggle className="hidden size-10 rounded-full sm:inline-flex lg:size-9" />
           <LocaleSwitcher className="hidden sm:inline-flex" />
-          <HeaderAuthButton signInLabel={nav('signUpLogin')} accountLabel={nav('account')} />
+          <HeaderAuthButton
+            logInLabel={nav('logIn')}
+            signUpLabel={nav('signUp')}
+            accountLabel={nav('account')}
+          />
         </div>
       </div>
     </HeaderShell>

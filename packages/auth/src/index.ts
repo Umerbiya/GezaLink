@@ -608,6 +608,10 @@ export function createGezalinkAuth(transports: AuthTransports) {
 export type GezalinkAuth = ReturnType<typeof createGezalinkAuth>;
 
 export { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
+// For Server Actions that call `auth.api.*` directly: the response's Set-Cookie header
+// must be copied onto the browser response by hand (see `adoptSessionCookies` in
+// packages/api/src/public/auth.ts). Re-exported so `@Gezalink/api` needs no direct dependency on better-auth.
+export { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 export { phoneTempEmail, isSyntheticPhoneEmail, profileDefaultsFor } from './identity';
 export { hashCurrent, verifyLegacyOrCurrent, isBcryptHash } from './legacy-password';
 export { canonicalPhone, ensurePhoneVerificationFor, recordPhoneVerified } from './phone-verification';

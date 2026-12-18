@@ -45,7 +45,7 @@ export function NotificationsBell() {
     <Link
       href="/notifications"
       aria-label={count > 0 ? t('bellUnread', { count }) : t('bell')}
-      className="relative grid size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative grid size-10 place-items-center lg:size-9 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Bell className="size-5" aria-hidden />
       {count > 0 ? (

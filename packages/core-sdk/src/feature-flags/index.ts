@@ -21,6 +21,7 @@ export const FLAG_KEYS = [
   'v2_offers',
   'v2_viewings',
   'v2_phone_reveal',
+  'v2_smart_search',
 ] as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[number];

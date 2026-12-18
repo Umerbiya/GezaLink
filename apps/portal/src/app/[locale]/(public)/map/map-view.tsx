@@ -115,7 +115,7 @@ export function MapView({ subCities }: { subCities: { id: string; name: string }
   };
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] flex-col lg:flex-row">
+    <div className="flex h-[calc(100dvh-var(--header-h))] flex-col lg:flex-row">
       <h1 className="sr-only">{t('title')}</h1>
 
       {/* ---- List column ---- */}

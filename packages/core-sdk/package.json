@@ -72,6 +72,10 @@
     "./seo": {
       "types": "./src/seo/index.ts",
       "default": "./src/seo/index.ts"
+    },
+    "./search": {
+      "types": "./src/search/index.ts",
+      "default": "./src/search/index.ts"
     }
   },
   "scripts": {

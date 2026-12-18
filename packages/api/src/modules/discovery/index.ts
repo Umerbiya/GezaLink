@@ -23,3 +23,30 @@ export {
   splitPremiumStrip,
 } from './ranking';
 export type { FeaturedScope, PageCursor, RotationOptions, SearchSort } from './ranking';
+
+// Smart search (flag `v2_smart_search`; docs/architecture/search.md).
+export {
+  decodeSmartCursor,
+  encodeSmartCursor,
+  interpretQuery,
+  loadPins,
+  PostgresSearchEngine,
+  smartCount,
+  smartMap,
+  smartSearchPage,
+  toSqlParams,
+} from './search';
+export type {
+  MapPinRow,
+  SearchDb as SmartSearchDb,
+  SearchEngine,
+  SearchInterpretation,
+  SmartCursor,
+  SmartMapResult,
+  SmartSearchOptions,
+  SmartCountOptions,
+  SmartSearchPage,
+  SqlSearchParams,
+} from './search';
+export { suggest, type Suggestion, type SuggestResult } from './suggest';
+export { assertSmartSearchOn, countMatches, search, searchMap, SMART_SEARCH_FLAG, suggest as suggestContract } from './service';

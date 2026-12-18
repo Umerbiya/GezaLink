@@ -19,6 +19,7 @@ import {
   parseMoneyCents,
   premiumStrip,
   savedSearchAlerts,
+  searchQuery,
   resolveListingMediaUrlWith,
   resolveMediaUrlWith,
   sha256Hex,
@@ -307,5 +308,38 @@ describe('saved-search alert frequency: parity with core-sdk (S6.4)', () => {
   });
   it.each(fixture.writes.map((c) => [c.name, c] as const))('writes %s', (_name, c) => {
     expect(savedSearchAlerts.withAlertFrequency(c.filters, c.frequency)).toEqual(c.expected);
+  });
+});
+
+describe('smart search rules: parity with core-sdk (packages/core-sdk/src/search)', () => {
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/search-query.json'), 'utf8')) as {
+    normalize: { input: string; output: string }[];
+    interpret: { input: string; patch: Record<string, unknown>; remainder: string }[];
+    codec: { input: string; query: Record<string, unknown>; params: Record<string, string> }[];
+    saved: { input: unknown; query: Record<string, unknown> }[];
+    highlight: { label: string; query: string; ranges: [number, number][] }[];
+  };
+  it.each(fixture.normalize)('normalizes $input', ({ input, output }) => expect(searchQuery.normalizeSearchText(input)).toBe(output));
+  it.each(fixture.interpret)('reads "$input"', ({ input, patch, remainder }) => {
+    const r = searchQuery.interpretSearchText(input);
+    expect(r.patch).toEqual(patch);
+    expect(r.remainder).toBe(remainder);
+  });
+  it.each(fixture.codec)('parses $input', ({ input, query, params }) => {
+    const q = searchQuery.parseSearchQuery(new URLSearchParams(input));
+    expect(q).toEqual(query);
+    expect(searchQuery.searchQueryToParams(q)).toEqual(params);
+  });
+  it.each(fixture.saved)('reads a stored filter set', ({ input, query }) => expect(searchQuery.savedFiltersToQuery(input)).toEqual(query));
+  it.each(fixture.highlight)('highlights $query in $label', ({ label, query, ranges }) =>
+    expect(searchQuery.highlightRanges(label, query)).toEqual(ranges));
+
+  it('is the concatenation of the four core-sdk files (regenerate it, never edit it)', () => {
+    const dir = join(__dirname, '../../../core-sdk/src/search/');
+    const copy = readFileSync(join(__dirname, 'search-query.ts'), 'utf8');
+    for (const f of ['query', 'normalize', 'parse', 'codec']) {
+      const body = readFileSync(join(dir, `${f}.ts`), 'utf8').replace(/^import[^;]*?from '\.\/[a-z]+';\n/gms, '').trim();
+      expect(copy.includes(body), `${f}.ts differs from its copy`).toBe(true);
+    }
   });
 });

@@ -16,7 +16,8 @@ vi.mock('@Gezalink/database', () => ({
   Prisma: {},
 }));
 vi.mock('../notify-core', () => ({ sendNotification: h.send }));
-vi.mock('../public/search', () => ({ buildWhere: () => ({}) }));
+// The legacy matcher (`v2_smart_search` off); the smart one is proved in `modules/discovery/__tests__/search.db.test.ts`.
+vi.mock('../public/search', () => ({ buildWhere: () => ({}), smartSearchOn: async () => false }));
 
 import { processSavedSearchesCron } from '../cron/notify-saved-searches';
 

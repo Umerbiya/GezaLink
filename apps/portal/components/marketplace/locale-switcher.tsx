@@ -37,7 +37,7 @@ export function LocaleSwitcher({ className }: { className?: string }) {
           <Button
             variant="ghost"
             aria-label={`${t('language')}: ${NAMES[active] ?? active}`}
-            className={cn('h-10 gap-1.5 rounded-full px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground', className)}
+            className={cn('h-10 gap-1.5 rounded-full px-2.5 lg:h-9 text-xs font-semibold text-muted-foreground hover:text-foreground', className)}
           />
         }
       >

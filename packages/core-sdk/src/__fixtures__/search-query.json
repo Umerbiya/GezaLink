@@ -1,0 +1,456 @@
+{
+ "normalize": [
+  {
+   "input": "Bole",
+   "output": "bole"
+  },
+  {
+   "input": "  Bolé, Café — ß ",
+   "output": "bole cafe ss"
+  },
+  {
+   "input": "ሐያት",
+   "output": "ሀያት"
+  },
+  {
+   "input": "ሀያት",
+   "output": "ሀያት"
+  },
+  {
+   "input": "ኀይሌ",
+   "output": "ሀይሌ"
+  },
+  {
+   "input": "ሠላም",
+   "output": "ሰላም"
+  },
+  {
+   "input": "ሰላም",
+   "output": "ሰላም"
+  },
+  {
+   "input": "ዐለም",
+   "output": "አለም"
+  },
+  {
+   "input": "ዓለም",
+   "output": "አለም"
+  },
+  {
+   "input": "ኣዲስ አበባ",
+   "output": "አዲስ አበባ"
+  },
+  {
+   "input": "ፀሐይ",
+   "output": "ጸሀይ"
+  },
+  {
+   "input": "ጸሀይ",
+   "output": "ጸሀይ"
+  },
+  {
+   "input": "ቦሌ፡አካባቢ።",
+   "output": "ቦሌ አካባቢ"
+  },
+  {
+   "input": "G+1 Villa",
+   "output": "g 1 villa"
+  },
+  {
+   "input": "CMC/Summit",
+   "output": "cmc summit"
+  },
+  {
+   "input": "Kolfe-Keranio",
+   "output": "kolfe keranio"
+  },
+  {
+   "input": "ﬁve  ２ bed",
+   "output": "five 2 bed"
+  },
+  {
+   "input": "ሦስት",
+   "output": "ሶስት"
+  }
+ ],
+ "interpret": [
+  {
+   "input": "2 bed apartment for rent in Bole under 30k",
+   "patch": {
+    "bedrooms": 2,
+    "max_price": 30000,
+    "purpose": "rent",
+    "property_type": [
+     "apartment"
+    ]
+   },
+   "remainder": "bole"
+  },
+  {
+   "input": "3+ bedroom house for sale CMC 5m-10m",
+   "patch": {
+    "min_bedrooms": 3,
+    "min_price": 5000000,
+    "max_price": 10000000,
+    "purpose": "sale",
+    "property_type": [
+     "house"
+    ]
+   },
+   "remainder": "cmc"
+  },
+  {
+   "input": "ባለ 2 መኝታ ኮንዶሚኒየም ለኪራይ ቦሌ ከ30,000 ብር በታች",
+   "patch": {
+    "bedrooms": 2,
+    "max_price": 30000,
+    "purpose": "rent",
+    "property_type": [
+     "condo"
+    ]
+   },
+   "remainder": "ቦሌ"
+  },
+  {
+   "input": "ሦስት መኝታ ቤት የሚከራይ",
+   "patch": {
+    "bedrooms": 3,
+    "purpose": "rent"
+   },
+   "remainder": ""
+  },
+  {
+   "input": "villa with parking and generator near bole bulbula",
+   "patch": {
+    "property_type": [
+     "house"
+    ],
+    "has_generator": true,
+    "has_parking": true
+   },
+   "remainder": "bole bulbula"
+  },
+  {
+   "input": "G+1 house sale ayat",
+   "patch": {
+    "property_type": [
+     "house"
+    ],
+    "purpose": "sale"
+   },
+   "remainder": "ayat"
+  },
+  {
+   "input": "office space kazanchis over 200 sqm",
+   "patch": {
+    "min_area": 200,
+    "property_type": [
+     "commercial"
+    ]
+   },
+   "remainder": "kazanchis"
+  },
+  {
+   "input": "under 30 bole",
+   "patch": {},
+   "remainder": "30 bole"
+  },
+  {
+   "input": "rent or buy apartment",
+   "patch": {
+    "property_type": [
+     "apartment"
+    ]
+   },
+   "remainder": ""
+  },
+  {
+   "input": "Sunshine apartment 2.5 million",
+   "patch": {
+    "max_price": 2500000,
+    "property_type": [
+     "apartment"
+    ]
+   },
+   "remainder": "sunshine"
+  },
+  {
+   "input": "furnished studio bole rwanda verified",
+   "patch": {
+    "property_type": [
+     "apartment"
+    ],
+    "is_furnished": true,
+    "verified_only": true
+   },
+   "remainder": "bole rwanda"
+  },
+  {
+   "input": "2-3 bed flat 20k-40k etb",
+   "patch": {
+    "min_bedrooms": 2,
+    "min_price": 20000,
+    "max_price": 40000,
+    "property_type": [
+     "apartment"
+    ]
+   },
+   "remainder": ""
+  },
+  {
+   "input": "22 mazoria 30k",
+   "patch": {
+    "max_price": 30000
+   },
+   "remainder": "22 mazoria"
+  },
+  {
+   "input": "apartmnt boel",
+   "patch": {},
+   "remainder": "apartmnt boel"
+  },
+  {
+   "input": "land 500 sqm legetafo above 5 million birr",
+   "patch": {
+    "min_area": 500,
+    "min_price": 5000000,
+    "property_type": [
+     "land"
+    ]
+   },
+   "remainder": "legetafo"
+  },
+  {
+   "input": "condo ከ5 ሚሊዮን በላይ ለሽያጭ",
+   "patch": {
+    "min_price": 5000000,
+    "purpose": "sale",
+    "property_type": [
+     "condo"
+    ]
+   },
+   "remainder": ""
+  },
+  {
+   "input": "1 bath 2 bedroom apartment 15000 birr",
+   "patch": {
+    "bedrooms": 2,
+    "bathrooms": 1,
+    "max_price": 15000,
+    "property_type": [
+     "apartment"
+    ]
+   },
+   "remainder": ""
+  },
+  {
+   "input": "shop for lease piassa",
+   "patch": {
+    "purpose": "rent",
+    "property_type": [
+     "commercial"
+    ]
+   },
+   "remainder": "piassa"
+  },
+  {
+   "input": "bole",
+   "patch": {},
+   "remainder": "bole"
+  },
+  {
+   "input": "",
+   "patch": {},
+   "remainder": ""
+  }
+ ],
+ "codec": [
+  {
+   "input": "q=bole&purpose=rent&property_type=apartment,condo&min_price=1000&max_price=30000&bedrooms=2&has_parking=1&sort=newest",
+   "query": {
+    "q": "bole",
+    "purpose": "rent",
+    "property_type": [
+     "apartment",
+     "condo"
+    ],
+    "min_price": 1000,
+    "max_price": 30000,
+    "bedrooms": 2,
+    "has_parking": true,
+    "sort": "newest"
+   },
+   "params": {
+    "q": "bole",
+    "purpose": "rent",
+    "property_type": "apartment,condo",
+    "min_price": "1000",
+    "max_price": "30000",
+    "bedrooms": "2",
+    "has_parking": "1",
+    "sort": "newest"
+   }
+  },
+  {
+   "input": "q=x&sort=relevance&property_type=castle,house,house&bedrooms=2.5&min_price=-1",
+   "query": {
+    "q": "x",
+    "property_type": [
+     "house"
+    ],
+    "sort": "relevance"
+   },
+   "params": {
+    "q": "x",
+    "property_type": "house"
+   }
+  },
+  {
+   "input": "city_id=00000000-0000-0000-0000-000000000001&sub_city_id=ABCDEF00-0000-0000-0000-000000000002&neighborhood=CMC&verified_only=1&literal=1&min_bedrooms=2&bbox=8.9,38.7,9.1,38.9",
+   "query": {
+    "city_id": "00000000-0000-0000-0000-000000000001",
+    "sub_city_id": "abcdef00-0000-0000-0000-000000000002",
+    "neighborhood": "CMC",
+    "min_bedrooms": 2,
+    "verified_only": true,
+    "literal": true,
+    "bbox": {
+     "sw": {
+      "lat": 8.9,
+      "lng": 38.7
+     },
+     "ne": {
+      "lat": 9.1,
+      "lng": 38.9
+     }
+    }
+   },
+   "params": {
+    "city_id": "00000000-0000-0000-0000-000000000001",
+    "sub_city_id": "abcdef00-0000-0000-0000-000000000002",
+    "neighborhood": "CMC",
+    "min_bedrooms": "2",
+    "verified_only": "1",
+    "literal": "1",
+    "bbox": "8.9,38.7,9.1,38.9"
+   }
+  },
+  {
+   "input": "bbox=9.1,38.7,8.9,38.9&sort=recommended&sub_city_id=bole",
+   "query": {
+    "sort": "relevance"
+   },
+   "params": {}
+  }
+ ],
+ "saved": [
+  {
+   "input": {
+    "purpose": "rent",
+    "property_type": [
+     "apartment"
+    ],
+    "min_price": 1000,
+    "alert_frequency": "daily"
+   },
+   "query": {
+    "purpose": "rent",
+    "property_type": [
+     "apartment"
+    ],
+    "min_price": 1000
+   }
+  },
+  {
+   "input": {
+    "text": "bole",
+    "types": [
+     "Apartment",
+     "Condo"
+    ],
+    "purpose": "sale",
+    "priceMin": 100,
+    "priceMax": 2000000,
+    "minBeds": 2,
+    "subcity": "Bole",
+    "notify": true
+   },
+   "query": {
+    "purpose": "sale",
+    "q": "bole",
+    "property_type": [
+     "apartment",
+     "condo"
+    ],
+    "min_price": 100,
+    "max_price": 2000000,
+    "min_bedrooms": 2,
+    "neighborhood": "Bole"
+   }
+  },
+  {
+   "input": {
+    "text": "",
+    "types": [],
+    "areaMin": "x",
+    "minBaths": 1.5
+   },
+   "query": {}
+  },
+  {
+   "input": null,
+   "query": {}
+  },
+  {
+   "input": {
+    "text": "",
+    "types": [],
+    "subcity": "Bole",
+    "subCityId": "6F0C1D2E-1111-4222-8333-944455556666",
+    "amenities": [
+     "has_parking",
+     "is_furnished",
+     "bogus"
+    ],
+    "verifiedOnly": true
+   },
+   "query": {
+    "sub_city_id": "6f0c1d2e-1111-4222-8333-944455556666",
+    "has_parking": true,
+    "is_furnished": true,
+    "verified_only": true
+   }
+  }
+ ],
+ "highlight": [
+  {
+   "label": "Bolé Bulbula",
+   "query": "bole bul",
+   "ranges": [
+    [
+     0,
+     4
+    ],
+    [
+     5,
+     8
+    ]
+   ]
+  },
+  {
+   "label": "ሐያት ኮንዶሚኒየም",
+   "query": "ሀያት",
+   "ranges": [
+    [
+     0,
+     3
+    ]
+   ]
+  },
+  {
+   "label": "Kirkos",
+   "query": "bole",
+   "ranges": []
+  }
+ ]
+}

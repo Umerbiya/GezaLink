@@ -39,7 +39,7 @@ export function ListingsToolbar({
         className={cn(
           'flex flex-wrap items-center gap-2 py-3 md:gap-3',
           !isMap &&
-            'md:sticky md:top-16 z-(--z-bar) md:-mx-6 md:border-b md:border-border md:bg-background/90 md:px-6 md:backdrop-blur lg:-mx-8 lg:px-8',
+            'md:sticky md:top-(--header-h) z-(--z-bar) md:-mx-6 md:border-b md:border-border md:bg-background/90 md:px-6 md:backdrop-blur lg:-mx-8 lg:px-8',
         )}
       >
         {!isMap && <UrlPurposeTabs />}

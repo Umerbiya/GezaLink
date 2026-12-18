@@ -6,6 +6,8 @@
     "savedHomes": "Saved Homes",
     "savedSearches": "Saved Searches",
     "signUpLogin": "Sign Up / Log In",
+    "logIn": "Log in",
+    "signUp": "Sign up",
     "account": "Account",
     "map": "Map",
     "savedHomesCount": "Saved homes ({count})",
@@ -35,10 +37,51 @@
     "heroSubtitle": "Homes for rent and sale across Addis Ababa. Talk to the owner or agency yourself: no middleman, no commission.",
     "trustedBadge": "Direct from owners and agencies",
     "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
+    "searchHints": {
+      "sale": [
+        {
+          "full": "Discover houses for sale in <em>Addis Ababa</em>…",
+          "short": "Houses in <em>Addis</em>…"
+        },
+        {
+          "full": "Find apartments for sale in <em>CMC</em>…",
+          "short": "Apartments in <em>CMC</em>…"
+        },
+        {
+          "full": "Explore land for sale in <em>Ayat</em>…",
+          "short": "Land in <em>Ayat</em>…"
+        },
+        {
+          "full": "Explore commercial properties near you…",
+          "short": "Shops and offices…"
+        }
+      ],
+      "rent": [
+        {
+          "full": "Find apartments for rent in <em>Bole</em>…",
+          "short": "Apartments in <em>Bole</em>…"
+        },
+        {
+          "full": "Discover houses for rent in <em>Sarbet</em>…",
+          "short": "Houses in <em>Sarbet</em>…"
+        },
+        {
+          "full": "Explore offices for rent in <em>Kazanchis</em>…",
+          "short": "Offices in <em>Kazanchis</em>…"
+        },
+        {
+          "full": "Explore commercial properties near you…",
+          "short": "Shops and offices…"
+        }
+      ]
+    },
     "searchButton": "Search",
     "featuredPremiumHomes": "Featured Premium Homes",
     "featuredSubtitle": "Homes their owners promoted to the home page",
     "viewAll": "View all",
+    "seeAllHomes": "See all homes",
+    "railPrevious": "Scroll homes left",
+    "railNext": "Scroll homes right",
     "howItWorks": "How Gezalink Works",
     "howItWorksSubtitle": "Find a home, see who is behind it, and talk to them directly.",
     "browseInventory": "Browse all homes",
@@ -286,7 +329,6 @@
     "resetPassword": "Reset your password",
     "forgotSubtitle": "Where should we send your reset code?",
     "otpSubtitle": "Enter the code sent to {target}.",
-    "resetOtpSubtitle": "Enter the code we just sent you.",
     "detailsSubtitle": "Set a name and password to finish creating your account.",
     "newPasswordSubtitle": "Choose a new password for your account.",
     "yourPhone": "your phone",
@@ -310,9 +352,17 @@
     "changePhone": "Change number",
     "changeEmail": "Change email",
     "change": "Change",
-    "otpPlaceholder": "123456",
     "verify": "Verify",
     "verifying": "Verifying…",
+    "otpLabel": "Verification code",
+    "resendCode": "Resend code",
+    "resendIn": "Resend code in {seconds}s",
+    "codeResent": "We sent you a new code.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "confirmPasswordPlaceholder": "Confirm password",
+    "passwordRuleLength": "At least {min} characters",
+    "passwordsMatch": "Passwords match",
     "fullName": "Full name",
     "passwordCreatePlaceholder": "Create a password (min {min} chars)",
     "createAccountAction": "Create account",
@@ -339,7 +389,8 @@
       "identity_taken": "That email or phone is already in use.",
       "unauthorized": "Your session has expired. Please sign in again.",
       "generic": "Something went wrong. Please try again.",
-      "send_failed": "Could not send the code."
+      "send_failed": "Could not send the code.",
+      "password_mismatch": "The two passwords do not match."
     },
     "channelLabel": "Use phone or email"
   },

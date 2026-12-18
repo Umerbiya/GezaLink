@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, Check } from 'lucide-react';
 import { authClient } from '@Gezalink/auth/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -15,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ChoiceGroup } from '@/components/marketplace/choice-group';
 import { Input } from '@/components/ui/input';
+import { OtpInput, OTP_LENGTH } from '@/components/marketplace/otp-input';
 import {
   verifyOtpAction,
   signInWithPassword,
@@ -38,6 +40,9 @@ import { useAuthStore } from '@/stores/auth';
 import { runGuestSync } from '@/lib/sync/orchestrator';
 
 type Channel = 'phone' | 'email';
+
+/** How long "Resend code" stays disabled after a code goes out. */
+const RESEND_SECONDS = 30;
 
 type Step =
   // signin
@@ -94,6 +99,10 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
   // Shared field state across modes.
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const [regChannel, setRegChannel] = useState<Channel>('phone');
   const [regIdentifier, setRegIdentifier] = useState(''); // phone or email being registered
   const [otp, setOtp] = useState('');
@@ -118,6 +127,10 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
     setError(null);
     setIdentifier('');
     setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setNotice(null);
+    setCooldown(0);
     setRegChannel('phone');
     setRegIdentifier('');
     setOtp('');
@@ -129,6 +142,32 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
   const onOpenChange = (v: boolean) => {
     if (!v) close();
   };
+
+  /**
+   * Every move between steps goes through here so nothing typed on one screen is still
+   * sitting in a field on the next: the sign-in password used to survive into the
+   * create-account and reset forms, which then showed up pre-filled.
+   */
+  function goTo(next: Step) {
+    setStep(next);
+    setError(null);
+    setNotice(null);
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setOtp('');
+    setPendingUserId((prev) => (next === 'reg_details' || next === 'forgot_newpw' ? prev : null));
+  }
+
+  // Resend countdown: one tick a second while it is running.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [cooldown]);
+
+  // A code can be submitted by the last digit AND by the button; never twice at once.
+  const submitting = useRef(false);
 
   async function finish(uid: string) {
     setUser(uid, true);
@@ -184,34 +223,69 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
         ? await startPhoneRegistration(value)
         : await startEmailRegistration(value);
     setLoading(false);
-    if (res.success) setStep('reg_otp');
-    else setError(errText(res, 'send_failed'));
+    if (res.success) {
+      goTo('reg_otp');
+      setCooldown(RESEND_SECONDS);
+    } else setError(errText(res, 'send_failed'));
   }
 
-  async function submitRegOtp() {
+  async function submitRegOtp(code: string) {
+    if (submitting.current || code.length < OTP_LENGTH) return;
+    submitting.current = true;
     setLoading(true);
     setError(null);
     const value = regIdentifier.trim();
     const res =
       regChannel === 'phone'
-        ? await verifyOtpAction(value, otp.trim())
-        : await verifyEmailRegistrationOtp(value, otp.trim());
+        ? await verifyOtpAction(value, code)
+        : await verifyEmailRegistrationOtp(value, code);
     setLoading(false);
+    submitting.current = false;
     if (!res.success || !res.user) {
+      setOtp('');
       setError(errText(res, 'invalid_code'));
       return;
     }
-    setPendingUserId(res.user.id as string);
-    setStep('reg_details');
+    const uid = res.user.id as string;
+    goTo('reg_details');
+    setPendingUserId(uid);
+  }
+
+  async function resendRegCode() {
+    if (cooldown > 0 || loading) return;
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    const value = regIdentifier.trim();
+    const res =
+      regChannel === 'phone'
+        ? await startPhoneRegistration(value)
+        : await startEmailRegistration(value);
+    setLoading(false);
+    setOtp('');
+    if (res.success) {
+      setCooldown(RESEND_SECONDS);
+      setNotice(t('codeResent'));
+    } else setError(errText(res, 'send_failed'));
+  }
+
+  /** The password the person typed, checked the same way for create and reset. */
+  function checkPasswords(): boolean {
+    const pwErr = passwordErrorCode(password);
+    if (pwErr) {
+      setError(codeText(pwErr));
+      return false;
+    }
+    if (password !== confirmPassword) {
+      setError(codeText('password_mismatch'));
+      return false;
+    }
+    return true;
   }
 
   async function submitRegDetails() {
     if (!pendingUserId) return;
-    const pwErr = passwordErrorCode(password);
-    if (pwErr) {
-      setError(codeText(pwErr));
-      return;
-    }
+    if (!checkPasswords()) return;
     setLoading(true);
     setError(null);
     const res = await completeRegistration(pendingUserId, {
@@ -229,36 +303,82 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
     setError(null);
     const res = await startPasswordReset(forgotChannel, identifier.trim());
     setLoading(false);
-    if (res.success) setStep('forgot_otp');
-    else setError(errText(res, 'send_failed'));
+    if (res.success) {
+      goTo('forgot_otp');
+      setCooldown(RESEND_SECONDS);
+    } else setError(errText(res, 'send_failed'));
   }
 
-  async function submitForgotOtp() {
+  async function submitForgotOtp(code: string) {
+    if (submitting.current || code.length < OTP_LENGTH) return;
+    submitting.current = true;
     setLoading(true);
     setError(null);
-    const res = await verifyResetOtp(forgotChannel, identifier.trim(), otp.trim());
+    const res = await verifyResetOtp(forgotChannel, identifier.trim(), code);
     setLoading(false);
+    submitting.current = false;
     if (!res.success || !res.user) {
+      setOtp('');
       setError(errText(res, 'invalid_code'));
       return;
     }
-    setPendingUserId(res.user.id as string);
-    setStep('forgot_newpw');
+    const uid = res.user.id as string;
+    goTo('forgot_newpw');
+    setPendingUserId(uid);
+  }
+
+  async function resendResetCode() {
+    if (cooldown > 0 || loading) return;
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    const res = await startPasswordReset(forgotChannel, identifier.trim());
+    setLoading(false);
+    setOtp('');
+    if (res.success) {
+      setCooldown(RESEND_SECONDS);
+      setNotice(t('codeResent'));
+    } else setError(errText(res, 'send_failed'));
   }
 
   async function submitForgotNewPw() {
     if (!pendingUserId) return;
-    const pwErr = passwordErrorCode(password);
-    if (pwErr) {
-      setError(codeText(pwErr));
-      return;
-    }
+    if (!checkPasswords()) return;
     setLoading(true);
     setError(null);
     const res = await setNewPassword(password);
     setLoading(false);
     if (res.success) await finish(pendingUserId);
     else setError(errText(res));
+  }
+
+  /** One `<form>` per step: Enter submits, and password managers see a real form. */
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (loading) return;
+    switch (step) {
+      case 'signin':
+        if (identifier && password) void submitSignIn();
+        break;
+      case 'reg_channel':
+        if (regIdentifier.trim()) void submitRegChannel();
+        break;
+      case 'reg_otp':
+        void submitRegOtp(otp);
+        break;
+      case 'reg_details':
+        if (name.trim() && password && confirmPassword) void submitRegDetails();
+        break;
+      case 'forgot_start':
+        if (identifier.trim()) void submitForgotStart();
+        break;
+      case 'forgot_otp':
+        void submitForgotOtp(otp);
+        break;
+      case 'forgot_newpw':
+        if (password && confirmPassword) void submitForgotNewPw();
+        break;
+    }
   }
 
   const title =
@@ -286,7 +406,7 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
       case 'forgot_start':
         return t('forgotSubtitle');
       case 'forgot_otp':
-        return t('resetOtpSubtitle');
+        return t('otpSubtitle', { target: identifier.trim() || (forgotChannel === 'phone' ? t('yourPhone') : t('yourEmail')) });
       case 'forgot_newpw':
         return t('newPasswordSubtitle');
     }
@@ -300,37 +420,45 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <form onSubmit={onSubmit} noValidate className="space-y-3">
           {/* SIGN IN */}
           {step === 'signin' && (
             <>
               <Input
                 autoFocus
+                name="username"
+                autoComplete="username"
+                aria-label={t('identifierPlaceholder')}
                 placeholder={t('identifierPlaceholder')}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
               />
-              <Input
-                type="password"
+              <PasswordField
+                name="current-password"
+                autoComplete="current-password"
                 placeholder={t('passwordPlaceholder')}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && identifier && password && submitSignIn()}
+                onChange={setPassword}
+                show={showPassword}
+                onToggleShow={() => setShowPassword((v) => !v)}
+                showLabel={t('showPassword')}
+                hideLabel={t('hidePassword')}
               />
               <div className="flex justify-end">
                 <Button
+                  type="button"
                   variant="ghost"
                   size="md"
                   className="text-xs text-muted-foreground"
                   onClick={() => {
                     setIdentifier('');
-                    setStep('forgot_start');
+                    goTo('forgot_start');
                   }}
                 >
                   {t('forgotLink')}
                 </Button>
               </div>
-              <Button className="w-full" disabled={loading || !identifier || !password} onClick={submitSignIn}>
+              <Button type="submit" className="w-full" disabled={loading || !identifier || !password}>
                 {loading ? t('signingIn') : t('signInAction')}
               </Button>
 
@@ -338,7 +466,7 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
                 <>
                   <Divider label={t('or')} />
 
-                  <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
+                  <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
                     {t('google')}
                   </Button>
                 </>
@@ -346,7 +474,13 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
 
               <div className="pt-1 text-center text-sm text-muted-foreground">
                 {t('newHere')}{' '}
-                <Button variant="brand-link" size="md" className="px-1 font-medium" onClick={() => setStep('reg_channel')}>
+                <Button
+                  type="button"
+                  variant="brand-link"
+                  size="md"
+                  className="px-1 font-medium"
+                  onClick={() => goTo('reg_channel')}
+                >
                   {t('createAccountLink')}
                 </Button>
               </div>
@@ -358,34 +492,41 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
             <>
               <ChannelPicker
                 value={regChannel}
-                onChange={setRegChannel}
+                onChange={(c) => {
+                  setRegChannel(c);
+                  setRegIdentifier('');
+                  setError(null);
+                }}
                 phoneLabel={t('phone')}
                 emailLabel={t('email')}
                 groupLabel={t('channelLabel')}
               />
               <Input
                 autoFocus
+                key={regChannel}
+                name={regChannel === 'phone' ? 'tel' : 'email'}
                 type={regChannel === 'phone' ? 'tel' : 'email'}
                 inputMode={regChannel === 'phone' ? 'tel' : 'email'}
+                autoComplete={regChannel === 'phone' ? 'tel' : 'email'}
+                aria-label={regChannel === 'phone' ? t('phone') : t('email')}
                 placeholder={regChannel === 'phone' ? t('phonePlaceholder') : t('emailPlaceholder')}
                 value={regIdentifier}
                 onChange={(e) => setRegIdentifier(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && regIdentifier.trim() && submitRegChannel()}
               />
-              <Button className="w-full" disabled={loading || !regIdentifier.trim()} onClick={submitRegChannel}>
+              <Button type="submit" className="w-full" disabled={loading || !regIdentifier.trim()}>
                 {loading ? t('sending') : t('sendCode')}
               </Button>
 
               {googleEnabled && (
                 <>
                   <Divider label={t('or')} />
-                  <Button variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
+                  <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={signInWithGoogle}>
                     {t('google')}
                   </Button>
                 </>
               )}
 
-              <BackLink onClick={() => setStep('signin')} label={t('backToSignIn')} />
+              <BackLink onClick={() => goTo('signin')} label={t('backToSignIn')} />
             </>
           )}
 
@@ -393,28 +534,68 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
           {step === 'reg_otp' && (
             <OtpStep
               otp={otp}
-              setOtp={setOtp}
+              setOtp={(v) => {
+                setOtp(v);
+                if (error) setError(null);
+              }}
               loading={loading}
-              onSubmit={submitRegOtp}
-              onBack={() => setStep('reg_channel')}
+              invalid={!!error}
+              onComplete={submitRegOtp}
+              onBack={() => goTo('reg_channel')}
               backLabel={regChannel === 'phone' ? t('changePhone') : t('changeEmail')}
-              placeholder={t('otpPlaceholder')}
+              codeLabel={t('otpLabel')}
               verifyLabel={t('verify')}
               verifyingLabel={t('verifying')}
+              cooldown={cooldown}
+              onResend={resendRegCode}
+              resendLabel={t('resendCode')}
+              resendInLabel={t('resendIn', { seconds: cooldown })}
             />
           )}
 
           {/* REGISTER — details */}
           {step === 'reg_details' && (
             <>
-              <Input autoFocus placeholder={t('fullName')} value={name} onChange={(e) => setName(e.target.value)} />
               <Input
-                type="password"
+                autoFocus
+                name="name"
+                autoComplete="name"
+                aria-label={t('fullName')}
+                placeholder={t('fullName')}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <PasswordField
+                name="new-password"
+                autoComplete="new-password"
                 placeholder={t('passwordCreatePlaceholder', { min: MIN_PASSWORD_LENGTH })}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={setPassword}
+                show={showPassword}
+                onToggleShow={() => setShowPassword((v) => !v)}
+                showLabel={t('showPassword')}
+                hideLabel={t('hidePassword')}
               />
-              <Button className="w-full" disabled={loading || !name.trim() || !password} onClick={submitRegDetails}>
+              <PasswordFeedback
+                password={password}
+                confirm={confirmPassword}
+                min={MIN_PASSWORD_LENGTH}
+                lengthLabel={t('passwordRuleLength', { min: MIN_PASSWORD_LENGTH })}
+                matchLabel={t('passwordsMatch')}
+              />
+              <PasswordField
+                name="confirm-password"
+                autoComplete="new-password"
+                placeholder={t('confirmPasswordPlaceholder')}
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                show={showPassword}
+                onToggleShow={() => setShowPassword((v) => !v)}
+                showLabel={t('showPassword')}
+                hideLabel={t('hidePassword')}
+                hideToggle
+              />
+              <Button type="submit" className="w-full" disabled={loading || !name.trim() || !password || !confirmPassword}>
                 {loading ? t('creating') : t('createAccountAction')}
               </Button>
             </>
@@ -425,21 +606,31 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
             <>
               <ChannelPicker
                 value={forgotChannel}
-                onChange={setForgotChannel}
+                onChange={(c) => {
+                  setForgotChannel(c);
+                  setIdentifier('');
+                  setError(null);
+                }}
                 phoneLabel={t('phone')}
                 emailLabel={t('email')}
                 groupLabel={t('channelLabel')}
               />
               <Input
                 autoFocus
+                key={forgotChannel}
+                name={forgotChannel === 'phone' ? 'tel' : 'email'}
+                type={forgotChannel === 'phone' ? 'tel' : 'email'}
+                inputMode={forgotChannel === 'phone' ? 'tel' : 'email'}
+                autoComplete={forgotChannel === 'phone' ? 'tel' : 'email'}
+                aria-label={forgotChannel === 'phone' ? t('phone') : t('email')}
                 placeholder={forgotChannel === 'phone' ? t('phonePlaceholder') : t('emailPlaceholder')}
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
               />
-              <Button className="w-full" disabled={loading || !identifier.trim()} onClick={submitForgotStart}>
+              <Button type="submit" className="w-full" disabled={loading || !identifier.trim()}>
                 {loading ? t('sending') : t('sendResetCode')}
               </Button>
-              <BackLink onClick={() => setStep('signin')} label={t('backToSignIn')} />
+              <BackLink onClick={() => goTo('signin')} label={t('backToSignIn')} />
             </>
           )}
 
@@ -447,40 +638,76 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
           {step === 'forgot_otp' && (
             <OtpStep
               otp={otp}
-              setOtp={setOtp}
+              setOtp={(v) => {
+                setOtp(v);
+                if (error) setError(null);
+              }}
               loading={loading}
-              onSubmit={submitForgotOtp}
-              onBack={() => setStep('forgot_start')}
-              backLabel={t('change')}
-              placeholder={t('otpPlaceholder')}
+              invalid={!!error}
+              onComplete={submitForgotOtp}
+              onBack={() => goTo('forgot_start')}
+              backLabel={forgotChannel === 'phone' ? t('changePhone') : t('changeEmail')}
+              codeLabel={t('otpLabel')}
               verifyLabel={t('verify')}
               verifyingLabel={t('verifying')}
+              cooldown={cooldown}
+              onResend={resendResetCode}
+              resendLabel={t('resendCode')}
+              resendInLabel={t('resendIn', { seconds: cooldown })}
             />
           )}
 
           {/* FORGOT — new password */}
           {step === 'forgot_newpw' && (
             <>
-              <Input
+              <PasswordField
                 autoFocus
-                type="password"
+                name="new-password"
+                autoComplete="new-password"
                 placeholder={t('newPasswordPlaceholder', { min: MIN_PASSWORD_LENGTH })}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && password && submitForgotNewPw()}
+                onChange={setPassword}
+                show={showPassword}
+                onToggleShow={() => setShowPassword((v) => !v)}
+                showLabel={t('showPassword')}
+                hideLabel={t('hidePassword')}
               />
-              <Button className="w-full" disabled={loading || !password} onClick={submitForgotNewPw}>
+              <PasswordFeedback
+                password={password}
+                confirm={confirmPassword}
+                min={MIN_PASSWORD_LENGTH}
+                lengthLabel={t('passwordRuleLength', { min: MIN_PASSWORD_LENGTH })}
+                matchLabel={t('passwordsMatch')}
+              />
+              <PasswordField
+                name="confirm-password"
+                autoComplete="new-password"
+                placeholder={t('confirmPasswordPlaceholder')}
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                show={showPassword}
+                onToggleShow={() => setShowPassword((v) => !v)}
+                showLabel={t('showPassword')}
+                hideLabel={t('hidePassword')}
+                hideToggle
+              />
+              <Button type="submit" className="w-full" disabled={loading || !password || !confirmPassword}>
                 {loading ? t('updating') : t('setNewPassword')}
               </Button>
             </>
           )}
 
+          {notice && !error && (
+            <p role="status" aria-live="polite" className="text-center text-sm text-muted-foreground">
+              {notice}
+            </p>
+          )}
           {error && (
             <p role="alert" aria-live="polite" className="text-center text-sm text-destructive">
               {error}
             </p>
           )}
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -500,45 +727,158 @@ function OtpStep({
   otp,
   setOtp,
   loading,
-  onSubmit,
+  invalid,
+  onComplete,
   onBack,
   backLabel,
-  placeholder,
+  codeLabel,
   verifyLabel,
   verifyingLabel,
+  cooldown,
+  onResend,
+  resendLabel,
+  resendInLabel,
 }: {
   otp: string;
   setOtp: (v: string) => void;
   loading: boolean;
-  onSubmit: () => void;
+  invalid: boolean;
+  onComplete: (code: string) => void;
   onBack: () => void;
   backLabel: string;
-  placeholder: string;
+  codeLabel: string;
   verifyLabel: string;
   verifyingLabel: string;
+  cooldown: number;
+  onResend: () => void;
+  resendLabel: string;
+  resendInLabel: string;
 }) {
   return (
     <>
-      <Input
-        inputMode="numeric"
-        autoFocus
-        maxLength={6}
-        placeholder={placeholder}
+      <OtpInput
+        label={codeLabel}
         value={otp}
-        onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-        onKeyDown={(e) => e.key === 'Enter' && otp.length >= 4 && onSubmit()}
+        onChange={setOtp}
+        onComplete={onComplete}
+        disabled={loading}
+        invalid={invalid}
       />
-      <Button className="w-full" disabled={loading || otp.length < 4} onClick={onSubmit}>
+      <Button type="submit" className="w-full" disabled={loading || otp.length < OTP_LENGTH}>
         {loading ? verifyingLabel : verifyLabel}
       </Button>
-      <BackLink onClick={onBack} label={backLabel} />
+      <div className="flex items-center justify-between">
+        <Button type="button" variant="ghost" size="md" className="text-xs text-muted-foreground" onClick={onBack}>
+          {backLabel}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="md"
+          className="text-xs text-muted-foreground"
+          disabled={cooldown > 0 || loading}
+          onClick={onResend}
+        >
+          {cooldown > 0 ? resendInLabel : resendLabel}
+        </Button>
+      </div>
     </>
+  );
+}
+
+/** A password box with a show / hide toggle. `hideToggle` keeps a confirm box in step with the first one. */
+function PasswordField({
+  name,
+  autoComplete,
+  placeholder,
+  value,
+  onChange,
+  show,
+  onToggleShow,
+  showLabel,
+  hideLabel,
+  autoFocus,
+  hideToggle = false,
+}: {
+  name: string;
+  autoComplete: 'current-password' | 'new-password';
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+  show: boolean;
+  onToggleShow: () => void;
+  showLabel: string;
+  hideLabel: string;
+  autoFocus?: boolean;
+  hideToggle?: boolean;
+}) {
+  return (
+    <div className="relative">
+      <Input
+        autoFocus={autoFocus}
+        name={name}
+        type={show ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={hideToggle ? undefined : 'pr-10'}
+      />
+      {!hideToggle && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-md"
+          onClick={onToggleShow}
+          aria-label={show ? hideLabel : showLabel}
+          aria-pressed={show}
+          className="absolute inset-y-0 right-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+        >
+          {show ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Live rules under the new-password box: the length rule, and "match" once the confirm box has text. */
+function PasswordFeedback({
+  password,
+  confirm,
+  min,
+  lengthLabel,
+  matchLabel,
+}: {
+  password: string;
+  confirm: string;
+  min: number;
+  lengthLabel: string;
+  matchLabel: string;
+}) {
+  if (!password && !confirm) return null;
+  const lengthOk = password.length >= min;
+  const matches = !!confirm && password === confirm;
+  return (
+    <ul className="space-y-1 text-xs" aria-live="polite">
+      <Rule ok={lengthOk} label={lengthLabel} />
+      {confirm && <Rule ok={matches} label={matchLabel} />}
+    </ul>
+  );
+}
+
+function Rule({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <li className={ok ? 'flex items-center gap-1.5 text-primary' : 'flex items-center gap-1.5 text-muted-foreground'}>
+      <Check className={ok ? 'size-3' : 'size-3 opacity-30'} aria-hidden />
+      {label}
+    </li>
   );
 }
 
 function BackLink({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <Button variant="ghost" size="md" className="w-full text-xs text-muted-foreground" onClick={onClick}>
+    <Button type="button" variant="ghost" size="md" className="w-full text-xs text-muted-foreground" onClick={onClick}>
       {label}
     </Button>
   );

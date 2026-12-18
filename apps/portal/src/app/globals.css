@@ -305,6 +305,8 @@ html:lang(am) body:has(.marketplace) {
   --z-bar: 40;
   --z-overlay: 50;
   --z-toast: 60;
+  /* Height of the sticky public header. Sticky bars and the map offset themselves from it. */
+  --header-h: 3.5rem;
 }
 
 /* ── Heading typography ──────────────────────────────────────────────────────

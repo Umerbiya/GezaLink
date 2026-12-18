@@ -11,6 +11,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { SEARCH_SUGGEST_ENABLED, SUGGEST_MIN_CHARS, useSearchSuggestions } from '@/lib/search-suggest';
 import { useRecentSearchesStore } from '@/stores/recent-searches';
+import { RotatingHint, type SearchHint } from '@/components/marketplace/rotating-hint';
 import { cn } from '@/lib/utils';
 import type { SearchPurpose } from '@/lib/marketplace-types';
 
@@ -31,6 +32,10 @@ const headingClass =
  * field that submits.
  *
  * Remounted on every change of `?q`, so Back/Forward and links from elsewhere never leave stale text.
+ *
+ * With `hints` (the home hero), an empty box shows rotating examples over the input instead of its
+ * placeholder (`RotatingHint`): paused while the box has focus, gone for good once the user types,
+ * when the static placeholder takes over again. Screen readers only ever get the static one.
  */
 export function SearchBar(props: SearchBarProps) {
   const q = useSearchParams().get('q') ?? '';
@@ -45,9 +50,11 @@ interface SearchBarProps {
   size?: 'md' | 'lg';
   /** Applied on top of the URL filters: the hero's Buy/Rent tabs live outside the URL. */
   purpose?: SearchPurpose;
+  /** Example searches rotated over the empty box (the home hero). The static `placeholder` stays for assistive tech. */
+  hints?: readonly SearchHint[];
 }
 
-function SearchBarField({ initial, placeholder, className, size = 'md', purpose }: SearchBarProps & { initial: string }) {
+function SearchBarField({ initial, placeholder, className, size = 'md', purpose, hints }: SearchBarProps & { initial: string }) {
   const t = useTranslations('listings');
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -56,12 +63,20 @@ function SearchBarField({ initial, placeholder, className, size = 'md', purpose 
   const navigated = useRef(false);
   const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // Once anything is typed the examples stop for the life of this box (it remounts on a new `?q`).
+  const [typed, setTyped] = useState(initial !== '');
 
   const recent = useRecentSearchesStore((s) => s.terms);
   const recordRecent = useRecentSearchesStore((s) => s.record);
   const { data, pending } = useSearchSuggestions(value, open);
 
   const lg = size === 'lg';
+  const showHint = !!hints?.length && !typed && value === '';
+  const onInput = (v: string) => {
+    setValue(v);
+    if (v !== '') setTyped(true);
+  };
   const trimmed = value.trim();
   const showRecent = trimmed.length < SUGGEST_MIN_CHARS && recent.length > 0;
   const hasSuggestions = data.areas.length > 0 || data.listings.length > 0;
@@ -84,6 +99,47 @@ function SearchBarField({ initial, placeholder, className, size = 'md', purpose 
     router.push(`/listings/${id}`);
   };
 
+  const control = SEARCH_SUGGEST_ENABLED ? (
+    <CommandPrimitive.Input
+      value={value}
+      onValueChange={(v) => {
+        navigated.current = false;
+        onInput(v);
+        setOpen(true);
+      }}
+      onFocus={() => {
+        setFocused(true);
+        setOpen(true);
+      }}
+      onBlur={() => setFocused(false)}
+      placeholder={placeholder ?? t('searchPlaceholder')}
+      aria-label={t('searchAria')}
+      maxLength={200}
+      autoComplete="off"
+      className={cn(
+        'min-w-0 flex-1 bg-transparent px-1 text-foreground outline-none placeholder:text-muted-foreground',
+        lg ? 'h-full text-base' : 'h-full text-sm',
+        showHint && 'placeholder:text-transparent',
+      )}
+    />
+  ) : (
+    <InputGroupInput
+      type="search"
+      value={value}
+      onChange={(e) => onInput(e.target.value)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      placeholder={placeholder ?? t('searchPlaceholder')}
+      aria-label={t('searchAria')}
+      maxLength={200}
+      className={cn(
+        'h-full px-1 placeholder:text-muted-foreground',
+        lg ? 'text-base md:text-base' : 'text-sm md:text-sm',
+        showHint && 'placeholder:text-transparent',
+      )}
+    />
+  );
+
   const field = (
     <InputGroup
       className={cn(
@@ -94,34 +150,20 @@ function SearchBarField({ initial, placeholder, className, size = 'md', purpose 
       <InputGroupAddon className={lg ? 'pl-5' : 'pl-3.5'}>
         <Search className={lg ? 'size-5' : 'size-[18px]'} aria-hidden />
       </InputGroupAddon>
-      {SEARCH_SUGGEST_ENABLED ? (
-        <CommandPrimitive.Input
-          value={value}
-          onValueChange={(v) => {
-            navigated.current = false;
-            setValue(v);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          placeholder={placeholder ?? t('searchPlaceholder')}
-          aria-label={t('searchAria')}
-          maxLength={200}
-          autoComplete="off"
-          className={cn(
-            'min-w-0 flex-1 bg-transparent px-1 text-foreground outline-none placeholder:text-muted-foreground',
-            lg ? 'h-full text-base' : 'h-full text-sm',
+      {hints ? (
+        // Always wrapped when hints are given (not only while one shows), so the input never remounts mid-typing.
+        <div className="relative flex h-full min-w-0 flex-1">
+          {control}
+          {showHint && (
+            <RotatingHint
+              hints={hints}
+              paused={focused}
+              className={cn('px-1 text-muted-foreground', lg ? 'text-base' : 'text-sm')}
+            />
           )}
-        />
+        </div>
       ) : (
-        <InputGroupInput
-          type="search"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={placeholder ?? t('searchPlaceholder')}
-          aria-label={t('searchAria')}
-          maxLength={200}
-          className={cn('h-full px-1 placeholder:text-muted-foreground', lg ? 'text-base md:text-base' : 'text-sm md:text-sm')}
-        />
+        control
       )}
       <InputGroupAddon align="inline-end" className={lg ? 'pr-1.5' : 'pr-1'}>
         <Button type="submit" size={lg ? 'xl' : 'md'} shape="pill" className={lg ? 'h-11' : 'h-8 px-4 text-sm'}>

@@ -7,7 +7,8 @@ import { alertFrequencyOf, isAlertDue } from '@Gezalink/core-sdk/saved-searches'
 // profile and removed afterwards; other rows in the table are left alone, so every assertion is about this profile's searches.
 const h = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../notify-core', () => ({ sendNotification: h.send }));
-vi.mock('../public/search', () => ({ buildWhere: () => ({}) }));
+// The legacy matcher (`v2_smart_search` off); the smart one is proved in `modules/discovery/__tests__/search.db.test.ts`.
+vi.mock('../public/search', () => ({ buildWhere: () => ({}), smartSearchOn: async () => false }));
 
 import { prisma } from '@Gezalink/database';
 import { dueWhere, processSavedSearchesCron } from '../cron/notify-saved-searches';

@@ -49,7 +49,7 @@ export function ListingSectionNav({ items, label }: { items: SectionNavItem[]; l
   return (
     <nav
       aria-label={label}
-      className="sticky top-16 z-(--z-bar) -mx-4 hidden border-b border-border bg-background/90 px-4 py-2 backdrop-blur md:block sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0"
+      className="sticky top-(--header-h) z-(--z-bar) -mx-4 hidden border-b border-border bg-background/90 px-4 py-2 backdrop-blur md:block sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0"
     >
       <ul className="flex gap-1 overflow-x-auto">
         {items.map((item) => (

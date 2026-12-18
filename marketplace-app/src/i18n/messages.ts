@@ -5,6 +5,7 @@ import { listerAm, listerEn } from './lister-messages';
 import { notificationAm, notificationEn } from './notification-messages';
 import { planAm, planEn } from './plan-messages';
 import { offerAm, offerEn } from './offer-messages';
+import { searchAm, searchEn } from './search-messages';
 import { viewingAm, viewingEn } from './viewing-messages';
 
 export type Locale = 'en' | 'am';
@@ -502,6 +503,7 @@ export const messages = {
     ...contactEn,
     ...offerEn,
     ...viewingEn,
+    ...searchEn,
     ...notificationEn,
     ...planEn,
     ...accountDeleteEn,
@@ -988,6 +990,7 @@ export const messages = {
     ...contactAm,
     ...offerAm,
     ...viewingAm,
+    ...searchAm,
     ...notificationAm,
     ...planAm,
     ...accountDeleteAm,

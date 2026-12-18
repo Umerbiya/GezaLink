@@ -254,22 +254,27 @@ export async function fetchListingsPage(
 
   const rows = listingsRes.data ?? [];
   if (rows.length === 0) return { items: [], hasMore: false };
+  return { items: await rowsToProperties(rows), hasMore: rows.length >= limit };
+}
 
-  // Scope the media fetch to exactly the listings we're showing — batched by
-  // `?ids=`, mirroring the pre-Phase-8 comment: fetching every media row
-  // globally risks hitting a row cap and silently dropping a listing's photos.
-  const ids = rows.map((r) => r.id);
+/**
+ * `mobile_listings` rows (the feed's, or the smart search's) as `Property`, with their photos. The media fetch is scoped to exactly
+ * these listings, batched by `?ids=`: fetching every media row globally risks hitting a row cap and silently dropping a listing's photos.
+ */
+export async function rowsToProperties(rows: readonly unknown[]): Promise<Property[]> {
+  const list = rows as ListingRow[];
+  if (list.length === 0) return [];
+  const ids = list.map((r) => r.id);
   const mediaRes = await apiClient.request<MediaRow[]>('GET', `/listings/media?v=2&ids=${ids.join(',')}`);
   const media = mediaRes.data ?? [];
 
   const mediaByListing = new Map<string, MediaRow[]>();
   for (const m of media) {
-    const list = mediaByListing.get(m.listing_id) ?? [];
-    list.push(m);
-    mediaByListing.set(m.listing_id, list);
+    const byListing = mediaByListing.get(m.listing_id) ?? [];
+    byListing.push(m);
+    mediaByListing.set(m.listing_id, byListing);
   }
-
-  return { items: rows.map((r) => toProperty(r, mediaByListing)), hasMore: rows.length >= limit };
+  return list.map((r) => toProperty(r, mediaByListing));
 }
 
 const MATCH_COUNT_CAP = 100;

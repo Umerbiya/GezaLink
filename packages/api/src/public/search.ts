@@ -20,6 +20,10 @@ import {
   pickPremium,
   type FeaturedScope,
 } from '../modules/discovery';
+import { smartCount, smartSearchPage, type SearchInterpretation } from '../modules/discovery/search';
+import { suggest as runSuggest } from '../modules/discovery/suggest';
+import { isEnabled } from '../modules/admin/flags';
+import { searchQueryToParams, type SearchQuery } from '@Gezalink/core-sdk/search';
 
 // ============================================================================
 // TYPES
@@ -52,6 +56,16 @@ export interface SearchFilters {
   // Other
   is_furnished?: boolean;
   sort?: SearchSort;
+  // Smart search only (flag `v2_smart_search`; `buildWhere` ignores them, and the UI offers them only with the flag on).
+  /** Search the words as written: do not read beds, price or type out of the text. */
+  literal?: boolean;
+  /** A neighborhood inside `sub_city_id`, as listers name it ("Edna Mall"). */
+  neighborhood?: string;
+  /** At least this many bedrooms / bathrooms (the app's control, and "2+ bed" in the text). */
+  min_bedrooms?: number;
+  min_bathrooms?: number;
+  /** Only listers with a Verified Owner or Verified Agency badge. */
+  verified_only?: boolean;
 }
 
 export interface SearchListingResult {
@@ -92,6 +106,15 @@ export interface SearchResult {
   nextCursor: string | null;
   /** Every listing that matches, the Premium ones included: `premium` plus all organic pages is `total`. */
   total: number;
+  /** Smart search only: what the text was read as (the banner's chips), and the search as it ran in URL form. */
+  interpretation?: SearchResultInterpretation;
+}
+
+export interface SearchResultInterpretation {
+  terms: SearchInterpretation['terms'];
+  words: SearchInterpretation['words'];
+  relaxed: boolean;
+  params: Record<string, string>;
 }
 
 // ============================================================================
@@ -366,6 +389,50 @@ export async function runSearch(db: SearchDb, filters: SearchFilters, cursor?: s
   };
 }
 
+// ============================================================================
+// SMART SEARCH (flag `v2_smart_search`; docs/architecture/search.md)
+// ============================================================================
+
+/**
+ * Is the smart search on? Asked as a guest, as apps/api asks it for a public endpoint, so the web and the app flip together. A failed read
+ * is off (the legacy search is the safe answer).
+ */
+export async function smartSearchOn(): Promise<boolean> {
+  try {
+    return await isEnabled('v2_smart_search', null);
+  } catch {
+    return false;
+  }
+}
+
+export function toInterpretationResult(i: SearchInterpretation): SearchResultInterpretation {
+  return { terms: i.terms, words: i.words, relaxed: i.relaxed, params: searchQueryToParams(i.query) };
+}
+
+/** Cards for `ids`, in that order, through the same select and serializer as the legacy search (a listing hidden since is dropped). */
+export async function cardsFor(db: SearchDb, ids: readonly string[]): Promise<SearchListingResult[]> {
+  if (ids.length === 0) return [];
+  const rows = await db.listing.findMany({ where: { AND: [LISTING_DISCOVERABLE, { id: { in: [...ids] } }] }, select: SEARCH_SELECT });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return serializeCards(ids.flatMap((id) => byId.get(id) ?? []), db);
+}
+
+type SmartDb = SearchDb & Pick<typeof prisma, '$queryRawUnsafe'>;
+
+/** The smart search with the legacy result shape: ids and order from SQL, cards from `SEARCH_SELECT`. */
+export async function runSmartSearch(db: SmartDb, filters: SearchFilters, cursor?: string, now: Date = new Date()): Promise<SearchResult> {
+  const page = await smartSearchPage(db, filters as SearchQuery, { cursor, now });
+  const cards = await cardsFor(db, [...page.premiumIds, ...page.ids]);
+  const strip = new Set(page.premiumIds);
+  return {
+    premium: cards.filter((c) => strip.has(c.id)),
+    items: cards.filter((c) => !strip.has(c.id)),
+    nextCursor: page.nextCursor,
+    total: page.total,
+    interpretation: toInterpretationResult(page.interpretation),
+  };
+}
+
 export async function searchListings(
   filters: SearchFilters,
   cursor?: string
@@ -388,13 +455,15 @@ export async function searchListings(
     }
 
     try {
-      const result = await runSearch(prisma, filters, cursor);
+      const smart = await smartSearchOn();
+      const result = smart ? await runSmartSearch(prisma, filters, cursor) : await runSearch(prisma, filters, cursor);
       logger.info({
         action: 'searchListings',
         duration_ms: Date.now() - startTime,
         success: true,
         result_count: result.items.length,
         premium_count: result.premium.length,
+        engine: smart ? 'smart' : 'legacy',
       });
       return result;
     } catch (err: unknown) {
@@ -429,6 +498,7 @@ export async function countListings(filters: SearchFilters): Promise<number | nu
     filters = { ...filters, q: sanitizeText(filters.q, { maxLength: 200, stripTags: true }) };
   }
   try {
+    if (await smartSearchOn()) return await smartCount(prisma, filters as SearchQuery);
     return await prisma.listing.count({ where: buildWhere(filters) });
   } catch (err: unknown) {
     logger.error({ action: 'countListings', error_type: getErrorName(err) });
@@ -678,4 +748,46 @@ export async function searchAutocomplete(q: string) {
   });
 
   return { listings, subCities };
+}
+
+// ============================================================================
+// SMART SUGGESTIONS (flag `v2_smart_search`): `GET /api/search/suggest`
+// ============================================================================
+
+export type SmartSuggestion =
+  | { kind: 'place'; place: 'city' | 'sub_city' | 'neighborhood'; id: string | null; label: string; label_am: string | null; parent: string | null; listings: number; params: Record<string, string> }
+  | { kind: 'search'; place: { label: string; label_am: string | null } | null; listings: number; params: Record<string, string> }
+  | { kind: 'listing'; id: string; title: string; parent: string | null; image: string | null; price: string; purpose: string };
+
+export interface SmartSuggestResult {
+  /** `false` while the flag is off: the box then keeps the legacy suggestions. */
+  enabled: boolean;
+  text: string;
+  suggestions: SmartSuggestion[];
+}
+
+/** What the search box offers for `text`. Rate limited and sanitized as the legacy autocomplete is; any failure is no suggestions. */
+export async function smartSuggest(text: string): Promise<SmartSuggestResult> {
+  if (!(await smartSearchOn())) return { enabled: false, text: '', suggestions: [] };
+  try {
+    await checkRateLimit(getSearchApiLimit());
+  } catch {
+    return { enabled: true, text: '', suggestions: [] };
+  }
+  const clean = sanitizeText(text ?? '', { maxLength: 100, stripTags: true });
+  try {
+    const r = await runSuggest(prisma, clean);
+    return {
+      enabled: true,
+      text: r.text,
+      suggestions: r.suggestions.map((x) => {
+        if (x.kind === 'listing') return x;
+        const { query, ...rest } = x;
+        return { ...rest, params: searchQueryToParams(query) };
+      }),
+    };
+  } catch (err: unknown) {
+    logger.error({ action: 'smartSuggest', error_type: getErrorName(err) });
+    return { enabled: true, text: '', suggestions: [] };
+  }
 }

@@ -1,10 +1,10 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
-import { isProfileEmailTaken } from '@Gezalink/auth';
+import { isProfileEmailTaken, parseSetCookieHeader, toCookieOptions } from '@Gezalink/auth';
 import { sendPasswordChangedEmail } from '../email';
 import { findAuthUserByEmail, findAuthUserByPhone, setUserPassword } from '@Gezalink/auth/admin';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 import { auth } from '../auth-server';
 import { getServerSession } from '../auth';
@@ -37,6 +37,31 @@ import { getErrorBodyMessage, getErrorCode, maybeErrorMessage } from '../errors'
 export type Result = { success: boolean; error?: string; code?: AuthErrorCode };
 
 const fail = (code: AuthErrorCode): Result => ({ success: false, error: authMessage(code), code });
+
+/**
+ * Hand the session cookies Better Auth just issued to the browser.
+ *
+ * Calling `auth.api.*` from a Server Action returns the cookies as a `Set-Cookie`
+ * header on the call's own response, which nothing forwards: this instance does not
+ * use the `nextCookies()` plugin (it is shared with `apps/api`, which has no
+ * `next/headers`). Without this, verifying a code "succeeds" but the browser never
+ * receives the session, and the very next step (choose a password, finish the
+ * profile) finds no session and says "Your session has expired".
+ */
+async function adoptSessionCookies(responseHeaders: Headers | null | undefined): Promise<void> {
+  const setCookie = responseHeaders?.get('set-cookie');
+  if (!setCookie) return;
+  const jar = await cookies();
+  parseSetCookieHeader(setCookie).forEach((value, name) => {
+    if (!name) return;
+    try {
+      jar.set(name, value.value, toCookieOptions(value));
+    } catch {
+      /* a cookie the runtime refuses must not fail the sign-in */
+    }
+  });
+}
+
 // permissions: n/a — writes the session user's own tenant profile row; the user id comes from the session, never from the argument's authority
 export async function createTenantProfile(userId: string, fullName: string): Promise<Result> {
   const session = await getServerSession();
@@ -104,16 +129,21 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
     await checkRateLimit(getOtpVerifyLimit(), phone);
 
     // Establishes the session (Better Auth sets the cookie through next/headers).
-    const result = await auth.api.verifyPhoneNumber({
+    const { headers: out, response } = await auth.api.verifyPhoneNumber({
       body: { phoneNumber: phone, code: token },
       headers: await headers(),
+      returnHeaders: true,
     });
-    if (!result?.user) return fail('invalid_code');
+    if (!response?.user) return fail('invalid_code');
+    await adoptSessionCookies(out);
 
-    return { success: true, user: result.user };
+    return { success: true, user: response.user };
   } catch (err: unknown) {
-    console.error('OTP verify error:', err);
-    return fail('rate_limited');
+    const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
+    console.error('OTP verify error:', message ?? err);
+    // A wrong or expired code is the common case; only a limiter says "too many".
+    const code = authErrorCode(message);
+    return fail(code === 'generic' ? 'invalid_code' : code);
   }
 }
 
@@ -147,14 +177,16 @@ export async function signInWithPassword(
 
   try {
     const requestHeaders = await headers();
-    const result =
+    const { headers: out, response: result } =
       id.kind === 'email'
-        ? await auth.api.signInEmail({ body: { email: id.email, password }, headers: requestHeaders })
+        ? await auth.api.signInEmail({ body: { email: id.email, password }, headers: requestHeaders, returnHeaders: true })
         : await auth.api.signInPhoneNumber({
             body: { phoneNumber: id.phone, password },
             headers: requestHeaders,
+            returnHeaders: true,
           });
     if (!result?.user) return fail('invalid_credentials');
+    await adoptSessionCookies(out);
     return { success: true, user: result.user };
   } catch (err: unknown) {
     // Better Auth throws an APIError rather than returning `{ error }`.
@@ -222,11 +254,13 @@ export async function verifyEmailRegistrationOtp(
   }
 
   try {
-    const result = await auth.api.signInEmailOTP({
+    const { headers: out, response: result } = await auth.api.signInEmailOTP({
       body: { email: normalized, otp: token },
       headers: await headers(),
+      returnHeaders: true,
     });
     if (!result?.user) return fail('invalid_code');
+    await adoptSessionCookies(out);
     return { success: true, user: result.user };
   } catch (err: unknown) {
     console.error('verifyEmailRegistrationOtp error:', getErrorBodyMessage(err) ?? err);
@@ -385,11 +419,13 @@ export async function verifyResetOtp(
     const requestHeaders = await headers();
     if (channel === 'phone') {
       const phone = normalizePhone(identifier) ?? identifier;
-      const result = await auth.api.verifyPhoneNumber({
+      const { headers: out, response: result } = await auth.api.verifyPhoneNumber({
         body: { phoneNumber: phone, code: token },
         headers: requestHeaders,
+        returnHeaders: true,
       });
       if (!result?.user) return fail('invalid_code');
+      await adoptSessionCookies(out);
       return { success: true, user: result.user };
     }
 
@@ -399,16 +435,19 @@ export async function verifyResetOtp(
     const existing = await findAuthUserByEmail(email);
     if (!existing) return fail('invalid_code');
 
-    const result = await auth.api.signInEmailOTP({
+    const { headers: out, response: result } = await auth.api.signInEmailOTP({
       body: { email: existing.rawEmail, otp: token },
       headers: requestHeaders,
+      returnHeaders: true,
     });
     if (!result?.user) return fail('invalid_code');
+    await adoptSessionCookies(out);
     return { success: true, user: result.user };
   } catch (err: unknown) {
     const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
     console.error('verifyResetOtp error:', message ?? err);
-    return fail(authErrorCode(message));
+    const code = authErrorCode(message);
+    return fail(code === 'generic' ? 'invalid_code' : code);
   }
 }
 

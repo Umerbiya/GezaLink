@@ -1,6 +1,8 @@
 import { prisma, Prisma } from '@Gezalink/database';
 import { alertFrequencyOf, isAlertDue, type SavedSearchAlertFields } from '@Gezalink/core-sdk/saved-searches';
-import { buildWhere, SearchFilters } from '../public/search';
+import { savedFiltersToQuery } from '@Gezalink/core-sdk/search';
+import { buildWhere, SearchFilters, smartSearchOn } from '../public/search';
+import { smartCount } from '../modules/discovery/search';
 import { sendNotification } from '../notify-core';
 
 /**
@@ -119,6 +121,8 @@ export async function processSavedSearchesCron(options: SavedSearchRunOptions = 
 
   const result: SavedSearchRunResult = { scanned: 0, due: 0, alerted: 0, budget_exhausted: false };
   const dueNow = dueWhere(runStart);
+  // Asked once a run: every search of one run is matched by the same engine.
+  const smart = await smartSearchOn();
 
   /** One search: the count, the send, the advance. Never throws (a failure is logged and the search is tried again next hour). */
   async function handle(search: Row): Promise<void> {
@@ -135,12 +139,16 @@ export async function processSavedSearchesCron(options: SavedSearchRunOptions = 
       if (!isAlertDue(frequency, sinceDate, runStart)) return;
       result.due += 1;
 
-      const newMatchCount = await prisma.listing.count({
-        where: {
-          ...buildWhere(filters),
-          activated_at: { gt: sinceDate },
-        },
-      });
+      // With the smart search on, the stored filters are read whichever client saved them (`savedFiltersToQuery`: the app's camelCase
+      // keys too, which `buildWhere` cannot read) and matched exactly as the search matches them, never relaxed to any word.
+      const newMatchCount = smart
+        ? await smartCount(prisma, savedFiltersToQuery(filters), { activatedAfter: sinceDate, strict: true })
+        : await prisma.listing.count({
+            where: {
+              ...buildWhere(filters),
+              activated_at: { gt: sinceDate },
+            },
+          });
 
       if (newMatchCount === 0) return;
 

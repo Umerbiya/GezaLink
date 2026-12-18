@@ -21,3 +21,5 @@ export * as contact from './contact';
 export * as inboxUx from './inbox-ux';
 // Namespaced: `ALERT_FREQUENCIES` and `alertFrequencyOf` are saved-search-only.
 export * as savedSearchAlerts from './saved-search-alerts';
+// Namespaced: `parseSearchQuery`, `SEARCH_LIMITS` and `highlightRanges` are search-only.
+export * as searchQuery from './search-query';

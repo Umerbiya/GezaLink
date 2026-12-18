@@ -1,5 +1,15 @@
 import type { PropertyType } from '@/types/property';
 
+/** The amenity switches the smart search filters on (`has_*` and `is_furnished`, the server's own column names). */
+export type AmenityFilter =
+  | 'has_parking'
+  | 'has_generator'
+  | 'has_water_tank'
+  | 'has_elevator'
+  | 'has_security_guard'
+  | 'has_balcony_terrace'
+  | 'is_furnished';
+
 export type ListingPurpose = 'rent' | 'sale';
 
 export interface SearchFilters {
@@ -13,6 +23,15 @@ export interface SearchFilters {
   minBeds?: number;
   minBaths?: number;
   subcity?: string;
+  // Smart search (flag `v2_smart_search`). All optional, so a search an older build saved still reads, and an older build ignores them.
+  /** The picked sub-city's id (`subcity` keeps its name for the labels). */
+  subCityId?: string;
+  cityId?: string;
+  /** A neighborhood inside the sub-city, as listers name it. */
+  neighborhood?: string;
+  amenities?: AmenityFilter[];
+  /** Only listers with a Verified Owner or Verified Agency badge. */
+  verifiedOnly?: boolean;
 }
 
 /** A stored search + "notify me when matching listings appear" (project.md §4.6). */
@@ -46,7 +65,10 @@ export function countActiveFilters(f: SearchFilters): number {
   if (f.areaMin != null || f.areaMax != null) n += 1;
   if (f.minBeds != null) n += 1;
   if (f.minBaths != null) n += 1;
-  if (f.subcity) n += 1;
+  if (f.subcity || f.subCityId) n += 1;
+  if (f.neighborhood) n += 1;
+  if (f.amenities?.length) n += 1;
+  if (f.verifiedOnly) n += 1;
   return n;
 }
 
@@ -68,6 +90,8 @@ export function describeFilters(f: SearchFilters): string {
     parts.push(`${lo}–${hi} m²`);
   }
   if (f.subcity) parts.push(f.subcity);
+  if (f.neighborhood) parts.push(f.neighborhood);
+  if (f.verifiedOnly) parts.push('Verified listers');
   if (f.text.trim()) parts.push(`“${f.text.trim()}”`);
   return parts.length ? parts.join(' · ') : 'All listings';
 }

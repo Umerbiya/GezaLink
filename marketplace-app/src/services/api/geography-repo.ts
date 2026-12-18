@@ -35,3 +35,10 @@ export async function fetchSubCities(): Promise<SubCityOption[]> {
     cityName: r.city_name,
   }));
 }
+
+/** The ACTIVE sub-cities by id with their city, for the smart search's filter sheet (`GET /v1/locations/sub-cities`, contract-first). */
+export async function fetchActiveSubCities(): Promise<{ id: string; name: string; city_name: string }[]> {
+  const { data, error } = await apiClient.contract('locations.listSubCities');
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ id: r.id, name: r.name, city_name: r.city_name }));
+}

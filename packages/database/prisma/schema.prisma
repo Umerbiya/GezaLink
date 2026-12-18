@@ -284,6 +284,11 @@ model City {
   // deleted once a listing has been published in them (§1.2).
   is_active Boolean @default(true)
 
+  /// Smart search (20261226100000_v2_smart_search): the Amharic name and other spellings the search and the suggestions match.
+  /// A change rebuilds the search documents of the city's listings (trigger `trg_cities_search_documents`).
+  name_am String?
+  aliases String[] @default([])
+
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
@@ -310,6 +315,10 @@ model SubCity {
 
   // INACTIVE sub-cities are hidden from the public app; history stays queryable.
   is_active Boolean @default(true)
+
+  /// Smart search: the Amharic name and other spellings ("Kazanchis" for Kirkos). A change rebuilds the documents of its listings.
+  name_am String?
+  aliases String[] @default([])
 
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
@@ -533,6 +542,7 @@ model Listing {
   user_favorites  UserFavorite[]
   recently_viewed RecentlyViewed[]
   reports         ListingReport[]
+  search_document ListingSearchDocument?
 
   // ==========================================================================
   // INDEXES
@@ -2365,5 +2375,41 @@ model ListingDailyStats {
   @@id([listing_id, day, source])
   @@index([day])
   @@map("listing_daily_stats")
+  @@schema("public")
+}
+
+// ============================================================================
+// SMART SEARCH (20261226100000_v2_smart_search, flag v2_smart_search)
+// ============================================================================
+
+/// One row per listing, written only by the triggers on listings, property_metadata, sub_cities and cities (`_search_refresh_documents`).
+/// Normalized text (`_search_normalize`) and the tsvector the search matches; closed to every application role but service_role (read).
+/// Never written by application code. See docs/architecture/search.md.
+model ListingSearchDocument {
+  listing_id  String                   @id @db.Uuid
+  listing     Listing                  @relation(fields: [listing_id], references: [id], onDelete: Cascade)
+  sub_city_id String                   @db.Uuid
+  city_id     String                   @db.Uuid
+  title_norm  String                   @default("")
+  hood_norm   String                   @default("")
+  place_norm  String                   @default("")
+  tsv         Unsupported("tsvector")
+  updated_at  DateTime                 @default(now()) @db.Timestamptz(6)
+
+  @@index([tsv], map: "listing_search_documents_tsv_idx", type: Gin)
+  @@index([sub_city_id], map: "listing_search_documents_sub_city_idx")
+  @@index([city_id], map: "listing_search_documents_city_idx")
+  @@map("listing_search_documents")
+  @@schema("public")
+}
+
+/// The words of discoverable listings and every place name: what a misspelled word is corrected to (`_search_correct`).
+/// Its GiST trigram index (`search_vocabulary_trgm_idx`, `extensions.gist_trgm_ops`) is SQL-only, like the partial listing indexes:
+/// Prisma cannot name an operator class in another schema, so `migrate diff` lists it as a drop. Never act on that line.
+model SearchVocabulary {
+  word     String  @id
+  is_place Boolean @default(false)
+
+  @@map("search_vocabulary")
   @@schema("public")
 }

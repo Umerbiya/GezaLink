@@ -392,7 +392,7 @@ export default async function ListingDetailPage({
         <div className="lg:col-span-1">
           {/* Outside the sticky block: the contact controls are what should stay in view while the page scrolls. */}
           {listing.lister && <ListerCard lister={listing.lister} className="mb-3 hidden lg:block" />}
-          <div className="lg:sticky lg:top-20">
+          <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
             <ListingContact
               listingId={listing.id}
               title={listing.title}

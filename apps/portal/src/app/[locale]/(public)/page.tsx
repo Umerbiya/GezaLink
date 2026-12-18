@@ -6,25 +6,25 @@ import {
   getFeaturedListings,
   getHomeFacets,
   getLatestListings,
-  getMarketplaceStats,
   getRecentlyReducedListings,
 } from '@Gezalink/api/public/search';
 import { getLandingIndex } from '@Gezalink/api/public/landing';
-import { resolveMediaUrl } from '@Gezalink/api/media-url';
+import Image from 'next/image';
 import { Link } from '@/i18n/navigation';
-import { HeroSearch } from '@/components/marketplace/hero-search';
+import { HeroSearch, type HeroSearchHints } from '@/components/marketplace/hero-search';
 import { BrowseByType } from '@/components/marketplace/browse-by-type';
 import { PopularAreas } from '@/components/marketplace/popular-areas';
 import { PopularSearches } from '@/components/marketplace/popular-searches';
 import { ListPropertyBand } from '@/components/marketplace/list-property-band';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
+import { PropertyCard } from '@/components/marketplace/property-card';
+import { HomeRail } from '@/components/marketplace/home-rail';
 import { BadgesExplainer } from '@/components/marketplace/badges-explainer';
 import { RecentlyViewedRail } from '@/components/marketplace/recently-viewed-rail';
-import { HeroShowcase, type HeroShowcaseImage } from '@/components/marketplace/hero-showcase';
 import { Reveal } from '@/components/marketplace/reveal';
 import { EmptyState, PageContainer } from '@/components/marketplace/page-shell';
 import { buttonVariants } from '@/components/ui/button';
-import { cn, formatEtbCompact, priceUnitForPurpose } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { localeAlternates } from '@/lib/seo';
 
 // Statically generated and refreshed every minute: the featured grid and stats are public and
@@ -66,7 +66,7 @@ export default async function HomePage({
   // whole landing page down with it (stats already return null on error).
   // S4.5: the shelf is the live Featured listings (a boost the owner bought, rotated by hour). While none is running it is the newest
   // listings under their own heading, so the label is always true and the page is not an empty box before the first boost is sold.
-  const [shelf, stats, facets, reduced, landing] = await Promise.all([
+  const [shelf, facets, reduced, landing] = await Promise.all([
     getFeaturedListings(8)
       .then(async (items) =>
         items.length > 0 ? { kind: 'featured' as const, items } : { kind: 'latest' as const, items: await getLatestListings(8) },
@@ -75,7 +75,6 @@ export default async function HomePage({
         Sentry.captureException(error);
         return { kind: 'latest' as const, items: [] };
       }),
-    getMarketplaceStats(),
     getHomeFacets(),
     // "Recently reduced" is a bonus shelf: a failed read leaves it out rather than taking the page down.
     getRecentlyReducedListings(4).catch((error: unknown) => {
@@ -93,122 +92,90 @@ export default async function HomePage({
 
   const featured = shelf.items;
 
-  // The first featured listing with a photo is the hero visual (and a live preview of the inventory).
-  const heroImage = featured
-    .map((item): HeroShowcaseImage | null => {
-      const src = resolveMediaUrl(item.primary_image_url);
-      if (!src) return null;
-      const location = item.city_name ? `${item.sub_city.name}, ${item.city_name}` : item.sub_city.name;
-      return {
-        src,
-        alt: item.title,
-        price: formatEtbCompact(item.price, priceUnitForPurpose(item.purpose)),
-        location,
-      };
-    })
-    .find((x): x is HeroShowcaseImage => x !== null);
-
-  // Only real, non-zero aggregates are shown (audit A1): no placeholder figures.
-  const nf = new Intl.NumberFormat(locale === 'am' ? 'am-ET' : 'en-US');
-  const statItems = stats
-    ? [
-        { value: stats.activeListings, label: t('statsActiveListings') },
-        { value: stats.verifiedListings, label: t('statsVerifiedListings') },
-        { value: stats.subCities, label: t('statsSubcities') },
-      ].filter((s) => s.value > 0)
-    : [];
-
   return (
     <>
-      {/* ── Hero: copy + search on the left, live listing parallax right ─── */}
-      <section
-        aria-labelledby="home-hero-title"
-        className="relative overflow-hidden border-b border-border bg-gradient-to-b from-brand-light/50 via-background to-background"
-      >
-        <PageContainer className="grid items-center gap-12 py-14 sm:py-16 lg:min-h-[560px] lg:grid-cols-2 lg:py-20">
-          <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-card/70 px-3 py-1.5 text-xs font-semibold text-brand-text shadow-sm">
-              <ShieldCheck className="size-3.5" aria-hidden />
-              {t('trustedBadge')}
-            </span>
+      {/* ── Hero: a full-width photo, centred title + search over it, and the popular homes rail
+          running down off its lower edge (the cards straddle the photo and the page). ───────── */}
+      <section aria-labelledby="home-hero-title" className="relative isolate">
+        <div
+          className={cn('absolute inset-x-0 top-0 -z-10 overflow-hidden bg-brand-dark', featured.length > 0 ? 'bottom-36' : 'bottom-0')}
+          aria-hidden
+        >
+          <Image
+            src="/hero/home-hero.jpg"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-[50%_40%]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/65" />
+          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-background/90 to-transparent" />
+        </div>
+
+        <PageContainer className={cn('pt-12 sm:pt-16 lg:pt-20', featured.length === 0 && 'pb-20 sm:pb-28 lg:pb-32')}>
+          <div className="mx-auto max-w-3xl text-center">
             <h1
               id="home-hero-title"
-              className="mt-6 text-4xl font-bold heading-display text-foreground sm:text-5xl lg:text-6xl"
+              className="text-4xl font-bold text-white heading-display [text-shadow:0_2px_24px_rgb(0_0_0/0.45)] sm:text-5xl lg:text-6xl"
             >
               {t('heroTitle')}
             </h1>
-            <p className="mt-5 max-w-prose text-lg leading-relaxed text-muted-foreground">{t('heroSubtitle')}</p>
-            <div className="mt-8">
-              <HeroSearch placeholder={t('searchPlaceholder')} />
+            <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-white/90 [text-shadow:0_1px_12px_rgb(0_0_0/0.5)] sm:text-lg">
+              {t('heroSubtitle')}
+            </p>
+            <div className="mx-auto mt-8 flex max-w-2xl flex-col items-center">
+              <HeroSearch placeholder={t('searchPlaceholder')} hints={t.raw('searchHints') as HeroSearchHints} />
             </div>
-            <div className="mt-5 text-sm">
-              <Link href="/listings" className={cn(buttonVariants({ variant: 'brand-link', shape: 'pill' }), 'h-auto px-0 py-0')}>
-                {t('browseInventory')} <ArrowRight className="size-4" aria-hidden />
-              </Link>
-            </div>
-
-            {statItems.length > 0 && (
-              <dl className="mt-10 grid grid-cols-1 gap-6 border-t border-border pt-6 min-[420px]:grid-cols-3">
-                {statItems.map((s) => (
-                  <div key={s.label} className="flex flex-col-reverse">
-                    <dt className="mt-1 text-xs leading-snug text-muted-foreground">{s.label}</dt>
-                    <dd className="text-2xl font-bold tabular-nums tracking-tight text-foreground sm:text-3xl">
-                      {nf.format(s.value)}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
           </div>
 
-          <div className="relative h-[300px] sm:h-[380px] lg:h-[460px]">
-            <HeroShowcase image={heroImage} />
-          </div>
-        </PageContainer>
-      </section>
-
-      {/* ── Featured ──────────────────────────────────────────────────────── */}
-      <section aria-labelledby="home-featured-title" className="py-16 lg:py-24">
-        <PageContainer>
-            <div className="mb-8 flex items-end justify-between gap-4">
-              <div>
-                <h2 id="home-featured-title" className="text-2xl font-bold heading-1 sm:text-3xl">
-                  {t(shelf.kind === 'featured' ? 'featuredHomes' : 'latestHomes')}
-                </h2>
-                <p className="mt-2 max-w-lg text-muted-foreground">{t(shelf.kind === 'featured' ? 'featuredHomesSubtitle' : 'latestHomesSubtitle')}</p>
-              </div>
-              {featured.length > 0 && (
+          {featured.length > 0 && (
+            <div className="mt-12 sm:mt-14 lg:mt-16">
+              <div className="mb-5 flex items-end justify-between gap-4 text-white sm:mb-6">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-bold [text-shadow:0_1px_12px_rgb(0_0_0/0.5)] sm:text-2xl">
+                    {t(shelf.kind === 'featured' ? 'featuredHomes' : 'latestHomes')}
+                  </h2>
+                  <p className="mt-1 text-sm text-white/90 [text-shadow:0_1px_10px_rgb(0_0_0/0.5)]">
+                    {t(shelf.kind === 'featured' ? 'featuredHomesSubtitle' : 'latestHomesSubtitle')}
+                  </p>
+                </div>
                 <Link
                   href="/listings"
-                  className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill', className: 'hidden sm:inline-flex' })}
+                  className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium underline underline-offset-4 [text-shadow:0_1px_10px_rgb(0_0_0/0.5)] hover:text-white/80"
                 >
-                  {t('viewAll')} <ArrowRight aria-hidden />
-                </Link>
-              )}
-            </div>
-            {featured.length > 0 ? (
-              <PropertyGrid items={featured} />
-            ) : (
-              <EmptyState
-                icon={HomeIcon}
-                title={t('featuredEmptyTitle')}
-                body={t('featuredEmptyBody')}
-                action={
-                  <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
-                    {t('browseInventory')}
-                  </Link>
-                }
-              />
-            )}
-            {featured.length > 0 && (
-              <div className="mt-8 text-center sm:hidden">
-                <Link href="/listings" className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
-                  {t('viewAll')} <ArrowRight aria-hidden />
+                  {t('seeAllHomes')} <ArrowRight className="size-4 rtl:rotate-180" aria-hidden />
                 </Link>
               </div>
-            )}
+              <HomeRail previousLabel={t('railPrevious')} nextLabel={t('railNext')}>
+                {featured.map((item, i) => (
+                  <li key={item.id} className="w-[280px] shrink-0 snap-start sm:w-[272px]">
+                    <PropertyCard data={item} priority={i < 4} sizes="rail" className="h-full" />
+                  </li>
+                ))}
+              </HomeRail>
+            </div>
+          )}
         </PageContainer>
       </section>
+
+      {featured.length === 0 && (
+        <section aria-labelledby="home-featured-title" className="py-16 lg:py-24">
+          <PageContainer>
+            <h2 id="home-featured-title" className="sr-only">{t('latestHomes')}</h2>
+            <EmptyState
+              icon={HomeIcon}
+              title={t('featuredEmptyTitle')}
+              body={t('featuredEmptyBody')}
+              action={
+                <Link href="/listings" className={buttonVariants({ size: 'md', shape: 'pill' })}>
+                  {t('browseInventory')}
+                </Link>
+              }
+            />
+          </PageContainer>
+        </section>
+      )}
 
       {reduced.length > 0 && (
         <section aria-labelledby="home-reduced-title" className="border-t border-border pb-16 pt-12 lg:pb-24 lg:pt-16">

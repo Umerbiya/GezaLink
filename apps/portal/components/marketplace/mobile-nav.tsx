@@ -107,7 +107,7 @@ export function MobileNav({ items }: { items: HeaderNavItem[] }) {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
         aria-label={t('openMenu')}
-        className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-10 rounded-full md:hidden')}
+        className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-10 rounded-full lg:hidden')}
       >
         <Menu className="size-5" aria-hidden />
       </SheetTrigger>
@@ -123,17 +123,29 @@ export function MobileNav({ items }: { items: HeaderNavItem[] }) {
         <div className="space-y-3 border-b border-border p-3">
           <DrawerSearch onDone={close} />
           {ready && !userId ? (
-            <Button
-              type="button"
-              className="h-11 w-full rounded-full text-base font-semibold hover:bg-brand-dark"
-              onClick={() => {
-                close();
-                openModal({ reason: auth('signInReasonDefault') });
-              }}
-            >
-              <UserRound className="size-4" aria-hidden />
-              {nav('signUpLogin')}
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-full text-base font-semibold"
+                onClick={() => {
+                  close();
+                  openModal({ reason: auth('signInReasonDefault'), mode: 'signin' });
+                }}
+              >
+                {nav('logIn')}
+              </Button>
+              <Button
+                type="button"
+                className="h-11 rounded-full text-base font-semibold hover:bg-brand-dark"
+                onClick={() => {
+                  close();
+                  openModal({ reason: auth('signInReasonDefault'), mode: 'register' });
+                }}
+              >
+                {nav('signUp')}
+              </Button>
+            </div>
           ) : null}
         </div>
 

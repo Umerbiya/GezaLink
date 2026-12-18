@@ -13,6 +13,12 @@ export interface ListingQuery {
   minBeds?: number;
   minBaths?: number;
   subcity?: string;
+  /** Smart search only (`src/lib/search-query.ts`); the legacy feed and `matches` ignore them. */
+  subCityId?: string;
+  cityId?: string;
+  neighborhood?: string;
+  amenities?: import('@/types/search').AmenityFilter[];
+  verifiedOnly?: boolean;
 }
 
 function matches(p: Property, query: ListingQuery): boolean {

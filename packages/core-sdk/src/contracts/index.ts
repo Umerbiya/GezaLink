@@ -8,6 +8,7 @@
  */
 
 import * as billing from './billing';
+import * as discovery from './discovery';
 import * as engagement from './engagement';
 import * as identity from './identity';
 import * as listings from './listings';
@@ -26,6 +27,10 @@ export type {
 } from './define';
 
 export const contracts = {
+  'discovery.countMatches': discovery.countMatches,
+  'discovery.search': discovery.search,
+  'discovery.searchMap': discovery.searchMap,
+  'discovery.suggest': discovery.suggest,
   'billing.applyBoost': billing.applyBoost,
   'billing.buyBoost': billing.buyBoost,
   'billing.cancelBoost': billing.cancelBoost,
