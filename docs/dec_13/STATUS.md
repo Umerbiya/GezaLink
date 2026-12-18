@@ -5,7 +5,7 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `███████████████████░░░░░░░░░░░` 24/37 (65%)
+**Phases:** `████████████████████░░░░░░░░░░` 25/37 (68%)
 
 **Findings closed:** `█████████████████░░░░░░░░░░░░░` 20/35 (57%).
 
@@ -40,7 +40,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | 3 | [Account lifecycle and trust & safety](implementation_plan/stage-3-accounts-trust.md) | `██████████` 100% | 5/5 | 🟡 phases done, gate pending |
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `████████░░` 83% | 5/6 | ⬜ |
-| 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `░░░░░░░░░░` 0% | 0/5 | ⬜ |
+| 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `██░░░░░░░░` 20% | 1/5 | ⬜ |
 | 7 | [Cleanup track (no behaviour change)](implementation_plan/stage-7-cleanup.md) | `░░░░░░░░░░` 0% | 0/4 | ⬜ |
 | 8 | [After launch](implementation_plan/stage-8-post-launch.md) | `░░░░░░░░░░` 0% | 0/3 | ⬜ |
 
@@ -103,7 +103,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⛔ Blocked | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` `3f08f21` |
+| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ✅ Done | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` `3f08f21` `81834f6` |
 | R6.2 | Mobile release candidate | build | ⬜ Not started | R3.2 ✅, R5.6 ✅ |  | AUD-005, AUD-021, AUD-032 |  |  |
 | R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started (waits for R6.2) | R6.2 |  | AUD-016 |  |  |
