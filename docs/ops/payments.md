@@ -92,6 +92,51 @@ The queue is the `job_outbox` table, drained by `apps/api` (`POST /internal/jobs
 4. After five failed attempts the row is parked (`deferred_at` set). Replay it: `UPDATE public.job_outbox SET deferred_at = NULL, attempts = 0 WHERE kind = 'invoice.render' AND done_at IS NULL;` then wait for the next drain.
 5. The invoice itself is fine meanwhile: only its PDF is missing. Nothing needs to be re-issued.
 
+## Switching billing on (the owner's runbook, R6.1)
+
+Nothing here is done by an engineer on the owner's behalf: the catalog entry and the `billing_enforce` flip are the owner's, on staging first, then production. The code only refuses what is wrong.
+
+### What the database now guarantees
+
+An `order_items` line cannot be written, by any role (the service, a member through row security, `service_role`, a superuser), unless:
+
+- `unit_amount` is exactly the amount of the `catalog_prices` row named by `price_id`;
+- `product_kind` is the kind of that price's product;
+- that price was **the version in force at the order's `created_at`** (it had started, and no later version had started);
+- `quantity` is above zero;
+- the order's `created_at` is not in the future and not more than ten minutes old (a member may set that column, so without this a back-dated order would buy at an old price).
+
+Otherwise the insert fails with `price_mismatch` (trigger `fn_order_items_price_matches`, the S7.1 item A1). The checkout takes its quote at the database's clock, so a price saved while someone checks out cannot make the two disagree except for the instant a price starts. **If an engineer sees `price_mismatch` from a real checkout**, it is that instant, or a bug: the buyer retries, and a second failure is a bug to report with the order's product and the time. The failing rule is in the error's DETAIL in the API log.
+
+### Entering the prices (Q1)
+
+1. Admin opens `/admin/catalog` on **staging**. The 30 variants are seeded inactive with no price. For each one to be sold, enter the ETB amount (VAT-inclusive) and switch it on. A product cannot be switched on without a price in force (`price_not_set`), so a TBD cell can never be sold by accident.
+2. A price is never edited: a change is a new version, which takes effect from its own start time. Orders already opened keep the version they were quoted at. **Adjust prices through the catalog, never by a database change.**
+3. Plans (`/admin/plans`): a plan with an unset term cannot be activated.
+4. Check the public sheet at `/pricing` (and the listing flow's "what it costs") against the amounts you meant.
+5. Repeat on **production** after the staging run below has passed. Production's catalog is entered separately: a staging price does not carry over.
+
+### The staging purchase run (do this before production)
+
+With the prices in on staging and `v2_billing`, `v2_boosts` and `v2_subscriptions` on, billing still **not** enforced:
+
+1. As a member with a verified phone, buy one of each through the screens: a boost on a live listing, a plan (start), and force a posting fee by setting `billing_enforce` on **staging only** for the posting-fee step (then set it back).
+2. For each: the order is `awaiting_payment` with the right total; upload a receipt; as a different Finance or Admin user confirm it. The buyer gets the stock, an invoice is issued, the invoice PDF opens.
+3. Try the forged case once, in `psql` on the staging database as `authenticated` (a member's id as `sub`): insert an `orders` row and an `order_items` line with the right `price_id` and a smaller `unit_amount`. It must fail with `price_mismatch` and leave no row.
+4. Record the run (date, who, each order reference, the three results, the forged attempt's output) in `docs/dec_13/r6_1_staging_run.md`.
+
+### Who flips `billing_enforce`, and when
+
+The **owner** (an Admin), in `/admin/settings`, group Billing. Preconditions (v2 S7.5): the prices set and approved, VAT confirmed (Q2), the bank accounts live, Finance trained on this page, at least two Finance and two Moderator staff accounts, and the staging run above recorded.
+
+| When | Step |
+|---|---|
+| Before | `v2_billing`, `v2_boosts`, `v2_subscriptions` on in `/admin/flags` with `billing_enforce` still off: boosts and plans are for sale, posting stays free. |
+| **T-14 days** | Notify listers that posting fees start on date D (the notice goes out of the owner's own channels; the free-window end is decision Q4). |
+| **T-3 days** | Second notice. Re-check the catalog and `/pricing`, and that `/admin/payments` has two people who can decide. |
+| **Day D** | Set `billing_enforce` to on. The page asks for a **reason** and a confirmation; each save is a new settings version with an audit row (`system_configuration_changed`). Suggested reason text: `Billing switched on, posting fees start today (D = YYYY-MM-DD). Prices version <date>, notices sent T-14 (<date>) and T-3 (<date>), staging run recorded in r6_1_staging_run.md.` Migrated listings keep their `migration` slots until the grace ends (Q4). |
+| After | Watch daily for two weeks: the payment queue against its 24-hour SLA, the share of drafts that reach a paid order, abandoned orders (they expire at 72 hours), support questions. To switch off in an emergency, set `billing_enforce` off again with a reason; orders already opened stay payable. |
+
 ## Decision Q2 is still open
 
 `docs/nov_30/decisions.md` Q2 (is the company VAT-registered, must every invoice carry a TIN, is there an ERCA receipt format) is unanswered. The default is in force: the number format above, VAT shown as a rate, an optional TIN for the buyer and for the seller. When Q2 is answered, the changes are: a required seller TIN (a check in `updateCompanyProfile` and the migration's CHECK), a different number format (`_issue_invoice` and `invoices_number_format`), a fiscal-year rather than calendar-year counter (the `year` expression in `_issue_invoice`), and credit notes. Invoices already issued are never rewritten: new rules apply from a date.

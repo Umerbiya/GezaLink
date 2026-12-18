@@ -99,6 +99,18 @@ const EXPECTED_UNITS = 2 + 1 + 1 + 5;
 async function submittedOrder(): Promise<{ orderId: string; buyer: string }> {
   const buyer = (await admin.query<{ id: string }>(`INSERT INTO profiles (id, full_name, role, status) VALUES (gen_random_uuid(), 'T double buyer', 'user', 'active') RETURNING id`)).rows[0]!.id;
   made.profiles.push(buyer);
+  // R6.1: `order_items` is guarded by `fn_order_items_price_matches` (the price must be in force at the order's created_at), and
+  // this suite commits each statement on its own, so the prices are made FIRST and the order after them.
+  const priced: { price: string; kind: string; quantity: number }[] = [];
+  for (const line of LINES) {
+    const p = (await admin.query<{ id: string; kind: string }>(`SELECT id, kind::text FROM catalog_products WHERE code = $1`, [line.code])).rows[0]!;
+    const price = (
+      await admin.query<{ id: string }>(`INSERT INTO catalog_prices (product_id, amount, effective_from) VALUES ($1::uuid, 100, clock_timestamp()) RETURNING id`, [p.id])
+    ).rows[0]!.id;
+    made.prices.push(price);
+    made.products.push(p.id);
+    priced.push({ price, kind: p.kind, quantity: line.quantity });
+  }
   const orderId = (
     await admin.query<{ id: string }>(
       `INSERT INTO orders (user_id, reference, status, subtotal, vat_amount, total, expires_at)
@@ -107,16 +119,10 @@ async function submittedOrder(): Promise<{ orderId: string; buyer: string }> {
     )
   ).rows[0]!.id;
   made.orders.push(orderId);
-  for (const line of LINES) {
-    const p = (await admin.query<{ id: string; kind: string }>(`SELECT id, kind::text FROM catalog_products WHERE code = $1`, [line.code])).rows[0]!;
-    const price = (
-      await admin.query<{ id: string }>(`INSERT INTO catalog_prices (product_id, amount, effective_from) VALUES ($1::uuid, 100, clock_timestamp()) RETURNING id`, [p.id])
-    ).rows[0]!.id;
-    made.prices.push(price);
-    made.products.push(p.id);
+  for (const line of priced) {
     await admin.query(
       `INSERT INTO order_items (order_id, price_id, product_kind, quantity, unit_amount) VALUES ($1::uuid, $2::uuid, $3::"CatalogProductKind", $4, 100)`,
-      [orderId, price, p.kind, line.quantity],
+      [orderId, line.price, line.kind, line.quantity],
     );
   }
   await admin.query(`INSERT INTO payments (order_id, amount, status) VALUES ($1::uuid, 1150, 'pending')`, [orderId]);

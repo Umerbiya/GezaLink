@@ -192,8 +192,15 @@ export async function checkout(
   // The one door every purchase goes through: with `v2_billing` off nothing is sold (dec-8 M6).
   await assertBillingOpen(tx, actor);
 
+  // R6.1: the line's price must be the one in force at the order's `created_at` (trigger `fn_order_items_price_matches`), and the
+  // order's `created_at` is the database's `now()`. So the quote is taken at the DATABASE's clock, not the app's: a skewed app clock
+  // cannot make the quote and the guard disagree. A JS Date carries whole milliseconds, so it is rounded UP (a price that started
+  // in the same transaction, as a fixture or a just-saved price does, is then in force); the one thing left is a price that starts
+  // in the microseconds between this transaction's start and that rounding, which the guard refuses (`price_mismatch`) and a retry clears.
+  const [{ at_ms }] = await tx.$queryRaw<{ at_ms: bigint }[]>`SELECT ceil(extract(epoch FROM now()) * 1000)::bigint AS at_ms`;
+  const quotedAt = new Date(Number(at_ms));
   const quoteInput: QuoteItemInput[] = input.items.map((i) => ({ product_id: i.product_id, quantity: i.quantity ?? 1 }));
-  const priced = await quote(tx, null, { items: quoteInput });
+  const priced = await quote(tx, null, { items: quoteInput, at: quotedAt });
 
   // quote() merges lines of the same product; re-derive the per-request lines (with their own target_*) against the
   // merged price, so two different target listings bought in one checkout each keep their own order_items row.

@@ -669,7 +669,8 @@ d('expireDue and the ledger', () => {
 
 interface Line { code: string; quantity?: number }
 
-/** A `payment_submitted` order with priced lines, built as the service role (S4.2's tests do the same), and the ids of its items. */
+/** A `payment_submitted` order with priced lines, built as the service role (S4.2's tests do the same), and the ids of its items.
+ *  R6.1: a line's price must be in force at the order's `created_at`, which is this transaction's `now()`, so the price starts at `now()` too. */
 async function submittedOrder(w: World, buyer: string, lines: Line[], ref: string): Promise<{ orderId: string; itemIds: string[] }> {
   await w.asService();
   const o = await w.one<{ id: string }>(
@@ -678,7 +679,7 @@ async function submittedOrder(w: World, buyer: string, lines: Line[], ref: strin
   const itemIds: string[] = [];
   for (const line of lines) {
     const p = await w.one<{ id: string; kind: string }>(`SELECT id, kind::text FROM catalog_products WHERE code = $1`, line.code);
-    const price = await w.one<{ id: string }>(`INSERT INTO catalog_prices (product_id, amount, effective_from) VALUES ($1::uuid, 100, clock_timestamp()) RETURNING id`, p.id);
+    const price = await w.one<{ id: string }>(`INSERT INTO catalog_prices (product_id, amount, effective_from) VALUES ($1::uuid, 100, now()) RETURNING id`, p.id);
     const item = await w.one<{ id: string }>(
       `INSERT INTO order_items (order_id, price_id, product_kind, quantity, unit_amount) VALUES ($1::uuid, $2::uuid, $3::"CatalogProductKind", $4, 100) RETURNING id`,
       o.id, price.id, p.kind, line.quantity ?? 1);
