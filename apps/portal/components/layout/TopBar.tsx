@@ -2,9 +2,7 @@
 
 import { parseRole } from '@Gezalink/core-sdk/roles';
 import React from 'react';
-import { Menu, Search, User } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Menu, User } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,14 +62,6 @@ export function TopBar({ recipientId, initialNotifications, role, profileName, p
             <Sidebar role={role} profileName={profileName} profileInitial={profileInitial} className="flex md:hidden w-full h-full border-none" />
           </SheetContent>
         </Sheet>
-        
-        <div className="hidden sm:flex max-w-md w-full relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input 
-            placeholder="Search listings, users, or requirements..." 
-            className="pl-9 h-9 bg-muted/50 border-border focus-visible:ring-primary text-foreground"
-          />
-        </div>
       </div>
 
       <div className="flex items-center gap-2">
