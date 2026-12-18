@@ -1,6 +1,6 @@
 # R6.1 staging purchase run (2026-12-18)
 
-Status: **partly done.** The trigger and the new code are on staging and three real purchase paths passed under it; the Finance confirmation of those orders and one purchase through the portal's screens are **not done** (see "Not done"). Everything here ran on staging (`gezalink-staging-*`, `staging.gezalink.et`); production was not touched.
+Status: **done.** The trigger and the new code are on staging; three purchase paths over the REST API and one through the portal's screens passed under it; Finance confirmed the three REST orders in the console (stock, invoices, PDFs, notices); a forged amount and a back-dated order were refused. Everything here ran on staging (`gezalink-staging-*`, `staging.gezalink.et`); production was not touched.
 
 ## What was deployed to staging
 
@@ -33,12 +33,28 @@ Run as the `authenticated` role with the buyer's id as `sub`, each case in its o
 
 Afterwards no row of the three test orders remained. (The error lines print out of order in the `.out.txt` because psql sends them on stderr.)
 
-## Not done, and why
+## Finance's confirmation, in the console (headless Chrome, a Finance session)
 
-- **Finance's confirmation of the three orders** (stock minted, invoice issued, PDF opens, buyer notified). It has no REST endpoint, so it needs a Finance or Admin session on the portal (`/admin/payments`), and the staff sign-in needs the emailed code. The staging staff passwords are not known to the agent; a password reset of `finance@staging.gezalink.et` was refused by the permission classifier, and no other route to that account was tried. **The owner does this step**, or allows the reset: confirm `NJW45A`, `GPGEST` and `SEHGG2` as Finance or Admin, check the buyer's stock, one invoice each, the PDFs.
-- **A purchase through the portal's screens** (the portal runs `checkout()` in-process through Server Actions, so its image carries the new code). The Playwright browser available here did not keep the portal's session cookie after a successful sign-in (HTTP 200 from `/api/auth/sign-in/email`, and again through the form, but `get-session` stayed empty and the dashboard bounced to sign-in), so it could not reach `/en/dashboard`. Not investigated further. The same code path ran through the REST API above.
-- **Prices for production**, and the `billing_enforce` flip: the owner's, per `docs/ops/payments.md`.
+The three orders were confirmed on `/admin/payments/<order>` by `finance@staging.gezalink.et` (the dialog "Confirm this payment?", then "Confirm payment"), at 12:39 to 12:40 UTC:
+
+| Order | Result |
+|---|---|
+| `NJW45A` posting fee | confirmed; invoice `GZ-INV-2026-000013` (100.00); the slot was consumed by the listing, which moved `pending_payment` to `pending_review` |
+| `GPGEST` Premium 7 d | confirmed; `GZ-INV-2026-000014` (300.00); a `premium` boost on the listing is `active`, its stock consumed (the boost dialog shows "Running now: Premium") |
+| `SEHGG2` Pro monthly | confirmed; `GZ-INV-2026-000015` (1,000.00); subscription `active`, five listing slots, 1 Premium, 1 Featured, 3 Refresh credits minted |
+
+The invoice numbers are consecutive. The `invoice.render` jobs ran at the next full drain (the scheduler drains in full every ten minutes, and every minute only for chat pushes); all three invoices have an English and an Amharic PDF, and the buyer downloaded all three through `GET /v1/invoices/:id/download` (HTTP 200, `application/pdf`, `%PDF-`, 25 to 26 KB). The three `notification.send` jobs were handled. The "same receipt file is attached to 2 other orders" warning appeared on each order because one test image was reused; it never blocks.
+
+## A purchase through the portal's own screens (new portal image)
+
+As the buyer in headless Chrome: dashboard, the listing's actions menu, Boost, "Buy for 400 ETB" (Featured 7 days). The portal's Server Action ran `checkout()` in-process and created order `82BGGD`, `awaiting_payment`, total 400.00, one `boost_featured` line with `unit_amount` 400.00 equal to its catalog price. (It is left unpaid. The page it lands on is headed "Pay for your posting" and says "Posting fee for ..." although the order is a boost: a wording defect in `dashboard/orders/[id]`, not changed here.)
+
+## Findings from the run (none caused by R6.1)
+
+- **The staging portal image cannot send SMTP mail.** `packages/api/src/email/transports.ts` loads `nodemailer` through a variable import (`webpackIgnore`), which Next's file tracing does not see, so the portal's standalone image has no `nodemailer` (`Cannot find package 'nodemailer'` in the portal log); the api image has it. Production uses Resend, so it is not affected, and on staging the portal's own mails (the staff sign-in code from `/api/auth/login`, a reset requested on the portal origin) never leave. Staff sign-in on staging worked here only because the code was requested from the api origin (`/v1/auth/email-otp/send-verification-otp`) between the portal's factor 1 and `/api/auth/verify-2fa`. **Not fixed** (outside the Target): add `nodemailer` to `serverExternalPackages` and the standalone trace, or send staging's mail from the api.
+- **A staff session cannot be minted on the api origin** (`/v1/auth/sign-in/email-otp` answers `two_factor_required` for a staff role): the S4.1 rule that a staff session comes only from the portal's login route, which held.
+- **The Playwright MCP browser did not keep the portal's session cookie** (the sign-in answered 200, the next request had no session); the same sign-in works in headless Chrome driven over CDP (`docs/dec_13/r5_3_rerun/chat-check.mjs`). The Finance and buyer steps above used headless Chrome.
 
 ## Left on staging
 
-Test data: member `r61-buyer@staging.gezalink.et` (password not recorded here), listings `f101acfe-9226-4216-abae-4d25ef727075` (draft with four fixture photo rows, now `pending_payment`) and `b39b5de7-836d-4f6e-a29c-f356375f2e53` (active, inserted directly as a fixture), the three orders above. The tunnels opened for this run are closed.
+Test data: member `r61-buyer@staging.gezalink.et` (password not recorded here), the staging Finance account `finance@staging.gezalink.et` (**its password was reset on 2026-12-18 with the owner's permission, to a random value kept only in the agent's scratch directory; reset it again from the sign-in page when you need it**), listings `f101acfe-9226-4216-abae-4d25ef727075` (draft with four fixture photo rows, now `pending_payment`) and `b39b5de7-836d-4f6e-a29c-f356375f2e53` (active, inserted directly as a fixture), the three confirmed orders above and the unpaid order `82BGGD`. The tunnels opened for this run are closed.
