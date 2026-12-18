@@ -116,7 +116,9 @@ interface PortalAccess {
  */
 async function fetchAccessFromApi(request: NextRequest): Promise<PortalAccess | null> {
   try {
-    const url = new URL('/api/auth/session-context', request.nextUrl.origin);
+    // Loopback in production, never `request.nextUrl.origin` (unreachable behind the edge proxy: see `lookupOrigin`). With the
+    // origin, every session check after the 5-minute cookie cache expired failed and sent staff to the login page (dec-13 R5.6).
+    const url = new URL('/api/auth/session-context', lookupOrigin(request));
     const res = await fetch(url, {
       headers: { cookie: request.headers.get('cookie') ?? '', Accept: 'application/json' },
       signal: AbortSignal.timeout(5000),
