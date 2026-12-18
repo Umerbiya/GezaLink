@@ -29,7 +29,8 @@ export const CRON_RUNS_KEEP_DAYS = 30;
 
 export type CronRunOutcome = 'ok' | 'failed' | 'skipped';
 export type CronRunRow = { job: string; started_at: Date; outcome: CronRunOutcome; error: string | null };
-export type HeldLock = { lock_id: number; held_since: Date };
+/** `held_since` is NULL when Postgres hides the holder's session from the caller (pg_stat_activity shows other roles' rows with empty columns). */
+export type HeldLock = { lock_id: number; held_since: Date | null };
 
 export type JobStatus = 'ok' | 'stale' | 'failing' | 'stuck';
 export type JobHealth = {
@@ -110,7 +111,8 @@ export function evaluateCronHealth(input: CronHealthInput): CronHealthReport {
     const lastError = attempted[0]?.outcome === 'failed' ? attempted[0].error : null;
 
     const lock = input.locks.find((l) => l.lock_id === lockId) ?? null;
-    const lockHeldMinutes = lock ? Math.floor(minutesBetween(lock.held_since, now)) : null;
+    // A lock whose holder cannot be seen counts as just taken: it is held, but nothing says for how long.
+    const lockHeldMinutes = lock ? (lock.held_since ? Math.floor(minutesBetween(lock.held_since, now)) : 0) : null;
 
     // The clock for "stale" starts at the last success, or at the start of the log if the job has none in it yet.
     const clockFrom = lastOk?.started_at ?? input.logSince;

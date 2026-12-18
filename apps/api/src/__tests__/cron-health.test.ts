@@ -79,6 +79,11 @@ describe('evaluateCronHealth', () => {
     expect(job(evaluateCronHealth(input({ runs: [run(2, 'ok')], locks: held(60, 2001) }))).status).toBe('ok');
   });
 
+  it('does not crash when the holder of a lock cannot be seen (held_since is NULL), the 2026-12-18 production 500', () => {
+    const report = evaluateCronHealth(input({ runs: [run(2, 'ok')], locks: [{ lock_id: 2019, held_since: null }] }));
+    expect(job(report)).toMatchObject({ status: 'ok', lock_held_minutes: 0 });
+  });
+
   it('reads runs in any order', () => {
     const report = evaluateCronHealth(input({ runs: [run(13, 'ok'), run(3, 'failed', 'late'), run(8, 'ok')] }));
     expect(job(report)).toMatchObject({ status: 'failing', last_run_at: ago(3).toISOString(), last_ok_at: ago(8).toISOString() });

@@ -394,7 +394,7 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
       const [{ since }] = await prisma.$queryRaw<[{ since: Date | null }]>`SELECT min(started_at) AS since FROM public.cron_runs`;
       const locks = await prisma.$queryRaw<HeldLock[]>`
         SELECT l.objid::integer AS lock_id, coalesce(a.xact_start, a.backend_start) AS held_since
-          FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+          FROM pg_locks l LEFT JOIN pg_stat_activity a ON a.pid = l.pid
          WHERE l.locktype = 'advisory' AND l.granted AND l.classid = 0 AND l.objsubid = 1
            AND l.objid = ANY(${Object.values(CRON_JOBS).map((j) => j.lockId)}::integer[])`;
       const [{ oldest }] = await prisma.$queryRaw<[{ oldest: Date | null }]>`

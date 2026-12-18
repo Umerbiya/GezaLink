@@ -1,0 +1,435 @@
+- generic [active] [ref=f4e1]:
+  - generic [ref=f4e2]:
+    - complementary [ref=f4e3]:
+      - link "Gezalink" [ref=f4e5] [cursor=pointer]:
+        - /url: /en/admin
+        - img "GezaLink" [ref=f4e6]
+      - generic [ref=f4e15]:
+        - generic [ref=f4e16]:
+          - paragraph [ref=f4e17]: Overview
+          - link "Dashboard" [ref=f4e19] [cursor=pointer]:
+            - /url: /en/admin
+        - generic [ref=f4e26]:
+          - paragraph [ref=f4e27]: Moderation
+          - generic [ref=f4e28]:
+            - link "Listings" [ref=f4e29] [cursor=pointer]:
+              - /url: /en/admin/moderation/listings
+            - link "Reports" [ref=f4e35] [cursor=pointer]:
+              - /url: /en/admin/moderation/reports
+            - link "Verifications" [ref=f4e39] [cursor=pointer]:
+              - /url: /en/admin/verifications
+            - link "All listings" [ref=f4e45] [cursor=pointer]:
+              - /url: /en/admin/listings
+        - generic [ref=f4e51]:
+          - paragraph [ref=f4e52]: Payments
+          - generic [ref=f4e53]:
+            - link "Queue" [ref=f4e54] [cursor=pointer]:
+              - /url: /en/admin/payments
+            - link "Orders" [ref=f4e58] [cursor=pointer]:
+              - /url: /en/admin/orders
+            - link "Invoices" [ref=f4e64] [cursor=pointer]:
+              - /url: /en/admin/invoices
+            - link "Revenue" [ref=f4e68] [cursor=pointer]:
+              - /url: /en/admin/revenue
+        - generic [ref=f4e73]:
+          - paragraph [ref=f4e74]: Catalog
+          - generic [ref=f4e75]:
+            - link "Prices" [ref=f4e76] [cursor=pointer]:
+              - /url: /en/admin/catalog
+            - link "Plans" [ref=f4e82] [cursor=pointer]:
+              - /url: /en/admin/plans
+            - link "Bank accounts" [ref=f4e88] [cursor=pointer]:
+              - /url: /en/admin/bank-accounts
+        - generic [ref=f4e92]:
+          - paragraph [ref=f4e93]: People
+          - generic [ref=f4e94]:
+            - link "Users" [ref=f4e95] [cursor=pointer]:
+              - /url: /en/admin/users
+            - link "Staff" [ref=f4e102] [cursor=pointer]:
+              - /url: /en/admin/staff
+        - generic [ref=f4e106]:
+          - paragraph [ref=f4e107]: Platform
+          - generic [ref=f4e108]:
+            - link "Locations" [ref=f4e109] [cursor=pointer]:
+              - /url: /en/admin/geography
+            - link "Settings" [ref=f4e113] [cursor=pointer]:
+              - /url: /en/admin/settings
+            - link "Flags" [ref=f4e118] [cursor=pointer]:
+              - /url: ""
+            - link "Audit" [ref=f4e123] [cursor=pointer]:
+              - /url: /en/admin/audit
+            - link "Jobs" [ref=f4e128] [cursor=pointer]:
+              - /url: /en/admin/system/jobs
+            - link "Notifications" [ref=f4e133] [cursor=pointer]:
+              - /url: /en/admin/notifications
+      - generic [ref=f4e139]:
+        - generic [ref=f4e140]: S
+        - generic [ref=f4e141]:
+          - generic [ref=f4e142]: Semira Biya
+          - generic [ref=f4e143]: admin
+        - img [ref=f4e144] [cursor=pointer]
+    - generic [ref=f4e147]:
+      - banner [ref=f4e148]:
+        - textbox "Search listings, users, or requirements..." [ref=f4e154]
+        - generic [ref=f4e155]:
+          - button "Toggle light and dark theme" [ref=f4e156]
+          - button "Notifications" [ref=f4e159]
+          - button "S" [ref=f4e163]
+      - main [ref=f4e166]:
+        - generic [ref=f4e167]:
+          - generic [ref=f4e168]:
+            - heading "Feature flags" [level=1] [ref=f4e169]
+            - paragraph [ref=f4e170]: 0 of 9 are on. A flag that is on for a narrower audience than everyone is a staged release; every change is kept in the audit log.
+          - list [ref=f4e171]:
+            - listitem [ref=f4e172]:
+              - generic [ref=f4e173]:
+                - generic [ref=f4e174]:
+                  - paragraph [ref=f4e175]: v2_billing
+                  - paragraph [ref=f4e176]: Catalog, orders and manual payments are visible.
+                - generic [ref=f4e177]:
+                  - generic [ref=f4e178]: Off for everyone
+                  - generic [ref=f4e179]:
+                    - switch "v2_billing enabled" [ref=f4e180] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_billing is on for" [ref=f4e181]:
+                - generic [ref=f4e183]:
+                  - paragraph [ref=f4e184]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e185]:
+                    - generic [ref=f4e186]:
+                      - checkbox "Admin" [disabled] [ref=f4e187]
+                      - text: Admin
+                    - generic [ref=f4e188]:
+                      - checkbox "Moderator" [disabled] [ref=f4e189]
+                      - text: Moderator
+                    - generic [ref=f4e190]:
+                      - checkbox "Finance" [disabled] [ref=f4e191]
+                      - text: Finance
+                    - generic [ref=f4e192]:
+                      - checkbox "Members" [disabled] [ref=f4e193]
+                      - text: Members
+                - generic [ref=f4e194]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e195]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e196]
+              - paragraph [ref=f4e197]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e198]:
+                - paragraph [ref=f4e199]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e200]:
+                  - button "History" [ref=f4e201]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e202]:
+              - generic [ref=f4e203]:
+                - generic [ref=f4e204]:
+                  - paragraph [ref=f4e205]: v2_boosts
+                  - paragraph [ref=f4e206]: Listing boosts are on sale.
+                - generic [ref=f4e207]:
+                  - generic [ref=f4e208]: Off for everyone
+                  - generic [ref=f4e209]:
+                    - switch "v2_boosts enabled" [ref=f4e210] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_boosts is on for" [ref=f4e211]:
+                - generic [ref=f4e213]:
+                  - paragraph [ref=f4e214]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e215]:
+                    - generic [ref=f4e216]:
+                      - checkbox "Admin" [disabled] [ref=f4e217]
+                      - text: Admin
+                    - generic [ref=f4e218]:
+                      - checkbox "Moderator" [disabled] [ref=f4e219]
+                      - text: Moderator
+                    - generic [ref=f4e220]:
+                      - checkbox "Finance" [disabled] [ref=f4e221]
+                      - text: Finance
+                    - generic [ref=f4e222]:
+                      - checkbox "Members" [disabled] [ref=f4e223]
+                      - text: Members
+                - generic [ref=f4e224]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e225]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e226]
+              - paragraph [ref=f4e227]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e228]:
+                - paragraph [ref=f4e229]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e230]:
+                  - button "History" [ref=f4e231]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e232]:
+              - generic [ref=f4e233]:
+                - generic [ref=f4e234]:
+                  - paragraph [ref=f4e235]: v2_listing_wizard
+                  - paragraph [ref=f4e236]: Self-serve listing wizard for owners, agents and agencies.
+                - generic [ref=f4e237]:
+                  - generic [ref=f4e238]: Off for everyone
+                  - generic [ref=f4e239]:
+                    - switch "v2_listing_wizard enabled" [ref=f4e240] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_listing_wizard is on for" [ref=f4e241]:
+                - generic [ref=f4e243]:
+                  - paragraph [ref=f4e244]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e245]:
+                    - generic [ref=f4e246]:
+                      - checkbox "Admin" [disabled] [ref=f4e247]
+                      - text: Admin
+                    - generic [ref=f4e248]:
+                      - checkbox "Moderator" [disabled] [ref=f4e249]
+                      - text: Moderator
+                    - generic [ref=f4e250]:
+                      - checkbox "Finance" [disabled] [ref=f4e251]
+                      - text: Finance
+                    - generic [ref=f4e252]:
+                      - checkbox "Members" [disabled] [ref=f4e253]
+                      - text: Members
+                - generic [ref=f4e254]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e255]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e256]
+              - paragraph [ref=f4e257]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e258]:
+                - paragraph [ref=f4e259]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e260]:
+                  - button "History" [ref=f4e261]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e262]:
+              - generic [ref=f4e263]:
+                - generic [ref=f4e264]:
+                  - paragraph [ref=f4e265]: v2_messaging
+                  - paragraph [ref=f4e266]: In-app chat between a seeker and a lister.
+                - generic [ref=f4e267]:
+                  - generic [ref=f4e268]: Off for everyone
+                  - generic [ref=f4e269]:
+                    - switch "v2_messaging enabled" [ref=f4e270] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_messaging is on for" [ref=f4e271]:
+                - generic [ref=f4e273]:
+                  - paragraph [ref=f4e274]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e275]:
+                    - generic [ref=f4e276]:
+                      - checkbox "Admin" [disabled] [ref=f4e277]
+                      - text: Admin
+                    - generic [ref=f4e278]:
+                      - checkbox "Moderator" [disabled] [ref=f4e279]
+                      - text: Moderator
+                    - generic [ref=f4e280]:
+                      - checkbox "Finance" [disabled] [ref=f4e281]
+                      - text: Finance
+                    - generic [ref=f4e282]:
+                      - checkbox "Members" [disabled] [ref=f4e283]
+                      - text: Members
+                - generic [ref=f4e284]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e285]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e286]
+              - paragraph [ref=f4e287]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e288]:
+                - paragraph [ref=f4e289]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e290]:
+                  - button "History" [ref=f4e291]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e292]:
+              - generic [ref=f4e293]:
+                - generic [ref=f4e294]:
+                  - paragraph [ref=f4e295]: v2_offers
+                  - paragraph [ref=f4e296]: Offers on a listing (v2 negotiation flow).
+                - generic [ref=f4e297]:
+                  - generic [ref=f4e298]: Off for everyone
+                  - generic [ref=f4e299]:
+                    - switch "v2_offers enabled" [ref=f4e300] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_offers is on for" [ref=f4e301]:
+                - generic [ref=f4e303]:
+                  - paragraph [ref=f4e304]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e305]:
+                    - generic [ref=f4e306]:
+                      - checkbox "Admin" [disabled] [ref=f4e307]
+                      - text: Admin
+                    - generic [ref=f4e308]:
+                      - checkbox "Moderator" [disabled] [ref=f4e309]
+                      - text: Moderator
+                    - generic [ref=f4e310]:
+                      - checkbox "Finance" [disabled] [ref=f4e311]
+                      - text: Finance
+                    - generic [ref=f4e312]:
+                      - checkbox "Members" [disabled] [ref=f4e313]
+                      - text: Members
+                - generic [ref=f4e314]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e315]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e316]
+              - paragraph [ref=f4e317]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e318]:
+                - paragraph [ref=f4e319]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e320]:
+                  - button "History" [ref=f4e321]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e322]:
+              - generic [ref=f4e323]:
+                - generic [ref=f4e324]:
+                  - paragraph [ref=f4e325]: v2_phone_reveal
+                  - paragraph [ref=f4e326]: Gated phone-number reveal for listers.
+                - generic [ref=f4e327]:
+                  - generic [ref=f4e328]: Off for everyone
+                  - generic [ref=f4e329]:
+                    - switch "v2_phone_reveal enabled" [ref=f4e330] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_phone_reveal is on for" [ref=f4e331]:
+                - generic [ref=f4e333]:
+                  - paragraph [ref=f4e334]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e335]:
+                    - generic [ref=f4e336]:
+                      - checkbox "Admin" [disabled] [ref=f4e337]
+                      - text: Admin
+                    - generic [ref=f4e338]:
+                      - checkbox "Moderator" [disabled] [ref=f4e339]
+                      - text: Moderator
+                    - generic [ref=f4e340]:
+                      - checkbox "Finance" [disabled] [ref=f4e341]
+                      - text: Finance
+                    - generic [ref=f4e342]:
+                      - checkbox "Members" [disabled] [ref=f4e343]
+                      - text: Members
+                - generic [ref=f4e344]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e345]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e346]
+              - paragraph [ref=f4e347]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e348]:
+                - paragraph [ref=f4e349]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e350]:
+                  - button "History" [ref=f4e351]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e352]:
+              - generic [ref=f4e353]:
+                - generic [ref=f4e354]:
+                  - paragraph [ref=f4e355]: v2_subscriptions
+                  - paragraph [ref=f4e356]: Agent and agency subscription plans are on sale.
+                - generic [ref=f4e357]:
+                  - generic [ref=f4e358]: Off for everyone
+                  - generic [ref=f4e359]:
+                    - switch "v2_subscriptions enabled" [ref=f4e360] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_subscriptions is on for" [ref=f4e361]:
+                - generic [ref=f4e363]:
+                  - paragraph [ref=f4e364]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e365]:
+                    - generic [ref=f4e366]:
+                      - checkbox "Admin" [disabled] [ref=f4e367]
+                      - text: Admin
+                    - generic [ref=f4e368]:
+                      - checkbox "Moderator" [disabled] [ref=f4e369]
+                      - text: Moderator
+                    - generic [ref=f4e370]:
+                      - checkbox "Finance" [disabled] [ref=f4e371]
+                      - text: Finance
+                    - generic [ref=f4e372]:
+                      - checkbox "Members" [disabled] [ref=f4e373]
+                      - text: Members
+                - generic [ref=f4e374]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e375]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e376]
+              - paragraph [ref=f4e377]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e378]:
+                - paragraph [ref=f4e379]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e380]:
+                  - button "History" [ref=f4e381]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e382]:
+              - generic [ref=f4e383]:
+                - generic [ref=f4e384]:
+                  - paragraph [ref=f4e385]: v2_verification
+                  - paragraph [ref=f4e386]: Lister and listing verification, and the trust badges they unlock.
+                - generic [ref=f4e387]:
+                  - generic [ref=f4e388]: Off for everyone
+                  - generic [ref=f4e389]:
+                    - switch "v2_verification enabled" [ref=f4e390] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_verification is on for" [ref=f4e391]:
+                - generic [ref=f4e393]:
+                  - paragraph [ref=f4e394]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e395]:
+                    - generic [ref=f4e396]:
+                      - checkbox "Admin" [disabled] [ref=f4e397]
+                      - text: Admin
+                    - generic [ref=f4e398]:
+                      - checkbox "Moderator" [disabled] [ref=f4e399]
+                      - text: Moderator
+                    - generic [ref=f4e400]:
+                      - checkbox "Finance" [disabled] [ref=f4e401]
+                      - text: Finance
+                    - generic [ref=f4e402]:
+                      - checkbox "Members" [disabled] [ref=f4e403]
+                      - text: Members
+                - generic [ref=f4e404]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e405]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e406]
+              - paragraph [ref=f4e407]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e408]:
+                - paragraph [ref=f4e409]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e410]:
+                  - button "History" [ref=f4e411]
+                  - button "Save" [disabled]
+            - listitem [ref=f4e412]:
+              - generic [ref=f4e413]:
+                - generic [ref=f4e414]:
+                  - paragraph [ref=f4e415]: v2_viewings
+                  - paragraph [ref=f4e416]: Viewing requests and scheduling.
+                - generic [ref=f4e417]:
+                  - generic [ref=f4e418]: Off for everyone
+                  - generic [ref=f4e419]:
+                    - switch "v2_viewings enabled" [ref=f4e420] [cursor=pointer]
+                    - text: "Off"
+              - group "Who v2_viewings is on for" [ref=f4e421]:
+                - generic [ref=f4e423]:
+                  - paragraph [ref=f4e424]: Roles (leave all unticked for everyone)
+                  - generic [ref=f4e425]:
+                    - generic [ref=f4e426]:
+                      - checkbox "Admin" [disabled] [ref=f4e427]
+                      - text: Admin
+                    - generic [ref=f4e428]:
+                      - checkbox "Moderator" [disabled] [ref=f4e429]
+                      - text: Moderator
+                    - generic [ref=f4e430]:
+                      - checkbox "Finance" [disabled] [ref=f4e431]
+                      - text: Finance
+                    - generic [ref=f4e432]:
+                      - checkbox "Members" [disabled] [ref=f4e433]
+                      - text: Members
+                - generic [ref=f4e434]:
+                  - text: Percent of members (0 to 100)
+                  - textbox "Percent of members (0 to 100)" [disabled]:
+                    - /placeholder: all
+                - generic [ref=f4e435]:
+                  - text: Named profile ids (one per line)
+                  - textbox "Named profile ids (one per line)" [disabled] [ref=f4e436]
+              - paragraph [ref=f4e437]: The audience is kept while the flag is off, and applies when it goes on.
+              - generic [ref=f4e438]:
+                - paragraph [ref=f4e439]: Changed 2 Dec 2026, 13:35
+                - generic [ref=f4e440]:
+                  - button "History" [ref=f4e441]
+                  - button "Save" [disabled]
+  - alert [ref=f4e442]
