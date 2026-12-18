@@ -9,10 +9,10 @@
  * The support mailbox shown on the contact page, the privacy page, the footer and in the
  * Organization JSON-LD. One constant so the pages cannot drift apart again (audit C-25).
  *
- * TODO(owner): confirm this mailbox receives mail. The canonical site origin is `gezalink.et`
- * (`lib/seo.ts`), while this has always been `.com` (phase-0-findings §4).
+ * Confirmed by the owner on 2026-12-18 (dec-13 R5.6): `.et`, the site's own domain. It had been
+ * `.com` since phase 0 (phase-0-findings §4).
  */
-export const SUPPORT_EMAIL = 'support@gezalink.com';
+export const SUPPORT_EMAIL = 'support@gezalink.et';
 
 /** The product name in running text (the copyright line). The coloured wordmark is `BrandWordmark`. */
 export const BRAND_NAME = 'Gezalink';

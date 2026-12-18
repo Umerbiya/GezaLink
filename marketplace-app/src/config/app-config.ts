@@ -21,7 +21,7 @@ export const appConfig = {
   /** Call center Telegram username (without the leading @). */
   callCenterTelegram: 'gezalink',
   /** Support contact shown on the About screen. */
-  supportEmail: 'support@gezalink.com',
+  supportEmail: 'support@gezalink.et',
   /**
    * The portal's origin: every "open this on the web" link (Help centre, Terms, Privacy, agency pages, pricing) is built from it.
    * `EXPO_PUBLIC_WEB_BASE_URL` sets it per build (staging builds open staging pages); the default is the site's own domain.
