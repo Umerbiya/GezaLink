@@ -22,7 +22,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 **Ready to start** (every dependency done):
 
-- R6.4 Compatibility close-out, re-sequenced after the store release
+- R6.4 Compatibility close-out, re-sequenced after the store release (in progress)
 - R6.5 Launch content sign-off (needs DEC-6)
 - R7.1 Docs and comments reality sync
 - R7.2 Remove dead code and artefacts
@@ -104,7 +104,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ✅ Done | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` `3f08f21` `81834f6` |
 | R6.2 | Mobile release candidate | build | ✅ Done | R3.2 ✅, R5.6 ✅ |  | AUD-005, AUD-021, AUD-032 | 2026-12-18 | `e0f5209` `490dc7d` |
 | R6.3 | Notification template editor | build | ✅ Done | R1.3 ✅ |  | AUD-017 | 2026-12-18 | `a82ca60` `e71ec7d` |
-| R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started | R6.2 ✅ |  | AUD-016 |  |  |
+| R6.4 | Compatibility close-out, re-sequenced after the store release | build | 🟡 In progress | R6.2 ✅ |  | AUD-016 | 2026-12-18 | `322ec3e` |
 | R6.5 | Launch content sign-off | ops | ⬜ Not started | none | DEC-6 | AUD-026, AUD-027 |  |  |
 | Gate | Stage 6 exit gate | | ⬜ Not passed | | | |  | |
 

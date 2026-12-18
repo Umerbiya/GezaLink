@@ -192,3 +192,12 @@ Open after R5.4:
 - Free-text search rework (R8.1) with the numbers above as its baseline.
 - The fixture is built the CI way, so it does not carry R5.3's `_cfg` grant finding; it measures API and database cost per request, not that bug.
 - This run never exercised Traefik, TLS or the portal's own pages.
+
+## S7.3 Remove compatibility shims (re-sequenced after S7.4, dec-13 R6.4)
+
+**Deviation from the plan (recorded 2026-12-18): S7.3 is done after S7.4, not before.** The plan lists S7.3 first and says "once `min_supported_version` covers v2 for 14 days", but the floor can only be raised by the store release, which is S7.4 (built as dec-13 R6.2, release candidate 1.3.0). The 22 `gone_upgrade_required` stubs, the four orphan RPC routes (`KEPT_FOR_INSTALLED_BUILDS` in `registry.test.ts`) and the `deal_*` columns of `mobile_listings` stay until:
+
+1. the store build is live and `MOBILE_MIN_VERSION_MARKETPLACE` is raised to a v2-capable version (an owner step after the rollout);
+2. `infra/scripts/v1-endpoint-usage.sh` over production `apps/api` logs shows no call to a stub or orphan route from a supported version for 14 days.
+
+Status: **gate pending** (evidence not yet supplied). Nothing removed.

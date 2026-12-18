@@ -18,6 +18,9 @@ Goal: v2 is complete in production, paid features are live and the old surface i
 
 ## S7.3 Remove compatibility shims
 
+> **Re-sequenced (dec-13 R6.4, 2026-12-18): S7.3 runs AFTER S7.4**, not before it. The shims exist for installed builds, and an installed build stops needing them only once the store release (S7.4, built as dec-13 R6.2) is the `min_supported_version` floor and 14 days have passed with no v1 call from a supported version. The original order (S7.3, then S7.4) could not satisfy its own condition. Gate and evidence: `docs/dec_13/implementation_plan/stage-6-launch-completion.md` R6.4, `docs/nov_30/stage_7_status.md` (S7.3).
+
+
 - Once `min_supported_version` covers v2 for 14 days: delete the 410 stubs, the remaining `http-map` entries, the old generator path (R7) if it is now empty, and the `deal_*` columns on `mobile_listings`.
 - Final legacy sweep. `archive_v1` stays (read-only). A retention decision on it is recorded for 12 months later.
 
