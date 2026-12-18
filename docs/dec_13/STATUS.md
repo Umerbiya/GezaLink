@@ -103,7 +103,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 | Phase | Title | Type | Status | Depends on | Decision | Resolves | Updated | Commits |
 |---|---|---|---|---|---|---|---|---|
-| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⛔ Blocked | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` |
+| R6.1 | Billing switch-on prerequisites (S7.1 A1, Q1) | build | ⛔ Blocked | R5.6 ✅ | DEC-6 | AUD-019 | 2026-12-18 | `4eadd71` `afe072c` `3f08f21` |
 | R6.2 | Mobile release candidate | build | ⬜ Not started | R3.2 ✅, R5.6 ✅ |  | AUD-005, AUD-021, AUD-032 |  |  |
 | R6.3 | Notification template editor | build | ⬜ Not started | R1.3 ✅ |  | AUD-017 |  |  |
 | R6.4 | Compatibility close-out, re-sequenced after the store release | build | ⬜ Not started (waits for R6.2) | R6.2 |  | AUD-016 |  |  |
