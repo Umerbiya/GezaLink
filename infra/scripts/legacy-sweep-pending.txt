@@ -5,7 +5,7 @@
 2 apps/api/src/cron-health.ts
 16 apps/api/src/errors.ts
 1 apps/api/src/index.ts
-15 apps/api/src/routes/internal/index.ts
+9 apps/api/src/routes/internal/index.ts
 1 apps/api/src/routes/v1/config.ts
 1 apps/api/src/routes/v1/direct-reads.ts
 1 apps/api/src/routes/v1/media.ts
@@ -16,7 +16,7 @@
 8 apps/api/src/__tests__/partner-removed.test.ts
 3 apps/api/src/__tests__/phase8-routes.test.ts
 13 apps/api/src/__tests__/registry.test.ts
-13 apps/api/src/__tests__/route-surface.test.ts
+7 apps/api/src/__tests__/route-surface.test.ts
 8 apps/portal/components/audit/AuditLogTable.tsx
 4 apps/portal/components/geography/SubCityManager.tsx
 5 apps/portal/components/notifications/NotificationBell.tsx

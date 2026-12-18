@@ -2,6 +2,8 @@
 
 Updated as each phase lands. Plan: `implementation_plan/stage-3-listings-core.md`. Where the plan and the code disagree, the code wins and the deviation is recorded here.
 
+> **Production (dec-13 R5.6, 2026-12-17):** Stages 3 to 7 are on production. All 31 migrations through `20261223100000_v2_cfg_member_execute` were applied in the release window and the new images are running (`docs/dec_13/release_runbook.md` Part F). The "not on production" wording in the phase sections below is the state when each phase landed and is kept as history. All nine `v2_*` feature flags are still OFF on production.
+
 ## S3.1 `listings` module: lifecycle service
 
 **Built on the S2.5 baseline, not on production.** S2.6 (the production cut-over) is still `Phase-Blocked`, waiting for the operator's go-ahead, so the Stage 2 exit gate has not passed. Nothing in S3.1 touches production: it was developed and proven on a database built the way CI builds one (`infra/postgres/ci/roles.sql` + `prisma migrate deploy`, 2 migrations, `migrate status` clean). The one consequence for S2.6 is the runbook note below.

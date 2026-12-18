@@ -61,7 +61,7 @@ if [ -n "$out" ]; then printf '%s\n' "$out"; status=1; fi
 # (infra/postgres/extracted/{live-schema,indexes,policies,grants-*,rls-tables,accepted-drift,table-rowcounts,
 # triggers,storage*,auth-inventory,cron-jobs}), which are regenerated, never edited.
 #
-# Permanent exceptions (line level): the `call_center_phone` / `call_center_working_hours` column names and
+# Permanent exceptions (line level): Postgres's own `pg_advisory_*lock` calls (the pattern's `advisor` matches the start of "advisory"; R5.6 re-extracted production, whose functions use them); the `call_center_phone` / `call_center_working_hours` column names and
 # the config fields that carry them (released mobile builds read them; P5.6, audit B3); and (S3.2) the word
 # "commission" where it is DATA the moderation policy matches against, not a feature: the default flagged-word
 # list (`text-policy.ts`, the `flagged_words_en` column default in schema.prisma) and the tests of that check; and (S6.3) the
@@ -87,6 +87,7 @@ counts=$(git ls-files -co --exclude-standard -- packages apps marketplace-app/sr
  | grep -vE '^infra/postgres/extracted/(live-schema|indexes|policies|grants-|rls-tables|accepted-drift|table-rowcounts|triggers|storage|auth-inventory|cron-jobs)' \
  | xargs grep -nEi "$V2_TERMS" 2>/dev/null \
  | grep -vE 'call_center_(phone|working_hours)|callCenter(Phone|WhatsApp|Telegram|WorkingHours)|contact_attempt_ttl' \
+ | grep -vE 'pg_(try_)?advisory_(xact_)?(lock|unlock)' \
  | grep -vE '^packages/api/src/modules/listings/(checks/text-policy\.ts|__tests__/checks(-fixtures|\.test)\.ts):' \
  | grep -vE '^packages/database/prisma/schema\.prisma:[0-9]+:.*(flagged_words_en|text-policy lists)' \
  | grep -vE '^apps/portal/messages/en\.json:[0-9]+:.*(no commission|take a commission)' \

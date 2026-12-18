@@ -2,6 +2,8 @@
 
 Updated as each phase lands. Plan: `implementation_plan/stage-5-engagement.md`. Where the plan and the code disagree, the code wins and the deviation is recorded here.
 
+> **Production (dec-13 R5.6, 2026-12-17):** Stages 3 to 7 are on production. All 31 migrations through `20261223100000_v2_cfg_member_execute` were applied in the release window and the new images are running (`docs/dec_13/release_runbook.md` Part F). The "not on production" wording in the phase sections below is the state when each phase landed and is kept as history. All nine `v2_*` feature flags are still OFF on production.
+
 ## S5.1 Messaging core
 
 **Built on the S2.5 baseline plus S3.1 to S4.7, not on production.** Nothing here touches production. The migration `20261206100000_v2_messaging` applies cleanly on a database built the way CI builds one (`roles.sql` + `migrate deploy`, 13 migrations). The flags `v2_messaging` and `v2_phone_reveal` stay off: they gate the screens (S5.6), not the API.

@@ -2,6 +2,8 @@
 
 Updated as each phase lands. Plan: `implementation_plan/stage-7-launch.md`. Where the plan and the code disagree, the code wins and the deviation is recorded here.
 
+> **Production (dec-13 R5.6, 2026-12-17):** Stages 3 to 7 are on production. All 31 migrations through `20261223100000_v2_cfg_member_execute` were applied in the release window and the new images are running (`docs/dec_13/release_runbook.md` Part F). The "not on production" wording in the phase sections below is the state when each phase landed and is kept as history. All nine `v2_*` feature flags are still OFF on production.
+
 ## S7.1 Security review
 
 **Built on the S2.5 baseline plus S3.1 to S6.6, not on production.** The findings, fixes and the accepted list are in `security_review.md`. The migration `20261214100000_v2_security_review` changes grants and one function; it applies cleanly on a database built the way CI builds one (`roles.sql` + `migrate deploy`, 22 migrations, scratch database `gezalink_s71_ci` on port 55432, `gezalink:devpassword`).

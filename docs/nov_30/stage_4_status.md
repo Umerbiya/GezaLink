@@ -2,6 +2,8 @@
 
 Updated as each phase lands. Plan: `implementation_plan/stage-4-monetization.md`. Where the plan and the code disagree, the code wins and the deviation is recorded here.
 
+> **Production (dec-13 R5.6, 2026-12-17):** Stages 3 to 7 are on production. All 31 migrations through `20261223100000_v2_cfg_member_execute` were applied in the release window and the new images are running (`docs/dec_13/release_runbook.md` Part F). The "not on production" wording in the phase sections below is the state when each phase landed and is kept as history. All nine `v2_*` feature flags are still OFF on production.
+
 ## S4.1 Catalog and plans
 
 **Built on the S2.5 baseline plus S3.1 to S3.5, not on production.** Nothing here touches production. The migration `20261202140000_v2_catalog_plans` applies cleanly on a database built the way CI builds one (`roles.sql` + `migrate deploy`, seven migrations) and on one that also holds the S2.3 handoff rows; `prisma migrate diff` shows nothing from it except the one index Prisma cannot express (`uq_catalog_products_variant`, `NULLS NOT DISTINCT`).

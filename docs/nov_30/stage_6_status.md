@@ -2,6 +2,8 @@
 
 Updated as each phase lands. Plan: `implementation_plan/stage-6-admin-and-experience.md`. Where the plan and the code disagree, the code wins and the deviation is recorded here.
 
+> **Production (dec-13 R5.6, 2026-12-17):** Stages 3 to 7 are on production. All 31 migrations through `20261223100000_v2_cfg_member_execute` were applied in the release window and the new images are running (`docs/dec_13/release_runbook.md` Part F). The "not on production" wording in the phase sections below is the state when each phase landed and is kept as history. All nine `v2_*` feature flags are still OFF on production.
+
 ## S6.1 Admin console shell and dashboard
 
 **Built on the S2.5 baseline plus S3.1 to S5.6, not on production.** The migration `20261211100000_v2_admin_console` adds no table and no column: ten SQL functions, each starting with `_require_staff`. It applies cleanly on a database built the way CI builds one (`roles.sql` + `migrate deploy`, 19 migrations).
