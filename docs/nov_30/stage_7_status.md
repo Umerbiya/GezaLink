@@ -200,4 +200,4 @@ Open after R5.4:
 1. the store build is live and `MOBILE_MIN_VERSION_MARKETPLACE` is raised to a v2-capable version (an owner step after the rollout);
 2. `infra/scripts/v1-endpoint-usage.sh` over production `apps/api` logs shows no call to a stub or orphan route from a supported version for 14 days.
 
-Status: **gate pending** (evidence not yet supplied). Nothing removed.
+Status: **blocked, 2026-12-19** (dec-13 R6.4, `Dec13-Blocked`). The floor has not been raised and R6.2's store rollout has not happened, so the 14-day window has not started. Nothing removed. What unblocks it and what the removal touches: `docs/dec_13/deviations.md`, `## R6.4`.
