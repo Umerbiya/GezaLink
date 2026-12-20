@@ -34,16 +34,17 @@ export function createApiClient(baseUrl: string, getToken: () => Promise<string 
     });
 
     if (!response.ok) {
-      let payload: any;
+      let payload: { message?: string; trackingId?: string } | undefined;
       let message: string | undefined;
       let trackingId: string | undefined;
 
       try {
         const text = await response.text();
         if (text) {
-          payload = JSON.parse(text);
-          message = payload.message;
-          trackingId = payload.trackingId;
+          const parsed: { message?: string; trackingId?: string } = JSON.parse(text);
+          payload = parsed;
+          message = parsed.message;
+          trackingId = parsed.trackingId;
         }
       } catch {
         // If we can't parse JSON, we just pass the raw status info
@@ -73,14 +74,14 @@ export function createApiClient(baseUrl: string, getToken: () => Promise<string 
     get: <T>(endpoint: string, options?: Omit<FetchOptions, 'method' | 'body'>) => 
       request<T>(endpoint, { ...options, method: 'GET' }),
       
-    post: <T>(endpoint: string, body?: any, options?: Omit<FetchOptions, 'method'>) => 
+    post: <T>(endpoint: string, body?: unknown, options?: Omit<FetchOptions, 'method'>) => 
       request<T>(endpoint, { 
         ...options, 
         method: 'POST', 
         body: body ? JSON.stringify(body) : undefined 
       }),
       
-    put: <T>(endpoint: string, body?: any, options?: Omit<FetchOptions, 'method'>) => 
+    put: <T>(endpoint: string, body?: unknown, options?: Omit<FetchOptions, 'method'>) => 
       request<T>(endpoint, { 
         ...options, 
         method: 'PUT', 

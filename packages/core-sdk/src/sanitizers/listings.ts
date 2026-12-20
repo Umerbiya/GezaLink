@@ -5,7 +5,10 @@ import { isStaffRole } from '../roles';
  * Sanitizes a single listing entity before sending it to the client.
  * Enforces Zero-Trust data rules based on the user's role (v2: the three staff roles and `user`).
  */
-export function sanitizeListingPayload(listing: any, session: AuthSession): any {
+export function sanitizeListingPayload(
+  listing: Record<string, unknown> | null | undefined,
+  session: AuthSession,
+): Record<string, unknown> | null {
   if (!listing) return null;
 
   // Clone payload to prevent mutating cached Prisma references
@@ -34,7 +37,10 @@ export function sanitizeListingPayload(listing: any, session: AuthSession): any 
 /**
  * High-performance array wrapper to sanitize listing collections.
  */
-export function sanitizeListingsArray(listings: any[], session: AuthSession): any[] {
+export function sanitizeListingsArray(
+  listings: Array<Record<string, unknown>> | null | undefined,
+  session: AuthSession,
+): Array<Record<string, unknown> | null> {
   if (!listings) return [];
   return listings.map((listing) => sanitizeListingPayload(listing, session));
 }

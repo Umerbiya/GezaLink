@@ -73,7 +73,7 @@ export function createTelemetryClient(config: TelemetryConfig) {
   };
 
   return {
-    logInfo: (platform: PlatformSource, message: string, attributes?: Record<string, any>) => {
+    logInfo: (platform: PlatformSource, message: string, attributes?: Record<string, unknown>) => {
       pushEvent({
         platform,
         severity: 'INFO',
@@ -84,7 +84,7 @@ export function createTelemetryClient(config: TelemetryConfig) {
     logError: (
       platform: PlatformSource,
       error: Error | unknown,
-      attributes?: Record<string, any>,
+      attributes?: Record<string, unknown>,
       trackingId?: string
     ) => {
       pushEvent({

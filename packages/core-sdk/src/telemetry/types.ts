@@ -25,5 +25,5 @@ export interface SystemEvent {
   /** Optional network failure trace matching the API tracking identifiers */
   trackingId?: string;
   /** Free-form structured business or error attributes */
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
 }

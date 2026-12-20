@@ -2,9 +2,9 @@ export class ApiClientError extends Error {
   public status: number;
   public statusText: string;
   public trackingId?: string;
-  public payload?: any;
+  public payload?: unknown;
 
-  constructor(status: number, statusText: string, message?: string, trackingId?: string, payload?: any) {
+  constructor(status: number, statusText: string, message?: string, trackingId?: string, payload?: unknown) {
     super(message || `API Error: ${status} ${statusText}`);
     this.name = 'ApiClientError';
     this.status = status;
