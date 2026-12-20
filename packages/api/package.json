@@ -76,7 +76,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src/",
+    "lint": "eslint src/ --max-warnings 0",
     "generate:notification-seed": "tsx scripts/generate-notification-seed.ts",
     "generate:notification-links": "tsx scripts/generate-notification-links.ts",
     "email:test": "tsx scripts/email-test.ts"

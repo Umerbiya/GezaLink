@@ -6,7 +6,7 @@
     "dev": "node scripts/copy-maplibre-worker.mjs && next dev --port 3000",
     "build": "node scripts/copy-maplibre-worker.mjs && next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint --max-warnings 0",
     "test": "vitest run",
     "type-check": "tsc --noEmit",
     "clean": "rm -rf .next .turbo node_modules"

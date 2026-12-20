@@ -82,7 +82,7 @@
     "build": "tsc --noEmit",
     "type-check": "tsc --noEmit",
     "clean": "rm -rf node_modules .turbo dist",
-    "lint": "eslint src/",
+    "lint": "eslint src/ --max-warnings 0",
     "test": "vitest run"
   },
   "dependencies": {
