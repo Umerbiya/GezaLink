@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, Check, CheckCheck, X, Loader2 } from 'lucide-react';
+import { Bell, CheckCheck, X, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getInAppNotifications, markInAppNotificationsRead, markSingleRead } from '@Gezalink/api';
 import { useRealtimeTopics } from '@/hooks/use-realtime-topics';

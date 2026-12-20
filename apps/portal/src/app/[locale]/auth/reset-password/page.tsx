@@ -164,6 +164,7 @@ function ResetPasswordForm() {
    * live session; now it hands over one password reset, consumed on use.
    */
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the page state follows whether the reset token is present
     setPageState(token ? 'form' : 'no_session');
   }, [token]);
 

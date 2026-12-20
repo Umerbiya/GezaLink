@@ -1,4 +1,4 @@
-import { listSubCitiesByCity, getMyProfile } from '@Gezalink/api';
+import { listSubCitiesByCity, getMyProfile, errorMessage } from '@Gezalink/api';
 import { prisma } from '@Gezalink/database';
 import { SubCityManager } from '@/components/geography/SubCityManager';
 import { notFound } from 'next/navigation';
@@ -27,7 +27,7 @@ export default async function SubCitiesPage({ params }: PageProps) {
 
   if (!city) notFound();
   if (error || !subCities) {
-    return <div className="p-6 text-red-400">Failed to load sub-cities: {error as any}</div>;
+    return <div className="p-6 text-red-400">Failed to load sub-cities: {errorMessage(error)}</div>;
   }
 
   // `location.manage`: Admin only (v2 has no per-city scope).
@@ -38,6 +38,7 @@ export default async function SubCitiesPage({ params }: PageProps) {
       <SubCityManager
         cityId={city.id}
         cityName={city.name}
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SubCityItem._count still names the v1 counts (subcity_admins, local_brokers) the query no longer returns (follow-up: align that type)
         initialSubCities={subCities as any}
         actorRole={actor!.role as PortalRole}
         canEdit={canEdit}

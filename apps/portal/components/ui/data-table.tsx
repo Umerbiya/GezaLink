@@ -49,6 +49,7 @@ export function DataTable<TData, TValue>({
   pagination,
   emptyState,
 }: DataTableProps<TData, TValue>) {
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table returns functions React Compiler cannot memoize; the component was never compiled
   const table = useReactTable({
     data,
     columns,

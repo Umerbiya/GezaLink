@@ -122,6 +122,7 @@ export function AuthModalHost({ googleEnabled = false }: { googleEnabled?: boole
   // Reset the machine to the mode the caller requested each time it opens.
   useEffect(() => {
     if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the modal resets to the requested mode each time it opens
     setStep(START_STEP[storeMode]);
     setLoading(false);
     setError(null);

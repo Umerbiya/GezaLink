@@ -47,6 +47,7 @@ export default async function PortalLayout({
       <div className="flex-1 flex flex-col overflow-hidden w-full relative bg-background">
         <TopBar
           recipientId={profile.id}
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the rows carry `created_at` as a Date, TopBar's InAppNotification types it as a string (follow-up: align that type)
           initialNotifications={(initialNotifications ?? []) as any[]}
           role={profile.role}
           profileName={profile.full_name || 'Unknown User'}

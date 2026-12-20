@@ -1,7 +1,6 @@
 import { CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { TRUST_WORDING_EN, TrustBadge } from '@Gezalink/ui-web/badges';
 
-import { Badge } from '@/components/ui/badge';
 import { checkSummaryLabel, queueAge, trustBadges } from '@/lib/moderation';
 import { cn } from '@/lib/utils';
 

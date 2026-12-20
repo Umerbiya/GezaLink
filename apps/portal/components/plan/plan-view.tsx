@@ -42,7 +42,6 @@ export function PlanView({ plan: data, plans }: { plan: MyPlan; plans: PricingPl
 
   const sub = data.subscription;
   const state = planState(sub);
-  const live = state === 'active' || state === 'cancelling' || state === 'past_due';
   const fmt = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
   const name = (p: { name_en: string; name_am: string }) => (locale === 'am' ? p.name_am : p.name_en);
 

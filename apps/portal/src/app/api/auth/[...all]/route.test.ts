@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  handler: vi.fn(async (_req: Request) => new Response('{"ok":true}', { status: 200 })),
-  allow: vi.fn(async (..._args: unknown[]) => true),
+  handler: vi.fn<(req: Request) => Promise<Response>>(async () => new Response('{"ok":true}', { status: 200 })),
+  allow: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
 }));
 
 vi.mock('@Gezalink/api/auth-server', () => ({ auth: { handler: h.handler } }));

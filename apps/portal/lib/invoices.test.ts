@@ -6,7 +6,12 @@ import { TIN_PATTERN } from '@Gezalink/api/modules/billing';
 
 import { DETAILS_LIMITS, INVOICE_ERROR_CODES, TIN_RULE, detailsProblem, invoiceErrorKey, tinProblem } from './invoices';
 
-const messages = (locale: 'en' | 'am') => JSON.parse(readFileSync(join(__dirname, '..', 'messages', `${locale}.json`), 'utf8')) as { invoices: Record<string, any>; account: Record<string, string>; plan: any; payment: Record<string, string> };
+const messages = (locale: 'en' | 'am') => JSON.parse(readFileSync(join(__dirname, '..', 'messages', `${locale}.json`), 'utf8')) as {
+  invoices: { errors: Record<string, string> } & Record<string, unknown>;
+  account: Record<string, string>;
+  plan: { payments: { invoicesLink: string } };
+  payment: Record<string, string>;
+};
 
 describe('the TIN rule', () => {
   it('is the service\'s rule', () => {
@@ -46,14 +51,16 @@ describe('error copy', () => {
 
 describe('the message files', () => {
   const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-  const walk = (a: any, b: any, path: string, out: string[]) => {
+  type Node = { [key: string]: unknown };
+  const walk = (a: unknown, b: unknown, path: string, out: string[]) => {
     if (typeof a === 'string') {
       if (typeof b !== 'string' || b === '') out.push(`${path}: missing in am`);
       else if (holes(a).join() !== holes(b).join()) out.push(`${path}: placeholders differ`);
       return;
     }
-    for (const k of Object.keys(a)) walk(a[k], b?.[k], `${path}.${k}`, out);
-    for (const k of Object.keys(b ?? {})) if (!(k in a)) out.push(`${path}.${k}: only in am`);
+    const [an, bn] = [a as Node, b as Node | undefined];
+    for (const k of Object.keys(an)) walk(an[k], bn?.[k], `${path}.${k}`, out);
+    for (const k of Object.keys(bn ?? {})) if (!(k in an)) out.push(`${path}.${k}: only in am`);
   };
   it('have the invoices namespace in both languages with the same keys and placeholders', () => {
     const out: string[] = [];

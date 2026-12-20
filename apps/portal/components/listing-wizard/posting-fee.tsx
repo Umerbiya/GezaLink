@@ -49,6 +49,7 @@ export function PostingFeePanel({ listingId, refreshKey = 0, onChange, className
     onChange({ plan: res.data, duration: pick });
   }, [listingId, onChange]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load-on-mount and on refresh: `load` sets the loading state before it requests the plan
   useEffect(() => { void load(); }, [load, refreshKey]);
 
   const choose = (days: number) => {

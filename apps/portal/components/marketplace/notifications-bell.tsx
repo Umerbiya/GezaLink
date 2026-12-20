@@ -25,6 +25,7 @@ export function NotificationsBell() {
   // refresh-on-focus equivalent) so reading notifications clears the badge.
   useEffect(() => {
     if (!ready || !userId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the count is cleared when nobody is signed in, before the next poll
       setCount(0);
       return;
     }

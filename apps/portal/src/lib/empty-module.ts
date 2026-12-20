@@ -6,4 +6,5 @@
  * browser. The actual implementations are server-only and must never be bundled
  * into client chunks.
  */
-export default {};
+const emptyModule = {};
+export default emptyModule;

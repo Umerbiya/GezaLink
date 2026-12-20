@@ -43,6 +43,7 @@ export function ReviewChecks({ listingId, refreshKey, onResult, onGoToStep }: {
     onResult(next);
   }, [listingId, onResult]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- runs the checks on mount and on refresh: `run` sets the running state before it requests them
   useEffect(() => { void run(); }, [run, refreshKey]);
 
   const message = (r: CheckRow): string => {

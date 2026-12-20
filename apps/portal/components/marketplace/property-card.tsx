@@ -4,7 +4,6 @@ import {
   CookingPot,
   Maximize,
   MapPin,
-  Percent,
   House,
   Building2,
   Building,

@@ -3,7 +3,6 @@
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { createCity, updateCity, deleteCity, setCityActive, type PortalRole } from '@Gezalink/api';
-import { formatETB } from '@Gezalink/core-sdk';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

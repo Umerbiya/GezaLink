@@ -20,6 +20,7 @@ export default function MobileAuthCallbackPage() {
   useEffect(() => {
     const to = new URLSearchParams(window.location.search).get('to');
     if (!to) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the destination is read from the address on the client, after mount
       setError('Missing return destination. Please retry sign-in from the app.');
       return;
     }

@@ -73,6 +73,10 @@ const eslintConfig = defineConfig([
     ".open-next/**",
     ".wrangler/**",
     ".turbo/**",
+    // Generated, gitignored copy of maplibre-gl's worker and shared module that `dev` and `build`
+    // write (scripts/copy-maplibre-worker.mjs): minified third-party code, never hand-edited, and
+    // 1,090 warnings that appear only after the app has been run once.
+    "public/maplibre/**",
   ]),
 ]);
 

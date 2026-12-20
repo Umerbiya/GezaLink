@@ -41,6 +41,7 @@ export function ListingsTable({ initialListings, total, stats, subCities }: List
   const searchQuery = searchParams.get('search') ?? '';
 
   const [searchInput, setSearchInput] = useState(searchQuery);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the search box follows the URL parameter when it changes
   useEffect(() => setSearchInput(searchQuery), [searchQuery]);
 
   const updateParams = (patch: Record<string, string | null>, opts?: { resetPage?: boolean }) => {
@@ -173,7 +174,6 @@ export function ListingsTable({ initialListings, total, stats, subCities }: List
         ),
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 

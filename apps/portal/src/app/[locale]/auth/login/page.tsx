@@ -143,6 +143,7 @@ export default function LoginPage() {
       // Factor 1 passed → a one-time code was emailed. Continue to the 2FA step;
       // verifying the code there is what establishes the session (§6.7).
       if (data?.needs2fa) {
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full page load on purpose, like the `replace('/admin')` below: the proxy must see the cookies and the locale of the next request
         window.location.assign(`/auth/verify-2fa?email=${encodeURIComponent(data.email ?? email.trim().toLowerCase())}`);
         return;
       }

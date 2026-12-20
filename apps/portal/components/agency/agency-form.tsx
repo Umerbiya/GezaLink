@@ -88,11 +88,13 @@ export function AgencyForm({ mode, initial, subCities }: { mode: 'create' | 'edi
 
   // The address follows the business name until the person types their own.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address follows the business name until the person types their own
     if (mode === 'create' && !slugEdited) setV((s) => ({ ...s, slug: slugify(s.business_name) }));
   }, [mode, slugEdited, v.business_name]);
 
   useEffect(() => {
     if (mode !== 'create') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sets the availability state before the debounced lookup starts
     if (v.slug === '') { setSlug('idle'); return; }
     if (!isValidSlug(v.slug)) { setSlug('invalid'); return; }
     setSlug('checking');

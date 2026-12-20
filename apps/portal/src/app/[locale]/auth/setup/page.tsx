@@ -35,7 +35,7 @@ export default function SetupPage() {
         <p className="text-gray-400 mb-6">
           We are preparing your Gezalink dashboard. Please wait a moment.
         </p>
-        {error && <div className="text-red-500 text-sm bg-red-500/10 p-3 rounded">{error as any}</div>}
+        {error && <div className="text-red-500 text-sm bg-red-500/10 p-3 rounded">{error}</div>}
       </div>
     </div>
   );
