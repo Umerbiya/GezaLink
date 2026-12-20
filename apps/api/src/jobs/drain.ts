@@ -7,7 +7,7 @@
  * A claim is a lease (dec-8 M2): the store also hands out rows whose claim is older than `OUTBOX_LEASE_MINUTES`, so a drain that died
  * between the claim and `markDone` / `release` loses nothing. The claim counts as an attempt either way.
  */
-import { isDeferredKind, MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, type JobHandler } from './handlers.ts';
+import { MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, type JobHandler } from './handlers.ts';
 
 export interface ClaimedJob {
   id: bigint;
@@ -54,13 +54,8 @@ export async function drain(
     const handler = handlers[job.kind];
 
     if (!handler) {
-      if (isDeferredKind(job.kind)) {
-        await store.markDeferred(job.id, 'no integration for this kind yet; kept for replay');
-        out.deferred++;
-      } else {
-        await store.release(job.id, `no handler registered for kind ${job.kind}`);
-        out.unhandled++;
-      }
+      await store.release(job.id, `no handler registered for kind ${job.kind}`);
+      out.unhandled++;
       continue;
     }
 

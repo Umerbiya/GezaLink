@@ -134,19 +134,14 @@ read -r -p "DIRECT_URL is set to the OLD project? [y/N] " ok
 run_logged "migrate-data.sh (dump + restore + row-count verify)" "$HERE/migrate-data.sh"
 
 # ─────────────────────────── Step 5 ────────────────────────────────────────
-step 5 "Run migrate-auth-users.ts; verify zero profiles without an identity"
+step 5 "Export identities; verify zero profiles without an identity (the importer was retired in R7.2)"
 echo "Export fresh (a Phase 0/rehearsal copy is stale by cutover — see the"
-echo "script's own header) and import with --apply."
+echo "script's own header). The identity importer was deleted in R7.2 (the Supabase"
+echo "migration is finished); it is readable at commit 3ddd570."
 read -r -p "AUTH_EXPORT_DIR to use (outside the repo): " export_dir
 [[ -n "$export_dir" ]] || { log "ABORTED at step 5 — no export dir given"; exit 1; }
 run_logged "export-auth-users.sh" env AUTH_EXPORT_DIR="$export_dir" "$HERE/export-auth-users.sh"
-echo "DIRECT_URL must now point at the NEW VPS (target) — this is the"
-echo "overload §14.1's rehearsal script documents: same env var name, the"
-echo "opposite role, because this step writes into the database the"
-echo "previous step just restored into."
-read -r -p "DIRECT_URL re-pointed at the NEW VPS? [y/N] " ok2
-[[ "$ok2" == "y" || "$ok2" == "Y" ]] || { log "ABORTED at step 5 — operator declined"; exit 1; }
-run_logged "migrate-auth-users.ts --apply" bash -c "cd '$REPO' && pnpm migrate:auth-users -- --dir '$export_dir' --apply"
+wait_done "Identities imported into the NEW VPS by hand (the importer script is gone) and zero profiles lack an identity?"
 
 # ─────────────────────────── Step 6 ────────────────────────────────────────
 step 6 "Bring up api + portal + scheduler; /health green"

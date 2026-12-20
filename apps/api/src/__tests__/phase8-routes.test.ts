@@ -59,34 +59,30 @@ describe('route surface / account set-initial-password', () => {
 });
 
 describe('route surface / config min-version', () => {
-  it('is guest-callable and returns a version string for each app', async () => {
+  it('is guest-callable and returns a version string', async () => {
     const marketplace = await app.inject({ method: 'GET', url: '/v1/config/min-version?app=marketplace' });
     expect(marketplace.statusCode).toBe(200);
     expect(typeof marketplace.json().data.min_version).toBe('string');
-
-    const partner = await app.inject({ method: 'GET', url: '/v1/config/min-version?app=partner' });
-    expect(partner.statusCode).toBe(200);
-    expect(typeof partner.json().data.min_version).toBe('string');
   });
 
-  it('defaults to 1.0.0 (blocks nobody) and follows the per-app env var, not the other app', async () => {
-    const get = async (which: string) =>
-      (await app.inject({ method: 'GET', url: `/v1/config/min-version?app=${which}` })).json().data.min_version;
-    const saved = { m: process.env.MOBILE_MIN_VERSION_MARKETPLACE, p: process.env.MOBILE_MIN_VERSION_PARTNER };
+  it('defaults to 1.0.0 (blocks nobody) and follows MOBILE_MIN_VERSION_MARKETPLACE', async () => {
+    const get = async () =>
+      (await app.inject({ method: 'GET', url: '/v1/config/min-version?app=marketplace' })).json().data.min_version;
+    const saved = process.env.MOBILE_MIN_VERSION_MARKETPLACE;
     try {
       delete process.env.MOBILE_MIN_VERSION_MARKETPLACE;
-      delete process.env.MOBILE_MIN_VERSION_PARTNER;
-      expect(await get('marketplace')).toBe('1.0.0');
-      expect(await get('partner')).toBe('1.0.0');
-      process.env.MOBILE_MIN_VERSION_PARTNER = '1.1.0';
-      expect(await get('partner')).toBe('1.1.0');
-      expect(await get('marketplace')).toBe('1.0.0');
+      expect(await get()).toBe('1.0.0');
+      process.env.MOBILE_MIN_VERSION_MARKETPLACE = '1.1.0';
+      expect(await get()).toBe('1.1.0');
     } finally {
-      for (const [k, v] of [['MOBILE_MIN_VERSION_MARKETPLACE', saved.m], ['MOBILE_MIN_VERSION_PARTNER', saved.p]] as const) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      }
+      if (saved === undefined) delete process.env.MOBILE_MIN_VERSION_MARKETPLACE;
+      else process.env.MOBILE_MIN_VERSION_MARKETPLACE = saved;
     }
+  });
+
+  it('rejects the retired partner app like any unknown app', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/config/min-version?app=partner' });
+    expect(res.statusCode).toBe(422);
   });
 
   it('rejects an unknown app', async () => {

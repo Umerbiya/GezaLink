@@ -6,11 +6,12 @@
 # production window until a rehearsal has succeeded end to end.")
 #
 # This does not reimplement data movement — migrate-data.sh and
-# migrate-auth-users.ts already ARE the rehearsal/cutover mechanics (see their
-# own headers). What was missing was something that runs them back to back,
+# export-auth-users.sh already ARE the rehearsal/cutover mechanics (see their
+# own headers; the identity importer was retired in R7.2, commit 3ddd570).
+# What was missing was something that runs them back to back,
 # against a freshly re-provisioned target, and times each step against the
 # T-0 budget in §14.2 so a rehearsal actually produces the "real durations"
-# the plan asks for instead of three separate manual invocations whose timing
+# the plan asks for instead of separate manual invocations whose timing
 # nobody wrote down.
 #
 # USAGE
@@ -50,12 +51,8 @@ echo " source (reading only): ${SOURCE_URL%%@*}@…  (redacted)"
 echo " target (dump restored + identities written here): ${TARGET_URL%%@*}@…  (redacted)"
 echo " auth export dir:      $AUTH_EXPORT_DIR"
 echo "══════════════════════════════════════════════════════════════════════"
-echo "NOTE: DIRECT_URL means two different things to the two tools below, by"
-echo "convention of how each is invoked standalone at a real cutover — this"
-echo "script keeps them straight so you don't have to: migrate-data.sh reads"
-echo "DIRECT_URL as the SOURCE to dump FROM; migrate-auth-users.ts reads it as"
-echo "the TARGET to import INTO. It is pointed at SOURCE_URL for the former and"
-echo "overridden to TARGET_URL for the latter, below."
+echo "NOTE: migrate-data.sh reads DIRECT_URL as the SOURCE to dump FROM; this"
+echo "script points it at SOURCE_URL for that step."
 read -r -p "Proceed? This will re-provision the selfhost target from scratch. [y/N] " ans
 [[ "$ans" == "y" || "$ans" == "Y" ]] || { echo "aborted"; exit 1; }
 
@@ -101,12 +98,7 @@ step_start "identity export (export-auth-users.sh)"
 DIRECT_URL="$SOURCE_URL" AUTH_EXPORT_DIR="$AUTH_EXPORT_DIR" "$HERE/export-auth-users.sh"
 step_end "auth-export" 300
 
-step_start "identity import — DRY RUN (migrate-auth-users.ts)"
-# DIRECT_URL = TARGET here, deliberately overridden from the source value
-# above — see the NOTE printed at startup. migrate-auth-users.ts writes
-# ba_user/ba_account into whatever DIRECT_URL (or DATABASE_URL) names.
-( cd "$REPO" && DIRECT_URL="$TARGET_URL" pnpm migrate:auth-users -- --dir "$AUTH_EXPORT_DIR" )
-step_end "auth-import-dryrun" 600   # §14.2 budgets 00:35→00:50 for this step for real
+# The identity import dry run was retired in R7.2 with the identity importer (commit 3ddd570).
 
 # ── 4. Structural + data gate (= §14.1's "succeeded end to end") ──────────
 # The structural + data gate this step ran (verify-phase1.sh) was deleted in v2 S2.5, after the v2 migrations made its

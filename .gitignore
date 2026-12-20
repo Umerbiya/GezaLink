@@ -86,7 +86,7 @@ infra/env/*.env
 # Local test-account notes (plaintext credentials) — never commit.
 data.md
 
-# Overnight-runner logs and captured command output (scripts/overnight-v2.sh writes logs/).
+# Overnight-runner logs and captured command output.
 logs/
 *.out
 !docs/archive/**/*.out

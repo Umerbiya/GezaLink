@@ -20,7 +20,7 @@
  */
 
 import { drain, type DrainStore } from '../../jobs/drain.ts';
-import { isDeferredKind, JOB_HANDLERS, OUTBOX_LEASE_MINUTES } from '../../jobs/handlers.ts';
+import { JOB_HANDLERS, OUTBOX_LEASE_MINUTES } from '../../jobs/handlers.ts';
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
@@ -403,7 +403,7 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
       const [stale] = await prisma.$queryRaw<[{ stale: number; oldest_claimed: Date | null }]>`
         SELECT count(*)::int AS stale, min(claimed_at) AS oldest_claimed FROM public.job_outbox
          WHERE done_at IS NULL AND deferred_at IS NULL AND claimed_at < now() - make_interval(mins => ${OUTBOX_LEASE_MINUTES}::integer)`;
-      // Parked jobs (dec-13 R4.1): rows the drain gave up on. The evaluator leaves out the kinds kept parked on purpose.
+      // Parked jobs (dec-13 R4.1): rows the drain gave up on.
       const parked = await prisma.$queryRaw<ParkedKindRow[]>`
         SELECT kind, count(*)::int AS count, min(deferred_at) AS oldest FROM public.job_outbox
          WHERE deferred_at IS NOT NULL AND done_at IS NULL GROUP BY kind`;
@@ -415,7 +415,6 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
         oldestPendingOutbox: oldest,
         staleClaims: { count: stale.stale, oldestClaimedAt: stale.oldest_claimed, leaseMinutes: OUTBOX_LEASE_MINUTES },
         parked,
-        isKeptParked: isDeferredKind,
         hasHandler: (kind) => Object.hasOwn(JOB_HANDLERS, kind),
         now: new Date(),
       });
@@ -433,8 +432,7 @@ export async function registerInternalRoutes(app: FastifyInstance): Promise<void
    * The claim/handle/complete protocol is `../../jobs/drain.ts`; the kind -> handler
    * registry is `../../jobs/handlers.ts` (P3.6). An unknown kind is never marked done
    * (discarding work this build does not recognise would defeat the point of a durable
-   * queue): `erpnext.*` is parked with `deferred_at` for replay, anything else is
-   * released unclaimed and counted.
+   * queue): it is released unclaimed and counted.
    *
    * `FOR UPDATE SKIP LOCKED` is what makes two schedulers safe.
    *

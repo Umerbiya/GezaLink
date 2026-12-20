@@ -56,7 +56,7 @@ if [ -n "$out" ]; then printf '%s\n' "$out"; status=1; fi
 #
 # Must not appear in source outside archive_v1, docs/oct_*, docs/archive/, migrations_archive/ and the
 # migration that drops them (none of those are scanned). Scanned: the same source set as part 1, minus the
-# hand-run SQL logs (packages/database/sql, prisma/patches, prisma/20*.sql: history in the style of
+# hand-run SQL logs (prisma/patches, prisma/20*.sql: history in the style of
 # migrations_archive) and the extracted files that describe production rather than the code
 # (infra/postgres/extracted/{live-schema,indexes,policies,grants-*,rls-tables,accepted-drift,table-rowcounts,
 # triggers,storage*,auth-inventory,cron-jobs}), which are regenerated, never edited.

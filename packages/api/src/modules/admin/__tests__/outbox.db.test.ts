@@ -76,7 +76,7 @@ d('R4.1 parked jobs: the Admin console (needs DATABASE_URL)', () => {
   it('says a kind with no handler cannot be replayed', async () => {
     await inWorld(async (w) => {
       const admin = await w.profile('admin');
-      const kept = await park(w, 'erpnext.invoice');
+      const kept = await park(w, 'retired.kind');
       const actor = await w.asUser(admin);
       const job = (await listParkedJobs(w.tx, actor)).jobs.find((j) => j.id === kept);
       expect(job?.replayable).toBe(false);
@@ -186,7 +186,7 @@ d('R4.1 parked jobs: the Admin console (needs DATABASE_URL)', () => {
     await inWorld(async (w) => {
       const admin = await w.profile('admin');
       const handled = await park(w, 'invoice.render');
-      const unhandled = await park(w, 'erpnext.invoice');
+      const unhandled = await park(w, 'retired.kind');
       const actor = await w.asUser(admin);
 
       // raised in SQL, so it arrives as the Postgres message (the action layer reduces it to the bare code)

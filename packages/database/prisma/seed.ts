@@ -32,9 +32,8 @@ async function main() {
   // --------------------------------------------------------------------------
   // 2. ADMIN PROFILE — idempotent via upsert
   //
-  // In production: this profile's `id` must match the Better Auth user created separately
-  // (see scripts/migrate-auth-users.ts). The phone_number is a placeholder: update it before
-  // seeding production.
+  // In production: this profile's `id` must match the Better Auth user created separately.
+  // The phone_number is a placeholder: update it before seeding production.
   // --------------------------------------------------------------------------
   console.log('👤 Seeding admin profile...');
 

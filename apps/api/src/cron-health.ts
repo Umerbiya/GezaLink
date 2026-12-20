@@ -17,8 +17,7 @@
  *
  * Parked jobs (dec-13 R4.1, AUD-012): a row the drain gave up on (`deferred_at`) used to be invisible. The report counts them
  * (`outbox.deferred`: how many, the oldest, per kind) and is unhealthy when a kind that HAS a handler has any, since that job was lost
- * after its retries and an Admin must replay or discard it (`/admin/system/jobs`). A kind the drain keeps parked on purpose
- * (`isDeferredKind`, `erpnext.*`) is neither counted nor a problem. This is separate from the backlog verdict (`outbox.healthy`).
+ * after its retries and an Admin must replay or discard it (`/admin/system/jobs`). This is separate from the backlog verdict (`outbox.healthy`).
  */
 
 export const STUCK_LOCK_MINUTES = 15;
@@ -80,8 +79,6 @@ export type CronHealthInput = {
   staleClaims: { count: number; oldestClaimedAt: Date | null; leaseMinutes: number };
   /** Parked rows (`deferred_at` set, never finished) per kind, every kind. */
   parked: readonly ParkedKindRow[];
-  /** Kinds the drain parks on purpose (`isDeferredKind`): left out of the count. */
-  isKeptParked: (kind: string) => boolean;
   /** Kinds with a registered handler (`JOB_HANDLERS`). */
   hasHandler: (kind: string) => boolean;
   now: Date;
@@ -142,7 +139,7 @@ export function evaluateCronHealth(input: CronHealthInput): CronHealthReport {
   const claimOverdue = staleClaims.oldestClaimedAt !== null && minutesBetween(staleClaims.oldestClaimedAt, now) > 2 * staleClaims.leaseMinutes;
   const outboxHealthy = (waiting === null || waiting <= OUTBOX_MAX_WAIT_MINUTES) && !claimOverdue;
 
-  const parked = input.parked.filter((p) => p.count > 0 && !input.isKeptParked(p.kind));
+  const parked = input.parked.filter((p) => p.count > 0);
   const oldestParked = parked.reduce<Date | null>((min, p) => (min === null || p.oldest < min ? p.oldest : min), null);
   const deferred = {
     count: parked.reduce((n, p) => n + p.count, 0),

@@ -25,21 +25,13 @@ import { withUser } from '@Gezalink/api/rpc-core';
 import { toRpcIdentity } from '../../context.ts';
 import { fromThrown, raiseError } from '../../errors.ts';
 
-const DEFAULTS: Record<'marketplace' | 'partner', string> = {
-  marketplace: '1.0.0',
-  partner: '1.0.0',
-};
+const DEFAULT_MIN_VERSION = '1.0.0';
 
-const ENV_KEYS: Record<'marketplace' | 'partner', string> = {
-  marketplace: 'MOBILE_MIN_VERSION_MARKETPLACE',
-  partner: 'MOBILE_MIN_VERSION_PARTNER',
-};
+/** `marketplace` is the only mobile app (partner-app was retired in S1.2); `/config` defaults to it. */
+const query = z.object({ app: z.enum(['marketplace']) }).strict();
+const configQuery = z.object({ app: z.enum(['marketplace']).default('marketplace') }).strict();
 
-const query = z.object({ app: z.enum(['marketplace', 'partner']) }).strict();
-/** `/config` defaults to the marketplace app: it is the only mobile app v2 keeps (partner-app sunsets in S1.2). */
-const configQuery = z.object({ app: z.enum(['marketplace', 'partner']).default('marketplace') }).strict();
-
-const minVersionFor = (which: 'marketplace' | 'partner') => process.env[ENV_KEYS[which]] || DEFAULTS[which];
+const minVersion = () => process.env.MOBILE_MIN_VERSION_MARKETPLACE || DEFAULT_MIN_VERSION;
 
 const ok = (reply: FastifyReply, data: unknown) => reply.code(200).send({ data, error: null });
 
@@ -50,9 +42,8 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
       const mapped = raiseError('invalid_input');
       return reply.code(mapped.status).send(mapped.body);
     }
-    const which = parsed.data.app;
-    const minVersion = minVersionFor(which);
-    return ok(reply, { min_version: minVersion, latest_version: minVersion });
+    const floor = minVersion();
+    return ok(reply, { min_version: floor, latest_version: floor });
   });
 
   app.get('/config', async (req: FastifyRequest, reply: FastifyReply) => {
@@ -74,7 +65,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
 
       const config: AppConfig = {
         flags: evaluated.flags,
-        min_supported_version: minVersionFor(parsed.data.app),
+        min_supported_version: minVersion(),
         billing_enforce: evaluated.billing,
       };
       const out = appConfigSchema.parse(config);

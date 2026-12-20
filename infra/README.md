@@ -92,7 +92,7 @@ scripts/
                             keeps privileges, checks the v2 security model; docs/ops/backups.md)
   init-tls.sh               Phase 10 — first-time TLS bootstrap for the VPS
   rehearse-cutover.sh       Phase 11 — runs §14.1's rehearsal (migrate-data.sh +
-                            export-auth-users.sh + migrate-auth-users.ts dry-run)
+                            export-auth-users.sh; the identity import was retired in R7.2)
                             back to back, timed against §14.2's
                             T-0 budget. Run this at least twice before cutover-runbook.sh
   cutover-runbook.sh        Phase 11 — the real T-0 sequence (§14.2), checkpointed

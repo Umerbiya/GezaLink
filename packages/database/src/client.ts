@@ -131,7 +131,7 @@ const buildClient = (connectionString: string | undefined) => {
   // every RPC and every direct read.
   //
   // A **startup parameter**, not a `connect`-event `SET ROLE`, exactly as
-  // phase-2-findings §2.9 prescribes after `scripts/migrate-auth-users.ts` hit this:
+  // phase-2-findings §2.9 prescribes after the one-off auth import hit this:
   // nothing can race a query ahead of it. And `SET LOCAL ROLE` inside a transaction
   // reverts to *this* role at commit, which is what keeps `withUser` correct —
   // verified: current_user is `service_role`, `authenticated` inside the

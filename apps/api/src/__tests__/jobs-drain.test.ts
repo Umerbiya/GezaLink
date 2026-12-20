@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { drain, type ClaimedJob, type DrainStore } from '../jobs/drain.ts';
 import { OUTBOX_HANDLED_KINDS } from '@Gezalink/api/modules/admin';
-import { MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, isDeferredKind, JOB_HANDLERS } from '../jobs/handlers.ts';
+import { MAX_ATTEMPTS, OUTBOX_LEASE_MINUTES, JOB_HANDLERS } from '../jobs/handlers.ts';
 
 function fakeStore(jobs: ClaimedJob[]) {
   const calls = { done: [] as bigint[], deferred: [] as [bigint, string][], released: [] as [bigint, string][] };
@@ -31,16 +31,7 @@ describe('outbox drain', () => {
     expect(r).toMatchObject({ claimed: 1, handled: 1, failed: 0, deferred: 0, unhandled: 0, byKind: { 'push.offer': 1 } });
   });
 
-  it('defers erpnext.* once and never marks it done', async () => {
-    const { store, calls } = fakeStore([job(2, 'erpnext.invoice'), job(3, 'erpnext.payment')]);
-    const r = await drain(store, {}, 50);
-    expect(calls.deferred.map(([id]) => id)).toEqual([2n, 3n]);
-    expect(calls.done).toEqual([]);
-    expect(calls.released).toEqual([]);
-    expect(r).toMatchObject({ deferred: 2, handled: 0 });
-  });
-
-  it('releases an unknown, non-deferred kind with an error and counts it', async () => {
+  it('releases an unknown kind with an error and counts it', async () => {
     const { store, calls } = fakeStore([job(4, 'search_index')]);
     const r = await drain(store, {}, 50);
     expect(calls.released).toEqual([[4n, 'no handler registered for kind search_index']]);
@@ -79,15 +70,12 @@ describe('outbox drain', () => {
     expect(seen).toEqual([['message.push'], undefined]);
   });
 
-  it('registers only the photo-analysis, notification, listing-review, invoice-render, message-push and account-purge handlers, and treats only erpnext.* as deferred', () => {
+  it('registers only the photo-analysis, notification, listing-review, invoice-render, message-push and account-purge handlers', () => {
     expect(Object.keys(JOB_HANDLERS).sort()).toEqual(['account.purge_auth', 'invoice.render', 'listing.review', 'listing_media.analyze', 'message.push', 'notification.send']);
-    expect(isDeferredKind('erpnext.invoice')).toBe(true);
-    expect(isDeferredKind('push.offer')).toBe(false);
   });
 
   it('the admin console knows exactly the kinds that have a handler (R4.1: it offers Replay only for those)', () => {
     expect([...OUTBOX_HANDLED_KINDS].sort()).toEqual(Object.keys(JOB_HANDLERS).sort());
-    expect(OUTBOX_HANDLED_KINDS.some((kind) => isDeferredKind(kind))).toBe(false);
   });
 });
 

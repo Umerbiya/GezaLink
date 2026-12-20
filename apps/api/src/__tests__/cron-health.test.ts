@@ -28,7 +28,6 @@ function input(partial: Partial<CronHealthInput> = {}): CronHealthInput {
     oldestPendingOutbox: null,
     staleClaims: { count: 0, oldestClaimedAt: null, leaseMinutes: 10 },
     parked: [],
-    isKeptParked: (kind) => kind.startsWith('erpnext.'),
     hasHandler: (kind) => ['invoice.render', 'notification.send'].includes(kind),
     now: NOW,
     ...partial,
@@ -143,15 +142,6 @@ describe('parked jobs (dec-13 R4.1, AUD-012)', () => {
     expect(report.healthy).toBe(false);
     // the backlog verdict is its own: nothing is waiting
     expect(report.outbox.healthy).toBe(true);
-  });
-
-  it('ignores a kind the drain keeps parked on purpose (erpnext.*): not counted, not a problem', () => {
-    const report = evaluateCronHealth(input({ runs: [run(1, 'ok')], parked: [parked('erpnext.invoice', 40, 600 * 24)] }));
-    expect(report.outbox.deferred).toEqual({ count: 0, oldest_at: null, by_kind: {}, healthy: true });
-    expect(report.healthy).toBe(true);
-    // ...but it does not hide a real one beside it
-    const both = evaluateCronHealth(input({ runs: [run(1, 'ok')], parked: [parked('erpnext.invoice', 40, 600), parked('invoice.render', 1, 5)] }));
-    expect(both.outbox.deferred).toMatchObject({ count: 1, by_kind: { 'invoice.render': 1 }, healthy: false });
   });
 
   it('counts a parked kind that has no handler (a removed one) but does not call it unhealthy: nothing can replay it', () => {

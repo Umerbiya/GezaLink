@@ -10,7 +10,7 @@
  *
  * Replay is refused for a kind with no handler (`outbox_kind_unhandled`, raised by the door, which moves nothing): the drain would only
  * release it again. Which kinds have one is `OUTBOX_HANDLED_KINDS`, passed to the door; the registry is `apps/api/src/jobs/handlers.ts`, which this package cannot import, and a test there holds the
- * two equal. A kind the drain parks on purpose (`isDeferredKind`, today `erpnext.*`) has no handler, so it can be discarded and not replayed.
+ * two equal. A parked row of a kind that no longer has a handler can be discarded and not replayed.
  */
 
 import { DomainError } from '../../core/errors';
