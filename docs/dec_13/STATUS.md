@@ -24,7 +24,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 - R6.5 Launch content sign-off (needs DEC-6)
 - R7.1 Docs and comments reality sync
-- R7.4 Lint warnings to zero
+- R7.4 Lint warnings to zero (in progress)
 - R8.1 Free-text search on an index
 - R8.2 proxy.ts and the deny-list on self-hosted Redis (needs DEC-5)
 - R8.3 dec-8 M11 complexity refactors
@@ -113,7 +113,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R7.1 | Docs and comments reality sync | cleanup | ⬜ Not started | R1.3 ✅ |  | AUD-023, AUD-020 |  |  |
 | R7.2 | Remove dead code and artefacts | cleanup | ✅ Done | R1.3 ✅ |  | AUD-024 | 2026-12-20 | `c4d9443` `64dca3b` |
 | R7.3 | Drop the orphan push_subscriptions table | cleanup | ✅ Done | R7.2 ✅ |  | AUD-024 | 2026-12-20 | `e8c13b9` `c4f326c` |
-| R7.4 | Lint warnings to zero | cleanup | ⬜ Not started | R1.3 ✅ |  | AUD-025 |  |  |
+| R7.4 | Lint warnings to zero | cleanup | 🟡 In progress | R1.3 ✅ |  | AUD-025 | 2026-12-20 | `f472a10` |
 | Gate | Stage 7 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 8: After launch
