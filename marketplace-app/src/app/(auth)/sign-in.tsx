@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Info, Phone } from 'lucide-react-native';
+import { Info, Mail, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Keyboard, Pressable, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,37 +10,38 @@ import { Button } from '@/components/ui/button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { isValidEthiopianPhone } from '@/lib/phone';
+import { detectIdentifier, isEmailContact } from '@/lib/identifier';
 import { trackEvent } from '@/lib/telemetry';
 import { CANCELLED, useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-type FieldError = 'invalidPhone' | 'passwordRequired' | null;
+type FieldError = 'invalidIdentifier' | 'passwordRequired' | null;
 
 export default function SignInScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
   const { signIn, signInWithGoogle } = useAuth();
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [fieldError, setFieldError] = useState<FieldError>(null);
   const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const phoneValid = isValidEthiopianPhone(phone);
-  // A typed-but-invalid number is very likely a foreign SIM → steer to Google.
-  const foreignPhone = phone.trim().length > 0 && !phoneValid;
-  const canSubmit = phoneValid && password.length > 0;
+  const identifierValid = detectIdentifier(identifier) !== null;
+  const typingEmail = isEmailContact(identifier);
+  // A typed-but-invalid number is very likely a foreign SIM → steer to email or Google.
+  const foreignPhone = identifier.trim().length > 0 && !typingEmail && !identifierValid;
+  const canSubmit = identifierValid && password.length > 0;
   const busy = loading || googleLoading;
 
   const handleSignIn = async () => {
     setFieldError(null);
     setServerError(undefined);
-    if (!phoneValid) {
-      setFieldError('invalidPhone');
+    if (!identifierValid) {
+      setFieldError('invalidIdentifier');
       return;
     }
     if (!password) {
@@ -49,7 +50,7 @@ export default function SignInScreen() {
     }
     trackEvent({ name: 'sign_in_started', method: 'password' });
     setLoading(true);
-    const result = await signIn(phone, password);
+    const result = await signIn(identifier, password);
     setLoading(false);
     // Success flips the auth guard → the root layout redirects into the app.
     if (result.error) setServerError(result.error);
@@ -80,14 +81,22 @@ export default function SignInScreen() {
             </View>
 
             <InputField
-              label={t('common.phoneNumber')}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              autoComplete="tel"
-              error={fieldError === 'invalidPhone' ? t('auth.errors.invalidPhone') : undefined}
-              leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
+              label={t('common.emailOrPhone')}
+              value={identifier}
+              onChangeText={setIdentifier}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="username"
+              autoComplete="username"
+              error={fieldError === 'invalidIdentifier' ? t('auth.errors.invalidIdentifier') : undefined}
+              leftIcon={
+                typingEmail ? (
+                  <Mail size={18} color={colors.ink.muted} strokeWidth={2} />
+                ) : (
+                  <Phone size={18} color={colors.ink.muted} strokeWidth={2} />
+                )
+              }
             />
 
             {foreignPhone ? (

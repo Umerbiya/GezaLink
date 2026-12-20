@@ -56,9 +56,10 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@Gezalink/database';
 import { presignStoragePut } from '@Gezalink/api/storage';
-import { posterKeyForVideo } from '@Gezalink/api/storage/keys';
+import { confirmedVideoKey, posterKeyForVideo, VIDEO_POSTER_WINDOW_MS } from '@Gezalink/api/storage/keys';
 import { judgeUploadSize } from '@Gezalink/api/storage/upload-size';
-import { getR2ObjectSize, removeR2Objects } from '@Gezalink/api/storage/r2';
+import { copyR2Object, getR2ObjectHead, getR2ObjectSize, removeR2Objects } from '@Gezalink/api/storage/r2';
+import { containerOfVideoKey, sniffVideoContainer, VIDEO_SNIFF_BYTES } from '@Gezalink/api/storage/video-sniff';
 import { z } from 'zod';
 
 import { fromThrown, raiseError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
@@ -191,7 +192,18 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
     identity: { id: string },
     mediaId: string,
   ): Promise<
-    | { ok: true; media: { id: string; storage_url: string; status: string; listing_id: string; size_bytes: number | null } }
+    | {
+        ok: true;
+        media: {
+          id: string;
+          storage_url: string;
+          status: string;
+          listing_id: string;
+          size_bytes: number | null;
+          pending_revision_id: string | null;
+          created_at: Date;
+        };
+      }
     | { ok: false; code: 'not_found' | 'forbidden' }
   > {
     const media = await prisma.listingMedia.findUnique({
@@ -204,6 +216,8 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         media_type: true,
         uploaded_by_id: true,
         size_bytes: true,
+        pending_revision_id: true,
+        created_at: true,
       },
     });
     if (!media) return { ok: false, code: 'not_found' };
@@ -218,6 +232,8 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
         status: String(media.status),
         listing_id: media.listing_id,
         size_bytes: media.size_bytes,
+        pending_revision_id: media.pending_revision_id,
+        created_at: media.created_at,
       },
     };
   }
@@ -261,10 +277,15 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
   // ── POST /v1/media/video/poster/presign ───────────────────────────────────
   //
   // The poster is written after the video is confirmed, so — unlike the video
-  // presign — this is not gated on `pending`. The key is derived from the video's
+  // presign — this needs a `ready` row rather than a `pending` one. The key is derived from the video's
   // key server-side (`videos/{id}/{base}.mp4` → `listings/{id}/{base}.jpg`), which
   // is what stops a caller presigning an arbitrary object under the public
   // `listings/` prefix.
+  //
+  // A poster is an image shown on the listing page that no moderator reviews on its own, so it is not open for ever: it can be
+  // written while the video waits for review (the moderator sees it with the video) and for `VIDEO_POSTER_WINDOW_MS` after the slot
+  // was requested (the app uploads it straight after the confirm). Once the video has been released and is older than that, the
+  // poster is final; otherwise a lister could swap the still of an approved video for any image at any time.
   //
   // A poster has no `listing_media` row of its own; `cron/media-reconcile.ts`
   // knows to treat these as referenced, or it would reap every one.
@@ -278,6 +299,9 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
     try {
       const found = await loadOwnVideo(identity, body.data.media_id);
       if (!found.ok) return send(reply, found.code);
+      if (found.media.status !== 'ready') return send(reply, 'invalid_status');
+      const waiting = found.media.pending_revision_id !== null;
+      if (!waiting && Date.now() - found.media.created_at.getTime() > VIDEO_POSTER_WINDOW_MS) return send(reply, 'invalid_status');
 
       const posterKey = posterKeyForVideo(found.media.storage_url);
       const uploadUrl = await presignStoragePut(posterKey, 'image/jpeg', PRESIGN_TTL_SECONDS);
@@ -290,11 +314,17 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
 
   // ── POST /v1/media/video/confirm ──────────────────────────────────────────
   //
-  // **This is the actual enforcement point for the 50MB cap.** A presigned single
+  // **This is the actual enforcement point for the 50MB cap and for what the file is.** A presigned single
   // PUT cannot constrain Content-Length at the signature level (a presigned POST
-  // could, but the mobile upload path uses PUT), so the only way to know what the
-  // client really sent is to HEAD the object afterwards. An oversized or missing
-  // object is deleted and the row marked `failed`.
+  // could, but the mobile upload path uses PUT), and it signs a key and a header, never the bytes. So the only way to know what
+  // the client really sent is to look at the object afterwards.
+  //
+  // **And the URL stays valid for five minutes whatever happens in them.** If the server validated the object at the key the URL
+  // was signed for, the client could PUT something else over it a second later. So the upload is COPIED (inside R2) to a new key no
+  // URL was ever signed for, the COPY is validated (size, then the first bytes), and the row is pointed at it in one SQL door
+  // (`_confirm_video`, which also holds the review rule: a video that finishes uploading onto a listing that is meanwhile published
+  // waits for a moderator). The upload key is deleted; a later PUT to it only makes an object nothing names, and the orphan sweep
+  // reaps it. A refused upload (missing, over the cap, not an MP4 or a WebM) is deleted and its row marked `failed`.
   app.post('/media/video/confirm', async (req: FastifyRequest, reply: FastifyReply) => {
     const identity = req.identity;
     if (!identity) return reply.code(UNAUTHENTICATED_ERROR.status).send(UNAUTHENTICATED_ERROR.body);
@@ -305,44 +335,67 @@ export async function registerMediaRoutes(app: FastifyInstance): Promise<void> {
     try {
       const found = await loadOwnVideo(identity, body.data.media_id);
       if (!found.ok) return send(reply, found.code);
+      const { media } = found;
+      // A second confirm of a video that is already live (a retry after a dropped response) is not an error and changes nothing.
+      if (media.status === 'ready') return ok(reply, { status: 'ready', awaiting_review: media.pending_revision_id !== null });
+      if (media.status !== 'pending') return send(reply, 'not_pending');
 
-      const size = await getR2ObjectSize(found.media.storage_url, 'media');
+      const uploadKey = media.storage_url;
+      const newKey = confirmedVideoKey(uploadKey);
 
-      if (size === null) {
-        await prisma.listingMedia.update({
-          where: { id: found.media.id },
+      /** The upload is refused: delete what was stored (the upload and its copy), fail the row (only while it still waits), say why. */
+      const refuse = async (error: 'object_not_found' | 'file_too_large' | 'unsupported_format' | 'invalid_status') => {
+        await removeR2Objects([uploadKey, newKey], 'media').catch(() => {});
+        await prisma.listingMedia.updateMany({
+          where: { id: media.id, status: 'pending', storage_url: uploadKey },
           data: { status: 'failed' },
         });
-        // 422 with `status: 'failed'` alongside the code — both apps read the
-        // status to decide whether to offer a retry.
-        return reply.code(422).send({
-          data: null,
-          error: 'object_not_found',
-          message: 'object_not_found',
-          status: 'failed',
-        });
-      }
+        // 422 with `status: 'failed'` alongside the code — both apps read the status to decide whether to offer a retry.
+        return reply.code(error === 'invalid_status' ? 409 : 422).send({ data: null, error, message: error, status: 'failed' });
+      };
 
-      // Over the cap, empty, or not the size the client declared when it asked for the slot (R2.3): the row holds the declared size.
-      if (judgeUploadSize(size, MAX_VIDEO_BYTES, found.media.size_bytes) === 'file_too_large') {
-        await removeR2Objects([found.media.storage_url], 'media').catch(() => {});
-        await prisma.listingMedia.update({
-          where: { id: found.media.id },
-          data: { status: 'failed' },
-        });
-        return reply.code(422).send({
-          data: null,
-          error: 'file_too_large',
-          message: 'file_too_large',
-          status: 'failed',
-        });
-      }
+      // 1. what was uploaded: there, and not already beyond what could ever be accepted (so a huge object is never copied)
+      const uploaded = await getR2ObjectSize(uploadKey, 'media');
+      if (uploaded === null) return refuse('object_not_found');
+      if (judgeUploadSize(uploaded, MAX_VIDEO_BYTES, media.size_bytes) === 'file_too_large') return refuse('file_too_large');
 
-      await prisma.listingMedia.update({
-        where: { id: found.media.id },
-        data: { status: 'ready', size_bytes: size },
-      });
-      return ok(reply, { status: 'ready' });
+      // 2. freeze it: a copy nobody holds an upload URL for. Everything below judges the COPY.
+      if (!(await copyR2Object(uploadKey, newKey, 'media'))) return refuse('object_not_found');
+
+      // 3. judge the copy: Over the cap, empty, or not the size the client declared when it asked for the slot (R2.3): the row holds the declared size.
+      const size = await getR2ObjectSize(newKey, 'media');
+      if (size === null) return refuse('object_not_found');
+      if (judgeUploadSize(size, MAX_VIDEO_BYTES, media.size_bytes) === 'file_too_large') return refuse('file_too_large');
+
+      // What was stored must really be an MP4 or a WebM, and the one its key (and so its Content-Type) says. The app's own check proves nothing to the server.
+      const head = await getR2ObjectHead(newKey, VIDEO_SNIFF_BYTES, 'media');
+      const container = head ? sniffVideoContainer(head) : null;
+      if (container === null || container !== containerOfVideoKey(newKey)) return refuse('unsupported_format');
+
+      // 4. the door: the row now names the copy, and is ready (or waits for a moderator, on a published listing)
+      const rows = await prisma.$queryRaw<{ r: string }[]>`
+        SELECT public._confirm_video(${media.id}::uuid, ${uploadKey}::text, ${newKey}::text, ${size}::bigint) AS r`;
+      const outcome = rows[0]?.r ?? 'not_found';
+      switch (outcome) {
+        case 'ready':
+        case 'held':
+          await removeR2Objects([uploadKey], 'media').catch(() => {}); // the upload key; a PUT to it later makes an orphan the sweep reaps
+          return ok(reply, { status: 'ready', awaiting_review: outcome === 'held' });
+        case 'already_ready': // another confirm of the same row won; its copy is the one the row names
+          await removeR2Objects([newKey], 'media').catch(() => {});
+          return ok(reply, { status: 'ready' });
+        case 'listing_closed':
+          return refuse('invalid_status');
+        case 'conflict':
+          await removeR2Objects([newKey], 'media').catch(() => {});
+          return send(reply, 'video_already_exists');
+        case 'not_found': // the row was deleted while the copy ran (the lister removed it, or a moderator ended its revision)
+          await removeR2Objects([uploadKey, newKey], 'media').catch(() => {});
+          return send(reply, 'not_found');
+        default: // 'not_pending': the row failed or changed under this request
+          await removeR2Objects([newKey], 'media').catch(() => {});
+          return send(reply, 'not_pending');
+      }
     } catch (error) {
       const mapped = fromThrown(error, (m) => req.log.error(m));
       return reply.code(mapped.status).send(mapped.body);

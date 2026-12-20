@@ -296,6 +296,90 @@ d('ordering', () => {
     }));
 });
 
+d('the page size (web 12, app 10)', () => {
+  const pagesOf = async (w: World, size: number, filters: Parameters<Search['runSearch']>[1] = {}, now = new Date()) => {
+    const first = await search.runSearch(w.tx, filters, undefined, now, size);
+    const pages = [first];
+    for (let cursor = first.nextCursor; cursor; cursor = pages[pages.length - 1]!.nextCursor) {
+      pages.push(await search.runSearch(w.tx, filters, cursor, now, size));
+    }
+    return pages;
+  };
+
+  it('12 a page: full pages, then the rest, every listing exactly once, in the sort order, and no cursor after the last', () =>
+    inWorld(async (w) => {
+      const x = await world(w, { premiumA: 0, premiumB: 0, organicA: 30 });
+      const pages = await pagesOf(w, 12);
+      expect(pages.map((p) => p.items.length)).toEqual([12, 12, 6]);
+      expect(pages.map((p) => p.nextCursor !== null)).toEqual([true, true, false]);
+      const shown = pages.flatMap((p) => ids(p.items));
+      expect(new Set(shown).size).toBe(30);
+      expect(shown.slice().sort()).toEqual(x.organicA.slice().sort());
+      // the order is the one Recommended always had: newest rank first (organicA[0] is the most recently ranked)
+      expect(shown).toEqual(x.organicA);
+      expect(pages[0]!.total).toBe(30);
+    }));
+
+  it('exactly one page of results has no next cursor (no empty page after it)', () =>
+    inWorld(async (w) => {
+      await world(w, { premiumA: 0, premiumB: 0, organicA: 12 });
+      const pages = await pagesOf(w, 12);
+      expect(pages).toHaveLength(1);
+      expect(pages[0]!.nextCursor).toBeNull();
+    }));
+
+  it('a size of 1 pages one listing at a time and still loses none', () =>
+    inWorld(async (w) => {
+      await world(w, { premiumA: 0, premiumB: 0, organicA: 7 });
+      const pages = await pagesOf(w, 1);
+      expect(pages.flatMap((p) => ids(p.items))).toHaveLength(7);
+    }));
+
+  it('the Premium strip rides page 1 only, whatever the size, and is not repeated in the pages', () =>
+    inWorld(async (w) => {
+      await setCfg(w, { premium_slots_per_page: 3 });
+      await world(w); // 5 + 2 Premium, 30 organic
+      const pages = await pagesOf(w, 12);
+      expect(pages[0]!.premium).toHaveLength(3);
+      expect(pages.slice(1).every((p) => p.premium.length === 0)).toBe(true);
+      const shown = [...ids(pages[0]!.premium), ...pages.flatMap((p) => ids(p.items))];
+      expect(new Set(shown).size).toBe(37);
+    }));
+
+  it('every filter and sort pages the same way at 12 (price, newest, a sub-city)', () =>
+    inWorld(async (w) => {
+      const x = await world(w, { premiumA: 0, premiumB: 0, organicA: 30 });
+      for (const filters of [{ sort: 'price_asc' }, { sort: 'price_desc' }, { sort: 'newest' }, { sub_city_id: x.subA }] as const) {
+        const all = await search.runSearch(w.tx, { ...filters }, undefined, new Date(), 48);
+        const pages = await pagesOf(w, 12, { ...filters });
+        expect(pages.flatMap((p) => ids(p.items)), JSON.stringify(filters)).toEqual(ids(all.items));
+      }
+    }));
+
+  it('a size out of range is the default or the maximum, never an error and never unbounded', () =>
+    inWorld(async (w) => {
+      await world(w, { premiumA: 0, premiumB: 0, organicA: 60 });
+      expect((await search.runSearch(w.tx, {}, undefined, new Date(), 0)).items).toHaveLength(24);
+      expect((await search.runSearch(w.tx, {}, undefined, new Date(), -5)).items).toHaveLength(24);
+      expect((await search.runSearch(w.tx, {}, undefined, new Date(), 10_000)).items).toHaveLength(48);
+      expect((await search.runSearch(w.tx, {}, undefined, new Date())).items).toHaveLength(24); // an old caller
+    }));
+
+  it('a Refresh between two pages never loses a listing (the moved one may come round again; the list drops the repeat)', () =>
+    inWorld(async (w) => {
+      const x = await world(w, { premiumA: 0, premiumB: 0, organicA: 30 });
+      const now = new Date();
+      const first = await search.runSearch(w.tx, {}, undefined, now, 12);
+      const last = first.items[first.items.length - 1]!.id;
+      await w.asService();
+      await w.rows(`UPDATE listings SET ranked_at = now() WHERE id = $1::uuid`, last); // the cursor listing is refreshed: it jumps to the top
+      const rest = [first];
+      for (let c = first.nextCursor; c; c = rest[rest.length - 1]!.nextCursor) rest.push(await search.runSearch(w.tx, {}, c, now, 12));
+      const shown = new Set(rest.flatMap((p) => ids(p.items)));
+      for (const id of x.organicA) expect(shown.has(id), id).toBe(true);
+    }));
+});
+
 d('the cursor', () => {
   it('a bare uuid (the pre-S4.5 cursor) still pages; a cursor that is not ours ends the list', () =>
     inWorld(async (w) => {

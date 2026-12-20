@@ -206,7 +206,8 @@ export default async function ListingDetailPage({
                 type: propertyTypeLabel(tCard, listing.property_type),
                 where,
               }),
-            ...(images.length ? { thumbnailUrl: images } : {}),
+            // the poster the app uploaded beside the video, else the listing's photos (a thumbnail the crawler can fetch)
+            ...(listing.video_poster_url || images.length ? { thumbnailUrl: listing.video_poster_url ? [listing.video_poster_url, ...images] : images } : {}),
             uploadDate: listing.video_uploaded_at ?? listing.activated_at ?? undefined,
             contentUrl: listing.video_url,
           }}
@@ -274,7 +275,7 @@ export default async function ListingDetailPage({
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Left column */}
         <div className={closed ? 'space-y-8 lg:col-span-3' : 'space-y-8 lg:col-span-2'}>
-          <ListingGallery images={images} alt={listing.title} video={listing.video_url} />
+          <ListingGallery images={images} alt={listing.title} video={listing.video_url} videoPoster={listing.video_poster_url} />
 
           <div className="space-y-5">
             <ListingHeader

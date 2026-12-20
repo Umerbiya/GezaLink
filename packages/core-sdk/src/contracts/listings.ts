@@ -210,6 +210,8 @@ export const mediaItem = z.object({
   sort_order: z.number(),
   media_type: z.enum(['image', 'video']),
   status: z.enum(['pending', 'ready', 'failed']),
+  /** The row waits for a moderator (the video of a published listing, or photos past the replacement threshold): seekers do not see it. */
+  awaiting_review: z.boolean(),
   created_at: z.string(),
 });
 
@@ -501,5 +503,5 @@ export const requestVideo = defineEndpoint({
   input: z.object({ id, content_type: z.string().max(60), size_bytes: z.number().int() }),
   output: z.object({ media_id: id, object_key: z.string(), content_type: z.string() }),
   errors: [...MEDIA_ERRORS, 'unsupported_format', 'file_too_large', 'video_already_exists'],
-  summary: "Reserve the listing's one video slot; upload through /v1/media/video/presign.",
+  summary: "Reserve a video slot; upload through /v1/media/video/presign, then /v1/media/video/confirm. On a published listing the video waits for review beside the live one, which stays until a moderator approves the replacement.",
 });

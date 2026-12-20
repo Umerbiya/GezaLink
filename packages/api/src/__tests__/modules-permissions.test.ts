@@ -28,8 +28,8 @@ describe('modules/*/actions.ts', () => {
   const scanner = createScanner();
   const moduleDirs = readdirSync(MODULES_ROOT).filter((d) => statSync(join(MODULES_ROOT, d)).isDirectory()).sort();
 
-  it('finds the seven v2 modules (the scan cannot pass vacuously)', () => {
-    expect(moduleDirs).toEqual(['admin', 'billing', 'discovery', 'engagement', 'identity', 'listings', 'notifications']);
+  it('finds the eight v2 modules (the scan cannot pass vacuously)', () => {
+    expect(moduleDirs).toEqual(['admin', 'billing', 'discovery', 'engagement', 'identity', 'imports', 'listings', 'notifications']);
   });
 
   for (const dir of moduleDirs) {

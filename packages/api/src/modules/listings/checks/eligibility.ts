@@ -4,7 +4,8 @@
  * A listing skips the moderator queue when ALL of these hold:
  *   1. no check failed and at most one warned;
  *   2. the owner has an active subscription OR a trust badge (Verified Owner / Verified Agency);
- *   3. the owner has had no listing taken down (`removed`) in the last 90 days.
+ *   3. the owner has had no listing taken down (`removed`) in the last 90 days;
+ *   4. the listing has no video (video audit, dec-20): the six checks cannot look at a video, so a person has to.
  *
  * `autoPublishEligibility` is the whole rule as a pure function, so the truth table is a unit test. Conditions 1 and 3 are also
  * enforced in SQL by `_auto_publish_listing` (the second wall); condition 2 is only here, because its inputs (the badge
@@ -22,7 +23,7 @@ import { CHECK_NAMES } from './types';
 export const MAX_WARNINGS = 1;
 export const REMOVAL_LOOKBACK_DAYS = 90;
 
-export type IneligibleReason = 'checks_incomplete' | 'check_failed' | 'too_many_warnings' | 'no_trust' | 'recent_removal';
+export type IneligibleReason = 'checks_incomplete' | 'check_failed' | 'too_many_warnings' | 'no_trust' | 'recent_removal' | 'has_video';
 
 export interface EligibilityInput {
   results: ReadonlyArray<{ status: CheckStatus }>;
@@ -30,6 +31,8 @@ export interface EligibilityInput {
   hasActiveSubscription: boolean;
   /** Listings of this owner taken down in the last 90 days. */
   removalsInLookback: number;
+  /** The listing has a video (uploaded or still uploading): no check reads one, so it waits for a moderator. */
+  hasVideo?: boolean;
 }
 
 export interface Eligibility {
@@ -44,6 +47,7 @@ export function autoPublishEligibility(input: EligibilityInput): Eligibility {
   if (input.results.filter((r) => r.status === 'warn').length > MAX_WARNINGS) reasons.push('too_many_warnings');
   if (!input.hasTrustBadge && !input.hasActiveSubscription) reasons.push('no_trust');
   if (input.removalsInLookback > 0) reasons.push('recent_removal');
+  if (input.hasVideo) reasons.push('has_video');
   return { eligible: reasons.length === 0, reasons };
 }
 

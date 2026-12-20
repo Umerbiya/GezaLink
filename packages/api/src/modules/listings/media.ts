@@ -15,6 +15,24 @@
  * (`trg_listing_revision_media`). While a revision holds photos, taking an approved photo down or choosing a hidden one as the
  * cover is recorded in the revision (`changes.media`) and happens at apply, so the old gallery stays whole until then. A smaller
  * change applies at once, as before; its analysis job is queued by the trigger on `listing_media`.
+ *
+ * The video of a published listing (video audit, dec-20). Nothing can inspect a video the way the six checks inspect a photo, so a
+ * video added to an `active`, `under_offer` or `paused` listing ALWAYS waits for a moderator: `requestVideoSlot` writes the row
+ * hidden (`pending_revision_id`) and names the listing's pending revision `video` (a new one, or the one that is open). The same
+ * revision door and trigger as the photos release it (apply) or delete it (reject, withdraw). **Replacing a video keeps the live one:**
+ * the replacement waits beside it (one live video and one waiting video a listing, two partial unique indexes), seekers keep seeing
+ * the approved video until a moderator approves, and the approval deletes the old video and releases the new in one statement
+ * (`fn_revision_media_follow_status`); a rejection or a withdrawal deletes the replacement and leaves the old one. Taking your own
+ * video down is never held. `expired` refuses a video (`invalid_status`, renew first: a renewal with unchanged wording is not
+ * reviewed, so the video would go live unseen). The rule is also a trigger (`trg_listing_media_video_review`) and the confirm of the
+ * upload a SQL door (`_confirm_video`), so neither another signed-in writer nor an upload that finishes after the listing went live
+ * can put a video in front of seekers unreviewed. A listing that has a video is never auto-published (`has_video` in
+ * `checks/eligibility.ts`): nobody could have looked at the video.
+ *
+ * **Paused is published, for photos and video alike.** A paused listing is hidden, but `resumeListing` puts it back with no review,
+ * so what is added while it is paused is what seekers see on resume. Its photos therefore follow the replacement threshold of a live
+ * listing and its video waits (see `isPublishedListing`); wording, price and location edits of a paused listing still apply at
+ * once (documented limitation: the resume door does not look at them).
  */
 
 import { DomainError } from '../../core/errors';
@@ -24,13 +42,19 @@ import { deleteStorageObjects, storageObjectSize } from '../../storage';
 import { checkUploadedObjects } from '../../storage/upload-size';
 import { runChecks } from './checks';
 import { findListing, findPendingRevision, mediaById, mediaOf, type ListingRecord, type MediaRecord, type RevisionRecord } from './queries';
-import { liveContentOf, mediaPlanOf, proposeRevision, revisionHoldsMedia, withdrawRevisionRow, type RevisionMediaPlan } from './revisions';
+import { liveContentOf, mediaPlanOf, proposeRevision, revisionHoldsPhotos, revisionHoldsVideo, withdrawRevisionRow, type RevisionMediaPlan } from './revisions';
 import { assessMaterialChange, EDITABLE_STATUSES, MAX_PHOTOS, photosReplacedRatio, type ListingStatus, type MaterialReason } from './rules';
 
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 /** The cap of one listing photo (DEC-10). Enforced on the stored object by `addMedia`, and by the analyze job before it downloads. */
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const VIDEO_TYPES = ['video/mp4', 'video/webm'] as const;
+/**
+ * A video slot whose upload was never confirmed (the app was killed between the request and the confirm) is abandoned after this
+ * long: the next request takes the slot back instead of answering `video_already_exists` for ever. A presigned PUT lives five
+ * minutes, so an hour is far past any upload that is still running.
+ */
+export const VIDEO_SLOT_STALE_MS = 60 * 60 * 1000;
 
 export interface MediaItem {
   id: string;
@@ -39,6 +63,8 @@ export interface MediaItem {
   sort_order: number;
   media_type: 'image' | 'video';
   status: 'pending' | 'ready' | 'failed';
+  /** The row waits for a moderator (a photo past the replacement threshold, any video of a published listing): seekers do not see it. */
+  awaiting_review: boolean;
   created_at: string;
 }
 
@@ -49,6 +75,7 @@ const toItem = (m: MediaRecord): MediaItem => ({
   sort_order: m.sort_order,
   media_type: m.media_type,
   status: m.status,
+  awaiting_review: m.pending_revision_id !== null,
   created_at: m.created_at.toISOString(),
 });
 
@@ -90,7 +117,11 @@ export async function listMedia(tx: Tx, actor: Actor, input: { listing_id: strin
 // Replacement of the approved photos on a live listing (R3.5)
 // ---------------------------------------------------------------------------------------------
 
-const isLiveListing = (l: ListingRecord): boolean => l.status === 'active' || l.status === 'under_offer';
+/**
+ * A listing whose content seekers see, or will see on resume: media added to it is held for review (photos past the replacement
+ * threshold, any video). `paused` counts: `resumeListing` re-publishes it with no review (see the header).
+ */
+const isPublishedListing = (l: ListingRecord): boolean => l.status === 'active' || l.status === 'under_offer' || l.status === 'paused';
 
 /** The photos of the approved set that are still there, and the ones added since (hidden or not). */
 function splitApproved(listing: ListingRecord, images: MediaRecord[]): { approved: MediaRecord[]; added: MediaRecord[] } {
@@ -104,30 +135,35 @@ function materialReasons(listing: ListingRecord, addedAfter: number): MaterialRe
   return assessMaterialChange(liveContentOf(listing), {}, { photosReplacedRatio: ratio }).reasons;
 }
 
-const withPhotos = (reasons: string[]): string[] => (reasons.includes('photos') ? reasons : [...reasons, 'photos']);
+const withReason = (reasons: string[], reason: 'photos' | 'video'): string[] => (reasons.includes(reason) ? reasons : [...reasons, reason]);
 
 /**
  * Rewrites the pending revision with a new photo plan (a revision is replaced by the next one, never edited), or opens one that
- * carries only photos. Returns the id the waiting photos should name.
+ * carries only media. `reason` is what the revision is named for (`photos`, or `video` for the listing's video). Returns the id the
+ * waiting media should name.
  */
 async function writeMediaRevision(
   tx: Tx,
   listing: ListingRecord,
   existing: RevisionRecord | null,
   plan: RevisionMediaPlan,
+  reason: 'photos' | 'video' = 'photos',
 ): Promise<string> {
   const changes = { listing: (existing?.changes as { listing?: Record<string, unknown> } | null)?.listing ?? {}, media: plan };
-  return proposeRevision(tx, listing, changes, withPhotos(existing?.reasons ?? []), existing);
+  return proposeRevision(tx, listing, changes, withReason(existing?.reasons ?? [], reason), existing);
 }
 
 /**
- * After a photo that waited was deleted: a revision that holds no photo any more and was only about photos goes away, and one
- * that has other reasons stops naming `photos`.
+ * After a photo or the video that waited was deleted: a revision that holds no photo or video any more and was only about them
+ * goes away, and one that has other reasons stops naming `photos` or `video`.
  */
 async function settleMediaRevision(tx: Tx, listing: ListingRecord): Promise<void> {
   const rev = await findPendingRevision(tx, listing.id);
-  if (!rev || !rev.reasons.includes('photos') || (await revisionHoldsMedia(tx, rev))) return;
-  const others = rev.reasons.filter((r) => r !== 'photos');
+  if (!rev || !(rev.reasons.includes('photos') || rev.reasons.includes('video'))) return;
+  const keepPhotos = await revisionHoldsPhotos(tx, rev);
+  const keepVideo = await revisionHoldsVideo(tx, rev);
+  const others = rev.reasons.filter((r) => (r !== 'photos' || keepPhotos) && (r !== 'video' || keepVideo));
+  if (others.length === rev.reasons.length) return;
   if (others.length === 0) {
     await withdrawRevisionRow(tx, rev.id, 'superseded');
     return;
@@ -177,11 +213,11 @@ export async function addMedia(
   // A live listing's photo counts against its approved set; past the threshold it waits for a moderator (R3.5).
   let hold: RevisionRecord | null = null;
   let opened = false;
-  if (isLiveListing(listing)) {
+  if (isPublishedListing(listing)) {
     const pending = await findPendingRevision(tx, listing.id);
     const { added } = splitApproved(listing, existing);
     const material = materialReasons(listing, added.length + 1).includes('photos');
-    if (material || (await revisionHoldsMedia(tx, pending))) {
+    if (material || (await revisionHoldsPhotos(tx, pending))) {
       const plan = mediaPlanOf(pending);
       const id = pending && pending.reasons.includes('photos') ? pending.id : await writeMediaRevision(tx, listing, pending, plan);
       opened = !pending || !pending.reasons.includes('photos');
@@ -233,7 +269,7 @@ export async function deleteMedia(tx: Tx, actor: Actor, input: { listing_id: str
 
   const pending = await findPendingRevision(tx, listing.id);
   const waiting = media.pending_revision_id !== null;
-  if (pending && !waiting && media.media_type === 'image' && listing.approved_media_ids.includes(media.id) && (await revisionHoldsMedia(tx, pending))) {
+  if (pending && !waiting && media.media_type === 'image' && listing.approved_media_ids.includes(media.id) && (await revisionHoldsPhotos(tx, pending))) {
     const plan = mediaPlanOf(pending);
     await writeMediaRevision(tx, listing, pending, { ...plan, remove: [...new Set([...(plan.remove ?? []), media.id])] });
     return { id: media.id };
@@ -286,6 +322,13 @@ export async function setMediaOrder(tx: Tx, actor: Actor, input: { listing_id: s
 /**
  * Reserves the listing's one video slot and returns the object key the client then uploads to (through
  * `POST /v1/media/video/presign`, which signs it, and `confirm`, which flips the row to `ready`).
+ *
+ * On a published listing the row is written HIDDEN and named by the listing's pending revision (reason `video`), BESIDE the live
+ * video if there is one: the moderator applies it (the old video is deleted and the new one goes live in the same statement) or
+ * rejects it (the row is deleted, the old video stays, and the cron reaps the object). Only one replacement can wait: a second
+ * request is `video_already_exists` until the lister deletes the first (`deleteMedia`). On any other status a listing has one video:
+ * delete it, then add. An abandoned slot (never confirmed, older than `VIDEO_SLOT_STALE_MS`) is taken back here, so one dead upload
+ * cannot lock the listing out of a video.
  */
 export async function requestVideoSlot(
   tx: Tx,
@@ -295,11 +338,36 @@ export async function requestVideoSlot(
   const listing = await loadEditable(tx, actor, input.listing_id);
   if (!(VIDEO_TYPES as readonly string[]).includes(input.content_type)) throw new DomainError('unsupported_format');
   if (!(input.size_bytes > 0) || input.size_bytes > MAX_VIDEO_BYTES) throw new DomainError('file_too_large');
-  const videos = (await mediaOf(tx, listing.id, 'video')).filter((v) => v.status !== 'failed');
-  if (videos.length > 0) throw new DomainError('video_already_exists');
+  // an expired listing renews without review when its wording is unchanged, which would let a video through unseen: renew first
+  if (listing.status === 'expired') throw new DomainError('invalid_status');
+
+  let videos = (await mediaOf(tx, listing.id, 'video')).filter((v) => v.status !== 'failed');
+  const now = Date.now();
+  const stale = videos.filter((v) => v.status === 'pending' && now - v.created_at.getTime() > VIDEO_SLOT_STALE_MS);
+  if (stale.length > 0) {
+    await tx.listingMedia.deleteMany({ where: { id: { in: stale.map((v) => v.id) } } });
+    await settleMediaRevision(tx, listing);
+    videos = videos.filter((v) => !stale.some((x) => x.id === v.id));
+  }
+  // One live video and one waiting video a listing. On a published listing the live one stays while a replacement waits beside it,
+  // so only a SECOND waiting video is refused (cancel the first with `deleteMedia`); anywhere else any video is the listing's video.
+  const published = isPublishedListing(listing);
+  const blocking = published ? videos.filter((v) => v.pending_revision_id !== null) : videos;
+  if (blocking.length > 0) throw new DomainError('video_already_exists');
+
+  let hold: RevisionRecord | null = null;
+  let opened = false;
+  if (isPublishedListing(listing)) {
+    const pending = await findPendingRevision(tx, listing.id);
+    opened = !pending || !pending.reasons.includes('video');
+    const id = opened ? await writeMediaRevision(tx, listing, pending, mediaPlanOf(pending), 'video') : pending!.id;
+    hold = (await tx.listingRevision.findFirst({ where: { id } }))!;
+  }
 
   const ext = input.content_type === 'video/webm' ? 'webm' : 'mp4';
   const key = `videos/${listing.id}/${Math.floor(Date.now() / 1000)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  // `listing_media_one_video_per_listing` (a unique index) is the rule's last word: two requests racing past the check above
+  // end here, and the loser is told what the person who lost would be told by the check.
   const row = await tx.listingMedia.create({
     data: {
       listing_id: listing.id,
@@ -314,7 +382,17 @@ export async function requestVideoSlot(
       provider: 'r2',
       status: 'pending',
       size_bytes: input.size_bytes,
+      pending_revision_id: hold?.id ?? null,
     },
+  }).catch((e: unknown) => {
+    if ((e as { code?: string } | null)?.code === 'P2002') throw new DomainError('video_already_exists');
+    throw e;
   });
+  // The six checks read the listing as it will be once the revision is applied: record them for the moderator when it opens.
+  if (hold && opened) {
+    const fresh = await findListing(tx, listing.id);
+    const rev = await findPendingRevision(tx, listing.id);
+    if (fresh && rev) await runChecks(tx, fresh, { trigger: 'material_edit', revision: rev, record: true });
+  }
   return { media_id: row.id, object_key: key, content_type: input.content_type };
 }

@@ -78,11 +78,22 @@ export async function proposeRevision(
   return id;
 }
 
-/** True when photos wait on the revision (new ones, or a removal or cover it recorded). */
-export async function revisionHoldsMedia(tx: Tx, rev: RevisionRecord | null): Promise<boolean> {
+/** True when photos wait on the revision (new ones, or a removal or cover it recorded). A waiting video is not a photo. */
+export async function revisionHoldsPhotos(tx: Tx, rev: RevisionRecord | null): Promise<boolean> {
   if (!rev) return false;
   if (!planIsEmpty(mediaPlanOf(rev))) return true;
-  return (await tx.listingMedia.count({ where: { pending_revision_id: rev.id } })) > 0;
+  return (await tx.listingMedia.count({ where: { pending_revision_id: rev.id, media_type: 'image' } })) > 0;
+}
+
+/** True when the listing's video waits on the revision (it is hidden from every public read until a moderator applies it). */
+export async function revisionHoldsVideo(tx: Tx, rev: RevisionRecord | null): Promise<boolean> {
+  if (!rev) return false;
+  return (await tx.listingMedia.count({ where: { pending_revision_id: rev.id, media_type: 'video' } })) > 0;
+}
+
+/** True when any media waits on the revision: photos, a removal or cover it recorded, or the video. */
+export async function revisionHoldsMedia(tx: Tx, rev: RevisionRecord | null): Promise<boolean> {
+  return (await revisionHoldsPhotos(tx, rev)) || (await revisionHoldsVideo(tx, rev));
 }
 
 /** The content columns `assessMaterialChange` compares an edit against: the listing as it reads now. */

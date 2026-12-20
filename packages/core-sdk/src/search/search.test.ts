@@ -138,3 +138,27 @@ describe('place names (admin geography)', () => {
     expect(normalizePlaceAlternates('X', { aliases: Array.from({ length: 21 }, (_, i) => `Alias ${i}`) })).toHaveProperty('error');
   });
 });
+
+describe('page sizes', () => {
+  it('the first page is 12 on the web and 10 in the app, both inside the maximum', async () => {
+    const { FEED_PAGE_SIZE, SEARCH_LIMITS } = await import('./query');
+    expect(FEED_PAGE_SIZE).toEqual({ web: 12, mobile: 10 });
+    expect(FEED_PAGE_SIZE.web).toBeLessThanOrEqual(SEARCH_LIMITS.pageSizeMax);
+    expect(FEED_PAGE_SIZE.mobile).toBeLessThanOrEqual(SEARCH_LIMITS.pageSizeMax);
+    expect(SEARCH_LIMITS.pageSize).toBeLessThanOrEqual(SEARCH_LIMITS.pageSizeMax);
+  });
+
+  it('clampPageSize reads a size leniently: a whole number from 1 to the maximum, else the default', async () => {
+    const { clampPageSize, SEARCH_LIMITS } = await import('./query');
+    expect(clampPageSize('12')).toBe(12);
+    expect(clampPageSize(10)).toBe(10);
+    expect(clampPageSize('1')).toBe(1);
+    expect(clampPageSize('48')).toBe(48);
+    expect(clampPageSize('49')).toBe(SEARCH_LIMITS.pageSizeMax);
+    expect(clampPageSize(10_000)).toBe(SEARCH_LIMITS.pageSizeMax);
+    for (const bad of [undefined, null, '', '  ', 'abc', '1.5', 1.5, 0, '0', -3, '-3', NaN, Infinity, {}, []]) {
+      expect(clampPageSize(bad), String(bad)).toBe(SEARCH_LIMITS.pageSize);
+    }
+    expect(clampPageSize(undefined, 7)).toBe(7);
+  });
+});

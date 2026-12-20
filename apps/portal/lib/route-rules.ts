@@ -71,6 +71,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/admin/bank-accounts',               allowed: ADMIN, readOnly: FINANCE_READS },
   // Admin only. v1 `geography` is `locations`, v1 `system-config` is `settings`.
   { prefix: '/admin/staff',                       allowed: ADMIN },
+  // The agent inventory import (flag `v2_imports`, OFF). Admin only, as the matrix key `import.manage` is.
+  { prefix: '/admin/imports',                     allowed: ADMIN },
   { prefix: '/admin/locations',                   allowed: ADMIN },
   { prefix: '/admin/geography',                   allowed: ADMIN },
   { prefix: '/admin/settings',                    allowed: ADMIN },

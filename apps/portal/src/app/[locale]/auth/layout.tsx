@@ -16,7 +16,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 80% 60% at 20% 40%, hsl(248 80% 18% / 0.9) 0%, transparent 70%), radial-gradient(ellipse 60% 80% at 80% 60%, hsl(220 70% 12% / 0.8) 0%, transparent 60%), linear-gradient(135deg, #0d0d1a 0%, #111128 50%, #0a0a18 100%)',
+              'radial-gradient(ellipse 80% 60% at 20% 40%, hsl(160 70% 14% / 0.9) 0%, transparent 70%), radial-gradient(ellipse 60% 80% at 80% 60%, hsl(170 60% 10% / 0.8) 0%, transparent 60%), linear-gradient(135deg, #0a1410 0%, #0d1a15 50%, #08120e 100%)',
           }}
         />
 
@@ -24,14 +24,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div
           className="absolute -top-32 -left-32 w-96 h-96 rounded-full opacity-20"
           style={{
-            background: 'radial-gradient(circle, hsl(258 80% 55%) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, hsl(160 75% 45%) 0%, transparent 70%)',
             animation: 'float1 8s ease-in-out infinite',
           }}
         />
         <div
           className="absolute bottom-0 right-0 w-80 h-80 rounded-full opacity-15"
           style={{
-            background: 'radial-gradient(circle, hsl(220 80% 60%) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, hsl(152 70% 42%) 0%, transparent 70%)',
             animation: 'float2 11s ease-in-out infinite',
           }}
         />
@@ -71,9 +71,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               <span
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border"
                 style={{
-                  background: 'hsl(258 80% 55% / 0.12)',
-                  borderColor: 'hsl(258 80% 60% / 0.25)',
-                  color: 'hsl(258 60% 75%)',
+                  background: 'hsl(160 70% 45% / 0.12)',
+                  borderColor: 'hsl(160 70% 45% / 0.25)',
+                  color: 'hsl(160 60% 70%)',
                 }}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 animate-pulse" />
@@ -135,7 +135,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           className="absolute inset-0 opacity-30"
           style={{
             background:
-              'radial-gradient(ellipse 50% 50% at 50% 0%, hsl(248 60% 15% / 0.5) 0%, transparent 100%)',
+              'radial-gradient(ellipse 50% 50% at 50% 0%, hsl(160 55% 12% / 0.5) 0%, transparent 100%)',
           }}
         />
         <div className="relative z-10 w-full max-w-md">{children}</div>

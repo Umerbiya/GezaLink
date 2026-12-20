@@ -46,7 +46,7 @@ export default function MobileAuthCallbackPage() {
           <>
             <p className="text-white/80">Returning you to the app…</p>
             {manualUrl && (
-              <a href={manualUrl} className="mt-4 inline-block text-sm text-blue-400 underline">
+              <a href={manualUrl} className="mt-4 inline-block text-sm text-[#1aa57a] underline">
                 Tap here if you&rsquo;re not redirected automatically
               </a>
             )}

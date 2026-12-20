@@ -319,6 +319,15 @@ export function ModerationDetailView({ detail, backTab }: { detail: ModerationDe
             </Card>
           ) : null}
 
+          {/* The video, live or waiting for review (video audit, dec-20) */}
+          {detail.video ? (
+            <VideoCard
+              video={detail.video}
+              replaced={detail.video_replaced}
+              live={detail.listing.status === 'active' || detail.listing.status === 'under_offer'}
+            />
+          ) : null}
+
           {/* Photos: what a pending revision changes (R3.5) */}
           {detail.photo_diff ? <PhotoDiffCard diff={detail.photo_diff} /> : null}
 
@@ -587,6 +596,65 @@ export function ModerationDetailView({ detail, backTab }: { detail: ModerationDe
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * The listing's video. Nothing machine-checks a video, so a moderator watching it is the review: it says whether seekers see it now
+ * or only once the pending edit is approved. The file is fetched only when played (`preload="none"`).
+ */
+function VideoCard({
+  video,
+  replaced,
+  live,
+}: {
+  video: NonNullable<ModerationDetail['video']>;
+  /** The live video this one replaces when approved: seekers see it now, and it is deleted on approval. */
+  replaced: ModerationDetail['video_replaced'];
+  live: boolean;
+}) {
+  const player = (v: NonNullable<ModerationDetail['video']>, testId?: string) => (
+    <div data-testid={testId}>
+      {v.status === 'ready' ? (
+        <video controls preload="none" playsInline poster={media(v.poster_key)} className="aspect-video w-full rounded-lg bg-black">
+          <source src={media(v.storage_url)} />
+        </video>
+      ) : (
+        <p className="text-sm text-muted-foreground">The upload was never completed, so there is no file to watch yet.</p>
+      )}
+    </div>
+  );
+  const mb = video.size_bytes ? `${(video.size_bytes / (1024 * 1024)).toFixed(1)} MB` : null;
+  return (
+    <Card className="border-border bg-card shadow-none" data-testid="moderation-video">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-muted-foreground">
+          Video
+          {video.waiting ? (
+            <span className="text-xs font-normal text-indigo-600 dark:text-indigo-400">
+              {replaced
+                ? 'Replacement waiting for review: seekers keep the current video until this edit is approved, then it is deleted'
+                : 'Waiting for review: seekers cannot see it until this edit is approved'}
+            </span>
+          ) : (
+            <span className="text-xs font-normal">{live ? 'Live' : 'Goes live with the listing'}</span>
+          )}
+          {mb ? <span className="text-xs font-normal">{mb}</span> : null}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className={replaced ? 'grid gap-4 sm:grid-cols-2' : undefined}>
+        {replaced ? (
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Live now (replaced on approval)</p>
+            {player(replaced, 'moderation-video-replaced')}
+          </div>
+        ) : null}
+        <div>
+          {replaced ? <p className="mb-2 text-xs font-medium text-muted-foreground">New</p> : null}
+          {player(video, 'moderation-video-player')}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

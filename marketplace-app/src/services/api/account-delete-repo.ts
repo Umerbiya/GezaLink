@@ -10,7 +10,7 @@ import { toE164Ethiopia } from '@/lib/phone';
  * `{ error: <code> }` for `account-delete.ts` to turn into a line.
  *
  * Re-authentication is a SIGN-IN (see `@/lib/account-delete`): the server accepts the deletion only from a session minted in the last
- * five minutes. These calls therefore go straight to `authClient` rather than through `auth-service.ts`, whose `sendPhoneOtp` would start a
+ * five minutes. These calls therefore go straight to `authClient` rather than through `auth-service.ts`, whose `sendOtp` would start a
  * password RESET for a number that is not a pending sign-up, and whose Google sign-in cannot tell "dismissed" from "done" when a session
  * already exists.
  */

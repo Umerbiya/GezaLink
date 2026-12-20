@@ -2,44 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, ChevronRight, X, Images, ImageOff, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Images, ImageOff, Loader2, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { SafeImage } from '@/components/marketplace/safe-image';
 import { shouldBypassOptimizer } from '@/lib/image-opt';
 import { cn } from '@/lib/utils';
+import { chooseVideoPoster, videoFrameSrc, videoMimeType } from '@/lib/video';
 
 type Slide =
   | { kind: 'image'; src: string }
   | { kind: 'video'; src: string; poster: string | null };
-
-/**
- * Map a video URL's extension to a MIME type so the `<source>` carries an
- * explicit `type`. R2/CDN objects occasionally serve a generic content-type,
- * and a typeless `<source>` makes some browsers refuse to play — declaring the
- * type up front lets them attempt playback regardless. Returns `undefined` for
- * unknown extensions so the attribute is simply omitted.
- */
-function videoMimeType(url: string): string | undefined {
-  const path = url.split(/[?#]/)[0].toLowerCase();
-  if (path.endsWith('.webm')) return 'video/webm';
-  if (path.endsWith('.ogv') || path.endsWith('.ogg')) return 'video/ogg';
-  if (path.endsWith('.mov')) return 'video/quicktime';
-  if (path.endsWith('.m4v') || path.endsWith('.mp4')) return 'video/mp4';
-  return undefined;
-}
-
-/**
- * Append a media-fragment timestamp (`#t=0.1`) so the browser seeks a fraction
- * of a second in and paints that frame as a still — a real cover image derived
- * from the video itself, for listings that have a video but no photos. Without
- * this (and without a `poster`) browsers show a black void until playback.
- * Left untouched if the URL already carries a fragment.
- */
-function videoFrameSrc(url: string): string {
-  return url.includes('#') ? url : `${url}#t=0.1`;
-}
 
 /**
  * Mosaic layout by media count. The hero tile spans a 2×2 block; the rest fill a right-hand grid.
@@ -112,17 +86,21 @@ export function ListingGallery({
   images,
   alt,
   video,
+  videoPoster,
 }: {
   images: string[];
   alt: string;
   video?: string | null;
+  /** The still the app uploaded beside the video. Falls back to the first photo when it is missing or fails to load. */
+  videoPoster?: string | null;
 }) {
   const t = useTranslations('common');
   const isDesktop = useIsDesktop();
+  const poster = useVideoPoster(video ? videoPoster : null, images[0] ?? null);
   const slides = useMemo<Slide[]>(() => {
-    const items: Slide[] = video ? [{ kind: 'video', src: video, poster: images[0] ?? null }] : [];
+    const items: Slide[] = video ? [{ kind: 'video', src: video, poster }] : [];
     return items.concat(images.map((src) => ({ kind: 'image' as const, src })));
-  }, [video, images]);
+  }, [video, poster, images]);
 
   const [lightbox, setLightbox] = useState<{ open: boolean; index: number }>({ open: false, index: 0 });
   const openAt = useCallback((index: number) => setLightbox({ open: true, index }), []);
@@ -229,6 +207,60 @@ function Mosaic({
   );
 }
 
+/**
+ * The poster of the video: the uploaded one, checked once in the browser (the app's poster upload is best effort, so its object may
+ * not exist) and replaced by the first photo when it does not load. The first render keeps the uploaded one, so the server markup
+ * already names it.
+ */
+function useVideoPoster(uploaded: string | null | undefined, firstPhoto: string | null): string | null {
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!uploaded) return;
+    const probe = new window.Image();
+    probe.onerror = () => setFailed(uploaded);
+    probe.src = uploaded;
+    return () => {
+      probe.onerror = null;
+    };
+  }, [uploaded]);
+  return chooseVideoPoster(uploaded, failed === uploaded, firstPhoto);
+}
+
+/** Loading and failure of one `<video>`: a stalled buffer shows a spinner, a file that cannot be fetched or decoded shows a message. */
+function useVideoPlayback() {
+  const [failed, setFailed] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  return {
+    failed,
+    buffering,
+    // `error` fires on the `<source>` child when the file cannot be loaded, and on the `<video>` when it cannot be decoded
+    handlers: {
+      onWaiting: () => setBuffering(true),
+      onPlaying: () => setBuffering(false),
+      onCanPlay: () => setBuffering(false),
+      onError: () => setFailed(true),
+    },
+  };
+}
+
+function VideoUnavailable() {
+  const t = useTranslations('common');
+  return (
+    <div role="alert" className="absolute inset-0 grid place-items-center bg-neutral-900 p-6 text-center text-sm text-white/80">
+      {t('videoUnavailable')}
+    </div>
+  );
+}
+
+function VideoSpinner() {
+  const t = useTranslations('common');
+  return (
+    <span role="status" aria-label={t('videoLoading')} className="pointer-events-none absolute inset-0 grid place-items-center">
+      <Loader2 className="size-9 animate-spin text-white drop-shadow" aria-hidden />
+    </span>
+  );
+}
+
 const TILE_SIZES = '(min-width: 1280px) 200px, 25vw';
 
 /** A tile's media: a photo, or a video's poster (else one of its frames) under a play badge. */
@@ -313,6 +345,7 @@ function MobileCarousel({
   const [reached, setReached] = useState<ReadonlySet<number>>(() => new Set([0, 1, total - 1]));
   const [playing, setPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const playback = useVideoPlayback();
 
   useEffect(() => {
     if (!api) return;
@@ -347,6 +380,9 @@ function MobileCarousel({
             className="relative aspect-[4/3] pl-0"
           >
             {!reached.has(i) ? null : slide.kind === 'video' ? (
+              playback.failed ? (
+                <VideoUnavailable />
+              ) : (
               <>
                 <video
                   ref={videoRef}
@@ -355,10 +391,15 @@ function MobileCarousel({
                   playsInline
                   poster={slide.poster ?? undefined}
                   onPlay={() => setPlaying(true)}
+                  onWaiting={playback.handlers.onWaiting}
+                  onPlaying={playback.handlers.onPlaying}
+                  onCanPlay={playback.handlers.onCanPlay}
+                  onError={playback.handlers.onError}
                   className="absolute inset-0 size-full bg-black object-contain"
                 >
-                  <source src={slide.poster ? slide.src : videoFrameSrc(slide.src)} type={videoMimeType(slide.src)} />
+                  <source src={slide.poster ? slide.src : videoFrameSrc(slide.src)} type={videoMimeType(slide.src)} onError={playback.handlers.onError} />
                 </video>
+                {playing && playback.buffering && <VideoSpinner />}
                 {!playing && (
                   <Button
                     type="button"
@@ -373,6 +414,7 @@ function MobileCarousel({
                   </Button>
                 )}
               </>
+              )
             ) : (
               <Button
                 type="button"
@@ -447,6 +489,7 @@ function LightboxBody({ slides, alt, startIndex }: { slides: Slide[]; alt: strin
   const [api, setApi] = useState<CarouselApi>();
   const [active, setActive] = useState(startIndex);
   const railRef = useRef<HTMLDivElement>(null);
+  const playback = useVideoPlayback();
 
   useEffect(() => {
     if (!api) return;
@@ -519,17 +562,28 @@ function LightboxBody({ slides, alt, startIndex }: { slides: Slide[]; alt: strin
               >
                 {!near ? null : slide.kind === 'video' ? (
                   i === active ? (
-                    <video
-                      controls
-                      autoPlay
-                      muted
-                      playsInline
-                      preload="auto"
-                      poster={slide.poster ?? undefined}
-                      className="absolute inset-0 size-full object-contain"
-                    >
-                      <source src={slide.poster ? slide.src : videoFrameSrc(slide.src)} type={videoMimeType(slide.src)} />
-                    </video>
+                    playback.failed ? (
+                      <VideoUnavailable />
+                    ) : (
+                      <>
+                        <video
+                          controls
+                          autoPlay
+                          muted
+                          playsInline
+                          preload="auto"
+                          poster={slide.poster ?? undefined}
+                          onWaiting={playback.handlers.onWaiting}
+                          onPlaying={playback.handlers.onPlaying}
+                          onCanPlay={playback.handlers.onCanPlay}
+                          onError={playback.handlers.onError}
+                          className="absolute inset-0 size-full object-contain"
+                        >
+                          <source src={slide.poster ? slide.src : videoFrameSrc(slide.src)} type={videoMimeType(slide.src)} onError={playback.handlers.onError} />
+                        </video>
+                        {playback.buffering && <VideoSpinner />}
+                      </>
+                    )
                   ) : slide.poster ? (
                     <SafeImage src={slide.poster} alt="" sizes="100vw" className="object-contain" unoptimized={shouldBypassOptimizer(slide.poster)} />
                   ) : null

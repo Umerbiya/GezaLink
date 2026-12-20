@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Info, Phone } from 'lucide-react-native';
+import { ArrowLeft, Info, Mail, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Keyboard, TouchableWithoutFeedback, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
-import { isValidEthiopianPhone } from '@/lib/phone';
+import { detectIdentifier, isEmailContact } from '@/lib/identifier';
 import { trackEvent } from '@/lib/telemetry';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -19,32 +19,34 @@ export default function ForgotPasswordScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
-  const { sendPhoneOtp } = useAuth();
-  const [phone, setPhone] = useState('');
+  const { sendOtp } = useAuth();
+  const [identifier, setIdentifier] = useState('');
   const [fieldError, setFieldError] = useState(false);
   const [serverError, setServerError] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
 
-  const phoneValid = isValidEthiopianPhone(phone);
-  const foreignPhone = phone.trim().length > 0 && !phoneValid;
+  const parsed = detectIdentifier(identifier);
+  const typingEmail = isEmailContact(identifier);
+  const foreignPhone = identifier.trim().length > 0 && !typingEmail && !parsed;
 
   const handleSend = async () => {
     setFieldError(false);
     setServerError(undefined);
-    if (!phoneValid) {
+    if (!parsed) {
       setFieldError(true);
       return;
     }
     trackEvent({ name: 'password_reset_requested' });
     setLoading(true);
-    // shouldCreateUser:false — never mint an account from the reset screen.
-    const result = await sendPhoneOtp(phone, false);
+    // The reset code never creates an account, and answers the same for an address nobody holds.
+    const contact = parsed.kind === 'email' ? parsed.email : parsed.phone;
+    const result = await sendOtp(contact);
     setLoading(false);
     if (result.error) {
       setServerError(result.error);
       return;
     }
-    router.push({ pathname: '/verify-otp', params: { mode: 'recovery', contact: phone } });
+    router.push({ pathname: '/verify-otp', params: { mode: 'recovery', contact } });
   };
 
   return (
@@ -65,14 +67,22 @@ export default function ForgotPasswordScreen() {
             </View>
 
             <InputField
-              label={t('common.phoneNumber')}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              autoComplete="tel"
-              error={fieldError ? t('auth.errors.invalidPhone') : serverError}
-              leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
+              label={t('common.emailOrPhone')}
+              value={identifier}
+              onChangeText={setIdentifier}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="username"
+              autoComplete="username"
+              error={fieldError ? t('auth.errors.invalidIdentifier') : serverError}
+              leftIcon={
+                typingEmail ? (
+                  <Mail size={18} color={colors.ink.muted} strokeWidth={2} />
+                ) : (
+                  <Phone size={18} color={colors.ink.muted} strokeWidth={2} />
+                )
+              }
             />
 
             {foreignPhone ? (
@@ -88,7 +98,7 @@ export default function ForgotPasswordScreen() {
               label={loading ? t('auth.forgotPassword.sendingCode') : t('auth.forgotPassword.sendCode')}
               size="lg"
               loading={loading}
-              disabled={!phoneValid || loading}
+              disabled={!parsed || loading}
               onPress={handleSend}
             />
 

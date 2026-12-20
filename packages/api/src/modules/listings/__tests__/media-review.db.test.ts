@@ -163,13 +163,38 @@ d('photos of a live listing (R3.5)', () => {
       expect(await w.rows(`SELECT 1 FROM listing_revisions WHERE listing_id = $1::uuid`, id)).toHaveLength(0);
       expect(await publicCount(w, id)).toBe(1);
 
+      // a listing nobody is looking at yet (a draft) edits freely: it has no approved set to replace
+      const draft = await w.listing(owner, { status: 'draft', photos: 4 });
+      const draftActor = await w.asUser(owner);
+      await addPhotos(w, draftActor, draft, 6);
+      await w.asService();
+      expect(await w.rows(`SELECT 1 FROM listing_revisions WHERE listing_id = $1::uuid`, draft)).toHaveLength(0);
+    }));
+
+  it('a paused listing follows the same replacement threshold as a live one: resume has no review, so what is added now is what seekers see then (video audit)', () =>
+    inWorld(async (w) => {
+      const owner = await w.lister();
+      const modId = await w.profile('moderator');
       const paused = await w.listing(owner, { status: 'paused', photos: 4 });
-      await w.rows(`UPDATE listings SET approved_media_ids = (SELECT array_agg(id) FROM listing_media WHERE listing_id = $1::uuid) WHERE id = $1::uuid`, paused);
-      const pausedActor = await w.asUser(owner);
-      await addPhotos(w, pausedActor, paused, 6);
+      const approved = (await w.rows<{ id: string }>(`SELECT id FROM listing_media WHERE listing_id = $1::uuid ORDER BY sort_order`, paused)).map((r) => r.id);
+      await w.rows(`UPDATE listings SET approved_media_ids = $2::uuid[] WHERE id = $1::uuid`, paused, approved);
+      const actor = await w.asUser(owner);
+
+      await addPhotos(w, actor, paused, 2); // 2 of 4: exactly half, applies at once, as on a live listing
       await w.asService();
       expect(await w.rows(`SELECT 1 FROM listing_revisions WHERE listing_id = $1::uuid`, paused)).toHaveLength(0);
-      expect(await publicCount(w, paused)).toBe(0); // paused: not discoverable at all
+
+      await w.asUser(owner);
+      const third = await addPhotos(w, actor, paused, 1); // past half: it waits
+      await w.asService();
+      const revision = await w.one<{ id: string; reasons: string[]; status: string }>(`SELECT id, reasons, status::text FROM listing_revisions WHERE listing_id = $1::uuid`, paused);
+      expect(revision).toMatchObject({ status: 'pending', reasons: ['photos'] });
+      expect((await w.one<{ pending_revision_id: string | null }>(`SELECT pending_revision_id FROM listing_media WHERE id = $1::uuid`, third[0]!.id)).pending_revision_id).toBe(revision.id);
+
+      // a moderator can still decide it while the listing is paused, and the photo goes to seekers only through that decision
+      await approveRevision(w.tx, await w.asUser(modId), { id: revision.id });
+      await w.asService();
+      expect((await w.one<{ pending_revision_id: string | null }>(`SELECT pending_revision_id FROM listing_media WHERE id = $1::uuid`, third[0]!.id)).pending_revision_id).toBeNull();
     }));
 
   it('a listing approved from review has its photo set stamped by the approve door', () =>

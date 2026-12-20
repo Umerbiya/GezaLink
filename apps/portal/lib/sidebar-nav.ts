@@ -20,6 +20,7 @@ import {
   ToggleRight,
   ListRestart,
   MessageSquareText,
+  PackagePlus,
   type LucideIcon,
 } from 'lucide-react';
 import { parseRole } from '@Gezalink/core-sdk/roles';
@@ -103,6 +104,7 @@ export function buildNavSections(): NavSection[] {
       items: [
         { name: 'Users', href: '/admin/users', icon: Users, allowedRoles: ALL_STAFF },
         { name: 'Staff', href: '/admin/staff', icon: Shield, allowedRoles: ADMIN },
+        { name: 'Imports', href: '/admin/imports', icon: PackagePlus, allowedRoles: ADMIN },
       ],
     },
     {

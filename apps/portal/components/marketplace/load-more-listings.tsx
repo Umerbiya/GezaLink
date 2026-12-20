@@ -2,17 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { RotateCw } from 'lucide-react';
+import { Loader2, RotateCw } from 'lucide-react';
 import { PropertyGrid } from '@/components/marketplace/property-grid';
-import { PropertyGridSkeleton } from '@/components/marketplace/skeletons';
 import { Button } from '@/components/ui/button';
 import { loadMoreListings } from '@/src/app/[locale]/(public)/listings/actions';
+import {
+  createFeedLoader,
+  FEED_CACHE_MAX_ITEMS,
+  showEndOfResults,
+  type FeedLoader,
+  type FeedSnapshot,
+} from '@/lib/feed-loader';
 import type { PropertyCardData, SearchFilters } from '@/lib/marketplace-types';
 
-/** Pages that load on their own as the sentinel nears the viewport; after that the visitor asks. */
-const AUTO_PAGES = 2;
 /** Loaded pages are kept per query so Back from a listing lands where the visitor left. */
 const CACHE_TTL_MS = 10 * 60 * 1000;
+/** The next page is asked for while it is still this far below the viewport, so it is usually there before the visitor is. */
+const PREFETCH_MARGIN = '900px 0px';
+/** Bumped when the page size or the item shape changes, so a stored list from an older build is never restored. */
+const CACHE_VERSION = 'v2';
 
 interface Cached {
   items: PropertyCardData[];
@@ -33,20 +41,29 @@ function readCache(key: string): Cached | null {
   }
 }
 
+function idleSnapshot(cursor: string | null): FeedSnapshot<PropertyCardData> {
+  return { items: [], cursor, status: 'idle', pages: 0 };
+}
+
 /**
- * Continuation for the results page. The first page is SSR'd by the server component; this appends
- * further cursors. The first {@link AUTO_PAGES} load automatically when a sentinel nears the
- * viewport; after that an explicit "Load more · 48 of 132" button takes over, so the footer stays
- * reachable. The parent keys it on the active filters, so a new query starts from a clean slate.
+ * The rest of the results page. The server renders the first page (12 listings); this appends the next ones as the visitor scrolls.
+ *
+ * The next page is fetched while the sentinel is still {@link PREFETCH_MARGIN} below the viewport and appended to the list (nothing
+ * already shown is replaced), with a quiet spinner while it is on its way. The paging rules (one request at a time, no listing twice,
+ * nothing stale) are `lib/feed-loader.ts`. A failed page stops the loading and offers Retry; the end of the results says so. The
+ * parent keys this on the filters, so a new query starts from a clean slate and a page still in flight for the old one is discarded.
  */
 export function LoadMoreListings({
   filters,
   initialCursor,
+  initialIds,
   initialCount,
   total,
 }: {
   filters: SearchFilters;
   initialCursor: string | null;
+  /** The listings the server already rendered (Premium strip included): none of them is appended again. */
+  initialIds: string[];
   /** How many results the server already rendered. */
   initialCount: number;
   total: number;
@@ -54,25 +71,34 @@ export function LoadMoreListings({
   const t = useTranslations('common');
   const tList = useTranslations('listings');
   const tErrors = useTranslations('errors');
-  const [items, setItems] = useState<PropertyCardData[]>([]);
-  const [cursor, setCursor] = useState<string | null>(initialCursor);
-  const [pages, setPages] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [snap, setSnap] = useState<FeedSnapshot<PropertyCardData>>(() => idleSnapshot(initialCursor));
+  const loader = useRef<FeedLoader<PropertyCardData> | null>(null);
   const sentinel = useRef<HTMLDivElement | null>(null);
   const scrollY = useRef(0);
-  const cacheKey = `Gezalink_results:${JSON.stringify(filters)}`;
+  const cacheKey = `Gezalink_results:${CACHE_VERSION}:${JSON.stringify(filters)}`;
 
-  // Back from a listing remounts this component with no loaded pages; put them (and the scroll
-  // position) back from this tab's session storage.
+  // The loader is made after mount: Back from a listing remounts this component with no pages, and what the visitor had loaded (and
+  // where they had scrolled to) is in this tab's session storage, which the server render cannot see.
   useEffect(() => {
     const cached = readCache(cacheKey);
-    if (!cached) return;
+    const next = createFeedLoader<PropertyCardData>({
+      fetchPage: (cursor) => loadMoreListings(filters, cursor),
+      onChange: setSnap,
+      cursor: cached ? cached.cursor : initialCursor,
+      knownIds: initialIds,
+      items: cached?.items,
+      pages: cached?.pages,
+    });
+    loader.current = next;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- session storage only exists after mount; the server render has no pages to restore
-    setItems(cached.items);
-    setCursor(cached.cursor);
-    setPages(cached.pages);
-    requestAnimationFrame(() => window.scrollTo({ top: cached.scrollY }));
+    setSnap(next.snapshot());
+    if (cached) requestAnimationFrame(() => window.scrollTo({ top: cached.scrollY }));
+    return () => {
+      next.dispose();
+      loader.current = null;
+    };
+    // The parent remounts this on a new query, so the inputs are fixed for this instance's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cacheKey]);
 
   useEffect(() => {
@@ -83,9 +109,11 @@ export function LoadMoreListings({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Persist after each page, and the scroll position as the page is left.
+  // Persist after each page, and the scroll position as the page is left. A list past the cap is not saved: the last entry that fit
+  // stays, so Back restores a long list up to there rather than filling the tab's storage.
+  const { items, cursor, pages, status } = snap;
   useEffect(() => {
-    if (items.length === 0) return;
+    if (items.length === 0 || items.length > FEED_CACHE_MAX_ITEMS) return;
     const save = () => {
       try {
         const c: Cached = { items, cursor, pages, scrollY: scrollY.current, at: Date.now() };
@@ -102,35 +130,25 @@ export function LoadMoreListings({
     };
   }, [items, cursor, pages, cacheKey]);
 
-  const loadMore = useCallback(async () => {
-    if (loading || !cursor) return;
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await loadMoreListings(filters, cursor);
-      setItems((prev) => [...prev, ...res.items]);
-      setCursor(res.nextCursor);
-      setPages((p) => p + 1);
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [cursor, filters, loading]);
+  const loadMore = useCallback(() => {
+    void loader.current?.load();
+  }, []);
 
-  const auto = pages < AUTO_PAGES;
+  // Infinite scroll. The observer is made again after every page: a page that leaves the sentinel in view (a tall window, a short
+  // page) reports the intersection afresh, so the list keeps loading until it has filled the screen and the margin below it.
+  const auto = status === 'idle' && cursor !== null;
   useEffect(() => {
     const node = sentinel.current;
-    if (!node || !cursor || error || !auto) return;
+    if (!node || !auto) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) loadMore();
+        if (entries.some((e) => e.isIntersecting)) loadMore();
       },
-      { rootMargin: '600px' },
+      { rootMargin: PREFETCH_MARGIN },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [cursor, error, auto, loadMore]);
+  }, [auto, loadMore, pages]);
 
   const loaded = Math.min(initialCount + items.length, total);
 
@@ -138,17 +156,21 @@ export function LoadMoreListings({
     <>
       {items.length > 0 && (
         <div className="mt-5">
-          <PropertyGrid items={items} priorityCount={0} headingLevel="h2" />
+          <PropertyGrid items={items} priorityCount={0} headingLevel="h2" deferOffscreen />
         </div>
       )}
 
-      {loading && (
-        <div className="mt-5" aria-busy="true">
-          <PropertyGridSkeleton count={4} />
+      {/* Always mounted while there is more, so the observer has a node to watch from the first render. */}
+      {cursor !== null && <div ref={sentinel} aria-hidden className="h-px w-full" />}
+
+      {status === 'loading' && (
+        <div className="mt-6 flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground" aria-busy="true">
+          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+          <span>{t('loadingMore')}</span>
         </div>
       )}
 
-      {error && (
+      {status === 'error' && (
         <div role="alert" className="mt-8 flex flex-col items-center gap-3 text-center">
           <p className="text-sm text-muted-foreground">{t('loadMoreError')}</p>
           <Button type="button" onClick={loadMore} variant="outline" size="md" shape="pill">
@@ -157,12 +179,10 @@ export function LoadMoreListings({
         </div>
       )}
 
-      {cursor && !loading && !error && (
-        <div ref={sentinel} className="mt-10 flex flex-col items-center gap-2">
-          <Button type="button" onClick={loadMore} variant="outline" size="md" shape="pill">
-            {t('loadMore')} · {tList('loadedOf', { loaded, total })}
-          </Button>
-        </div>
+      {showEndOfResults(snap) && (
+        <p className="mt-10 text-center text-sm text-muted-foreground" data-testid="end-of-results">
+          {tList('endOfResults', { total: loaded })}
+        </p>
       )}
 
       {/* Only the count changes between loads, so announce that, not the whole grid. */}

@@ -78,7 +78,7 @@ function RootStack() {
   const showAuth = hasSeenOnboarding && !isAuthenticated;
   const showApp = hasSeenOnboarding && isAuthenticated;
 
-  // After a recovery OTP is verified, `verifyPhoneOtp` mints a session (see
+  // After a recovery OTP is verified, `verifyOtp` mints a session (see
   // `auth-service.ts`) — which swaps us into the app group. Redirect that
   // (authenticated) user to set a new password instead of dropping them on the
   // home tab. Cleared by the reset screen.

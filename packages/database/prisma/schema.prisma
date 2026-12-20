@@ -250,6 +250,12 @@ model Profile {
   viewings_made          Viewing[]                 @relation("ViewingSeeker")
   viewings_received      Viewing[]                 @relation("ViewingLister")
   viewings_proposed      Viewing[]                 @relation("ViewingProposer")
+  import_batches_owned     ImportBatch[]   @relation("ImportBatchOwner")
+  import_batches_created   ImportBatch[]   @relation("ImportBatchCreator")
+  import_batches_confirmed ImportBatch[]   @relation("ImportBatchConfirmer")
+  import_rows_decided      ImportRow[]     @relation("ImportRowDecider")
+  import_events            ImportEvent[]
+  listings_imported        Listing[]       @relation("ListingImportedBy")
   viewings_cancelled     Viewing[]                 @relation("ViewingCanceller")
   viewing_events         ViewingEvent[]
 
@@ -457,6 +463,17 @@ model Listing {
   /// application code. A rented, sold or expired listing's page is up for 30 days from here, then answers 410.
   closed_at DateTime? @db.Timestamptz(6)
 
+  /// Agent inventory import (migration 20261229100000): the agency's own reference for the listing, unique per owner ignoring case. Only an
+  /// import sets it. `import_content_hash` is the hash of the sheet content the import last wrote; `imported_at` equals `updated_at` while
+  /// nobody has edited the listing since (that is how an untouched draft is told from an edited one).
+  external_ref        String?
+  import_batch_id     String?   @db.Uuid
+  import_batch        ImportBatch? @relation("ListingImportBatch", fields: [import_batch_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  imported_by_id      String?   @db.Uuid
+  imported_by         Profile?  @relation("ListingImportedBy", fields: [imported_by_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  imported_at         DateTime? @db.Timestamptz(6)
+  import_content_hash String?
+
   // Updated when owner/broker actively renews the listing.
   // Cron: WHERE last_renewed_at < NOW() - INTERVAL '30 days' → demote
   //       WHERE last_renewed_at < NOW() - INTERVAL '60 days' → soft-delete
@@ -536,6 +553,8 @@ model Listing {
   offers                Offer[]
   viewings              Viewing[]
   daily_stats           ListingDailyStats[]
+  import_rows           ImportRow[]  @relation("ImportRowListing")
+  import_rows_planned   ImportRow[]  @relation("ImportRowPlanListing")
 
   media ListingMedia[]
 
@@ -653,6 +672,13 @@ model ListingMedia {
   // read lists it. Released or deleted by the revision's status (trigger `trg_listing_revision_media`); the lister cannot update it.
   pending_revision_id String?          @db.Uuid
   pending_revision    ListingRevision? @relation("RevisionMedia", fields: [pending_revision_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_listing_media_pending_revision")
+
+  /// Agent inventory import: the SHA-256 of the stored bytes (the same bytes are never attached twice to one listing) and the staged file
+  /// this row was made from (one staged file, one row).
+  content_sha256  String?
+  import_media_id String?      @db.Uuid
+  import_media    ImportMedia? @relation("ImportMediaSource", fields: [import_media_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  imported_from   ImportMedia[] @relation("ImportMediaResult")
 
   @@index([listing_id])
   @@index([listing_id, sort_order])
@@ -2394,5 +2420,184 @@ model SearchVocabulary {
   is_place Boolean @default(false)
 
   @@map("search_vocabulary")
+  @@schema("public")
+}
+
+
+// ============================================================================
+// AGENT INVENTORY IMPORT (migration 20261229100000_v2_imports)
+// An Admin brings an agency account's listings and media in as DRAFTS owned by that account. No application role reads or writes these tables
+// directly: every access is a staff-only SECURITY DEFINER function (`_import_*`). Statuses move only through their doors (guard entities
+// `import_batch`, `import_row`, `import_media`). Partial and expression indexes live in the migration, not here.
+// ============================================================================
+
+enum ImportBatchStatus {
+  draft
+  committing
+  committed
+  cancelled
+  rolled_back
+
+  @@schema("public")
+}
+
+/// What would happen to a sheet row (the dry run's verdict). A row whose data is invalid or whose commit failed is `failed` (its state), not a plan.
+enum ImportRowPlan {
+  new
+  updated
+  unchanged
+  skipped
+  review_required
+
+  @@schema("public")
+}
+
+enum ImportRowState {
+  staged
+  committed
+  failed
+
+  @@schema("public")
+}
+
+enum ImportMediaState {
+  declared
+  uploaded
+  verified
+  rejected
+  attached
+  discarded
+
+  @@schema("public")
+}
+
+model ImportBatch {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  owner_id         String            @db.Uuid
+  owner            Profile           @relation("ImportBatchOwner", fields: [owner_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  /// What kind of account the owner is (`agency` today); `_import_subject_eligible` is the one place that learns another kind.
+  source_kind      String            @default("agency")
+  origin           String            @default("admin_upload")
+  label            String?
+  file_name        String?
+  sheet_sha256     String?
+  status           ImportBatchStatus @default(draft)
+  created_by       String            @db.Uuid
+  creator          Profile           @relation("ImportBatchCreator", fields: [created_by], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  confirmed_by     String?           @db.Uuid
+  confirmer        Profile?          @relation("ImportBatchConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  confirmed_at     DateTime?         @db.Timestamptz(6)
+  committed_at     DateTime?         @db.Timestamptz(6)
+  cancelled_at     DateTime?         @db.Timestamptz(6)
+  rolled_back_at   DateTime?         @db.Timestamptz(6)
+  rollback_summary Json?
+  note             String?
+  created_at       DateTime          @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at       DateTime          @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  rows     ImportRow[]
+  media    ImportMedia[]
+  events   ImportEvent[]
+  listings Listing[]     @relation("ListingImportBatch")
+
+  @@index([owner_id, created_at(sort: Desc)])
+  @@map("import_batches")
+  @@schema("public")
+}
+
+model ImportRow {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batch_id        String         @db.Uuid
+  batch           ImportBatch    @relation(fields: [batch_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  row_number      Int
+  external_ref    String
+  /// The sheet's fields as normalized by the caller, with `i18n` holding the English and Amharic text apart.
+  content         Json
+  content_hash    String
+  plan            ImportRowPlan?
+  plan_reason     String?
+  plan_listing_id String?        @db.Uuid
+  plan_listing    Listing?       @relation("ImportRowPlanListing", fields: [plan_listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  errors          Json           @default("[]")
+  warnings        Json           @default("[]")
+  state           ImportRowState @default(staged)
+  listing_id      String?        @db.Uuid
+  listing         Listing?       @relation("ImportRowListing", fields: [listing_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  applied         Json?
+  error_code      String?
+  error_detail    String?
+  attempts        Int            @default(0)
+  decision        String?
+  decided_by      String?        @db.Uuid
+  decider         Profile?       @relation("ImportRowDecider", fields: [decided_by], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  decided_at      DateTime?      @db.Timestamptz(6)
+  committed_at    DateTime?      @db.Timestamptz(6)
+  created_at      DateTime       @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at      DateTime       @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  media ImportMedia[]
+
+  @@unique([batch_id, row_number])
+  @@index([batch_id, state])
+  @@index([batch_id, plan])
+  @@map("import_rows")
+  @@schema("public")
+}
+
+model ImportMedia {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batch_id         String           @db.Uuid
+  batch            ImportBatch      @relation(fields: [batch_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  row_id           String           @db.Uuid
+  row              ImportRow        @relation(fields: [row_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  kind             MediaType
+  file_name        String
+  ext              String
+  content_type     String
+  position         Int              @default(0)
+  is_cover         Boolean          @default(false)
+  state            ImportMediaState @default(declared)
+  /// In the PRIVATE bucket, under `imports/<batch>/`; the key never holds the file name.
+  staging_key      String
+  declared_bytes   BigInt
+  upload_id        String?
+  size_bytes       BigInt?
+  sha256           String?
+  phash            String?
+  width            Int?
+  height           Int?
+  is_blank         Boolean?
+  container        String?
+  checked_at       DateTime?        @db.Timestamptz(6)
+  /// Derived from the listing and this row's id, so a retried copy overwrites the same object.
+  final_key        String?
+  listing_media_id String?          @db.Uuid
+  listing_media    ListingMedia?    @relation("ImportMediaResult", fields: [listing_media_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  attached_at      DateTime?        @db.Timestamptz(6)
+  error_code       String?
+  created_at       DateTime         @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  updated_at       DateTime         @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  listing_media_rows ListingMedia[] @relation("ImportMediaSource")
+
+  @@index([batch_id, state])
+  @@map("import_media")
+  @@schema("public")
+}
+
+model ImportEvent {
+  id       String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batch_id String      @db.Uuid
+  batch    ImportBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  row_id   String?     @db.Uuid
+  media_id String?     @db.Uuid
+  actor_id String?     @db.Uuid
+  actor    Profile?    @relation(fields: [actor_id], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  kind     String
+  detail   Json        @default("{}")
+  at       DateTime    @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([batch_id, at])
+  @@map("import_events")
   @@schema("public")
 }

@@ -2,7 +2,7 @@ import type { ContractOutputs } from '@Gezalink/api-client';
 
 import { apiClient } from '@/lib/api';
 import { toSearchParams, type SearchSort } from '@/lib/search-query';
-import { rowsToProperties } from '@/services/api/listings-repo';
+import { FEED_PAGE_SIZE, rowsToProperties } from '@/services/api/listings-repo';
 import type { ListingQuery } from '@/services/listings';
 import type { Property } from '@/types/property';
 
@@ -31,10 +31,13 @@ export interface SmartPage {
   interpretation: SearchInterpretation;
 }
 
-/** One page of the smart search: 24 listings, the next page's cursor, and what the text was read as. */
+/**
+ * One page of the smart search: 10 listings (`limit`), the next page's cursor, and what the text was read as. The size is the same on
+ * every page of one search, because the cursor is an offset.
+ */
 export async function fetchSmartPage(q: ListingQuery, sort: SearchSort, cursor?: string | null): Promise<SmartPage> {
   const params = toSearchParams(q, sort);
-  const data = unwrap(await apiClient.contract('discovery.search', { ...params, ...(cursor ? { cursor } : {}) }));
+  const data = unwrap(await apiClient.contract('discovery.search', { ...params, limit: String(FEED_PAGE_SIZE), ...(cursor ? { cursor } : {}) }));
   const rows = [...data.premium, ...data.items];
   const all = await rowsToProperties(rows);
   const strip = new Set(data.premium.map((r) => r.id));

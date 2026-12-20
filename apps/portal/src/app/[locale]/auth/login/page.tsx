@@ -248,7 +248,7 @@ export default function LoginPage() {
             <Link
               href="/auth/forgot-password"
               className="text-xs font-medium transition-colors"
-              style={{ color: 'hsl(258 60% 70%)' }}
+              style={{ color: 'hsl(160 60% 65%)' }}
               tabIndex={0}
             >
               Forgot password?

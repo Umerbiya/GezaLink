@@ -5,6 +5,9 @@ import * as VideoThumbnails from 'expo-video-thumbnails';
 import { apiClient } from '@/lib/api';
 import { containerToContentType, validateVideoFile } from '@/lib/video-validation';
 import { resolveMediaUrl } from '@/lib/media-url';
+import { posterUrlFor } from '@/lib/video-poster';
+
+export { posterUrlFor };
 
 /**
  * Owner (direct-owner) listing video upload — the marketplace-app twin of
@@ -44,6 +47,8 @@ export interface ListingVideo {
   id: string;
   storage_url: string;
   status: 'pending' | 'ready' | 'failed';
+  /** On a published listing the video waits for a moderator: seekers do not see it until it is approved. */
+  awaiting_review?: boolean;
 }
 
 export interface VideoUploadHandle {
@@ -147,6 +152,10 @@ export async function uploadListingVideo(
       if (error.message === 'file_too_large') {
         return { error: { kind: 'file_too_large', message: validationMessage('file_too_large') } };
       }
+      // the server reads the stored file's first bytes: a file that is not really an MP4 or WebM is refused and deleted
+      if (error.message === 'unsupported_format') {
+        return { error: { kind: 'unsupported_format', message: validationMessage('unsupported_format') } };
+      }
       return { error: invokeError(error.message) };
     }
     if (data?.status !== 'ready') {
@@ -195,18 +204,15 @@ async function uploadVideoPoster(mediaId: string, fileUri: string): Promise<void
   }
 }
 
-/** The playable video URL's poster URL, by the same key convention. `null` if no video. */
-export function posterUrlFor(videoUrl: string | null | undefined): string | null {
-  if (!videoUrl) return null;
-  return videoUrl.replace(/\/videos\//, '/listings/').replace(/\.(mp4|webm)(\?.*)?$/i, '.jpg');
-}
-
-/** The caller's single (non-failed) video for a listing, or null. */
+/** The caller's current (non-failed) video for a listing, or null: the live one, else the one waiting for review. */
 export async function getListingVideo(listingId: string): Promise<ListingVideo | null> {
   const { data, error } = await apiClient.contract('listings.listMedia', { id: listingId });
   if (error || !data) return null;
-  const video = data.find((m) => m.media_type === 'video' && m.status !== 'failed');
-  return video ? { id: video.id, storage_url: video.storage_url, status: video.status } : null;
+  const videos = data.filter((m) => m.media_type === 'video' && m.status !== 'failed');
+  const video = videos.find((m) => !m.awaiting_review) ?? videos[0];
+  return video
+    ? { id: video.id, storage_url: video.storage_url, status: video.status, awaiting_review: video.awaiting_review }
+    : null;
 }
 
 export async function deleteListingVideo(listingId: string, mediaId: string): Promise<void> {
@@ -247,6 +253,6 @@ function validationMessage(kind: 'unsupported_format' | 'file_too_large'): strin
 
 function requestErrorMessage(kind: VideoUploadErrorKind): string {
   return kind === 'video_already_exists'
-    ? 'This listing already has a video. Delete it before adding a new one.'
+    ? 'This listing already has a video, or a new one is waiting for review. Delete it before adding another.'
     : "Couldn't start the upload. Try again.";
 }

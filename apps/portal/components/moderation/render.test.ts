@@ -119,7 +119,7 @@ const detail = (over: Partial<ModerationDetail> = {}, status = 'pending_review')
   },
   decisions: [{ id: 'd1', action: 'listing_rejected', actor_id: 'a', actor_name: 'Mulu Moderator', note: 'poor_photos', created_at: new Date(now).toISOString() }],
   reports: [{ id: 'r1', reasons: ['suspected_fraud'], note: 'Asks for a deposit', status: 'pending', reporter_name: null, review_note: null, created_at: new Date(now).toISOString() }],
-  photo_diff: null, pending_revision: null, spot_check: null, price_history: [], metadata: null, ...over,
+  video: null, video_replaced: null, photo_diff: null, pending_revision: null, spot_check: null, price_history: [], metadata: null, ...over,
 });
 const view = (d: ModerationDetail) => html(createElement(ModerationDetailView, { detail: d, backTab: 'pending' }));
 
@@ -197,6 +197,66 @@ describe('ModerationDetailView', () => {
     expect(out).toContain('Waiting for review');
     // a revision with no photo change has no diff card
     expect(view(detail())).not.toContain('Photos in this edit');
+  });
+
+  it('a video that waits for review is shown to the moderator, with a note that seekers cannot see it yet (video audit)', () => {
+    const video = { id: 'v1', storage_url: 'videos/l1/1766200000-ab12cd34.mp4', status: 'ready' as const, size_bytes: 12 * 1024 * 1024, waiting: true, poster_key: 'listings/l1/1766200000-ab12cd34.jpg' };
+    const out = view(detail({
+      video,
+      pending_revision: { id: 'rv', reasons: ['video'], changes: {}, created_at: new Date(now).toISOString() },
+    }, 'active'));
+    const card = out.split('data-testid="moderation-video"')[1]!;
+    expect(card).toContain('Waiting for review: seekers cannot see it until this edit is approved');
+    expect(card).toContain('12.0 MB');
+    expect(card).toMatch(/<video[^>]*controls/);
+    expect(card).toMatch(/<video[^>]*preload="none"/); // nothing is downloaded until the moderator plays it
+    expect(card).toContain('videos/l1/1766200000-ab12cd34.mp4');
+    expect(card).toContain('poster="'); // the poster the lister uploaded, so the moderator sees what seekers will see first
+    expect(card).toContain('listings/l1/1766200000-ab12cd34.jpg');
+    expect(out).toContain('(video)'); // the banner names the reason
+  });
+
+  it('a live video is marked live; one on a listing in review goes live with the listing', () => {
+    const video = { id: 'v1', storage_url: 'videos/l1/a.mp4', status: 'ready' as const, size_bytes: null, waiting: false, poster_key: 'listings/l1/a.jpg' };
+    expect(view(detail({ video }, 'active'))).toMatch(/moderation-video[\s\S]*>Live</);
+    expect(view(detail({ video }, 'pending_review'))).toContain('Goes live with the listing');
+  });
+
+  it('an upload that was never confirmed has no player', () => {
+    const video = { id: 'v1', storage_url: 'videos/l1/a.mp4', status: 'pending' as const, size_bytes: 1000, waiting: true, poster_key: 'listings/l1/a.jpg' };
+    const card = view(detail({ video }, 'active')).split('data-testid="moderation-video"')[1]!;
+    expect(card).toContain('never completed');
+    expect(card).not.toContain('<video');
+  });
+
+  it('a replacement shows the live video beside the new one, and says the live one is deleted on approval', () => {
+    const live = { id: 'v0', storage_url: 'videos/l1/old.mp4', status: 'ready' as const, size_bytes: 5 * 1024 * 1024, waiting: false, poster_key: 'listings/l1/old.jpg' };
+    const waiting = { id: 'v1', storage_url: 'videos/l1/new-9f3e1c07.mp4', status: 'ready' as const, size_bytes: 9 * 1024 * 1024, waiting: true, poster_key: 'listings/l1/new-9f3e1c07.jpg' };
+    const out = view(detail({
+      video: waiting,
+      video_replaced: live,
+      pending_revision: { id: 'rv', reasons: ['video'], changes: {}, created_at: new Date(now).toISOString() },
+    }, 'active'));
+    const card = out.split('data-testid="moderation-video"')[1]!;
+    expect(card).toContain('Replacement waiting for review');
+    expect(card).toContain('seekers keep the current video');
+    const replaced = card.split('data-testid="moderation-video-replaced"')[1]!.split('data-testid="moderation-video-player"')[0]!;
+    const fresh = card.split('data-testid="moderation-video-player"')[1]!;
+    expect(replaced).toContain('videos/l1/old.mp4');
+    expect(replaced).not.toContain('new-9f3e1c07');
+    expect(fresh).toContain('videos/l1/new-9f3e1c07.mp4');
+    expect(card).toContain('Live now (replaced on approval)');
+  });
+
+  it('a first video has no "replaced" column', () => {
+    const video = { id: 'v1', storage_url: 'videos/l1/a.mp4', status: 'ready' as const, size_bytes: null, waiting: true, poster_key: 'listings/l1/a.jpg' };
+    const card = view(detail({ video, video_replaced: null }, 'active')).split('data-testid="moderation-video"')[1]!;
+    expect(card).not.toContain('moderation-video-replaced');
+    expect(card).toContain('Waiting for review: seekers cannot see it until this edit is approved');
+  });
+
+  it('a listing without a video has no video card', () => {
+    expect(view(detail())).not.toContain('moderation-video');
   });
 
   it('a listing with no photos, no check run and no matches still renders', () => {

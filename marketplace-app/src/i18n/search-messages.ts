@@ -6,6 +6,8 @@
 
 export const searchEn = {
   "search.smart.placeholder": "Try \u201c2 bed apartment in Bole under 30k\u201d",
+  "feed.loadMoreFailed": "Couldn\u2019t load more listings.",
+  "feed.endOfList": "You\u2019ve seen all {count} listings.",
   "search.suggest.places": "Places",
   "search.suggest.searches": "Searches",
   "search.suggest.listings": "Listings",
@@ -43,6 +45,8 @@ export const searchEn = {
 } as const;
 
 export const searchAm = {
+  "feed.loadMoreFailed": "ተጨማሪ ማስታወቂያዎችን መጫን አልተቻለም።",
+  "feed.endOfList": "ሁሉንም {count} ማስታወቂያዎች አይተዋል።",
   "search.smart.placeholder": "\u201cበቦሌ ከ30 ሺ በታች ባለ 2 መኝታ አፓርትመንት\u201d ይሞክሩ",
   "search.suggest.places": "ቦታዎች",
   "search.suggest.searches": "ፍለጋዎች",

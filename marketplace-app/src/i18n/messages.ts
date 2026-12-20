@@ -39,6 +39,7 @@ export const messages = {
     'common.hidePassword': 'Hide password',
     'common.fullName': 'Full name',
     'common.email': 'Email',
+    'common.emailOrPhone': 'Email or phone number',
     'common.signIn': 'Sign in',
     'common.createAccount': 'Create account',
     'common.continue': 'Continue',
@@ -63,18 +64,20 @@ export const messages = {
 
     'auth.signIn.title': 'Welcome back',
     'auth.signIn.subtitle':
-      'Sign in with your phone number and password to browse homes, save favorites, and connect with agents.',
+      'Sign in with your email or phone number and your password to browse homes, save favorites, and message listers.',
     'auth.signIn.foreignPhoneHint':
-      'Phone sign-in works only with Ethiopian (+251) numbers. No Ethiopian SIM card? Continue with Google below.',
+      'Phone sign-in works only with Ethiopian (+251) numbers. No Ethiopian SIM card? Use your email address, or continue with Google below.',
     'auth.signIn.forgotPassword': 'Forgot password?',
     'auth.signIn.submitting': 'Signing in…',
     'auth.signIn.newToGezalink': 'New to Gezalink?',
 
     'auth.signUp.title': 'Create your account',
     'auth.signUp.subtitle': "Sign up with your Ethiopian phone number. We'll text a code to confirm it.",
-    'auth.signUp.emailOptional': 'Email (optional)',
+    'auth.signUp.subtitleEmail': "Sign up with your email address. We'll email a code to confirm it.",
+    'auth.signUp.methodPhone': 'Phone',
+    'auth.signUp.methodEmail': 'Email',
     'auth.signUp.foreignPhoneHint':
-      "Phone sign-up is available only for Ethiopian (+251) numbers. If you don't have an Ethiopian SIM card, please continue with Google instead.",
+      "Phone sign-up is available only for Ethiopian (+251) numbers. If you don't have an Ethiopian SIM card, sign up with your email instead, or continue with Google.",
     'auth.signUp.minChars': 'At least {min} characters.',
     'auth.signUp.submitting': 'Creating account…',
     'auth.signUp.alreadyHaveAccount': 'Already have an account?',
@@ -82,13 +85,15 @@ export const messages = {
     'auth.errors.invalidPhone': 'Enter a valid Ethiopian phone number.',
     'auth.errors.passwordRequired': 'Enter your password.',
     'auth.errors.fullNameRequired': 'Enter your full name.',
-    'auth.errors.invalidEmail': 'Enter a valid email address, or leave it blank.',
+    'auth.errors.invalidEmail': 'Enter a valid email address.',
+    'auth.errors.invalidIdentifier': 'Enter a valid email address or Ethiopian phone number.',
     'auth.errors.passwordTooShort': 'Password must be at least {min} characters.',
     'auth.errors.passwordsMismatch': 'Passwords do not match.',
     'auth.errors.codeRequired': 'Enter the 6-digit code we sent you.',
 
     'auth.otp.titleRecovery': 'Verify it’s you',
     'auth.otp.titleSignup': 'Confirm your number',
+    'auth.otp.titleSignupEmail': 'Confirm your email',
     'auth.otp.sentCode': 'We sent a {count}-digit code to',
     'auth.otp.verifying': 'Verifying…',
     'auth.otp.verifyContinue': 'Verify & continue',
@@ -98,9 +103,9 @@ export const messages = {
 
     'auth.forgotPassword.title': 'Forgot password',
     'auth.forgotPassword.subtitle':
-      "Enter the phone number linked to your account. We'll text you a code to verify it, then you can set a new password.",
+      "Enter the email or phone number linked to your account. We'll send you a code to verify it, then you can set a new password.",
     'auth.forgotPassword.foreignPhoneHint':
-      'Only Ethiopian (+251) numbers can reset by SMS. If you signed up with Google, just continue with Google from the sign-in screen.',
+      'Only Ethiopian (+251) numbers can reset by SMS. Use your email address instead, or if you signed up with Google, continue with Google from the sign-in screen.',
     'auth.forgotPassword.sendingCode': 'Sending code…',
     'auth.forgotPassword.sendCode': 'Send code',
     'auth.forgotPassword.googleHint':
@@ -531,6 +536,7 @@ export const messages = {
     'common.hidePassword': 'የይለፍ ቃል ደብቅ',
     'common.fullName': 'ሙሉ ስም',
     'common.email': 'ኢሜይል',
+    'common.emailOrPhone': 'ኢሜይል ወይም ስልክ ቁጥር',
     'common.signIn': 'ግባ',
     'common.createAccount': 'መለያ ፍጠር',
     'common.continue': 'ቀጥል',
@@ -555,18 +561,20 @@ export const messages = {
 
     'auth.signIn.title': 'እንኳን በደህና ተመለሱ',
     'auth.signIn.subtitle':
-      'ቤቶችን ለማሰስ፣ ተወዳጆችን ለማስቀመጥ እና ከወኪሎች ጋር ለመገናኘት በስልክ ቁጥርዎ እና በይለፍ ቃልዎ ይግቡ።',
+      'ቤቶችን ለማሰስ፣ ተወዳጆችን ለማስቀመጥ እና አስተዋዋቂዎችን ለማነጋገር በኢሜይልዎ ወይም በስልክ ቁጥርዎ እና በይለፍ ቃልዎ ይግቡ።',
     'auth.signIn.foreignPhoneHint':
-      'በስልክ መግባት የሚሰራው በኢትዮጵያ (+251) ቁጥሮች ብቻ ነው። የኢትዮጵያ ሲም ካርድ የለዎትም? ከታች በGoogle ይቀጥሉ።',
+      'በስልክ መግባት የሚሰራው በኢትዮጵያ (+251) ቁጥሮች ብቻ ነው። የኢትዮጵያ ሲም ካርድ የለዎትም? ኢሜይልዎን ይጠቀሙ፣ ወይም ከታች በGoogle ይቀጥሉ።',
     'auth.signIn.forgotPassword': 'የይለፍ ቃል ረሱ?',
     'auth.signIn.submitting': 'በመግባት ላይ…',
     'auth.signIn.newToGezalink': 'ለGezalink አዲስ ነዎት?',
 
     'auth.signUp.title': 'መለያዎን ይፍጠሩ',
     'auth.signUp.subtitle': 'በኢትዮጵያ ስልክ ቁጥርዎ ይመዝገቡ። ለማረጋገጥ ኮድ በኤስኤምኤስ እንልክልዎታለን።',
-    'auth.signUp.emailOptional': 'ኢሜይል (አማራጭ)',
+    'auth.signUp.subtitleEmail': 'በኢሜይል አድራሻዎ ይመዝገቡ። ለማረጋገጥ ኮድ በኢሜይል እንልክልዎታለን።',
+    'auth.signUp.methodPhone': 'ስልክ',
+    'auth.signUp.methodEmail': 'ኢሜይል',
     'auth.signUp.foreignPhoneHint':
-      'በስልክ መመዝገብ የሚቻለው በኢትዮጵያ (+251) ቁጥሮች ብቻ ነው። የኢትዮጵያ ሲም ካርድ ከሌለዎት፣ እባክዎ በGoogle ይቀጥሉ።',
+      'በስልክ መመዝገብ የሚቻለው በኢትዮጵያ (+251) ቁጥሮች ብቻ ነው። የኢትዮጵያ ሲም ካርድ ከሌለዎት፣ በኢሜይልዎ ይመዝገቡ፣ ወይም በGoogle ይቀጥሉ።',
     'auth.signUp.minChars': 'ቢያንስ {min} ቁምፊዎች።',
     'auth.signUp.submitting': 'መለያ በመፍጠር ላይ…',
     'auth.signUp.alreadyHaveAccount': 'አስቀድሞ መለያ አለዎት?',
@@ -574,13 +582,15 @@ export const messages = {
     'auth.errors.invalidPhone': 'ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ።',
     'auth.errors.passwordRequired': 'የይለፍ ቃልዎን ያስገቡ።',
     'auth.errors.fullNameRequired': 'ሙሉ ስምዎን ያስገቡ።',
-    'auth.errors.invalidEmail': 'ትክክለኛ ኢሜይል ያስገቡ፣ ወይም ባዶ ይተውት።',
+    'auth.errors.invalidEmail': 'ትክክለኛ ኢሜይል ያስገቡ።',
+    'auth.errors.invalidIdentifier': 'ትክክለኛ ኢሜይል ወይም የኢትዮጵያ ስልክ ቁጥር ያስገቡ።',
     'auth.errors.passwordTooShort': 'የይለፍ ቃል ቢያንስ {min} ቁምፊዎች ሊኖረው ይገባል።',
     'auth.errors.passwordsMismatch': 'የይለፍ ቃሎቹ አይዛመዱም።',
     'auth.errors.codeRequired': 'የላክንልዎትን 6-አሃዝ ኮድ ያስገቡ።',
 
     'auth.otp.titleRecovery': 'እርስዎ መሆንዎን ያረጋግጡ',
     'auth.otp.titleSignup': 'ቁጥርዎን ያረጋግጡ',
+    'auth.otp.titleSignupEmail': 'ኢሜይልዎን ያረጋግጡ',
     'auth.otp.sentCode': 'የ{count}-አሃዝ ኮድ ልከናል ወደ',
     'auth.otp.verifying': 'በማረጋገጥ ላይ…',
     'auth.otp.verifyContinue': 'አረጋግጥ እና ቀጥል',
@@ -590,9 +600,9 @@ export const messages = {
 
     'auth.forgotPassword.title': 'የይለፍ ቃል ረሱ',
     'auth.forgotPassword.subtitle':
-      'ከመለያዎ ጋር የተገናኘውን ስልክ ቁጥር ያስገቡ። ለማረጋገጥ ኮድ በኤስኤምኤስ እንልክልዎታለን፣ ከዚያም አዲስ የይለፍ ቃል ማዘጋጀት ይችላሉ።',
+      'ከመለያዎ ጋር የተገናኘውን ኢሜይል ወይም ስልክ ቁጥር ያስገቡ። ለማረጋገጥ ኮድ እንልክልዎታለን፣ ከዚያም አዲስ የይለፍ ቃል ማዘጋጀት ይችላሉ።',
     'auth.forgotPassword.foreignPhoneHint':
-      'በኤስኤምኤስ ማስተካከል የሚቻለው በኢትዮጵያ (+251) ቁጥሮች ብቻ ነው። በGoogle ከተመዘገቡ፣ ከመግቢያ ገጹ በGoogle ብቻ ይቀጥሉ።',
+      'በኤስኤምኤስ ማስተካከል የሚቻለው በኢትዮጵያ (+251) ቁጥሮች ብቻ ነው። በምትኩ ኢሜይልዎን ይጠቀሙ፣ ወይም በGoogle ከተመዘገቡ ከመግቢያ ገጹ በGoogle ይቀጥሉ።',
     'auth.forgotPassword.sendingCode': 'ኮድ በመላክ ላይ…',
     'auth.forgotPassword.sendCode': 'ኮድ ላክ',
     'auth.forgotPassword.googleHint':

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { logger } from '../logger';
 import { LISTING_DISCOVERABLE } from '../listing-visibility';
 import { resolveMediaUrl } from '../media-url';
+import { posterKeyForVideo } from '../storage/keys';
 import { jitterCoord } from '../geo-obfuscation';
 import { loadCardBadges } from './listing-badges';
 import { getListingLister, type ListingLister } from './lister-profile';
@@ -87,6 +88,10 @@ export interface PublicListingDetail {
   // or null when none exists. Kept separate from `media` because video rows
   // carry an R2 object key in `storage_url` (not a renderable image URL).
   video_url: string | null;
+  // The still the app uploads beside the video (`storage/keys.ts` `posterKeyForVideo`: the same key swap the app and the presign
+  // route use), or null when there is no video. The upload is best effort, so the object may not exist: the page falls back to a
+  // photo, then to a frame of the video, when it fails to load.
+  video_poster_url: string | null;
   // ISO upload timestamp of that video, for VideoObject structured data.
   video_uploaded_at: string | null;
 
@@ -193,9 +198,10 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
           }
         }),
         // The listing's single video (owner/broker upload). Only `ready` rows are
-        // playable — a `pending`/`failed` R2 upload must never reach the gallery.
+        // playable — a `pending`/`failed` R2 upload must never reach the gallery. A video that waits for review (a
+        // video of a published listing, video audit dec-20) is hidden like a photo that waits (R3.5).
         prisma.listingMedia.findFirst({
-          where: { listing_id: id, media_type: 'video', status: 'ready' },
+          where: { listing_id: id, media_type: 'video', status: 'ready', pending_revision_id: null },
           select: { storage_url: true, created_at: true },
           orderBy: { created_at: 'asc' }
         })
@@ -297,6 +303,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
         // Video rows store an R2 object key in `storage_url`; resolve it the same
         // way as images so the page can render it directly.
         video_url: resolveMediaUrl(videoMedia?.storage_url),
+        video_poster_url: videoMedia ? resolveMediaUrl(posterKeyForVideo(videoMedia.storage_url)) : null,
         video_uploaded_at: videoMedia?.created_at?.toISOString() ?? null,
 
         has_active_showing: false, // v1 showings are archived; viewings return in S5.3

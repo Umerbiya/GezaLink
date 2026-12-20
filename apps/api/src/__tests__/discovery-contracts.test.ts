@@ -111,6 +111,26 @@ describe.skipIf(!hasDatabase)('discovery contracts over HTTP (database)', () => 
     }
   });
 
+  it('with the flag on, `limit` sets the page size, the cursor continues it, and a size out of range is clamped', async () => {
+    await setFlag(true);
+    const [live2, live3] = made.listings as [string, string];
+    const first = await get(`/search?city_id=${made.city}&limit=1`);
+    expect(first.status).toBe(200);
+    expect(first.body.data.items).toHaveLength(1);
+    expect(typeof first.body.data.next_cursor).toBe('string');
+    const second = await get(`/search?city_id=${made.city}&limit=1&cursor=${first.body.data.next_cursor}`);
+    expect(second.body.data.items).toHaveLength(1);
+    expect(second.body.data.next_cursor).toBeNull(); // two live listings: that was the last
+    const ids = [first.body.data.items[0].id, second.body.data.items[0].id];
+    expect(ids.sort()).toEqual([live2, live3].sort());
+    // not a number, zero, negative, or far too large: the default (24) or the maximum (48), never an error (more than 3 characters is a 422)
+    for (const limit of ['abc', '0', '-3', '999']) {
+      const res = await get(`/search?city_id=${made.city}&limit=${limit}`);
+      expect(res.status, limit).toBe(200);
+      expect(res.body.data.items, limit).toHaveLength(2);
+    }
+  });
+
   it('with the flag on, a guest searches, maps, counts and gets suggestions, and never sees the draft', async () => {
     await setFlag(true);
     const [live2, live3, draft] = made.listings as [string, string, string];

@@ -160,11 +160,11 @@ export default function ForgotPasswordPage() {
         <div
           className="mb-5 flex size-12 items-center justify-center rounded-xl border"
           style={{
-            background: 'hsl(258 80% 55% / 0.1)',
-            borderColor: 'hsl(258 80% 60% / 0.2)',
+            background: 'hsl(160 70% 45% / 0.1)',
+            borderColor: 'hsl(160 70% 45% / 0.2)',
           }}
         >
-          <Mail className="size-5" style={{ color: 'hsl(258 60% 70%)' }} />
+          <Mail className="size-5" style={{ color: 'hsl(160 60% 65%)' }} />
         </div>
 
         <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Reset your password</h2>

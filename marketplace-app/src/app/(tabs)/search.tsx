@@ -13,7 +13,7 @@ import {
   Trees,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, RefreshControl, View } from 'react-native';
+import { Keyboard, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FiltersSheet, type SubCityOption } from '@/components/filters-sheet';
@@ -26,6 +26,8 @@ import { SearchBar } from '@/components/ui/search-bar';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { orderResults, withPremiumStrip, type ResultSort } from '@/lib/boost';
 import { useFavorites } from '@/providers/favorites-provider';
+import { FeedFooter } from '@/components/organisms/feed-footer';
+import { PropertyCardSkeleton } from '@/components/ui/skeleton';
 import { useListingFeed } from '@/hooks/use-listing-feed';
 import { useSearchSuggestions } from '@/hooks/use-search-suggestions';
 import { useSmartFeed } from '@/hooks/use-smart-feed';
@@ -279,9 +281,18 @@ export default function SearchScreen() {
         contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: tabBarHeight + 8 }}
         ItemSeparatorComponent={() => <View className="h-4" />}
         // Next page of the server's results when the list nears its end.
-        onEndReached={() => void feed.loadMore()}
+        onEndReached={feed.loadMore}
         onEndReachedThreshold={1.5}
-        ListFooterComponent={feed.loadingMore || feed.loading ? <ActivityIndicator className="py-6" color={colors.brand.primary} /> : null}
+        ListFooterComponent={
+          <FeedFooter
+            // A new search over a list that is already there shows its spinner at the foot; one with nothing on screen shows skeletons.
+            loadingMore={feed.loadingMore || (feed.loading && results.length > 0)}
+            moreFailed={feed.moreFailed}
+            hasMore={feed.hasMore}
+            count={results.length}
+            onRetry={feed.retryMore}
+          />
+        }
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand.primary} />
         }
@@ -340,7 +351,13 @@ export default function SearchScreen() {
         }
         ListHeaderComponentStyle={{ marginBottom: 16 }}
         ListEmptyComponent={
-          feed.loading ? null : (
+          feed.loading ? (
+            <View className="gap-4" testID="search-skeleton">
+              <PropertyCardSkeleton />
+              <PropertyCardSkeleton />
+              <PropertyCardSkeleton />
+            </View>
+          ) : (
             <View className="items-center gap-2 rounded-card border border-card-border bg-card-bg py-16">
               <SearchX size={28} color={colors.ink.muted} strokeWidth={1.75} />
               <Body className="font-semibold">{smartError ? t('common.error') : t('search.noResults')}</Body>

@@ -3,6 +3,7 @@ import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { SearchX } from 'lucide-react';
 import * as Sentry from '@sentry/nextjs';
 import { searchListings, getPublicSubCities } from '@Gezalink/api/public/search';
+import { FEED_PAGE_SIZE } from '@Gezalink/core-sdk/search';
 import { parseSearchFilters, filtersToQuery } from '@/lib/search-params';
 import { localeAlternates, pageTitle } from '@/lib/seo';
 import type { SearchFilters } from '@/lib/marketplace-types';
@@ -60,7 +61,7 @@ export default async function ListingsPage({
 
   const filters = parseSearchFilters(await searchParams);
   const [{ items, premium, nextCursor, total }, subCities] = await Promise.all([
-    searchListings(filters, undefined),
+    searchListings(filters, undefined, FEED_PAGE_SIZE.web),
     // The area filter degrades to "not offered" rather than failing the whole page.
     getPublicSubCities().catch((error: unknown) => {
       Sentry.captureException(error);
@@ -113,7 +114,8 @@ export default async function ListingsPage({
               key={filterKey}
               filters={filters}
               initialCursor={nextCursor}
-              initialCount={items.length}
+              initialIds={[...premium, ...items].map((l) => l.id)}
+              initialCount={premium.length + items.length}
               total={total}
             />
           </>

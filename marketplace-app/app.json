@@ -87,7 +87,12 @@
       "expo-localization",
       "expo-status-bar",
       "expo-web-browser",
-      "@sentry/react-native",
+      [
+        "@sentry/react-native",
+        {
+          "disableAutoUpload": true
+        }
+      ],
       "expo-font",
       "expo-secure-store"
     ],

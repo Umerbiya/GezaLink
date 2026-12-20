@@ -20,22 +20,25 @@ export const BRAND_NAME = 'Gezalink';
 /** A phone-number format hint for inputs: an example shape, not prose, so it is not translated. */
 export const PHONE_PLACEHOLDER = '09XXXXXXXX';
 
-export type SocialKey = 'telegram' | 'facebook' | 'instagram';
+export type SocialKey = 'telegram' | 'facebook' | 'instagram' | 'tiktok' | 'x';
 
 /**
- * Social profile URLs. `null` hides the icon: the handles that used to be hard-coded in the
- * footer (t.me/gezalink, facebook.com/gezalink, instagram.com/gezalink) were guesses that nobody
- * has confirmed exist (audit C-36). Fill in only URLs that have been verified.
+ * Social profile URLs. `null` hides the icon. Confirmed by the owner on 2026-12-19 (dec-13 R6.5,
+ * DEC-6); they replace the guessed handles the footer used to hard-code (audit C-36).
  */
 export const SOCIAL_LINKS: Record<SocialKey, string | null> = {
-  telegram: null,
-  facebook: null,
-  instagram: null,
+  telegram: 'https://t.me/gezalink',
+  facebook: 'https://web.facebook.com/profile.php?id=61597894764841',
+  instagram: 'https://www.instagram.com/gezalink/',
+  tiktok: 'https://www.tiktok.com/@gezalink',
+  x: 'https://x.com/gezalink',
 };
 
 /**
  * Mobile app store listings. `null` hides the badge; the footer shows "Get the app" only when at
- * least one is set. Replace with the real store URLs when the apps are published.
+ * least one is set. The apps are not published yet (owner, 2026-12-19): paste each store URL here
+ * when its listing goes live and the footer and the list-property band pick it up on the next
+ * deploy. A placeholder URL would show a dead badge, so keep `null` until the real link exists.
  */
 export const APP_STORE_LINKS: { googlePlay: string | null; appStore: string | null } = {
   googlePlay: null,

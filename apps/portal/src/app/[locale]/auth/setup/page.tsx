@@ -30,7 +30,7 @@ export default function SetupPage() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gray-900 text-white p-4">
       <div className="max-w-md w-full p-8 bg-gray-800 rounded-lg shadow-xl text-center border border-gray-700">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-500 mx-auto mb-6"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#12936a] mx-auto mb-6"></div>
         <h2 className="text-2xl font-bold mb-2">Setting up your workspace...</h2>
         <p className="text-gray-400 mb-6">
           We are preparing your Gezalink dashboard. Please wait a moment.

@@ -77,6 +77,7 @@ const ROW_ACTIONS: Record<string, Action[]> = {
   'audit.read': ['audit.read'],
   'report.revenue': ['report.revenue'],
   'analytics.listing (views, leads)': ['analytics.listing'],
+  'import.manage (agent inventory import)': ['import.manage'],
 };
 
 /** Intended, documented divergences: `<action>/<column>` → why. */

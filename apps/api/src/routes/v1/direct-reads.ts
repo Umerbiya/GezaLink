@@ -41,6 +41,16 @@ import { z } from 'zod';
 
 import { toRpcIdentity } from '../../context.ts';
 import { fromThrown, UNAUTHENTICATED_ERROR } from '../../errors.ts';
+import {
+  decodeFeedCursor,
+  encodeFeedCursor,
+  FEED_ORDER_BY,
+  KEY_COLUMN,
+  keySelect,
+  keysetPredicate,
+  MAX_FEED_CURSOR_LENGTH,
+  type KeyValues,
+} from './feed-keyset.ts';
 
 /** The column list `mobile_listing_media` is read with, verbatim from the app. */
 const MEDIA_COLUMNS = 'listing_id, storage_url, is_primary, sort_order, media_type';
@@ -54,7 +64,8 @@ const uuid = z.string().uuid();
  * 1,000-row read at about 125 ms of database time (saturation near 15 feeds a second) against 50 rows
  * at 50 a second and p95 57 ms. The page order is total (`ranked_at, quality_score, created_at, id`), and
  * `offset` is capped for marked requests because the view cannot seek, so a deep page reads every row
- * before it. A keyset cursor would change the response shape; the cap leaves it as it is.
+ * before it. A keyset cursor would change the response shape, so it is a third marker, `v=3` (see `buildFeedQuery`): the offset is
+ * ignored, `cursor` names where to start, and the last row of a page that has a next one carries `next_cursor`. `v=2` is unchanged.
  */
 const FEED_LEGACY_LIMIT = 1000;
 const FEED_PAGED_DEFAULT = 50;
@@ -67,10 +78,16 @@ const FEED_PAGED_MAX_OFFSET = 5000;
 const MEDIA_MAX_IDS_PAGED = 100;
 const MEDIA_MAX_IDS_LEGACY = FEED_LEGACY_LIMIT;
 
-function isPagedFeed(req: FastifyRequest): boolean {
+/** Which paging contract the caller speaks: 1 is the installed builds' (the whole feed), 2 pages by offset, 3 pages by keyset cursor. */
+function feedVersion(req: FastifyRequest): 1 | 2 | 3 {
   const header = req.headers['x-app-feed'];
   const query = (req.query ?? {}) as Record<string, unknown>;
-  return header === '2' || query.v === '2';
+  if (header === '3' || query.v === '3') return 3;
+  return header === '2' || query.v === '2' ? 2 : 1;
+}
+
+function isPagedFeed(req: FastifyRequest): boolean {
+  return feedVersion(req) !== 1;
 }
 
 const FEED_PROPERTY_TYPES = ['house', 'apartment', 'condo', 'commercial', 'land'] as const;
@@ -104,7 +121,12 @@ const feedFilters = z.object({
 
 type FeedFilters = z.infer<typeof feedFilters>;
 
-export function buildFeedQuery(f: FeedFilters, limit: number, offset: number): { sql: string; args: unknown[] } {
+/** `v=3`: the page starts after `after` (`null` for the first page) and asks for one row more than `limit`, to know whether another follows. */
+export interface FeedKeyset {
+  after: KeyValues | null;
+}
+
+export function buildFeedQuery(f: FeedFilters, limit: number, offset: number, keyset?: FeedKeyset): { sql: string; args: unknown[] } {
   const where: string[] = [];
   const args: unknown[] = [];
   const bind = (value: unknown) => `$${args.push(value)}`;
@@ -126,14 +148,39 @@ export function buildFeedQuery(f: FeedFilters, limit: number, offset: number): {
   // "Recommended" (S4.5): the rank clock (set at publish, renew and Refresh), then the quality score, then newest. Boosts are
   // not a sort key: Premium and Featured placement are strips the app cuts from this order. `id` makes the page order total.
   // "Newest" is first publish (the web's Newest sort too).
-  const order =
-    f.sort === 'newest'
-      ? 'published_at DESC NULLS LAST, created_at DESC, id'
-      : 'ranked_at DESC NULLS LAST, quality_score DESC, created_at DESC, id';
+  const order = FEED_ORDER_BY[f.sort];
+  if (keyset) {
+    if (keyset.after) where.push(keysetPredicate(f.sort, keyset.after, bind));
+    const sql = `SELECT *, ${keySelect(f.sort)} FROM public.mobile_listings${where.length ? ` WHERE ${where.join(' AND ')}` : ''}
+             ORDER BY ${order}
+             LIMIT ${bind(limit + 1)}`;
+    return { sql, args };
+  }
   const sql = `SELECT * FROM public.mobile_listings${where.length ? ` WHERE ${where.join(' AND ')}` : ''}
              ORDER BY ${order}
              LIMIT ${bind(limit)} OFFSET ${bind(offset)}`;
   return { sql, args };
+}
+
+/**
+ * A `v=3` page: the first `limit` rows without their key, and, when a row beyond them exists, `next_cursor` on the last one (a client
+ * that sees none is at the end). It rides on the row because the envelope is `{ data, error }` and `data` is the array.
+ */
+export function keysetPage(
+  rows: Array<Record<string, unknown>>,
+  limit: number,
+  sort: 'recommended' | 'newest',
+): Array<Record<string, unknown>> {
+  const more = rows.length > limit;
+  const page = rows.slice(0, limit).map((row) => {
+    const { [KEY_COLUMN]: _key, ...rest } = row;
+    return rest;
+  });
+  if (more && page.length > 0) {
+    const key = rows[limit - 1][KEY_COLUMN] as KeyValues;
+    page[page.length - 1].next_cursor = encodeFeedCursor(sort, key);
+  }
+  return page;
 }
 
 function requireIdentity(req: FastifyRequest, reply: FastifyReply) {
@@ -152,9 +199,12 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
   // under offer, not soft-deleted) is that an anonymous reader sees only published listings. Runs as `anon` for
   // a guest, which is what PostgREST did with the anon key.
   app.get('/listings', async (req, reply) => {
-    const paged = isPagedFeed(req);
+    const version = feedVersion(req);
+    const paged = version !== 1;
     const query = feedFilters
       .extend({
+        // `v=3` only: where the page starts (the `next_cursor` of the last row of the page before). Opaque to the client.
+        cursor: z.string().max(MAX_FEED_CURSOR_LENGTH).optional(),
         // PostgREST capped at 1000 rows; the app relied on that implicitly. Made explicit here so a client cannot
         // ask for the whole table. An unmarked request keeps the 1000 default so installed builds do not change
         // size; a marked one defaults to 50 and is refused above 100 (see FEED_PAGED_*).
@@ -175,13 +225,21 @@ export async function registerDirectReads(app: FastifyInstance): Promise<void> {
     if (!query.success) {
       return reply.code(422).send({ data: null, error: 'invalid_input', message: 'invalid_input' });
     }
-    const { limit, offset, ...filters } = query.data;
-    const built = buildFeedQuery(filters, limit, offset);
+    const { limit, offset, cursor, ...filters } = query.data;
+    // A cursor that is not ours, or is for the other sort, is refused rather than read as "the first page": a client that sent
+    // one would show the top of the feed again as if it were the next page.
+    let after: KeyValues | null = null;
+    if (version === 3 && cursor) {
+      after = decodeFeedCursor(cursor, filters.sort);
+      if (!after) return reply.code(422).send({ data: null, error: 'invalid_input', message: 'invalid_input' });
+    }
+    const built = buildFeedQuery(filters, limit, offset, version === 3 ? { after } : undefined);
 
     try {
       const rows = await withUser(toRpcIdentity(req.identity), (tx) =>
         tx.$queryRawUnsafe<Array<Record<string, unknown>>>(built.sql, ...built.args),
       );
+      if (version === 3) return reply.send({ data: keysetPage(rows, limit, filters.sort), error: null });
       return reply.send({ data: rows, error: null });
     } catch (error) {
       const mapped = fromThrown(error, (m) => req.log.error(m));

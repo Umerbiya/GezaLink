@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { isEmailContact } from '@/lib/identifier';
 import { formatEthiopianPhone } from '@/lib/phone';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -38,8 +39,9 @@ export function VerifyOtpView({
   const colors = useThemeColors();
   const router = useRouter();
   const { t } = useTranslation();
+  const isEmail = isEmailContact(contact);
 
-  const { verifyPhoneOtp, sendPhoneOtp, sendMyPhoneOtp, verifyMyPhoneOtp, updateProfile, setRecoveryPending } = useAuth();
+  const { verifyOtp, sendOtp, sendMyPhoneOtp, verifyMyPhoneOtp, updateProfile, setRecoveryPending } = useAuth();
   const [code, setCode] = useState('');
   const [codeIncomplete, setCodeIncomplete] = useState(false);
   const [serverError, setServerError] = useState<string | undefined>();
@@ -82,7 +84,7 @@ export function VerifyOtpView({
         return;
       }
 
-      const result = await verifyPhoneOtp(contact, value);
+      const result = await verifyOtp(contact, value);
       if (result.error) {
         if (mode === 'recovery') setRecoveryPending(false);
         setLoading(false);
@@ -90,14 +92,14 @@ export function VerifyOtpView({
         setCode('');
         return;
       }
-      // Signup: backfill the full name captured at registration (harmless if the
-      // metadata already carries it). Recovery: nothing to write.
-      if (mode === 'signup' && name) await updateProfile({ fullName: name });
+      // Phone signup: backfill the full name captured at registration. An email signup's name is written by the service (only when
+      // the account is new). Recovery: nothing to write.
+      if (mode === 'signup' && name && !isEmail) await updateProfile({ fullName: name });
       setLoading(false);
       // Session is established via onAuthStateChange; the root guard swaps groups
       // (→ tabs for signup, → reset-password for recovery) — no manual nav here.
     },
-    [contact, mode, name, onDone, setRecoveryPending, updateProfile, verifyMyPhoneOtp, verifyPhoneOtp],
+    [contact, isEmail, mode, name, onDone, setRecoveryPending, updateProfile, verifyMyPhoneOtp, verifyOtp],
   );
   const handleComplete = (value: string) => {
     if (submittedFor.current === value) return;
@@ -108,7 +110,7 @@ export function VerifyOtpView({
   const handleResend = async () => {
     if (countdown > 0) return;
     setServerError(undefined);
-    const result = mode === 'phone' ? await sendMyPhoneOtp(contact) : await sendPhoneOtp(contact, false);
+    const result = mode === 'phone' ? await sendMyPhoneOtp(contact) : await sendOtp(contact);
     if (result.error) {
       setServerError(result.error);
       return;
@@ -129,11 +131,17 @@ export function VerifyOtpView({
       <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 24, paddingHorizontal: 24, paddingTop: 24 }}>
           <View className="gap-2">
             <Heading level="h1">
-              {mode === 'recovery' ? t('auth.otp.titleRecovery') : mode === 'phone' ? t('auth.otp.titlePhone') : t('auth.otp.titleSignup')}
+              {mode === 'recovery'
+                ? t('auth.otp.titleRecovery')
+                : mode === 'phone'
+                  ? t('auth.otp.titlePhone')
+                  : isEmail
+                    ? t('auth.otp.titleSignupEmail')
+                    : t('auth.otp.titleSignup')}
             </Heading>
             <Body muted>
               {t('auth.otp.sentCode', { count: CODE_LENGTH })}{'\n'}
-              <Body className="font-semibold">{formatEthiopianPhone(contact)}</Body>
+              <Body className="font-semibold">{isEmail ? contact : formatEthiopianPhone(contact)}</Body>
             </Body>
           </View>
 

@@ -108,7 +108,7 @@ function Verify2faForm() {
             <div
               key={i}
               className={`flex h-14 flex-1 items-center justify-center rounded-lg border text-2xl font-bold text-slate-100 ${
-                i === code.length ? 'border-indigo-500' : error ? 'border-red-500/60' : 'border-slate-700'
+                i === code.length ? 'border-[#12936a]' : error ? 'border-red-500/60' : 'border-slate-700'
               } bg-slate-900/50`}
             >
               {code[i] ?? ''}
@@ -143,7 +143,7 @@ function Verify2faForm() {
         type="button"
         onClick={() => void submit(code)}
         disabled={loading || code.length < CODE_LENGTH}
-        className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+        className="auth-btn-primary mt-6"
       >
         {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
         {loading ? 'Verifying…' : 'Verify & continue'}
@@ -153,7 +153,7 @@ function Verify2faForm() {
         type="button"
         onClick={() => void handleResend()}
         disabled={countdown > 0}
-        className="mt-4 w-full text-center text-sm text-slate-400 transition-colors enabled:hover:text-indigo-400 disabled:cursor-not-allowed"
+        className="mt-4 w-full text-center text-sm text-slate-400 transition-colors enabled:hover:text-[#1aa57a] disabled:cursor-not-allowed"
       >
         {countdown > 0 ? `Resend code in ${countdown}s` : 'Resend code'}
       </button>

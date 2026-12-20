@@ -62,6 +62,8 @@ const SPEC_4: [route: string, admin: RouteAccess, moderator: RouteAccess, financ
   ['/admin/system/jobs', 'full', 'none', 'none'],
   // dec-13 R6.3: the notification template editor. Not in spec §4; Admin only, though the log beside it (`/admin/notifications`) is open to all staff.
   ['/admin/notifications/templates', 'full', 'none', 'none'],
+  // The agent inventory import (flag v2_imports, OFF). Not in spec §4; Admin only, as the matrix key `import.manage` is.
+  ['/admin/imports', 'full', 'none', 'none'],
 ];
 
 /** The v1 routes that stand in for a spec route, and the rule of the route they stand in for. */

@@ -391,6 +391,9 @@ const MATRIX = {
   'analytics.listing':
     row('analytics.listing (views, leads)', 'read',
       [NO,                                                 OWN_LISTING,  NO,                NO,       YES]),
+  'import.manage':
+    row('import.manage (agent inventory import)', 'write',
+      [NO,                                                 NO,           NO,                NO,       YES]),
 } satisfies Record<string, MatrixRow>;
 
 export type Action = keyof typeof MATRIX;

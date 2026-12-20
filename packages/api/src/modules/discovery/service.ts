@@ -6,7 +6,7 @@
  * `v2_smart_search` is asked for the caller first; off, every one is `feature_disabled` and the app keeps the legacy feed.
  */
 
-import { parseSearchQuery, searchQueryToParams, type SearchQuery } from '@Gezalink/core-sdk/search';
+import { clampPageSize, parseSearchQuery, searchQueryToParams, type SearchQuery } from '@Gezalink/core-sdk/search';
 import type { OutputOf } from '@Gezalink/core-sdk/contracts';
 import type { contracts } from '@Gezalink/core-sdk/contracts';
 
@@ -30,7 +30,7 @@ export async function assertSmartSearchOn(tx: Tx, actor: Actor | null): Promise<
 }
 
 function toQuery(input: Params): SearchQuery {
-  const { cursor: _cursor, ...params } = input;
+  const { cursor: _cursor, limit: _limit, ...params } = input;
   return parseSearchQuery(params);
 }
 
@@ -52,10 +52,10 @@ async function viewRows(tx: Tx, ids: readonly string[]): Promise<Array<{ id: str
   });
 }
 
-export async function search(tx: Tx, actor: Actor | null, input: Params & { cursor?: string }): Promise<Out<'discovery.search'>> {
+export async function search(tx: Tx, actor: Actor | null, input: Params & { cursor?: string; limit?: string }): Promise<Out<'discovery.search'>> {
   // permissions: n/a — public read of discoverable listings (SECURITY DEFINER over `mobile_listings`, guest-callable).
   await assertSmartSearchOn(tx, actor);
-  const page = await smartSearchPage(tx, toQuery(input), { cursor: input.cursor || undefined });
+  const page = await smartSearchPage(tx, toQuery(input), { cursor: input.cursor || undefined, pageSize: clampPageSize(input.limit) });
   const rows = await viewRows(tx, [...page.premiumIds, ...page.ids]);
   const strip = new Set(page.premiumIds);
   return {

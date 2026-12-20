@@ -45,12 +45,15 @@ export function PhotosStep({
   media,
   onMediaChange,
   photoError,
+  canReplaceVideo = false,
 }: {
   listingId: string | null;
   media: ListingMedia[];
   onMediaChange: (next: ListingMedia[]) => void;
   /** The "add at least N photos" message from `validateStep`, once the lister tried to continue. */
   photoError?: string;
+  /** The listing is published (live, under offer or paused): a replacement video waits for review beside the live one. */
+  canReplaceVideo?: boolean;
 }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -60,7 +63,14 @@ export function PhotosStep({
   const [hints, setHints] = useState<Record<string, PhotoHintKind>>({});
 
   const images = media.filter((m) => m.media_type === 'image');
-  const video = media.find((m) => m.media_type === 'video' && m.status !== 'failed') ?? null;
+  // On a published listing a replacement waits for a moderator beside the live video (one of each at most).
+  const videos = media.filter((m) => m.media_type === 'video' && m.status !== 'failed');
+  const liveVideo = videos.find((m) => !m.awaiting_review) ?? null;
+  const waitingVideo = videos.find((m) => m.awaiting_review) ?? null;
+  const video = liveVideo ?? waitingVideo;
+  const replacement = liveVideo ? waitingVideo : null;
+  const toVideo = (m: ListingMedia | null) =>
+    m ? { id: m.id, storage_url: m.storage_url, status: m.status, awaiting_review: m.awaiting_review } : null;
   const remaining = LIMITS.maxPhotos - images.length;
 
   const reload = async () => {
@@ -249,7 +259,9 @@ export function PhotosStep({
 
       <VideoSlot
         listingId={listingId}
-        value={video ? { id: video.id, storage_url: video.storage_url, status: video.status } : null}
+        value={toVideo(video)}
+        replacement={toVideo(replacement)}
+        canReplace={canReplaceVideo}
         onChange={() => void reload()}
       />
     </Section>

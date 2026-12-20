@@ -25,7 +25,7 @@ import { runOnJS } from 'react-native-reanimated';
 import { MediaLightbox } from '@/components/media-lightbox';
 import { IconButton } from '@/components/ui/icon-button';
 import { cn } from '@/lib/cn';
-import { posterUrlFor } from '@/services/api/video-upload';
+import { posterUrlFor } from '@/lib/video-poster';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { MediaItem } from '@/types/media';
 
@@ -55,9 +55,10 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
   const [posterFailed, setPosterFailed] = useState(false);
   const heroRef = useRef<ScrollViewInstance>(null);
 
-  // Poster frame for the idle video slot (uploaded alongside the video). Falls
-  // back to the plain dark frame if absent or it fails to load.
-  const posterUri = useMemo(() => posterUrlFor(video), [video]);
+  // Poster frame for the idle video slot (uploaded alongside the video, best effort). When it is absent or fails to load the
+  // listing's first photo stands in, as on the web, and only without photos is it the plain dark frame.
+  const uploadedPoster = useMemo(() => posterUrlFor(video), [video]);
+  const posterUri = uploadedPoster && !posterFailed ? uploadedPoster : (images[0] ?? null);
 
   const media: MediaItem[] = useMemo(() => {
     const items: MediaItem[] = video ? [{ id: 'video', kind: 'video', uri: video }] : [];
@@ -83,6 +84,14 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
   // the overlay control after the user hits play (first load or a mid-play stall).
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const videoLoading = status === 'loading';
+  // The file could not be fetched or decoded (a 404, a codec the device lacks, a dropped connection): say so, and let the person retry.
+  const videoFailed = videoActivated && status === 'error';
+
+  const retryVideo = () => {
+    if (!video) return;
+    player.replace(video);
+    player.play();
+  };
 
   const toggleInlinePlay = () => {
     if (player.playing) {
@@ -179,13 +188,16 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
                   />
                 ) : (
                   <View className="flex-1 items-center justify-center bg-ink">
-                    {posterUri && !posterFailed ? (
+                    {posterUri ? (
                       <Image
                         source={{ uri: posterUri }}
                         style={{ position: 'absolute', width, height }}
                         contentFit="cover"
                         transition={200}
-                        onError={() => setPosterFailed(true)}
+                        onError={() => {
+                          // the uploaded poster is missing: the first photo takes over (a failing photo is left to itself)
+                          if (posterUri === uploadedPoster) setPosterFailed(true);
+                        }}
                         alt="Video preview"
                       />
                     ) : null}
@@ -210,6 +222,21 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
           ))}
         </GHScrollView>
       </GestureDetector>
+
+      {/* Playback failed: say so and offer a retry. Outside the gesture tree like the other controls, so its tap is never swallowed. */}
+      {currentActiveVideo && !lightboxOpen && videoFailed ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Video could not be played. Tap to try again."
+          onPress={retryVideo}
+          className="absolute items-center justify-center gap-2 bg-black/70 px-6"
+          style={{ top: 0, left: 0, width, height }}
+        >
+          <VideoIcon size={28} color={colors.white} strokeWidth={2} />
+          <Text className="text-center text-[14px] font-semibold text-white">Couldn&apos;t play this video</Text>
+          <Text className="text-center text-[12px] text-white/80">Tap to try again</Text>
+        </Pressable>
+      ) : null}
 
       {/* Always-visible full-screen affordance. Rendered outside the carousel and every
           GestureDetector, so this tap can never be intercepted by the scroll/gesture tree —

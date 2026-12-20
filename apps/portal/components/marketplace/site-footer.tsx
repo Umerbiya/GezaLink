@@ -1,6 +1,7 @@
+import type { ComponentType } from 'react';
 import { unstable_cache } from 'next/cache';
 import { getTranslations } from 'next-intl/server';
-import { Clock, Facebook, Instagram, Mail, Phone, Send, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Clock, Facebook, Instagram, Mail, Phone, Send, ShieldCheck, X, type LucideIcon } from 'lucide-react';
 import { getContactChannels } from '@Gezalink/api/public/contact-channels';
 import { Link } from '@/i18n/navigation';
 import { LocaleSwitcher } from '@/components/marketplace/locale-switcher';
@@ -12,10 +13,21 @@ import { telLink } from '@/lib/contact-links';
 import { BRAND_NAME, SOCIAL_LINKS, SUPPORT_EMAIL, type SocialKey } from '@/lib/site-config';
 import { cn } from '@/lib/utils';
 
-const SOCIAL_ICONS: Record<SocialKey, { label: string; Icon: LucideIcon }> = {
+/** lucide-react carries no TikTok mark (it dropped brand icons), so this is the official glyph path. */
+function TikTokIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M19.6 6.7a4.8 4.8 0 0 1-3.8-4.2V2h-3.4v13.4a2.9 2.9 0 1 1-2-2.8V9.1a6.3 6.3 0 1 0 5.4 6.2V9a8.1 8.1 0 0 0 4.7 1.5V7.1a4.8 4.8 0 0 1-.9-.4Z" />
+    </svg>
+  );
+}
+
+const SOCIAL_ICONS: Record<SocialKey, { label: string; Icon: ComponentType<{ className?: string }> }> = {
   telegram: { label: 'Telegram', Icon: Send },
   facebook: { label: 'Facebook', Icon: Facebook },
   instagram: { label: 'Instagram', Icon: Instagram },
+  tiktok: { label: 'TikTok', Icon: TikTokIcon },
+  x: { label: 'X', Icon: X },
 };
 
 // The same source as /company/contact (`system_configuration`, staff-editable). Cached because the

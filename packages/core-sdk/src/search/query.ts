@@ -75,9 +75,24 @@ export const SEARCH_LIMITS = {
   suggestMinChars: 2,
   suggestMaxLength: 100,
   pageSize: 24,
+  /** The most listings one page of a feed may carry, whatever the client asks. */
+  pageSizeMax: 48,
   maxOffset: 5000,
   mapPinCap: 300,
 } as const;
+
+/**
+ * How many listings the first page of a feed carries, per client: a screenful or three, so the first paint is quick and the next page is
+ * fetched while the visitor reads. Later pages are the same size. Both are within `SEARCH_LIMITS.pageSizeMax`.
+ */
+export const FEED_PAGE_SIZE = { web: 12, mobile: 10 } as const;
+
+/** A page size a client asked for, read leniently: anything that is not a whole number of at least 1 is the default; more than the max is the max. */
+export function clampPageSize(value: unknown, fallback: number = SEARCH_LIMITS.pageSize): number {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) return fallback;
+  return Math.min(n, SEARCH_LIMITS.pageSizeMax);
+}
 
 /** The filters a person set, for the "Filters (n)" badge: free text, sort and the viewport are not filters. */
 export function countSearchFilters(f: SearchQuery): number {

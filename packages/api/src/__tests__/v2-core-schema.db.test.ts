@@ -44,12 +44,15 @@ describeDb('v2 core schema (needs DATABASE_URL)', () => {
   });
   afterAll(() => closeRolledBackTx(tx));
 
-  it('guards: listing, listing_revision (S3.1), verification, order (S4.2), entitlement (S4.3), boost (S4.5), subscription (S4.6), conversation (S5.1), offer (S5.2) and viewing (S5.3) are enforce, and no other entity is configured', async () => {
+  it('guards: listing, listing_revision (S3.1), verification, order (S4.2), entitlement (S4.3), boost (S4.5), subscription (S4.6), conversation (S5.1), offer (S5.2), viewing (S5.3) and the three import entities (agent inventory import) are enforce, and no other entity is configured', async () => {
     const { rows } = await tx.query<{ entity: string; mode: string }>(`SELECT entity, mode FROM workflow_guard_mode ORDER BY entity`);
     expect(rows).toEqual([
       { entity: 'boost', mode: 'enforce' },
       { entity: 'conversation', mode: 'enforce' },
       { entity: 'entitlement', mode: 'enforce' },
+      { entity: 'import_batch', mode: 'enforce' },
+      { entity: 'import_media', mode: 'enforce' },
+      { entity: 'import_row', mode: 'enforce' },
       { entity: 'listing', mode: 'enforce' },
       { entity: 'listing_revision', mode: 'enforce' },
       { entity: 'offer', mode: 'enforce' },

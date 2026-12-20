@@ -244,7 +244,7 @@ function ResetPasswordForm() {
   if (pageState === 'loading_session') {
     return (
       <div className="flex flex-col items-center justify-center gap-5 py-16 text-center">
-        <Loader2 className="size-8 animate-spin" style={{ color: 'hsl(258 60% 70%)' }} />
+        <Loader2 className="size-8 animate-spin" style={{ color: 'hsl(160 60% 65%)' }} />
         <div>
           <p className="text-sm font-medium text-slate-300">Verifying your reset link…</p>
           <p className="text-xs text-slate-500 mt-1">This will only take a moment.</p>
@@ -332,11 +332,11 @@ function ResetPasswordForm() {
         <div
           className="mb-5 flex size-12 items-center justify-center rounded-xl border"
           style={{
-            background: 'hsl(258 80% 55% / 0.1)',
-            borderColor: 'hsl(258 80% 60% / 0.2)',
+            background: 'hsl(160 70% 45% / 0.1)',
+            borderColor: 'hsl(160 70% 45% / 0.2)',
           }}
         >
-          <Lock className="size-5" style={{ color: 'hsl(258 60% 70%)' }} />
+          <Lock className="size-5" style={{ color: 'hsl(160 60% 65%)' }} />
         </div>
 
         <h2 className="text-2xl font-bold text-slate-100 tracking-tight">Set a new password</h2>

@@ -1,0 +1,9 @@
+{
+  "note": "A listing video's key and the poster the app uploads beside it. The server (packages/api storage/keys.ts posterKeyForVideo), the portal (via the server) and the app (marketplace-app src/lib/video-poster.ts, on a full URL) must agree on every row.",
+  "cases": [
+    { "video_key": "videos/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/1766200000-ab12cd34.mp4", "poster_key": "listings/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/1766200000-ab12cd34.jpg" },
+    { "video_key": "videos/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/1766200000-ab12cd34.webm", "poster_key": "listings/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/1766200000-ab12cd34.jpg" },
+    { "video_key": "videos/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/legacy-clip.MP4", "poster_key": "listings/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/legacy-clip.jpg" },
+    { "video_key": "videos/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/legacy-clip.mov", "poster_key": "listings/6b1f2a2e-1f0d-4e7c-9a55-0c1c1b3a9d10/legacy-clip.jpg" }
+  ]
+}

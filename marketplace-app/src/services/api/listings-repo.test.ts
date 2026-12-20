@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import { feedFilterParams, fetchListingsPage, hasFeedFilters } from '@/services/api/listings-repo';
+import { FEED_PAGE_SIZE, feedFilterParams, fetchListingsPage, hasFeedFilters } from '@/services/api/listings-repo';
 
 type Reply = { data: unknown; error: { message: string } | null };
 const mockRequest = jest.fn<(method: string, path: string) => Promise<Reply>>();
@@ -24,26 +24,57 @@ beforeEach(() => {
 });
 
 describe('fetchListingsPage', () => {
-  it('marks the request as a paging client, asks for 50, and fetches the photos of exactly that page', async () => {
-    const rows = Array.from({ length: 50 }, (_, i) => row(i));
-    mockRequest.mockImplementation(async (_m, path) => ({ data: path.startsWith('/listings?') ? rows : [], error: null }));
-    const page = await fetchListingsPage(100, { types: ['House'], priceMax: 90000 }, 'newest');
+  const PAGE = FEED_PAGE_SIZE;
 
-    const [, feedPath] = mockRequest.mock.calls[0];
-    expect(feedPath).toBe('/listings?v=2&limit=50&offset=100&type=house&price_max=90000&sort=newest');
-    const [, mediaPath] = mockRequest.mock.calls[1];
-    expect(mediaPath.startsWith('/listings/media?v=2&ids=')).toBe(true);
-    expect(mediaPath.split('ids=')[1].split(',')).toHaveLength(50);
-    expect(page.items).toHaveLength(50);
-    expect(page.hasMore).toBe(true);
+  it('is 10 a page', () => {
+    expect(FEED_PAGE_SIZE).toBe(10);
   });
 
-  it('a short page is the end, and an empty one asks for no photos', async () => {
-    mockRequest.mockResolvedValueOnce({ data: [row(1), row(2)], error: null }).mockResolvedValueOnce({ data: [], error: null });
-    expect((await fetchListingsPage()).hasMore).toBe(false);
-    mockRequest.mockReset();
+  it('marks the request as a keyset client (v=3), asks for the first page with no cursor, and fetches the photos of exactly that page', async () => {
+    const rows = Array.from({ length: PAGE }, (_, i) => row(i));
+    mockRequest.mockImplementation(async (_m, path) => ({ data: path.startsWith('/listings?') ? rows : [], error: null }));
+    const page = await fetchListingsPage(null, { types: ['House'], priceMax: 90000 }, 'newest');
+
+    const [, feedPath] = mockRequest.mock.calls[0];
+    expect(feedPath).toBe('/listings?v=3&limit=10&type=house&price_max=90000&sort=newest');
+    expect(feedPath).not.toContain('offset');
+    const [, mediaPath] = mockRequest.mock.calls[1];
+    expect(mediaPath.startsWith('/listings/media?v=2&ids=')).toBe(true);
+    expect(mediaPath.split('ids=')[1].split(',')).toHaveLength(PAGE);
+    expect(page.items).toHaveLength(PAGE);
+  });
+
+  it('the next page starts at the cursor the last row carried, URL-encoded, with the same filters', async () => {
+    const rows = Array.from({ length: PAGE }, (_, i) => ({ ...row(i), ...(i === PAGE - 1 ? { next_cursor: 'abc_-123' } : {}) }));
+    mockRequest.mockImplementation(async (_m, path) => ({ data: path.startsWith('/listings?') ? rows : [], error: null }));
+    const first = await fetchListingsPage();
+    expect(first).toMatchObject({ nextCursor: 'abc_-123', hasMore: true });
+
+    mockRequest.mockClear();
+    await fetchListingsPage(first.nextCursor, { purpose: 'rent' });
+    expect(mockRequest.mock.calls[0][1]).toBe('/listings?v=3&limit=10&cursor=abc_-123&purpose=rent');
+    await fetchListingsPage('a b+c/=', {});
+    expect(mockRequest.mock.calls[2][1]).toContain('cursor=a%20b%2Bc%2F%3D');
+  });
+
+  it('a full page without a cursor is the end (the server says so, not the row count)', async () => {
+    const rows = Array.from({ length: PAGE }, (_, i) => row(i));
+    mockRequest.mockImplementation(async (_m, path) => ({ data: path.startsWith('/listings?') ? rows : [], error: null }));
+    expect(await fetchListingsPage()).toMatchObject({ nextCursor: null, hasMore: false });
+  });
+
+  it('the cursor is not part of the listing', async () => {
+    mockRequest.mockImplementation(async (_m, path) => ({
+      data: path.startsWith('/listings?') ? [{ ...row(1), next_cursor: 'zzz' }] : [],
+      error: null,
+    }));
+    const page = await fetchListingsPage();
+    expect(JSON.stringify(page.items[0])).not.toContain('zzz');
+  });
+
+  it('an empty page is the end and asks for no photos', async () => {
     mockRequest.mockResolvedValueOnce({ data: [], error: null });
-    expect(await fetchListingsPage(50)).toEqual({ items: [], hasMore: false });
+    expect(await fetchListingsPage('some-cursor')).toEqual({ items: [], nextCursor: null, hasMore: false });
     expect(mockRequest).toHaveBeenCalledTimes(1);
   });
 

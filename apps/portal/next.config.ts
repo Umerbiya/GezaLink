@@ -147,6 +147,8 @@ const nextConfig: NextConfig = {
               // Dev only: allow Unsplash so seed/sample listing imagery renders.
               // Production stays locked to the media CDN.
               `img-src 'self' blob: data: https://tiles.openfreemap.org${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}${presignOrigin ? ` ${presignOrigin}` : ''}${process.env.NODE_ENV === 'development' ? ' https://images.unsplash.com' : ''}`,
+              // Listing videos play from the media CDN (<video src>); without this they fall back to default-src 'self' and are blocked.
+              `media-src 'self' blob:${mediaCdnHostname ? ` https://${mediaCdnHostname}` : ''}`,
               `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",

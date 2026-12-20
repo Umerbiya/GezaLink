@@ -23,6 +23,10 @@ export interface AuthSession {
   user: AuthUser;
 }
 
+export type SignUpInput =
+  | { method: 'phone'; phone: string; password: string; fullName: string }
+  | { method: 'email'; email: string; password: string; fullName: string };
+
 interface AuthContextValue {
   session: AuthSession | null;
   user: AuthUser | null;
@@ -56,19 +60,14 @@ interface AuthContextValue {
    * the tabs. Cleared once the new password is set.
    */
   recoveryPending: boolean;
-  /** Create an account from phone + password (+ name, optional email). */
-  signUp: (input: {
-    phone: string;
-    password: string;
-    fullName: string;
-    email?: string;
-  }) => Promise<SignUpResult>;
-  /** Sign in with an Ethiopian phone number + password. */
-  signIn: (phone: string, password: string) => Promise<AuthResult>;
-  /** (Re)send a signup-confirmation or recovery SMS OTP. */
-  sendPhoneOtp: (phone: string, createUser?: boolean) => Promise<AuthResult>;
-  /** Verify an SMS OTP and establish the session. */
-  verifyPhoneOtp: (phone: string, token: string) => Promise<AuthResult>;
+  /** Create an account from a phone number or an email address, plus a password and name. Both confirm with a code. */
+  signUp: (input: SignUpInput) => Promise<SignUpResult>;
+  /** Sign in with an email address or an Ethiopian phone number, plus the password. */
+  signIn: (identifier: string, password: string) => Promise<AuthResult>;
+  /** (Re)send a sign-up or recovery code to a phone number (SMS) or an email address. */
+  sendOtp: (contact: string) => Promise<AuthResult>;
+  /** Verify that code and establish the session. */
+  verifyOtp: (contact: string, code: string) => Promise<AuthResult>;
   /** Send the code that verifies the phone number of the account that is signed in (the lister's submit gate, S3.6). */
   sendMyPhoneOtp: (phone: string) => Promise<AuthResult>;
   /** Confirm that code; on success the number is verified for posting. */
@@ -151,10 +150,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roleResolved,
       isBroker: role === 'local_broker',
       recoveryPending,
-      signUp: authService.signUpWithPhone,
-      signIn: authService.signInWithPhonePassword,
-      sendPhoneOtp: authService.sendPhoneOtp,
-      verifyPhoneOtp: authService.verifyPhoneOtp,
+      signUp: (input) =>
+        input.method === 'email'
+          ? authService.signUpWithEmail(input)
+          : authService.signUpWithPhone(input),
+      signIn: authService.signInWithPassword,
+      sendOtp: authService.sendOtp,
+      verifyOtp: authService.verifyOtp,
       sendMyPhoneOtp: authService.sendMyPhoneOtp,
       verifyMyPhoneOtp: authService.verifyMyPhoneOtp,
       signInWithGoogle: authService.signInWithGoogle,

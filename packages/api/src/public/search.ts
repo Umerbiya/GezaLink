@@ -23,7 +23,7 @@ import {
 import { smartCount, smartSearchPage, type SearchInterpretation } from '../modules/discovery/search';
 import { suggest as runSuggest } from '../modules/discovery/suggest';
 import { isEnabled } from '../modules/admin/flags';
-import { searchQueryToParams, type SearchQuery } from '@Gezalink/core-sdk/search';
+import { clampPageSize, searchQueryToParams, type SearchQuery } from '@Gezalink/core-sdk/search';
 
 // ============================================================================
 // TYPES
@@ -333,7 +333,14 @@ export type SearchDb = Pick<typeof prisma, 'listing' | '$queryRaw'>;
  * The search itself, without the rate limit, the sanitising and the tracing around it. `now` is the moment the rotation and "live" are
  * read at. Page 1 (no cursor) carries the Premium strip; every later page is organic only and leaves out the ids the cursor carries.
  */
-export async function runSearch(db: SearchDb, filters: SearchFilters, cursor?: string, now: Date = new Date()): Promise<SearchResult> {
+export async function runSearch(
+  db: SearchDb,
+  filters: SearchFilters,
+  cursor?: string,
+  now: Date = new Date(),
+  pageSize: number = PAGE_SIZE,
+): Promise<SearchResult> {
+  const size = clampPageSize(pageSize, PAGE_SIZE);
   const sort = filters.sort ?? DEFAULT_SORT;
   const orderBy = buildOrderBy(sort);
   const whereNormal = buildWhere(filters);
@@ -372,14 +379,14 @@ export async function runSearch(db: SearchDb, filters: SearchFilters, cursor?: s
       where: organicWhere,
       select: SEARCH_SELECT,
       orderBy,
-      take: PAGE_SIZE + 1,
+      take: size + 1,
       ...(page.after ? { cursor: { id: page.after }, skip: 1 } : {}),
     }),
     db.listing.count({ where: whereNormal }),
   ]);
 
-  const hasMore = organicRows.length > PAGE_SIZE;
-  const pageItems = hasMore ? organicRows.slice(0, PAGE_SIZE) : organicRows;
+  const hasMore = organicRows.length > size;
+  const pageItems = hasMore ? organicRows.slice(0, size) : organicRows;
   const cards = await serializeCards([...premiumRows, ...pageItems], db);
   return {
     items: cards.slice(premiumRows.length),
@@ -420,8 +427,14 @@ export async function cardsFor(db: SearchDb, ids: readonly string[]): Promise<Se
 type SmartDb = SearchDb & Pick<typeof prisma, '$queryRawUnsafe'>;
 
 /** The smart search with the legacy result shape: ids and order from SQL, cards from `SEARCH_SELECT`. */
-export async function runSmartSearch(db: SmartDb, filters: SearchFilters, cursor?: string, now: Date = new Date()): Promise<SearchResult> {
-  const page = await smartSearchPage(db, filters as SearchQuery, { cursor, now });
+export async function runSmartSearch(
+  db: SmartDb,
+  filters: SearchFilters,
+  cursor?: string,
+  now: Date = new Date(),
+  pageSize?: number,
+): Promise<SearchResult> {
+  const page = await smartSearchPage(db, filters as SearchQuery, { cursor, now, ...(pageSize ? { pageSize } : {}) });
   const cards = await cardsFor(db, [...page.premiumIds, ...page.ids]);
   const strip = new Set(page.premiumIds);
   return {
@@ -435,7 +448,9 @@ export async function runSmartSearch(db: SmartDb, filters: SearchFilters, cursor
 
 export async function searchListings(
   filters: SearchFilters,
-  cursor?: string
+  cursor?: string,
+  /** Listings per page (1 to `SEARCH_LIMITS.pageSizeMax`); leave it out for the default of 24. Keep it the same on every page of one feed. */
+  pageSize?: number,
 ): Promise<SearchResult> {
   const startTime = Date.now();
 
@@ -456,7 +471,9 @@ export async function searchListings(
 
     try {
       const smart = await smartSearchOn();
-      const result = smart ? await runSmartSearch(prisma, filters, cursor) : await runSearch(prisma, filters, cursor);
+      const result = smart
+        ? await runSmartSearch(prisma, filters, cursor, new Date(), pageSize)
+        : await runSearch(prisma, filters, cursor, new Date(), pageSize);
       logger.info({
         action: 'searchListings',
         duration_ms: Date.now() - startTime,

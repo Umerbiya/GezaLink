@@ -20466,6 +20466,15 @@
               "type": "string",
               "maxLength": 800
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 3
+            }
           }
         ],
         "responses": {
@@ -41435,6 +41444,9 @@
                             "failed"
                           ]
                         },
+                        "awaiting_review": {
+                          "type": "boolean"
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -41446,6 +41458,7 @@
                         "sort_order",
                         "media_type",
                         "status",
+                        "awaiting_review",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -41674,6 +41687,9 @@
                               "failed"
                             ]
                           },
+                          "awaiting_review": {
+                            "type": "boolean"
+                          },
                           "created_at": {
                             "type": "string"
                           }
@@ -41685,6 +41701,7 @@
                           "sort_order",
                           "media_type",
                           "status",
+                          "awaiting_review",
                           "created_at"
                         ],
                         "additionalProperties": false
@@ -46416,7 +46433,7 @@
     "/v1/listings/{id}/video": {
       "post": {
         "operationId": "listings.requestVideo",
-        "summary": "Reserve the listing's one video slot; upload through /v1/media/video/presign.",
+        "summary": "Reserve a video slot; upload through /v1/media/video/presign, then /v1/media/video/confirm. On a published listing the video waits for review beside the live one, which stays until a moderator approves the replacement.",
         "description": "Contract-first endpoint `listings.requestVideo`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `not_found`, `invalid_status`, `media_not_found`, `unsupported_format`, `file_too_large`, `video_already_exists`.",
         "tags": [
           "listings"
@@ -47759,6 +47776,9 @@
                               "failed"
                             ]
                           },
+                          "awaiting_review": {
+                            "type": "boolean"
+                          },
                           "created_at": {
                             "type": "string"
                           }
@@ -47770,6 +47790,7 @@
                           "sort_order",
                           "media_type",
                           "status",
+                          "awaiting_review",
                           "created_at"
                         ],
                         "additionalProperties": false
@@ -48008,6 +48029,9 @@
                               "failed"
                             ]
                           },
+                          "awaiting_review": {
+                            "type": "boolean"
+                          },
                           "created_at": {
                             "type": "string"
                           }
@@ -48019,6 +48043,7 @@
                           "sort_order",
                           "media_type",
                           "status",
+                          "awaiting_review",
                           "created_at"
                         ],
                         "additionalProperties": false

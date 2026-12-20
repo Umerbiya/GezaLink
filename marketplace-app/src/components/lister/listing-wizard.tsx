@@ -328,6 +328,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
           listingId={listingId}
           media={media}
           onMediaChange={setMedia}
+          canReplaceVideo={status === 'active' || status === 'under_offer' || status === 'paused'}
           photoError={errors.photos ? t('wizard.error.photosFew', { min: 3 }) : undefined}
         />
         <FeaturesSection {...stepProps} />

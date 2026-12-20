@@ -1,29 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useFeedPages } from '@/hooks/use-feed-pages';
 import { useListings } from '@/providers/listings-provider';
-import {
-  FEED_MAX_OFFSET,
-  FEED_PAGE_SIZE,
-  type FeedSort,
-  feedFilterParams,
-  fetchListingsPage,
-  fetchMatchCount,
-  hasFeedFilters,
-} from '@/services/api/listings-repo';
+import { type FeedSort, feedFilterParams, fetchListingsPage, fetchMatchCount, hasFeedFilters } from '@/services/api/listings-repo';
 import type { ListingQuery } from '@/services/listings';
 import type { Property } from '@/types/property';
 
 const FILTER_DEBOUNCE_MS = 250;
-
-interface FilteredFeed {
-  /** The `feedFilterParams` string these pages answer. */
-  key: string;
-  items: Property[];
-  hasMore: boolean;
-  pages: number;
-  error: unknown;
-  loadingMore: boolean;
-}
 
 export interface ListingFeed {
   items: Property[];
@@ -33,14 +16,19 @@ export interface ListingFeed {
   loadingMore: boolean;
   /** The last fetch for the current filters failed. */
   error: unknown;
-  loadMore: () => Promise<void>;
+  /** A further page failed: the list stops asking until `retryMore`. */
+  moreFailed: boolean;
+  /** For `onEndReached`: safe to call as often as the list likes. */
+  loadMore: () => void;
+  retryMore: () => void;
   reload: () => Promise<void>;
 }
 
 /**
  * The listings a screen shows for `query`: with no filter, the provider's own pages of the feed; with one, pages the
- * server filters and orders (`GET /v1/listings?<filters>`) instead of the phone filtering what it downloaded (PERF-001).
- * The filtered pages load 50 at a time like the feed, and a new filter shows the old list until its first page arrives.
+ * server filters and orders (`GET /v1/listings?v=3&<filters>`) instead of the phone filtering what it downloaded (PERF-001).
+ * Both load 10 at a time by keyset cursor, on the same loader (`useFeedPages`). A new filter shows the old list until its first page
+ * arrives, and a page still on its way for the old filter is dropped.
  */
 export function useListingFeed(query: ListingQuery, sort: FeedSort = 'recommended'): ListingFeed {
   const provider = useListings();
@@ -63,63 +51,51 @@ export function useListingFeed(query: ListingQuery, sort: FeedSort = 'recommende
     sortRef.current = sort;
   });
 
-  const [feed, setFeed] = useState<FilteredFeed | null>(null);
-  const reloadCount = useRef(0);
+  const pages = useFeedPages<Property>();
+  const { reset, loadMore: loadMorePages } = pages;
+  // What the first page for `key` answered: the list itself is `pages`.
+  const [first, setFirst] = useState<{ key: string; error: unknown } | null>(null);
+  const firstKey = useRef<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     if (!settledKey) return;
     let active = true;
+    // Later pages are asked with the query this first page was asked with: a cursor belongs to its filters and sort.
+    const q = queryRef.current;
+    const s = sortRef.current;
     void (async () => {
       try {
-        const page = await fetchListingsPage(0, queryRef.current, sortRef.current);
+        const page = await fetchListingsPage(null, q, s);
         if (!active) return;
-        setFeed({ key: settledKey, items: page.items, hasMore: page.hasMore, pages: 1, error: null, loadingMore: false });
+        reset(page.items, page.nextCursor, (cursor) => fetchListingsPage(cursor, q, s), 'listing-feed');
+        firstKey.current = settledKey;
+        setFirst({ key: settledKey, error: null });
       } catch (error) {
         if (!active) return;
-        setFeed((prev) => ({
-          key: settledKey,
-          items: prev?.key === settledKey ? prev.items : [],
-          hasMore: false,
-          pages: 1,
-          error,
-          loadingMore: false,
-        }));
+        // A failed reload keeps the list the person has; a failed new filter has nothing to show.
+        if (firstKey.current !== settledKey) {
+          reset([], null, () => Promise.reject(error), 'listing-feed');
+          firstKey.current = settledKey;
+        }
+        setFirst({ key: settledKey, error });
       }
     })();
     return () => {
       active = false;
     };
-  }, [settledKey, reloadTick]);
+  }, [settledKey, reloadTick, reset]);
 
-  const loadMoreFiltered = useCallback(async () => {
-    const current = feed;
-    const offset = (current?.pages ?? 1) * FEED_PAGE_SIZE;
-    if (!current || current.key !== settledKey || !current.hasMore || current.loadingMore || offset > FEED_MAX_OFFSET) return;
-    const startedAt = reloadCount.current;
-    setFeed({ ...current, loadingMore: true });
-    try {
-      const page = await fetchListingsPage(offset, queryRef.current, sortRef.current);
-      if (startedAt !== reloadCount.current) return;
-      setFeed((prev) => {
-        if (!prev || prev.key !== current.key) return prev;
-        const seen = new Set(prev.items.map((p) => p.id));
-        const pages = prev.pages + 1;
-        return {
-          ...prev,
-          items: [...prev.items, ...page.items.filter((p) => !seen.has(p.id))],
-          hasMore: page.hasMore && pages * FEED_PAGE_SIZE <= FEED_MAX_OFFSET,
-          pages,
-          loadingMore: false,
-        };
-      });
-    } catch {
-      setFeed((prev) => (prev ? { ...prev, loadingMore: false } : prev));
-    }
-  }, [feed, settledKey]);
-
+  const ready = first != null && first.key === settledKey && settledKey === key;
+  const readyRef = useRef(ready);
+  useEffect(() => {
+    readyRef.current = ready;
+  });
+  // The list on screen belongs to the settled filter; while a new one is settling, scrolling must not page the old one further.
+  const loadMoreFiltered = useCallback(() => {
+    if (readyRef.current) loadMorePages();
+  }, [loadMorePages]);
   const reloadFiltered = useCallback(async () => {
-    reloadCount.current += 1;
     setReloadTick((n) => n + 1);
   }, []);
 
@@ -130,19 +106,22 @@ export function useListingFeed(query: ListingQuery, sort: FeedSort = 'recommende
       loading: false,
       loadingMore: provider.loadingMore,
       error: null,
+      moreFailed: provider.moreFailed,
       loadMore: provider.loadMore,
+      retryMore: provider.retryMore,
       reload: provider.reload,
     };
   }
 
-  const ready = feed != null && feed.key === settledKey && settledKey === key;
   return {
-    items: feed?.items ?? [],
-    hasMore: ready ? feed.hasMore : false,
+    items: first ? pages.items : [],
+    hasMore: ready ? pages.hasMore : false,
     loading: !ready,
-    loadingMore: feed?.loadingMore ?? false,
-    error: ready ? feed.error : null,
+    loadingMore: ready ? pages.loadingMore : false,
+    error: ready ? first.error : null,
+    moreFailed: ready ? pages.moreFailed : false,
     loadMore: loadMoreFiltered,
+    retryMore: pages.retryMore,
     reload: reloadFiltered,
   };
 }

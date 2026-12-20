@@ -1,9 +1,13 @@
 import { apiClient } from '@/lib/api';
 import { authClient, clearBearerToken } from '@/lib/auth-client';
+import { detectIdentifier, isEmailContact } from '@/lib/identifier';
 import { toE164Ethiopia } from '@/lib/phone';
 
 /**
  * Auth service — the single seam between the app and the backend auth SDK.
+ *
+ * A person is identified by an Ethiopian phone number OR an email address. Every flow below (sign-in, sign-up, password recovery)
+ * has a phone branch and an email branch that mirror each other; a `contact` string with an `@` is the email branch.
  *
  * Backend (Phase 8): Better Auth, via `@/lib/auth-client` (`authClient`) —
  * `apps/api`'s `/v1/auth/*`, proxied to the same instance the portal uses
@@ -16,7 +20,7 @@ import { toE164Ethiopia } from '@/lib/phone';
  * ---------------------------------------------------------------------------
  * Better Auth's `phoneNumber` plugin has no single-OTP "create account + set
  * password" endpoint — `phoneNumber.verify` creates the account (via
- * `signUpOnVerification`) but cannot carry a password. `verifyPhoneOtp` below
+ * `signUpOnVerification`) but cannot carry a password. `verifyOtp` below
  * closes that gap with one extra call, right after verification succeeds, to a
  * small route built specifically for this: `POST /v1/account/set-initial-password`
  * (`apps/api/src/routes/v1/auth-set-password.ts`), which uses
@@ -24,7 +28,7 @@ import { toE164Ethiopia } from '@/lib/phone';
  * server-only primitive Better Auth's own `auth.api.setPassword` uses, guarded
  * the same way (refuses if a credential already exists, so it can never
  * overwrite a password without `changePassword`'s current-password proof). The
- * password-recovery flow (`verifyPhoneOtp`'s other branch + `updatePassword`)
+ * password-recovery flow (`verifyOtp`'s other branch + `updatePassword`)
  * has a different-looking but unrelated bridge — see its own comment for why a
  * short-lived, server-round-tripped temp password is used there instead.
  */
@@ -76,16 +80,18 @@ export async function fetchMyRole(): Promise<string | null> {
 // SEPARATE otp-reset pair (`phoneNumber.requestPasswordReset` +
 // `phoneNumber.resetPassword`) purpose-built for password recovery, which
 // atomically consumes the OTP and sets the new password in one call and can
-// never create an account. `sendPhoneOtp`/`verifyPhoneOtp` are shared by both
+// never create an account. `sendOtp`/`verifyOtp` are shared by both
 // the sign-up and forgot-password screens with an identical signature (no
 // `mode` parameter — see `verify-otp.tsx`), so this module tracks which flow is
 // in progress itself, keyed on the phone number, exactly as the old
 // `createUser` boolean tried to (but never fully) distinguish.
 let pendingSignupPhone: string | null = null;
 /** The password the user chose on the sign-up screen, staged alongside the
- * phone number above until `verifyPhoneOtp` can attach it — see that
+ * phone number above until `verifyOtp` can attach it — see that
  * function's doc comment. */
 let pendingSignupPassword: string | null = null;
+/** Email twin of the two above: the address awaiting its code, with the password and name chosen on the sign-up screen. */
+let pendingEmailSignup: { email: string; password: string; name: string } | null = null;
 
 // ── Registration ──────────────────────────────────────────────────────────────
 
@@ -101,21 +107,17 @@ let pendingSignupPassword: string | null = null;
  * practice).
  *
  * `password` is staged (alongside the phone number) rather than sent here:
- * `phoneNumber.verify` (called from `verifyPhoneOtp` below) is the only Better
+ * `phoneNumber.verify` (called from `verifyOtp` below) is the only Better
  * Auth endpoint that can CREATE a new user from an OTP, and it never accepts a
- * password itself — `verifyPhoneOtp` attaches it in a second call immediately
+ * password itself — `verifyOtp` attaches it in a second call immediately
  * after verification succeeds (see this file's top-level comment and
- * `verifyPhoneOtp`'s own). `email` is still silently dropped — no endpoint in
- * this flow carries it, and `updateProfile`/`profile.tsx` are the app's
- * existing path for a user to add one after sign-up.
+ * `verifyOtp`'s own).
  */
 export async function signUpWithPhone(input: {
   phone: string;
   password: string;
   fullName: string;
-  email?: string;
 }): Promise<SignUpResult> {
-  void input.email;
   const phone = toE164Ethiopia(input.phone);
   const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: phone });
   if (error) return { error: toMessage(error) };
@@ -124,17 +126,35 @@ export async function signUpWithPhone(input: {
   return { needsVerification: true };
 }
 
+/**
+ * Create an account from an email address + password. Mirrors `signUpWithPhone`: the emailed code is sent now, and
+ * `verifyOtp` creates the account (the `emailOTP` plugin creates on verify, not on send) and then attaches the staged password.
+ */
+export async function signUpWithEmail(input: {
+  email: string;
+  password: string;
+  fullName: string;
+}): Promise<SignUpResult> {
+  const email = input.email.trim().toLowerCase();
+  const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+  if (error) return { error: toMessage(error) };
+  pendingEmailSignup = { email, password: input.password, name: input.fullName.trim() };
+  return { needsVerification: true };
+}
+
 // ── Sign in ─────────────────────────────────────────────────────────────────
 
-/** Sign in with an Ethiopian phone number + password. */
-export async function signInWithPhonePassword(
-  phone: string,
+/** Sign in with an email address or an Ethiopian phone number, plus the password. */
+export async function signInWithPassword(
+  identifier: string,
   password: string,
 ): Promise<AuthServiceResult> {
-  const { error } = await authClient.signIn.phoneNumber({
-    phoneNumber: toE164Ethiopia(phone),
-    password,
-  });
+  const id = detectIdentifier(identifier);
+  if (!id) return { error: 'Enter a valid email address or Ethiopian phone number.' };
+  const { error } =
+    id.kind === 'email'
+      ? await authClient.signIn.email({ email: id.email, password })
+      : await authClient.signIn.phoneNumber({ phoneNumber: id.phone, password });
   return error ? { error: toMessage(error) } : {};
 }
 
@@ -154,9 +174,18 @@ export async function signInWithPhonePassword(
  * longer the discriminator (see above) — every current call site passes
  * `false` regardless of intent, so it never was a reliable one.
  */
-export async function sendPhoneOtp(phone: string, createUser = false): Promise<AuthServiceResult> {
-  void createUser;
-  const e164 = toE164Ethiopia(phone);
+export async function sendOtp(contact: string): Promise<AuthServiceResult> {
+  if (isEmailContact(contact)) {
+    const email = contact.trim().toLowerCase();
+    // A resend during email sign-up sends the sign-in-type code that `verifyOtp` redeems. Anything else is recovery, which uses the
+    // purpose-built reset code: it never creates an account and answers the same for an unknown address.
+    const { error } =
+      pendingEmailSignup?.email === email
+        ? await authClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' })
+        : await authClient.emailOtp.requestPasswordReset({ email });
+    return error ? { error: toMessage(error) } : {};
+  }
+  const e164 = toE164Ethiopia(contact);
   if (e164 === pendingSignupPhone) {
     const { error } = await authClient.phoneNumber.sendOtp({ phoneNumber: e164 });
     return error ? { error: toMessage(error) } : {};
@@ -166,8 +195,8 @@ export async function sendPhoneOtp(phone: string, createUser = false): Promise<A
 }
 
 /**
- * Recovery flow's own credential, bridging `verifyPhoneOtp` and `updatePassword`
- * — see the long comment on `verifyPhoneOtp` for why this exists. Cleared the
+ * Recovery flow's own credential, bridging `verifyOtp` and `updatePassword`
+ * — see the long comment on `verifyOtp` for why this exists. Cleared the
  * moment `updatePassword` consumes it.
  */
 let pendingRecoveryPassword: string | null = null;
@@ -212,8 +241,10 @@ function randomTempPassword(): string {
  * `currentPassword` to set the user's REAL chosen password via
  * `authClient.changePassword`.
  */
-export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthServiceResult> {
-  const e164 = toE164Ethiopia(phone);
+export async function verifyOtp(contact: string, code: string): Promise<AuthServiceResult> {
+  if (isEmailContact(contact)) return verifyEmailOtp(contact.trim().toLowerCase(), code.trim());
+
+  const e164 = toE164Ethiopia(contact);
   if (e164 === pendingSignupPhone) {
     const { error } = await authClient.phoneNumber.verify({ phoneNumber: e164, code: code.trim() });
     if (error) return { error: toMessage(error) };
@@ -244,6 +275,39 @@ export async function verifyPhoneOtp(phone: string, code: string): Promise<AuthS
     phoneNumber: e164,
     password: tempPassword,
   });
+  if (signInError) return { error: toMessage(signInError) };
+
+  pendingRecoveryPassword = tempPassword;
+  return {};
+}
+
+/**
+ * The email branch of `verifyOtp`.
+ *
+ * Sign-up (`email` is the staged address): `signIn.emailOtp` validates the code and creates the account and its session, then the
+ * staged password is attached through `/account/set-initial-password`. The name is written only when that call set a password, so
+ * signing up with an address that already has a password (the code just signs that person in) can never rename their account.
+ *
+ * Recovery: same temp-password bridge as the phone branch. `emailOtp.resetPassword` consumes the code and sets the temp password,
+ * `signIn.email` mints the session, and `updatePassword` later swaps in the real password using the temp one.
+ */
+async function verifyEmailOtp(email: string, code: string): Promise<AuthServiceResult> {
+  if (pendingEmailSignup?.email === email) {
+    const { error } = await authClient.signIn.emailOtp({ email, otp: code });
+    if (error) return { error: toMessage(error) };
+
+    const { password, name } = pendingEmailSignup;
+    pendingEmailSignup = null;
+    const { error: passwordError } = await apiClient.request('POST', '/account/set-initial-password', { password });
+    if (!passwordError && name) await authClient.updateUser({ name });
+    return {};
+  }
+
+  const tempPassword = randomTempPassword();
+  const { error: resetError } = await authClient.emailOtp.resetPassword({ email, otp: code, password: tempPassword });
+  if (resetError) return { error: toMessage(resetError) };
+
+  const { error: signInError } = await authClient.signIn.email({ email, password: tempPassword });
   if (signInError) return { error: toMessage(signInError) };
 
   pendingRecoveryPassword = tempPassword;
@@ -337,7 +401,7 @@ export async function completeOAuthRedirect(url: string): Promise<AuthServiceRes
  *
  * Recovery flow (the only flow any current screen exercises — see
  * `reset-password.tsx`): the session active at this point was established by
- * `verifyPhoneOtp` with a short-lived, randomly-generated temp password (see
+ * `verifyOtp` with a short-lived, randomly-generated temp password (see
  * that function's doc comment) — this call uses it as `currentPassword` on
  * Better Auth's client-callable `/change-password`, which requires it, to set
  * the user's real chosen password. Clears the stashed temp password either way

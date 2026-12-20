@@ -7,14 +7,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ sql: string; args: unknown[] }> }));
+const state = vi.hoisted(() => ({ calls: [] as Array<{ sql: string; args: unknown[] }>, rows: [] as unknown[] }));
 
 vi.mock('@Gezalink/api/rpc-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@Gezalink/api/rpc-core')>();
   const tx = {
     $queryRawUnsafe: async (sql: string, ...args: unknown[]) => {
       state.calls.push({ sql, args });
-      return [];
+      return state.rows;
     },
   };
   return { ...actual, withUser: async (_identity: unknown, fn: (tx: unknown) => unknown) => fn(tx) };
@@ -36,6 +36,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   state.calls = [];
+  state.rows = [];
 });
 
 const feed = (url: string, headers: Record<string, string> = {}) => app.inject({ method: 'GET', url, headers });
@@ -151,5 +152,104 @@ describe('GET /v1/listings/media bound', () => {
   it('an unmarked request keeps working up to the old feed size of 1000', async () => {
     expect((await feed(`/v1/listings/media?ids=${ids(1000)}`)).statusCode).toBe(200);
     expect((await feed(`/v1/listings/media?ids=${ids(1001)}`)).statusCode).toBe(422);
+  });
+});
+
+describe('GET /v1/listings?v=3 (the keyset cursor)', () => {
+  const key = (n: number) => ['2026-12-20 10:00:00.123456+00', n, '2026-12-19 09:00:00+00', `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`];
+  const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `row-${i}`, __k: key(i) }));
+
+  async function withRows(rows: unknown[], url: string) {
+    // The fake transaction answers every query of this call with `rows`.
+    state.rows = rows;
+    return feed(url);
+  }
+
+  it('asks for one row more than the page, has no OFFSET, and binds the limit', async () => {
+    await feed('/v1/listings?v=3&limit=10');
+    const { sql, args } = state.calls[0];
+    expect(sql).toContain('LIMIT $1');
+    expect(sql).not.toContain('OFFSET');
+    expect(sql).toContain('jsonb_build_array(ranked_at::text, quality_score, created_at::text, id::text) AS __k');
+    expect(args).toEqual([11]);
+  });
+
+  it('the x-app-feed: 3 header marks it too, and the default is 50 like v=2', async () => {
+    await feed('/v1/listings', { 'x-app-feed': '3' });
+    expect(state.calls[0].args).toEqual([51]);
+  });
+
+  it('ignores an offset (a cursor is the only way forward)', async () => {
+    expect((await feed('/v1/listings?v=3&limit=10&offset=40')).statusCode).toBe(200);
+    expect(state.calls[0].args).toEqual([11]);
+  });
+
+  it('a page of exactly `limit` rows has no next_cursor; one more row gives the last row its own', async () => {
+    const exact = await withRows(rowsOf(10), '/v1/listings?v=3&limit=10');
+    const exactRows = exact.json().data as Array<Record<string, unknown>>;
+    expect(exactRows).toHaveLength(10);
+    expect(exactRows.some((r) => 'next_cursor' in r)).toBe(false);
+
+    const more = await withRows(rowsOf(11), '/v1/listings?v=3&limit=10');
+    const page = more.json().data as Array<Record<string, unknown>>;
+    expect(page).toHaveLength(10);
+    expect(page.some((r) => '__k' in r)).toBe(false);
+    expect(page.slice(0, 9).some((r) => 'next_cursor' in r)).toBe(false);
+    expect(typeof page[9].next_cursor).toBe('string');
+  });
+
+  it('the cursor it hands out is the one it accepts, and continues strictly after that row', async () => {
+    const first = await withRows(rowsOf(4), '/v1/listings?v=3&limit=3');
+    const cursor = (first.json().data as Array<{ next_cursor?: string }>)[2].next_cursor!;
+    state.calls = [];
+    expect((await feed(`/v1/listings?v=3&limit=3&cursor=${cursor}`)).statusCode).toBe(200);
+    const { sql, args } = state.calls[0];
+    expect(sql).toContain('WHERE (((ranked_at < $1::timestamptz OR ranked_at IS NULL))');
+    expect(args.slice(0, 4)).toEqual(key(2));
+    expect(args.at(-1)).toBe(4);
+  });
+
+  it('the filters and the cursor combine, and every value is still a bound parameter', async () => {
+    const first = await withRows(rowsOf(4), '/v1/listings?v=3&limit=3');
+    const cursor = (first.json().data as Array<{ next_cursor?: string }>)[2].next_cursor!;
+    state.calls = [];
+    await feed(`/v1/listings?v=3&limit=3&purpose=rent&type=apartment&cursor=${cursor}`);
+    const { sql } = state.calls[0];
+    expect(sql).toMatch(/property_type::text = ANY\(\$1::text\[\]\) AND purpose::text = \$2 AND \(\(\(ranked_at/);
+    expect(sql).not.toContain(cursor);
+  });
+
+  it('refuses a cursor that is not ours, is for the other sort, or is not a cursor at all, without a query', async () => {
+    const first = await withRows(rowsOf(4), '/v1/listings?v=3&limit=3');
+    const cursor = (first.json().data as Array<{ next_cursor?: string }>)[2].next_cursor!;
+    state.calls = [];
+    for (const url of [
+      `/v1/listings?v=3&cursor=${cursor}&sort=newest`,
+      '/v1/listings?v=3&cursor=garbage!',
+      '/v1/listings?v=3&cursor=eyJzIjoicmVjb21tZW5kZWQiLCJrIjpbXX0',
+      `/v1/listings?v=3&cursor=${'a'.repeat(401)}`,
+    ]) {
+      const res = await feed(url);
+      expect(res.statusCode, url).toBe(422);
+      expect(res.json()).toMatchObject({ data: null, error: 'invalid_input' });
+    }
+    expect(state.calls).toHaveLength(0);
+  });
+
+  it('a cursor on a v=2 request is not read (the offset feed is unchanged)', async () => {
+    await feed('/v1/listings?v=2&cursor=garbage');
+    expect(state.calls[0].args).toEqual([50, 0]);
+    expect(state.calls[0].sql).not.toContain('__k');
+  });
+
+  it('/listings/media treats v=3 as paged (100 ids at most)', async () => {
+    expect((await feed(`/v1/listings/media?v=3&ids=${ids(101)}`)).statusCode).toBe(422);
+    expect((await feed(`/v1/listings/media?v=3&ids=${ids(100)}`)).statusCode).toBe(200);
+  });
+
+  it('newest pages by first publish, with its own three-column key', async () => {
+    await feed('/v1/listings?v=3&limit=5&sort=newest');
+    expect(state.calls[0].sql).toContain('ORDER BY published_at DESC NULLS LAST, created_at DESC, id');
+    expect(state.calls[0].sql).toContain('jsonb_build_array(published_at::text, created_at::text, id::text)');
   });
 });

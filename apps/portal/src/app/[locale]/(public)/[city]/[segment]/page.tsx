@@ -204,7 +204,13 @@ export default async function LandingPage({ params }: { params: Promise<Params> 
             <section aria-labelledby="landing-all-title" className="mt-8">
               <h2 id="landing-all-title" className="mb-4 text-xl font-semibold heading-2">{t('allTitle')}</h2>
               <PropertyGrid items={items} headingLevel="h3" priorityCount={featured.length + premium.length > 0 ? 0 : 4} />
-              <LoadMoreListings filters={data.filters} initialCursor={data.nextCursor} initialCount={items.length} total={total} />
+              <LoadMoreListings
+                filters={data.filters}
+                initialCursor={data.nextCursor}
+                initialIds={[...premium, ...featured, ...items].map((l) => l.id)}
+                initialCount={items.length}
+                total={total}
+              />
             </section>
           )}
         </>

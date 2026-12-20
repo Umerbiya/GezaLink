@@ -66,6 +66,8 @@ interface ListingRow {
   created_at: string;
   /** First publish (S4.5); the "Newest" sort. Absent from an older view. */
   published_at?: string | null;
+  /** `v=3` feed only: on the LAST row of a page that has a next one, where that next page starts. Never a listing field. */
+  next_cursor?: string;
   // From property_metadata — present only once the mobile_listings view exposes them
   // (db/2026-08-01-mobile-listings-floor-woreda-construction.sql). Optional so the
   // client keeps working against an older view: the fields simply stay undefined.
@@ -203,16 +205,21 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
   };
 }
 
-/** The paged feed (PERF-001): the server marks a request with `v=2` as one that pages, 50 rows by default and 100 at most. */
-export const FEED_PAGE_SIZE = 50;
-/** The server refuses an offset past this on a marked request, so the list stops loading here. */
-export const FEED_MAX_OFFSET = 5000;
+/**
+ * The paged feed. A request marked `v=3` pages by KEYSET cursor (`apps/api/src/routes/v1/feed-keyset.ts`): the page after the last
+ * row the app has, in the feed's own order, so a listing published while the visitor
+ * scrolls cannot repeat or skip a row (the `v=2` offset did both), and a deep page is far cheaper than the offset's. The first page is 10 listings, a screenful and a bit, so it paints
+ * fast; every later page is the same size and is asked for before the list ends.
+ */
+export const FEED_PAGE_SIZE = 10;
 
 export type FeedSort = 'recommended' | 'newest';
 
 export interface FeedPage {
   items: Property[];
-  /** A full page means there may be another; a short one is the end. */
+  /** Where the next page starts; `null` is the end of the feed. */
+  nextCursor: string | null;
+  /** There is another page (`nextCursor` is set). */
   hasMore: boolean;
 }
 
@@ -238,9 +245,12 @@ export function hasFeedFilters(q: ListingQuery = {}, sort: FeedSort = 'recommend
   return feedFilterParams(q, sort).length > 0;
 }
 
-/** One page of the feed, filtered and ordered by the server, with the photos of exactly those listings. */
+/**
+ * One page of the feed, filtered and ordered by the server, with the photos of exactly those listings. `cursor` is the previous
+ * page's `nextCursor` (`null` for the first page); it is opaque, and bound to the sort and filters it came from.
+ */
 export async function fetchListingsPage(
-  offset = 0,
+  cursor: string | null = null,
   q: ListingQuery = {},
   sort: FeedSort = 'recommended',
   limit = FEED_PAGE_SIZE,
@@ -248,13 +258,15 @@ export async function fetchListingsPage(
   const filters = feedFilterParams(q, sort);
   const listingsRes = await apiClient.request<ListingRow[]>(
     'GET',
-    `/listings?v=2&limit=${limit}&offset=${offset}${filters ? `&${filters}` : ''}`,
+    `/listings?v=3&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${filters ? `&${filters}` : ''}`,
   );
   if (listingsRes.error) throw listingsRes.error;
 
   const rows = listingsRes.data ?? [];
-  if (rows.length === 0) return { items: [], hasMore: false };
-  return { items: await rowsToProperties(rows), hasMore: rows.length >= limit };
+  if (rows.length === 0) return { items: [], nextCursor: null, hasMore: false };
+  // The server marks the last row of a page that has a next one; a page without the mark is the end, however full it is.
+  const nextCursor = rows[rows.length - 1].next_cursor ?? null;
+  return { items: await rowsToProperties(rows), nextCursor, hasMore: nextCursor !== null };
 }
 
 /**
@@ -293,7 +305,7 @@ export async function fetchMatchCount(q: ListingQuery): Promise<{ count: number;
 
 /** The first page of the unfiltered feed. */
 export async function fetchSupabaseListings(): Promise<Property[]> {
-  return (await fetchListingsPage(0)).items;
+  return (await fetchListingsPage()).items;
 }
 
 /**

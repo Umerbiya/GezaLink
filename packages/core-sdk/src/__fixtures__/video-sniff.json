@@ -1,0 +1,17 @@
+{
+  "note": "First bytes of a file (hex) and the container both sniffers (packages/api storage/video-sniff.ts, packages/api-client shared/video-validation.ts) must answer.",
+  "cases": [
+    { "name": "mp4 isom", "hex": "000000186674797069736f6d00000200", "container": "mp4" },
+    { "name": "mp4 mp42", "hex": "0000001c667479706d703432000000006d703432", "container": "mp4" },
+    { "name": "mov (ftyp qt)", "hex": "0000001466747970717420200000000071742020", "container": "mp4" },
+    { "name": "webm ebml", "hex": "1a45dfa3a3428681014282847765626d", "container": "webm" },
+    { "name": "mkv ebml is read as webm", "hex": "1a45dfa3010000000000001f4286810142f7", "container": "webm" },
+    { "name": "jpeg", "hex": "ffd8ffe000104a46494600010100000100", "container": null },
+    { "name": "png", "hex": "89504e470d0a1a0a0000000d49484452", "container": null },
+    { "name": "html", "hex": "3c68746d6c3e3c7363726970743e616c", "container": null },
+    { "name": "zip", "hex": "504b030414000000080000002100", "container": null },
+    { "name": "shorter than 12 bytes", "hex": "000000186674797069", "container": null },
+    { "name": "empty", "hex": "", "container": null },
+    { "name": "ftyp at the wrong offset", "hex": "667479700000000000000000", "container": null }
+  ]
+}

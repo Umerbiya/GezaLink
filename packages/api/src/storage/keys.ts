@@ -46,3 +46,21 @@ export function isPosterKeyFor(key: string, videoKeys: Iterable<string>): boolea
   }
   return false;
 }
+
+/**
+ * The key a confirmed video is served from: the upload key with a random suffix (`videos/{id}/{base}.mp4` →
+ * `videos/{id}/{base}-{8 hex}.mp4`). A presigned PUT is valid for five minutes whatever happens in them, and a client that
+ * uploaded a good file could PUT another over it after the server had validated the first. So `confirm` COPIES the upload to this
+ * key, validates the copy and points the row at it: no URL was ever signed for it, so nothing can change it afterwards. The poster
+ * follows the new base name (`posterKeyForVideo`).
+ */
+export function confirmedVideoKey(uploadKey: string, suffix: string = crypto.randomUUID().replace(/-/g, '').slice(0, 8)): string {
+  return uploadKey.replace(/\.(mp4|webm|mov)$/i, (ext) => `-${suffix}${ext}`);
+}
+
+/**
+ * How long after its slot was requested a video's poster may still be uploaded or replaced. The poster is an image that is shown
+ * on the listing page and has no review of its own, so it can only change while the video is still waiting for review or was just
+ * confirmed (the app uploads it straight after the video); once the video has been released the poster is final.
+ */
+export const VIDEO_POSTER_WINDOW_MS = 2 * 60 * 60 * 1000;

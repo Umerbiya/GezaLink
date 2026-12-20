@@ -16,6 +16,7 @@
 import { DomainError } from '../../core/errors';
 import { assertCan, assertCouldAct, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
+import { posterKeyForVideo } from '../../storage/keys';
 import { getLatestChecks, type CheckReport } from './checks';
 import { removeListing } from './transitions';
 import { findListing, findPendingRevision } from './queries';
@@ -172,6 +173,33 @@ export interface ModerationMedia {
 }
 
 /**
+ * The listing's one video, as a moderator reads it (video audit, dec-20). A video added to a published listing waits on the
+ * pending revision, so `waiting` is what tells the moderator that approving the revision puts it in front of seekers.
+ */
+export interface ModerationVideo {
+  id: string;
+  storage_url: string;
+  /** `pending` is an upload that was never confirmed: there is no playable file yet. */
+  status: 'pending' | 'ready';
+  size_bytes: number | null;
+  /** The video waits on the listing's pending revision; seekers do not see it. */
+  waiting: boolean;
+  /** The poster beside it, when the app uploaded one (a key; the lister can change it only while the video waits or is new). */
+  poster_key: string;
+}
+
+type VideoRow = { id: string; storage_url: string; status: string; size_bytes: number | null; pending_revision_id: string | null };
+
+const toModerationVideo = (v: VideoRow): ModerationVideo => ({
+  id: v.id,
+  storage_url: v.storage_url,
+  status: v.status === 'ready' ? 'ready' : 'pending',
+  size_bytes: v.size_bytes,
+  waiting: v.pending_revision_id !== null,
+  poster_key: posterKeyForVideo(v.storage_url),
+});
+
+/**
  * The photo side of a pending revision (R3.5): what seekers see now and what they will see once it is applied. `live` is every
  * photo that is public now (the taken-down ones included, flagged); `after` is the gallery after apply; `added` and `removed`
  * name the difference. `null` when the revision holds no photo change.
@@ -249,6 +277,10 @@ export interface ModerationDetail {
   /** The stored rejection or removal reason, split into its code and note (a removal has no code). */
   decision: { code: string; note: string | null } | null;
   media: ModerationMedia[];
+  /** The video to watch: the one waiting for review, else the live one; null when the listing has none. */
+  video: ModerationVideo | null;
+  /** The live video that approving the waiting one would delete and replace (seekers see it now); null when nothing is replaced. */
+  video_replaced: ModerationVideo | null;
   /** R3.5: old and new photos of the pending revision, or null when it changes none. */
   photo_diff: PhotoDiff | null;
   checks: CheckReport;
@@ -271,11 +303,12 @@ export async function getModerationDetail(tx: Tx, actor: Actor, input: { id: str
   const rec = await findListing(tx, input.id);
   if (!rec || rec.deleted_at) throw new DomainError('not_found');
 
-  const [media, spot, history, revision, place, checks, matches, lister, decisions, reports] = await Promise.all([
+  const [media, videoRows, spot, history, revision, place, checks, matches, lister, decisions, reports] = await Promise.all([
     tx.listingMedia.findMany({
       where: { listing_id: rec.id, media_type: 'image' },
       orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
     }),
+    tx.listingMedia.findMany({ where: { listing_id: rec.id, media_type: 'video', status: { not: 'failed' } }, orderBy: { created_at: 'desc' } }),
     tx.listingSpotCheck.findFirst({ where: { listing_id: rec.id, reviewed_at: null }, orderBy: { sampled_at: 'desc' } }),
     tx.listingPriceHistory.findMany({ where: { listing_id: rec.id }, orderBy: { changed_at: 'desc' }, take: 10 }),
     findPendingRevision(tx, rec.id),
@@ -291,6 +324,8 @@ export async function getModerationDetail(tx: Tx, actor: Actor, input: { id: str
   ]);
 
   const l = lister[0];
+  const waitingVideo = videoRows.find((v) => v.pending_revision_id !== null) ?? null;
+  const liveVideo = videoRows.find((v) => v.pending_revision_id === null) ?? null;
   const pendingRevision = toRevision(revision);
   const plan = mediaPlanOf(revision);
   const takenDown = new Set(plan.remove ?? []);
@@ -313,6 +348,8 @@ export async function getModerationDetail(tx: Tx, actor: Actor, input: { id: str
     review_queued_at: iso(rec.review_queued_at),
     decision: rec.status === 'rejected' || rec.status === 'removed' ? decisionOf(rec.status, rec.rejection_reason) : null,
     media: photos,
+    video: waitingVideo ? toModerationVideo(waitingVideo) : liveVideo ? toModerationVideo(liveVideo) : null,
+    video_replaced: waitingVideo && liveVideo ? toModerationVideo(liveVideo) : null,
     photo_diff: photoDiffOf(photos, plan.primary ?? null),
     checks,
     photo_matches: matches,

@@ -13,7 +13,7 @@ import {
   Trees,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -34,6 +34,7 @@ import { formatPriceCompact } from '@/lib/format';
 import { hasCoords, listingsInBounds, type MapBounds } from '@/lib/geo';
 import { useFavorites } from '@/providers/favorites-provider';
 import { withFeaturedFirst } from '@/lib/boost';
+import { FeedFooter } from '@/components/organisms/feed-footer';
 import { useListingFeed } from '@/hooks/use-listing-feed';
 import { useListings } from '@/providers/listings-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -280,7 +281,7 @@ export default function DiscoveryScreen() {
               paddingBottom: insets.bottom + 32,
             }}
             ItemSeparatorComponent={() => <View className="h-4" />}
-            onEndReached={() => void feed.loadMore()}
+            onEndReached={feed.loadMore}
             onEndReachedThreshold={1.5}
             ListEmptyComponent={
               !feedReady ? (
@@ -363,9 +364,11 @@ export default function DiscoveryScreen() {
             paddingBottom: tabBarHeight + 16,
           }}
           ItemSeparatorComponent={() => <View className="h-4" />}
-          onEndReached={() => void feed.loadMore()}
+          onEndReached={feed.loadMore}
           onEndReachedThreshold={1.5}
-          ListFooterComponent={feed.loadingMore ? <ActivityIndicator className="py-6" color={colors.brand.primary} /> : null}
+          ListFooterComponent={
+            <FeedFooter loadingMore={feed.loadingMore} moreFailed={feed.moreFailed} hasMore={feed.hasMore} count={filtered.length} onRetry={feed.retryMore} />
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

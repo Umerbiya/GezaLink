@@ -33,7 +33,8 @@ export async function reviewInPending(
 
   const run = await runChecks(tx, rec, { trigger: opts.trigger, record: true });
   const standing = await loadOwnerStanding(tx, rec.owner_id);
-  const decision = autoPublishEligibility({ results: run.results, ...standing });
+  const hasVideo = (await tx.listingMedia.count({ where: { listing_id: rec.id, media_type: 'video', status: { not: 'failed' } } })) > 0;
+  const decision = autoPublishEligibility({ results: run.results, ...standing, hasVideo });
   if (!decision.eligible) return { run, auto_published: false, reasons: decision.reasons, spot_checked: false };
 
   const spot = shouldSpotCheck(await loadSpotCheckRate(tx), opts.random);

@@ -11,6 +11,7 @@ const KEPT_HREFS = new Set([
   '/admin/geography',
   '/admin/users',
   '/admin/staff',
+  '/admin/imports',
   '/admin/flags',
   '/admin/system/jobs',
   '/admin/notifications/templates',
@@ -83,7 +84,7 @@ describe('sidebar navigation', () => {
     for (const role of ROLES) {
       const hrefs = visibleNavSections(role).flatMap((s) => s.items.map((i) => i.href));
       expect(hrefs, role).toEqual(expect.arrayContaining(['/admin', '/admin/notifications']));
-      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/system/jobs', '/admin/notifications/templates', '/admin/geography', '/admin/staff']) {
+      for (const href of ['/admin/settings', '/admin/flags', '/admin/audit', '/admin/system/jobs', '/admin/notifications/templates', '/admin/geography', '/admin/staff', '/admin/imports']) {
         expect(hrefs.includes(href), `${role} / ${href}`).toBe(role === 'admin');
       }
       // the v1 name of settings is a redirect now, never a link
@@ -123,7 +124,7 @@ describe('the information architecture, per role (spec §4)', () => {
       'Moderation: Listings, Reports, Verifications, All listings',
       'Payments: Queue, Orders, Invoices, Revenue',
       'Catalog: Prices, Plans, Bank accounts',
-      'People: Users, Staff',
+      'People: Users, Staff, Imports',
       'Platform: Locations, Settings, Flags, Audit, Jobs, Notifications, Templates',
     ]);
   });

@@ -23,3 +23,5 @@ export * as inboxUx from './inbox-ux';
 export * as savedSearchAlerts from './saved-search-alerts';
 // Namespaced: `parseSearchQuery`, `SEARCH_LIMITS` and `highlightRanges` are search-only.
 export * as searchQuery from './search-query';
+// Namespaced: `createFeedLoader` and `FEED_CACHE_MAX_ITEMS` are paging-only. A byte-identical copy of `apps/portal/lib/feed-loader.ts`.
+export * as feedLoader from './feed-loader';

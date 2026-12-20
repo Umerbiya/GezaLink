@@ -1,14 +1,15 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 
 import { sampleProperties } from '@/data/sample-properties';
 import { useErrorRetry } from '@/hooks/use-error-retry';
+import { useFeedPages } from '@/hooks/use-feed-pages';
 import { classifyError, type AppErrorKind } from '@/lib/errors';
 import { captureError } from '@/lib/telemetry';
 import { useMaintenance } from '@/providers/maintenance-provider';
 import { useNetwork, useOnReconnect } from '@/providers/network-provider';
 import { featuredFrom, filterListings, findListing, type ListingQuery } from '@/services/listings';
 import { loadCachedListings, saveCachedListings } from '@/services/listings-cache';
-import { FEED_MAX_OFFSET, FEED_PAGE_SIZE, fetchListingsPage, fetchSupabaseListingById } from '@/services/api/listings-repo';
+import { fetchListingsPage, fetchSupabaseListingById } from '@/services/api/listings-repo';
 import type { Property } from '@/types/property';
 
 interface ListingsContextValue {
@@ -21,10 +22,13 @@ interface ListingsContextValue {
    * fallback below still ran, so screens should generally only surface this
    * via their empty state (no data *and* a failure), not block a populated list. */
   errorKind: AppErrorKind | null;
-  /** Another page of the feed is there to load (the feed is paged: 50 at a time). */
+  /** Another page of the feed is there to load (the feed is paged: 10 at a time, by keyset cursor). */
   hasMore: boolean;
   loadingMore: boolean;
-  loadMore: () => Promise<void>;
+  /** The last request for a further page failed; the list stops asking until `retryMore`. */
+  moreFailed: boolean;
+  loadMore: () => void;
+  retryMore: () => void;
   /** Fetches listings outside the loaded pages (a favorite from page 9) so `getById` can answer for them. */
   ensureListings: (ids: string[]) => Promise<void>;
   getById: (id: string) => Property | undefined;
@@ -42,7 +46,8 @@ const ListingsContext = createContext<ListingsContextValue | null>(null);
 
 interface LoadResult {
   listings: Property[];
-  hasMore: boolean;
+  /** Where the next page of the feed starts; `null` for the end, and for a list that is not the live feed (the cache, the samples). */
+  nextCursor: string | null;
   source: 'supabase' | 'cache' | 'sample';
   /** The raw caught error, or `null` on success — classified by the caller,
    * which has access to the live `isOnline` state this pure function doesn't. */
@@ -52,19 +57,19 @@ interface LoadResult {
 /** Pure fetch with cache + sample fallback — no state, so it's safe from effects/reload. */
 async function fetchListingsWithFallback(): Promise<LoadResult> {
   try {
-    const remote = await fetchListingsPage(0);
+    const remote = await fetchListingsPage();
     if (remote.items.length > 0) {
       // The offline cache holds the first page only: a launch without a network shows the top of the feed.
       void saveCachedListings(remote.items);
-      return { listings: remote.items, hasMore: remote.hasMore, source: 'supabase', error: null };
+      return { listings: remote.items, nextCursor: remote.nextCursor, source: 'supabase', error: null };
     }
     const cached = await loadCachedListings();
-    if (cached) return { listings: cached, hasMore: false, source: 'cache', error: null };
-    return { listings: sampleProperties, hasMore: false, source: 'sample', error: null };
+    if (cached) return { listings: cached, nextCursor: null, source: 'cache', error: null };
+    return { listings: sampleProperties, nextCursor: null, source: 'sample', error: null };
   } catch (err) {
     const cached = await loadCachedListings();
-    if (cached) return { listings: cached, hasMore: false, source: 'cache', error: err };
-    return { listings: sampleProperties, hasMore: false, source: 'sample', error: err };
+    if (cached) return { listings: cached, nextCursor: null, source: 'cache', error: err };
+    return { listings: sampleProperties, nextCursor: null, source: 'sample', error: err };
   }
 }
 
@@ -76,26 +81,19 @@ async function fetchListingsWithFallback(): Promise<LoadResult> {
 export function ListingsProvider({ children }: { children: ReactNode }) {
   const { isOnline } = useNetwork();
   const { reportMaintenance, clearMaintenance } = useMaintenance();
-  const [listings, setListings] = useState<Property[]>([]);
+  // The first page, and every page after it (`useFeedPages`: one request at a time, none stale, none twice).
+  const feed = useFeedPages<Property>();
+  const { reset: resetFeed } = feed;
+  const listings = feed.items;
   const [hydrated, setHydrated] = useState(false);
   const [source, setSource] = useState<'supabase' | 'cache' | 'sample'>('supabase');
   const [errorKind, setErrorKind] = useState<AppErrorKind | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Pages are asked by offset; a reload bumps `generation` so a page that was in flight for the old feed is dropped.
-  const pagesLoaded = useRef(1);
-  const generation = useRef(0);
-  const loadingMoreRef = useRef(false);
   const [extras, setExtras] = useState<Map<string, Property>>(new Map());
 
   const applyResult = useCallback(
     (r: LoadResult) => {
-      generation.current += 1;
-      pagesLoaded.current = 1;
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-      setListings(r.listings);
-      setHasMore(r.hasMore);
+      // A new first page replaces the list and drops any page still on its way for the old one.
+      resetFeed(r.listings, r.nextCursor, (cursor) => fetchListingsPage(cursor), 'listings');
       setSource(r.source);
       if (r.error == null) {
         setErrorKind(null);
@@ -107,7 +105,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
       captureError(r.error, { provider: 'listings', kind });
       if (kind === 'maintenance') reportMaintenance();
     },
-    [isOnline, clearMaintenance, reportMaintenance],
+    [isOnline, clearMaintenance, reportMaintenance, resetFeed],
   );
 
   useEffect(() => {
@@ -127,33 +125,6 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     // reconnect-triggered reloads are handled separately below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const loadMore = useCallback(async () => {
-    const offset = pagesLoaded.current * FEED_PAGE_SIZE;
-    if (!hasMore || loadingMoreRef.current || offset > FEED_MAX_OFFSET) return;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
-    const gen = generation.current;
-    try {
-      const page = await fetchListingsPage(offset);
-      if (gen !== generation.current) return;
-      pagesLoaded.current += 1;
-      // A listing can move between pages while the feed is read; the first copy wins.
-      setListings((prev) => {
-        const seen = new Set(prev.map((p) => p.id));
-        return [...prev, ...page.items.filter((p) => !seen.has(p.id))];
-      });
-      setHasMore(page.hasMore && pagesLoaded.current * FEED_PAGE_SIZE <= FEED_MAX_OFFSET);
-    } catch (err) {
-      // The pages already loaded stay; the list offers the next page again on the next scroll to its end.
-      captureError(err, { provider: 'listings', page: 'more' });
-    } finally {
-      if (gen === generation.current) {
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
-      }
-    }
-  }, [hasMore]);
 
   const ensureListings = useCallback(
     async (ids: string[]) => {
@@ -191,7 +162,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
 
   return (
     <ListingsContext.Provider
-      value={{ listings, hydrated, source, errorKind, hasMore, loadingMore, loadMore, ensureListings, getById, featured, query, refresh, reload, retry, retrying }}
+      value={{ listings, hydrated, source, errorKind, hasMore: feed.hasMore, loadingMore: feed.loadingMore, moreFailed: feed.moreFailed, loadMore: feed.loadMore, retryMore: feed.retryMore, ensureListings, getById, featured, query, refresh, reload, retry, retrying }}
     >
       {children}
     </ListingsContext.Provider>

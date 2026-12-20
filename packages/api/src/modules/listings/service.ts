@@ -22,7 +22,7 @@ import {
 } from './queries';
 import { changedWording, checkLiveWording, requestLiveEditSpotCheck, runChecks } from './checks';
 import { loadTextPolicy } from './checks/facts';
-import { withdrawRevisionRow, proposeRevision, revisionHoldsMedia } from './revisions';
+import { withdrawRevisionRow, proposeRevision, revisionHoldsPhotos, revisionHoldsVideo } from './revisions';
 import { assessMaterialChange, EDITABLE_STATUSES, MAX_TITLE_CHARS, MIN_TITLE_CHARS, type ListingContent, type ListingStatus } from './rules';
 import { toDetail, toMyListing, type ListingDetail, type MyListing } from './shape';
 
@@ -317,10 +317,13 @@ async function splitMaterial(
 
   const reasons: string[] = assessMaterialChange(live, proposed as ListingContent).reasons;
   // photos that wait on the revision (R3.5) keep it open, and keep it named for them, whatever happens to the wording
-  const holdsPhotos = await revisionHoldsMedia(tx, pending);
+  const holdsPhotos = await revisionHoldsPhotos(tx, pending);
   if (holdsPhotos) reasons.push('photos');
+  // a video that waits keeps it open too, named for it (a video is reviewed like photos, whatever happens to the wording)
+  const holdsVideo = await revisionHoldsVideo(tx, pending);
+  if (holdsVideo) reasons.push('video');
   let revised = false;
-  if ((Object.keys(proposed).length === 0 && !holdsPhotos) || reasons.length === 0) {
+  if ((Object.keys(proposed).length === 0 && !holdsPhotos && !holdsVideo) || reasons.length === 0) {
     if (pending) await withdrawRevisionRow(tx, pending.id, 'superseded');
   } else {
     await proposeRevision(tx, rec, { listing: proposed }, reasons, pending);

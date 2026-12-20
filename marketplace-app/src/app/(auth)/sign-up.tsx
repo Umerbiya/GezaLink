@@ -11,6 +11,8 @@ import { IconButton } from '@/components/ui/icon-button';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { InputField } from '@/components/ui/input-field';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { cn } from '@/lib/cn';
+import { isValidEmail } from '@/lib/identifier';
 import { isValidEthiopianPhone } from '@/lib/phone';
 import { trackEvent } from '@/lib/telemetry';
 import { CANCELLED, useAuth } from '@/providers/auth-provider';
@@ -18,7 +20,8 @@ import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 const MIN_PASSWORD = 8;
-const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+type Method = 'phone' | 'email';
 
 type FieldErrorKey = 'fullName' | 'phone' | 'email' | 'password' | null;
 
@@ -27,6 +30,7 @@ export default function SignUpScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { signUp, signInWithGoogle } = useAuth();
+  const [method, setMethod] = useState<Method>('phone');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -39,27 +43,29 @@ export default function SignUpScreen() {
   const nameValid = name.trim().length >= 2;
   const phoneValid = isValidEthiopianPhone(phone);
   const foreignPhone = phone.trim().length > 0 && !phoneValid;
-  const emailValid = email.trim().length === 0 || isValidEmail(email);
+  const emailValid = isValidEmail(email);
   const passwordValid = password.length >= MIN_PASSWORD;
-  const canSubmit = nameValid && phoneValid && emailValid && passwordValid;
+  const contactValid = method === 'phone' ? phoneValid : emailValid;
+  const canSubmit = nameValid && contactValid && passwordValid;
   const busy = loading || googleLoading;
 
   const handleSignUp = async () => {
     setFieldErrorKey(null);
     setServerError(undefined);
     if (!nameValid) return setFieldErrorKey('fullName');
-    if (!phoneValid) return setFieldErrorKey('phone');
-    if (!emailValid) return setFieldErrorKey('email');
+    if (method === 'phone' && !phoneValid) return setFieldErrorKey('phone');
+    if (method === 'email' && !emailValid) return setFieldErrorKey('email');
     if (!passwordValid) return setFieldErrorKey('password');
 
     trackEvent({ name: 'sign_up_started' });
     setLoading(true);
-    const result = await signUp({
-      phone,
-      password,
-      fullName: name.trim(),
-      email: email.trim() || undefined,
-    });
+    const fullName = name.trim();
+    const contact = method === 'phone' ? phone : email.trim().toLowerCase();
+    const result = await signUp(
+      method === 'phone'
+        ? { method, phone, password, fullName }
+        : { method, email: contact, password, fullName },
+    );
     setLoading(false);
 
     if (result.error) {
@@ -67,10 +73,10 @@ export default function SignUpScreen() {
       return;
     }
     if (result.needsVerification) {
-      // Confirm ownership of the number before the account goes live.
+      // Confirm ownership of the number or address before the account goes live.
       router.push({
         pathname: '/verify-otp',
-        params: { mode: 'signup', contact: phone, name: name.trim() },
+        params: { mode: 'signup', contact, name: fullName },
       });
     }
     // Otherwise a session was returned immediately → the root guard swaps to app.
@@ -104,7 +110,30 @@ export default function SignUpScreen() {
         >
             <View className="gap-2">
               <Heading level="h1">{t('auth.signUp.title')}</Heading>
-              <Body muted>{t('auth.signUp.subtitle')}</Body>
+              <Body muted>{t(method === 'phone' ? 'auth.signUp.subtitle' : 'auth.signUp.subtitleEmail')}</Body>
+            </View>
+
+            <View className="flex-row gap-1 rounded-field bg-card-border/60 p-1">
+              {(['phone', 'email'] as const).map((key) => {
+                const active = method === key;
+                return (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setMethod(key);
+                      setFieldErrorKey(null);
+                      setServerError(undefined);
+                    }}
+                    className={cn('flex-1 items-center rounded-field py-2.5', active ? 'bg-card-bg shadow-sm' : '')}
+                  >
+                    <Caption className={cn('text-[13px] font-semibold', active ? 'text-brand-primary' : 'text-ink-secondary')}>
+                      {t(key === 'phone' ? 'auth.signUp.methodPhone' : 'auth.signUp.methodEmail')}
+                    </Caption>
+                  </Pressable>
+                );
+              })}
             </View>
 
             <InputField
@@ -118,37 +147,41 @@ export default function SignUpScreen() {
               leftIcon={<User size={18} color={colors.ink.muted} strokeWidth={2} />}
             />
 
-            <InputField
-              label={t('common.phoneNumber')}
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              autoComplete="tel"
-              error={fieldError('phone', t('auth.errors.invalidPhone'))}
-              leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
-            />
+            {method === 'phone' ? (
+              <>
+              <InputField
+                label={t('common.phoneNumber')}
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                autoComplete="tel"
+                error={fieldError('phone', t('auth.errors.invalidPhone'))}
+                leftIcon={<Phone size={18} color={colors.ink.muted} strokeWidth={2} />}
+              />
 
-            {foreignPhone ? (
-              <View className="-mt-1 flex-row items-start gap-2 rounded-field bg-brand-light/60 p-3">
-                <Info size={16} color={colors.brand.primary} strokeWidth={2} style={{ marginTop: 1 }} />
-                <Caption className="flex-1 leading-[17px] text-ink-secondary">
-                  {t('auth.signUp.foreignPhoneHint')}
-                </Caption>
-              </View>
-            ) : null}
-
-            <InputField
-              label={t('auth.signUp.emailOptional')}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              textContentType="emailAddress"
-              autoComplete="email"
-              error={fieldError('email', t('auth.errors.invalidEmail'))}
-              leftIcon={<Mail size={18} color={colors.ink.muted} strokeWidth={2} />}
-            />
+              {foreignPhone ? (
+                <View className="-mt-1 flex-row items-start gap-2 rounded-field bg-brand-light/60 p-3">
+                  <Info size={16} color={colors.brand.primary} strokeWidth={2} style={{ marginTop: 1 }} />
+                  <Caption className="flex-1 leading-[17px] text-ink-secondary">
+                    {t('auth.signUp.foreignPhoneHint')}
+                  </Caption>
+                </View>
+              ) : null}
+              </>
+            ) : (
+              <InputField
+                label={t('common.email')}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                textContentType="emailAddress"
+                autoComplete="email"
+                error={fieldError('email', t('auth.errors.invalidEmail'))}
+                leftIcon={<Mail size={18} color={colors.ink.muted} strokeWidth={2} />}
+              />
+            )}
 
             <PasswordField
               value={password}

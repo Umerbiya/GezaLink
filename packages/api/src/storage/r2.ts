@@ -69,6 +69,7 @@
  */
 
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -218,6 +219,50 @@ export async function getR2ObjectSize(
   }
 }
 
+/**
+ * The first `length` bytes of an object (a ranged GET), or null if it does not exist. `/v1/media/video/confirm` reads a video's
+ * header with it to check the container, so the 50 MB file is never downloaded.
+ */
+export async function getR2ObjectHead(
+  key: string,
+  length: number,
+  which: R2BucketName = 'media',
+): Promise<Uint8Array | null> {
+  const { s3, bucket } = client(which);
+  try {
+    const res = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${Math.max(1, length) - 1}` }));
+    if (!res.Body) return null;
+    return await (res.Body as { transformToByteArray: () => Promise<Uint8Array> }).transformToByteArray();
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
+}
+
+/**
+ * Server-side copy of one object to another key in the same bucket (the bytes never leave R2). `/v1/media/video/confirm` copies a
+ * finished upload from the key the client holds a presigned PUT for to a key no URL was ever signed for, so the object that is
+ * validated and then served cannot be overwritten with the old URL. Metadata (the signed Content-Type) is kept. Returns false when
+ * the source does not exist.
+ */
+export async function copyR2Object(srcKey: string, dstKey: string, which: R2BucketName = 'media'): Promise<boolean> {
+  const { s3, bucket } = client(which);
+  try {
+    await s3.send(
+      new CopyObjectCommand({
+        Bucket: bucket,
+        Key: dstKey,
+        CopySource: `${bucket}/${srcKey.split('/').map(encodeURIComponent).join('/')}`,
+        MetadataDirective: 'COPY',
+      }),
+    );
+    return true;
+  } catch (err) {
+    if (isNotFound(err)) return false;
+    throw err;
+  }
+}
+
 export async function putR2Object(
   key: string,
   body: Uint8Array | Buffer,
@@ -269,6 +314,8 @@ export async function removeR2Objects(
 
 export interface R2ListResult {
   keys: string[];
+  /** The same keys with `LastModified` (epoch ms; `null` when the listing gave none), for a caller that needs an object's age. */
+  objects: { key: string; lastModified: number | null }[];
   cursor: string | null;
 }
 
@@ -287,8 +334,12 @@ export async function listR2Objects(
       ContinuationToken: cursor,
     }),
   );
+  const objects = (res.Contents ?? [])
+    .filter((o) => !!o.Key)
+    .map((o) => ({ key: o.Key as string, lastModified: o.LastModified ? o.LastModified.getTime() : null }));
   return {
-    keys: (res.Contents ?? []).map((o) => o.Key ?? '').filter(Boolean),
+    keys: objects.map((o) => o.key),
+    objects,
     cursor: res.IsTruncated ? (res.NextContinuationToken ?? null) : null,
   };
 }

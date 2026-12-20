@@ -57,6 +57,10 @@
       "types": "./src/offers/index.ts",
       "default": "./src/offers/index.ts"
     },
+    "./imports": {
+      "types": "./src/imports/index.ts",
+      "default": "./src/imports/index.ts"
+    },
     "./viewings": {
       "types": "./src/viewings/index.ts",
       "default": "./src/viewings/index.ts"

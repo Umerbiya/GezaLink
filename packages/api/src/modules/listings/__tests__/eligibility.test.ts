@@ -28,6 +28,8 @@ describe('autoPublishEligibility: the named rows', () => {
     ['no badge and no subscription', input({ hasTrustBadge: false }), false, ['no_trust']],
     ['a take-down in the last 90 days', input({ removalsInLookback: 1 }), false, ['recent_removal']],
     ['several take-downs', input({ removalsInLookback: 3 }), false, ['recent_removal']],
+    ['a video: no check can look at one, so a moderator does', input({ hasVideo: true }), false, ['has_video']],
+    ['no video is the same as the field being absent', input({ hasVideo: false }), true, []],
     ['everything wrong lists every reason', input({ results: results(2, 2), hasTrustBadge: false, removalsInLookback: 1 }), false,
       ['check_failed', 'too_many_warnings', 'no_trust', 'recent_removal']],
     ['an incomplete run is never enough', input({ results: results(0, 0).slice(0, 5) }), false, ['checks_incomplete']],

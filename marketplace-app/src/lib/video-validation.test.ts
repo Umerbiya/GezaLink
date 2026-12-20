@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   MAX_VIDEO_BYTES,
@@ -55,5 +57,16 @@ describe('containerToContentType', () => {
   it('maps containers to their MIME type', () => {
     expect(containerToContentType('mp4')).toBe('video/mp4');
     expect(containerToContentType('webm')).toBe('video/webm');
+  });
+});
+
+describe('sniffVideoContainer: the cases the server holds equal (video-sniff.json)', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(__dirname, '../../../packages/core-sdk/src/__fixtures__/video-sniff.json'), 'utf8'),
+  ) as { cases: { name: string; hex: string; container: 'mp4' | 'webm' | null }[] };
+
+  it.each(fixture.cases)('$name', ({ hex, container }) => {
+    const bytes = Uint8Array.from(hex.match(/../g)?.map((b) => parseInt(b, 16)) ?? []);
+    expect(sniffVideoContainer(bytes)).toBe(container);
   });
 });

@@ -25,10 +25,17 @@ import { useThemeColors } from '@/theme/use-theme-colors';
 export function VideoSlot({
   listingId,
   value,
+  replacement = null,
+  canReplace = false,
   onChange,
 }: {
   listingId: string | null;
+  /** The video seekers see (or, when there is no live one, the one waiting for review). */
   value: ListingVideo | null;
+  /** A replacement waiting for a moderator beside the live `value`; seekers keep seeing `value` until it is approved. */
+  replacement?: ListingVideo | null;
+  /** The listing is published, so a new video may be added beside the live one. */
+  canReplace?: boolean;
   onChange: (video: ListingVideo | null) => void;
 }) {
   const colors = useThemeColors();
@@ -52,6 +59,15 @@ export function VideoSlot({
       return;
     }
     onChange({ id: result.mediaId, storage_url: '', status: 'ready' });
+  };
+
+  const cancelReplacement = async () => {
+    if (!replacement) return;
+    try {
+      await deleteListingVideo(listingId as string, replacement.id);
+    } finally {
+      onChange(null); // the parent reloads the media either way
+    }
   };
 
   const remove = async () => {
@@ -109,6 +125,21 @@ export function VideoSlot({
               <X size={14} color={colors.white} strokeWidth={2.5} />
             </Pressable>
           </View>
+          {/* A video on a published listing is shown to seekers only once a moderator approves the edit. */}
+          {value.awaiting_review ? <Caption>{t('wizard.video.awaitingReview')}</Caption> : null}
+          {/* The live video stays up while its replacement waits: say so, and let the lister take the replacement back. */}
+          {replacement ? (
+            <View className="gap-1">
+              <Caption>{t('wizard.video.replacementWaiting')}</Caption>
+              <Pressable accessibilityRole="button" onPress={cancelReplacement} hitSlop={6}>
+                <Caption className="font-semibold text-brand-primary">{t('wizard.video.cancelReplacement')}</Caption>
+              </Pressable>
+            </View>
+          ) : canReplace && !value.awaiting_review ? (
+            <Pressable accessibilityRole="button" onPress={add} hitSlop={6}>
+              <Caption className="font-semibold text-brand-primary">{t('wizard.video.replace')}</Caption>
+            </Pressable>
+          ) : null}
           {/* Lazy-mounted: no bytes are fetched until the owner taps play. */}
           {playing ? (
             (() => {

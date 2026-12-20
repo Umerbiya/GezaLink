@@ -67,7 +67,7 @@ export const search = defineEndpoint({
   method: 'GET',
   path: '/search',
   auth: 'public',
-  input: z.object({ ...searchParams, cursor: str(800) }),
+  input: z.object({ ...searchParams, cursor: str(800), /** Listings per page, 1 to 48 (default 24). Keep it the same on every page of one search: the cursor is an offset. */ limit: str(3) }),
   output: z.object({
     items: z.array(searchListingRow),
     /** Page 1 only: the Premium strip (every filter matched, rotated hourly), never repeated in `items`. */

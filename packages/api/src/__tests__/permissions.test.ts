@@ -51,8 +51,8 @@ const A = actor('admin');
 // ---------------------------------------------------------------------------
 
 describe('structure', () => {
-  it('has the 61 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences` and `account.own_data` (R2.4) and `account.delete` (R3.1)), each with all five cells', () => {
-    expect(ACTIONS).toHaveLength(61);
+  it('has the 62 keys (the 52 of spec §3, `agency.manage` (S3.5), the two boost keys (S4.5), `subscription.manage` (S4.6), `conversation.read` (S5.1) and `notification.preferences` (S5.5) and `contact.preferences` and `account.own_data` (R2.4) and `account.delete` (R3.1) and `import.manage` (agent inventory import)), each with all five cells', () => {
+    expect(ACTIONS).toHaveLength(62);
     for (const action of ACTIONS) {
       const def = PERMISSION_MATRIX[action];
       expect(Object.keys(def.cells).sort(), action).toEqual([...COLUMNS].sort());
@@ -206,6 +206,7 @@ const CASES: Record<Action, Case> = {
   'audit.read': { allow: staffOn(M, { ownerId: ME }), deny: staffOn(M, { ownerId: OTHER }) },
   'report.revenue': { allow: staffOn(F), deny: staffOn(M) },
   'analytics.listing': LISTER_OWN,
+  'import.manage': ADMIN_ONLY,
 };
 
 describe('one allow test and one deny test per key', () => {
