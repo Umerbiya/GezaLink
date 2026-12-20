@@ -5,16 +5,16 @@
 
 Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_report.md](audit_report.md) · prompts: [prompt.md](prompt.md)
 
-**Phases:** `████████████████████████░░░░░░` 29/37 (78%)
+**Phases:** `████████████████████████░░░░░░` 30/37 (81%)
 
-**Findings closed:** `█████████████████████░░░░░░░░░` 25/35 (71%).
+**Findings closed:** `██████████████████████░░░░░░░░` 26/35 (74%).
 
 | Severity | Closed | Open |
 |---|---|---|
 | Critical | `█████░░░░░` 1/2 | 1 |
 | High | `██████████` 8/8 | 0 |
 | Medium | `███████░░░` 11/16 | 5 |
-| Low | `██████░░░░` 5/9 | 4 |
+| Low | `███████░░░` 6/9 | 3 |
 
 **Open Critical and High findings:**
 
@@ -24,7 +24,6 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 
 - R6.5 Launch content sign-off (needs DEC-6)
 - R7.1 Docs and comments reality sync
-- R7.4 Lint warnings to zero (in progress)
 - R8.1 Free-text search on an index
 - R8.2 proxy.ts and the deny-list on self-hosted Redis (needs DEC-5)
 - R8.3 dec-8 M11 complexity refactors
@@ -37,7 +36,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | 4 | [Operability](implementation_plan/stage-4-operability.md) | `██████████` 100% | 4/4 | 🟡 phases done, gate pending |
 | 5 | [Release rehearsal and the production release](implementation_plan/stage-5-release-rehearsal.md) | `████████░░` 83% | 5/6 | ⬜ |
 | 6 | [Launch completion](implementation_plan/stage-6-launch-completion.md) | `██████░░░░` 60% | 3/5 | ⬜ |
-| 7 | [Cleanup track (no behaviour change)](implementation_plan/stage-7-cleanup.md) | `█████░░░░░` 50% | 2/4 | ⬜ |
+| 7 | [Cleanup track (no behaviour change)](implementation_plan/stage-7-cleanup.md) | `████████░░` 75% | 3/4 | ⬜ |
 | 8 | [After launch](implementation_plan/stage-8-post-launch.md) | `░░░░░░░░░░` 0% | 0/3 | ⬜ |
 
 ## Stage 1: Secure the work, guard production, make CI trustworthy
@@ -113,7 +112,7 @@ Plan: [implementation_plan/](implementation_plan/README.md) · findings: [audit_
 | R7.1 | Docs and comments reality sync | cleanup | ⬜ Not started | R1.3 ✅ |  | AUD-023, AUD-020 |  |  |
 | R7.2 | Remove dead code and artefacts | cleanup | ✅ Done | R1.3 ✅ |  | AUD-024 | 2026-12-20 | `c4d9443` `64dca3b` |
 | R7.3 | Drop the orphan push_subscriptions table | cleanup | ✅ Done | R7.2 ✅ |  | AUD-024 | 2026-12-20 | `e8c13b9` `c4f326c` |
-| R7.4 | Lint warnings to zero | cleanup | 🟡 In progress | R1.3 ✅ |  | AUD-025 | 2026-12-20 | `f472a10` |
+| R7.4 | Lint warnings to zero | cleanup | ✅ Done | R1.3 ✅ |  | AUD-025 | 2026-12-20 | `f472a10` `c273355` `e442fc5` `91c6c64` `f86bfa4` |
 | Gate | Stage 7 exit gate | | ⬜ Not passed | | | |  | |
 
 ## Stage 8: After launch
