@@ -1308,23 +1308,6 @@ model InAppNotification {
   @@schema("public")
 }
 
-/// DEPRECATED (2026-10-19, docs/oct_19/implementation_plan.md P1.2). Web push was
-/// never wired: no code reads or writes this table. Mobile push uses
-/// DevicePushToken. Kept only so the schema matches the live database. Do not
-/// build on it; drop it in a migration when convenient.
-model PushSubscription {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profile_id String   @db.Uuid
-  endpoint   String   @unique
-  p256dh     String
-  auth       String
-  created_at DateTime @default(now()) @db.Timestamptz(6)
-
-  @@index([profile_id])
-  @@map("push_subscriptions")
-  @@schema("public")
-}
-
 // ============================================================================
 // LEGAL DOCUMENTS
 // ============================================================================

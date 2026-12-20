@@ -399,3 +399,13 @@ Also noticed: `README.md` in this directory still carries the pre-v2 totals (60 
 - **`apps/portal/.open-next` removed locally** (gitignored; not part of the commit).
 - **Not run:** the database suites (no scratch database was built; 56 api test files that need one were skipped). The changes to them are a comment and a kind name in `outbox.db.test.ts`.
 - **Behaviour change to know about:** an installed build that calls `/v1/config` or `/v1/config/min-version` with `app=partner` now gets 422 (it used to get a version string). The owner said no such build is in use.
+
+## R7.3
+
+- **Production count: 0.** The owner delegated the read-only query to the agent (2026-12-20): `SELECT count(*) FROM public.push_subscriptions` on `gezalink-prod-postgres-1` returned 0. So the migration copies nothing into `archive_v1` and adds no `_manifest` row.
+- **A guard the plan did not ask for.** `20261228100000_v2_drop_push_subscriptions` raises `push_subscriptions_not_empty` if the table holds a row at release time, rather than destroying it. It counts with dynamic SQL, so re-running it on a database that no longer has the table is a no-op. Tested on the scratch database in three states: table absent, table with one row (refused), table empty (dropped).
+- **Left alone, outside the Target list** (the owner may want a follow-up before the first rehearsal made from a post-release dump):
+  - `infra/scripts/rehearse-release.sh:131` counts `public.push_subscriptions` in its anonymization check, and `infra/scripts/anonymize-dump.sql:170` deletes from it (also named in a comment at line 24 and the column list at line 319). Both run against a copy of production; once production has applied this migration, a new copy has no such table and both fail with `relation does not exist`. Today's rehearsals use pre-migration dumps, so they still work.
+  - `infra/scripts/v2-sql-verdicts.tsv:94` (`keep`) and `packages/api/src/modules/notifications/README.md:7` (lists the table as owned).
+  - `infra/postgres/extracted/` is not regenerated: the plan says to do it after production applies the migration.
+- **Not run:** `generated-freshness` passes only on a clean tree. It fails here on `apps/api/openapi.json` (`awaiting_review`), an uncommitted change from the video-review work already in the working tree, not from this phase.
