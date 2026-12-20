@@ -38,7 +38,7 @@ export default async function SubCitiesPage({ params }: PageProps) {
       <SubCityManager
         cityId={city.id}
         cityName={city.name}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SubCityItem._count still names the v1 counts (subcity_admins, local_brokers) the query no longer returns (follow-up: align that type)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SubCityItem._count still names counts of retired v1 roles that the query no longer returns (follow-up: align that type)
         initialSubCities={subCities as any}
         actorRole={actor!.role as PortalRole}
         canEdit={canEdit}
