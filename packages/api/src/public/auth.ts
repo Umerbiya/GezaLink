@@ -36,6 +36,9 @@ import { getErrorBodyMessage, getErrorCode, maybeErrorMessage } from '../errors'
  */
 export type Result = { success: boolean; error?: string; code?: AuthErrorCode };
 
+/** What the sign-in callers read from the session user: its id. */
+export type AuthUserRef = { id: string };
+
 const fail = (code: AuthErrorCode): Result => ({ success: false, error: authMessage(code), code });
 
 /**
@@ -124,7 +127,7 @@ export async function requestOtpAction(phone: string): Promise<Result> {
   }
 }
 // permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
-export async function verifyOtpAction(phone: string, token: string): Promise<Result & { user?: any }> {
+export async function verifyOtpAction(phone: string, token: string): Promise<Result & { user?: AuthUserRef }> {
   try {
     await checkRateLimit(getOtpVerifyLimit(), phone);
 
@@ -163,7 +166,7 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
 export async function signInWithPassword(
   identifier: string,
   password: string,
-): Promise<Result & { user?: any }> {
+): Promise<Result & { user?: AuthUserRef }> {
   const id = detectIdentifier(identifier);
   if (!id || !password) {
     return fail('invalid_identifier');
@@ -245,7 +248,7 @@ export async function startEmailRegistration(email: string): Promise<Result> {
 export async function verifyEmailRegistrationOtp(
   email: string,
   token: string,
-): Promise<Result & { user?: any }> {
+): Promise<Result & { user?: AuthUserRef }> {
   const normalized = email.trim().toLowerCase();
   try {
     await checkRateLimit(getOtpVerifyLimit(), normalized);
@@ -408,7 +411,7 @@ export async function verifyResetOtp(
   channel: ResetChannel,
   identifier: string,
   token: string,
-): Promise<Result & { user?: any }> {
+): Promise<Result & { user?: AuthUserRef }> {
   try {
     await checkRateLimit(getOtpVerifyLimit(), identifier);
   } catch {

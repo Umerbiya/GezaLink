@@ -12,6 +12,7 @@ export type Envelope = {
 };
 
 type Mailer = { sendMail(m: Record<string, unknown>): Promise<{ messageId?: string }> };
+type CreateTransport = (options: Record<string, unknown>) => unknown;
 let cached: { key: string; mailer: Mailer } | null = null;
 
 async function smtp(env: Envelope): Promise<string> {
@@ -21,8 +22,9 @@ async function smtp(env: Envelope): Promise<string> {
   if (!cached || cached.key !== key) {
     // Variable specifier: nodemailer is loaded only when SMTP is actually used.
     const name = 'nodemailer';
-    const mod = (await import(/* webpackIgnore: true */ name)) as { default?: any; createTransport?: any };
+    const mod = (await import(/* webpackIgnore: true */ name)) as { default?: { createTransport?: CreateTransport }; createTransport?: CreateTransport };
     const create = mod.createTransport ?? mod.default?.createTransport;
+    if (!create) throw new Error('smtp_transport_unavailable');
     cached = {
       key,
       mailer: create({

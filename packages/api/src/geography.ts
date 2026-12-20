@@ -2,7 +2,7 @@
 import { err, appError, getErrorCode } from './errors';
 import { normalizePlaceAlternates, type PlaceAlternatesInput } from '@Gezalink/core-sdk/search';
 
-import { prisma } from '@Gezalink/database';
+import { prisma, type Prisma } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { blockedWriteError } from './write-guard';
@@ -25,7 +25,7 @@ async function authorizeSubCityAdmin() {
 }
 
 // Reusable audit log wrapper
-async function logAudit(tx: any, entityType: string, entityId: string, actorId: string, oldVal: any, newVal: any, note: string) {
+async function logAudit(tx: Prisma.TransactionClient, entityType: string, entityId: string, actorId: string, oldVal: unknown, newVal: unknown, note: string) {
   await tx.auditLog.create({
     data: {
       action: 'admin_override',
@@ -300,7 +300,7 @@ export async function createSubCity(cityId: string, input: SubCityInput) {
           city_id: cityId,
           name,
           slug: slug.value,
-          polygon: input.polygon !== undefined ? (input.polygon as any) : undefined,
+          polygon: input.polygon !== undefined ? (input.polygon as Prisma.InputJsonValue) : undefined,
           ...alt.data,
         },
       });
@@ -348,7 +348,7 @@ export async function updateSubCity(id: string, input: SubCityInput) {
         data: {
           name,
           slug: slug.value,
-          ...(input.polygon !== undefined ? { polygon: input.polygon as any } : {}),
+          ...(input.polygon !== undefined ? { polygon: input.polygon as Prisma.InputJsonValue } : {}),
           ...alt.data,
         },
       });

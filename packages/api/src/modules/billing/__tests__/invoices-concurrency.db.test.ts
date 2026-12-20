@@ -46,7 +46,7 @@ async function rollback(c: Client): Promise<void> {
   await c.end().catch(() => undefined);
 }
 
-type Settled = { ok: true; rows: Record<string, any>[] } | { ok: false; message: string };
+type Settled = { ok: true; rows: Record<string, unknown>[] } | { ok: false; message: string };
 function start(c: Client, sql: string, params: unknown[]): Promise<Settled> {
   return c.query(sql, params).then(
     (res) => ({ ok: true as const, rows: res.rows }),

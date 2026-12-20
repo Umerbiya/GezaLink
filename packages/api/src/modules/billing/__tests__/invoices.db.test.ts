@@ -102,7 +102,28 @@ async function submittedOrder(
   return order.id;
 }
 
-const invoiceOf = (w: World, orderId: string) => w.one<Record<string, any>>(`SELECT * FROM invoices WHERE order_id = $1::uuid`, orderId);
+type InvoiceLine = { code: string; name_am: string; listing_title?: string } & Record<string, unknown>;
+/** The columns of `invoices` these tests read; the rest are reachable through the index signature. */
+type InvoiceRow = {
+  id: string;
+  number: string;
+  year: number;
+  seq: number;
+  order_id: string;
+  user_id: string;
+  buyer_name: string;
+  currency: string;
+  total: string | number;
+  subtotal: string | number;
+  vat_amount: string | number;
+  vat_rate: string | number;
+  lines: InvoiceLine[];
+  seller: { legal_name: string } & Record<string, unknown>;
+  pdf_key_en: string | null;
+  refunded_at: Date | null;
+  issued_at: Date;
+} & Record<string, unknown>;
+const invoiceOf = (w: World, orderId: string) => w.one<InvoiceRow>(`SELECT * FROM invoices WHERE order_id = $1::uuid`, orderId);
 const lastSeq = async (w: World): Promise<number> =>
   (await w.rows<{ last_seq: number }>(`SELECT last_seq FROM invoice_counters WHERE year = ${YEAR}`))[0]?.last_seq ?? 0;
 
@@ -208,7 +229,7 @@ d('issuing', () => {
       await fulfilOrder(w.tx, orderId);
       await w.asService();
       const inv = await invoiceOf(w, orderId);
-      expect(inv.lines.map((l: any) => l.code)).toEqual([RENT_RES_30, PREMIUM_7]);
+      expect(inv.lines.map((l) => l.code)).toEqual([RENT_RES_30, PREMIUM_7]);
       expect(inv.lines[0].listing_title).toBe('Villa near Bole Atlas');
       expect(inv.lines[1]).toMatchObject({ quantity: 2, line_total: '1150.00' });
     }));
@@ -279,7 +300,7 @@ d('gapless numbering', () => {
 });
 
 d('a tax document is never edited', () => {
-  async function issued(w: World): Promise<{ order: string; inv: Record<string, any>; buyer: string; finance: string }> {
+  async function issued(w: World): Promise<{ order: string; inv: InvoiceRow; buyer: string; finance: string }> {
     const buyer = await w.profile('user', { name: 'Original Name' });
     const finance = await w.profile('finance');
     const order = await submittedOrder(w, buyer);

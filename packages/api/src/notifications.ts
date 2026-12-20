@@ -1,7 +1,7 @@
 'use server';
 import { err, appError, getErrorMessage } from './errors';
 
-import { prisma } from '@Gezalink/database';
+import { prisma, type Prisma, type NotificationChannel, type NotificationStatus } from '@Gezalink/database';
 import { getMyProfile } from './profile';
 import { revalidatePath } from 'next/cache';
 import { sendViaChannel } from './cron/notification-retry';
@@ -26,9 +26,9 @@ export async function getNotificationLogs(filters?: {
       return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
     }
 
-    const where: any = {};
-    if (filters?.status && filters.status !== '__all__') where.status = filters.status;
-    if (filters?.channel && filters.channel !== '__all__') where.channel = filters.channel;
+    const where: Prisma.NotificationLogWhereInput = {};
+    if (filters?.status && filters.status !== '__all__') where.status = filters.status as NotificationStatus;
+    if (filters?.channel && filters.channel !== '__all__') where.channel = filters.channel as NotificationChannel;
     if (filters?.template && filters.template !== '__all__') where.template = filters.template;
 
     const logs = await prisma.notificationLog.findMany({
@@ -67,7 +67,7 @@ export async function retryNotification(logId: string) {
       return { data: { success: true, idempotent: true }, error: null };
     }
 
-    const payload = log.payload as any;
+    const payload = log.payload as { body?: string } | null;
     const body: string = payload?.body ?? `Retry: template ${log.template}`;
     let redeliveryFailed: string | null = null;
 
@@ -92,7 +92,7 @@ export async function retryNotification(logId: string) {
           failed_at: new Date(),
           failure_reason: reason,
           retry_count: { increment: 1 },
-        } as any,
+        },
       });
       redeliveryFailed = reason;
     }
@@ -153,12 +153,12 @@ export async function markInAppNotificationsRead(ids?: string[]) {
     const { data: actor } = await getMyProfile();
     if (!actor) return { data: null, error: appError('UNAUTHORIZED', 'Unauthorized') };
 
-    const where: any = { recipient_id: actor.id, is_read: false };
+    const where: Prisma.InAppNotificationWhereInput = { recipient_id: actor.id, is_read: false };
     if (ids && ids.length > 0) where.id = { in: ids };
 
     await prisma.inAppNotification.updateMany({
       where,
-      data: { is_read: true, read_at: new Date() } as any,
+      data: { is_read: true, read_at: new Date() },
     });
 
     return { data: { success: true }, error: null };
@@ -176,7 +176,7 @@ export async function markSingleRead(notificationId: string) {
 
     await prisma.inAppNotification.updateMany({
       where: { id: notificationId, recipient_id: actor.id },
-      data: { is_read: true, read_at: new Date() } as any,
+      data: { is_read: true, read_at: new Date() },
     });
 
     return { data: { success: true }, error: null };

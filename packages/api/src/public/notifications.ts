@@ -1,11 +1,11 @@
 'use server';
 
-import { prisma } from '@Gezalink/database';
+import { prisma, type InAppNotification } from '@Gezalink/database';
 import { assertCan } from '../core/permissions';
 import { requireActiveUser } from '../core/require-active-user';
 import { getErrorMessage } from '../errors';
 
-export type PaginatedResult<T = any> = {
+export type PaginatedResult<T = InAppNotification> = {
   items: T[];
   nextCursor?: string | null;
   error?: string;

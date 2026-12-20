@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@Gezalink/database';
+import { prisma, type Profile } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { assertCan } from '../core/permissions';
 import { requireActiveUser } from '../core/require-active-user';
@@ -19,7 +19,7 @@ async function assertMemberSession(opts: { write: boolean }) {
   return { actor: gate.actor, error: null };
 }
 
-export async function getMemberProfile(): Promise<Result<any>> {
+export async function getMemberProfile(): Promise<Result<Profile & { trust_badges: string[] }>> {
   const auth = await assertMemberSession({ write: false });
   if (auth.error) return { error: auth.error };
   assertCan(auth.actor, 'account.own_data', { ownerId: auth.actor.id });

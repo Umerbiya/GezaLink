@@ -100,7 +100,7 @@ async function viewing(w: World, listing: string, conv: string, seeker: string, 
 }
 
 const jobs = (w: World, kind: string, profile: string) =>
-  w.rows<{ payload: Record<string, any> }>(`SELECT payload FROM job_outbox WHERE kind = $1 AND payload ->> 'profile_id' = $2 OR kind = $1 AND payload ->> 'recipient_id' = $2`, kind, profile);
+  w.rows<{ payload: Record<string, unknown> }>(`SELECT payload FROM job_outbox WHERE kind = $1 AND payload ->> 'profile_id' = $2 OR kind = $1 AND payload ->> 'recipient_id' = $2`, kind, profile);
 
 d('the account-deletion door', () => {
   it('archives every open listing, so none is discoverable, and leaves a sold one as the record', async () => {
@@ -198,7 +198,7 @@ d('the account-deletion door', () => {
       expect(await statusOf(w, 'subscriptions', sub)).toBe('cancelled');
       expect(await statusOf(w, 'orders', awaiting.id)).toBe('cancelled');
       expect(await statusOf(w, 'orders', submitted.id)).toBe('payment_submitted');
-      const audit = await w.one<{ new_value: Record<string, any> }>(`SELECT new_value FROM audit_logs WHERE action = 'account_deleted_by_owner' AND entity_id = $1::uuid`, me);
+      const audit = await w.one<{ new_value: { orders_left_for_finance: string[] } & Record<string, unknown> }>(`SELECT new_value FROM audit_logs WHERE action = 'account_deleted_by_owner' AND entity_id = $1::uuid`, me);
       expect(audit.new_value.orders_left_for_finance).toEqual([submitted.reference]);
     });
   });
@@ -219,17 +219,17 @@ d('the account-deletion door', () => {
       const out = await deleteMyAccount(w.tx, actor, { reason: 'Moving abroad' }, reauthed);
       await w.asService();
 
-      const p = await w.one<Record<string, any>>(`SELECT status::text AS status, deleted_at, full_name, email, phone_number, avatar_url, telegram_username, contact_channels FROM profiles WHERE id = $1::uuid`, me);
+      const p = await w.one<Record<string, unknown>>(`SELECT status::text AS status, deleted_at, full_name, email, phone_number, avatar_url, telegram_username, contact_channels FROM profiles WHERE id = $1::uuid`, me);
       expect(p).toMatchObject({ status: 'deleted', full_name: 'Deleted user', email: null, phone_number: null, avatar_url: null, telegram_username: null, contact_channels: [] });
       expect(p.deleted_at).toBeInstanceOf(Date);
-      const agency = await w.one<Record<string, any>>(`SELECT * FROM agency_profiles WHERE profile_id = $1::uuid`, me);
+      const agency = await w.one<Record<string, unknown>>(`SELECT * FROM agency_profiles WHERE profile_id = $1::uuid`, me);
       expect(agency).toMatchObject({ business_name: 'Deleted agency', logo_key: null, cover_key: null, about_en: null, office_address: null, office_phone: null, website: null, license_number: null, languages: [] });
       expect(agency.slug).toMatch(/^deleted-[0-9a-f]{12}$/);
       expect((await w.rows(`SELECT 1 FROM billing_details WHERE profile_id = $1::uuid`, me)).length).toBe(0);
       expect((await w.rows(`SELECT 1 FROM user_favorites WHERE profile_id = $1::uuid`, me)).length).toBe(0);
       expect((await w.rows(`SELECT 1 FROM in_app_notifications WHERE recipient_id = $1::uuid`, me)).length).toBe(0);
       // the claim is revoked and its numbers are gone (the files go with the 90-day purge)
-      const v = await w.one<Record<string, any>>(`SELECT status::text AS status, document_no, name_on_document, tin, revoked_at, reason_code FROM verifications WHERE profile_id = $1::uuid AND kind = 'identity'`, me);
+      const v = await w.one<Record<string, unknown>>(`SELECT status::text AS status, document_no, name_on_document, tin, revoked_at, reason_code FROM verifications WHERE profile_id = $1::uuid AND kind = 'identity'`, me);
       expect(v).toMatchObject({ status: 'revoked', document_no: null, name_on_document: null, tin: null, reason_code: 'account_deleted' });
       expect(v.revoked_at).toBeInstanceOf(Date);
 
@@ -252,7 +252,7 @@ d('the account-deletion door', () => {
       await w.asService();
 
       expect(out.notified).toBe(true);
-      const audit = await w.one<Record<string, any>>(`SELECT actor_id, new_value, note FROM audit_logs WHERE action = 'account_deleted_by_owner' AND entity_id = $1::uuid`, me);
+      const audit = await w.one<Record<string, unknown>>(`SELECT actor_id, new_value, note FROM audit_logs WHERE action = 'account_deleted_by_owner' AND entity_id = $1::uuid`, me);
       expect(audit.actor_id).toBe(me);
       expect(audit.note).toBe('Account deleted by its owner: Moving abroad');
       expect(audit.new_value).toMatchObject({ status: 'deleted', listings_archived: 1 });
