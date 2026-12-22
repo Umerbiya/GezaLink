@@ -29,6 +29,16 @@ export async function hasVerifiedPhone(tx: Tx, profileId: string): Promise<boole
   return n > 0;
 }
 
+/**
+ * May this person submit and renew listings? A verified phone, or a verified email (the app takes only Ethiopian numbers, so an owner
+ * abroad could never verify a phone). SQL `_my_contact_verified` answers for the caller only, so `profileId` must be the caller.
+ */
+export async function hasVerifiedContact(tx: Tx, profileId: string): Promise<boolean> {
+  if (await hasVerifiedPhone(tx, profileId)) return true;
+  const rows = await tx.$queryRaw<{ ok: boolean }[]>`SELECT public._my_contact_verified(${profileId}::uuid) AS ok`;
+  return rows[0]?.ok === true;
+}
+
 export async function findPendingRevision(tx: Tx, listingId: string): Promise<RevisionRecord | null> {
   return tx.listingRevision.findFirst({ where: { listing_id: listingId, status: 'pending' } });
 }

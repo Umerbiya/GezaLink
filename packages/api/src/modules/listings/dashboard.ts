@@ -12,7 +12,7 @@ import type { Tx } from '../../core/tx';
 import { getMyAgency } from '../identity/agency';
 import { getTrustBadges } from '../identity/badges';
 import { LISTING_STATUSES, type ListingStatus } from './rules';
-import { hasVerifiedPhone } from './queries';
+import { hasVerifiedContact } from './queries';
 
 export const EXPIRING_WINDOW_DAYS = 7;
 /** A draft nobody has touched for this long is on the "needs attention" list. */
@@ -78,7 +78,7 @@ export async function getDashboardOverview(tx: Tx, actor: Actor): Promise<Dashbo
          WHERE l.owner_id = ${actor.id}::uuid AND l.deleted_at IS NULL
       ) a ORDER BY ord, updated_at DESC, id LIMIT 20`,
     tx.$queryRaw<{ account_type: string | null; full_name: string | null }[]>`SELECT account_type, full_name FROM public.my_account_facts()`,
-    hasVerifiedPhone(tx, actor.id),
+    hasVerifiedContact(tx, actor.id),
     getTrustBadges(tx, actor.id),
     getMyAgency(tx, actor),
   ]);

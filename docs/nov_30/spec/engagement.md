@@ -60,7 +60,7 @@ The status is changed only by `_transition_offer` (TS door + guard trigger, `enf
 
 | From | To | Actor | Rule |
 |---|---|---|---|
-| — | pending | seeker | listing `active` (not `under_offer`); phone verified; not blocked; one open offer per listing |
+| — | pending | seeker | listing `active` (not `under_offer`); phone or email verified; not blocked; one open offer per listing |
 | pending | countered | lister | new amount; `counter_count < offer_counter_cap` (config, default 3 each way) |
 | countered | countered | seeker | counter back (same cap) |
 | pending, countered | accepted | the party *not* making the last move | listing → `under_offer`; every other open offer on the listing → `declined` (system, reason `another_offer_accepted`) |
@@ -102,7 +102,7 @@ viewings(id, listing_id, conversation_id, seeker_id, lister_id, status,
 contact_reveals(id, listing_id, viewer_id, lister_id, channel phone|whatsapp, at)
 ```
 
-- The "Show phone" button is shown only to signed-in, phone-verified users. Guests see "Sign in to view phone".
+- The "Show phone" button is shown only to signed-in users with a verified phone or a verified email (2026-12-20: the app accepts only Ethiopian numbers, so a seeker abroad could never reveal). Guests see "Sign in to view phone".
 - Rate limit: 20 reveals per user per day (config). Hitting it gives the error `reveal_limit_reached`.
 - After a reveal: "Call", "WhatsApp" (deep link with a bilingual prefill naming the listing) and "Copy" buttons.
 - Every reveal is a **lead** in the lister's analytics. The lister sees counts, not who revealed (privacy), unless that person also started a chat.

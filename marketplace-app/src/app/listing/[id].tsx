@@ -6,8 +6,6 @@ import {
   BedDouble,
   Building,
   Building2,
-  CalendarDays,
-  MessageSquare,
   Camera,
   Car,
   Check,
@@ -48,8 +46,8 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
-import { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Linking, Pressable, ScrollView, Share, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { trackEvent } from '@/lib/telemetry';
@@ -59,18 +57,19 @@ import { ListingMapView } from '@/components/listing-map-view';
 import { OfferComposerSheet } from '@/components/offers/offer-composer-sheet';
 import { ViewingRequestSheet } from '@/components/viewings/viewing-request-sheet';
 import { ListerCard } from '@/components/lister/lister-card';
+import { ListingActionBar } from '@/components/listing-action-bar';
 import { ReportSheet } from '@/components/report-sheet';
 import { PropertyCard } from '@/components/property-card';
 import { Collapsible } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListingGallery } from '@/components/listing-gallery';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import type { MessageKey } from '@/i18n/messages';
 import { buildTelUrl, buildTelegramUrl, buildWhatsappUrl, formatPhone, phoneDigits } from '@/lib/contact';
 import { chatErrorMessage } from '@/lib/chat-errors';
+import { FAB_INITIAL, nextFabState, type FabState } from '@/lib/fab-visibility';
 import { daysAgoAddis } from '@/lib/date';
 import { formatFloor, formatPrice, formatPriceCompact } from '@/lib/format';
 import { useAuth } from '@/providers/auth-provider';
@@ -217,6 +216,24 @@ export default function ListingDetailScreen() {
   // Which channels the lister offers (names only). `null` until known or if the read failed: the button stays and the reveal decides.
   const [offered, setOffered] = useState<ContactChannel[] | null>(null);
   const [showReport, setShowReport] = useState(false);
+  // Floating offer / viewing buttons: expanded at the top, icons after scrolling, hidden while scrolling down.
+  const [fab, setFab] = useState<FabState>(FAB_INITIAL);
+  const lastY = useRef(0);
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    const y = contentOffset.y;
+    setFab((was) => {
+      const next = nextFabState({
+        prevY: lastY.current,
+        y,
+        viewportHeight: layoutMeasurement.height,
+        contentHeight: contentSize.height,
+        was,
+      });
+      return next.visible === was.visible && next.expanded === was.expanded ? was : next;
+    });
+    lastY.current = y;
+  }, []);
   const linkErrorTitle = t('about.linkError');
 
   const providerListing = typeof id === 'string' ? getById(id) : undefined;
@@ -504,7 +521,8 @@ export default function ListingDetailScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: 132 + insets.bottom }}
+        onScroll={onScroll}
+        contentContainerStyle={{ paddingBottom: 96 + insets.bottom }}
       >
         {/* Gallery header */}
         <ListingGallery images={images} video={listing.video} height={GALLERY_HEIGHT} />
@@ -720,73 +738,26 @@ export default function ListingDetailScreen() {
         </View>
       </View>
 
-      {/* Sticky footer — a docked action bar (not a floating card). With the offers release on (`v2_offers`, S5.2) the primary action is
-          "Make an offer" and the direct-contact channels, where the lister exposes them, are the secondary one. */}
-      <View
-        style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-        className="absolute inset-x-0 bottom-0 border-t border-card-border bg-neutral-bg px-5 pt-3"
-      >
-        {offersOn && underOffer ? <Caption className="mb-2 text-center text-ink-muted">{t('offer.composer.underOffer')}</Caption> : null}
-        <View className="gap-2">
-          {offersOn ? (
-            <Button
-              label={t('offer.composer.cta')}
-              variant="primary"
-              size="lg"
-              fullWidth
-              disabled={underOffer}
-              leftIcon={<Tag size={18} color={colors.white} strokeWidth={2} />}
-              onPress={handleSendOffer}
-            />
-          ) : null}
-          {viewingsOn || messagingOn ? (
-            <View className="flex-row gap-2">
-              {messagingOn ? (
-                <View className="flex-1">
-                  <Button
-                    label={t('inbox.cta.message')}
-                    variant={offersOn ? 'secondary' : 'primary'}
-                    size="lg"
-                    fullWidth
-                    loading={opening}
-                    leftIcon={<MessageSquare size={18} color={offersOn ? colors.brand.primary : colors.white} strokeWidth={2} />}
-                    onPress={() => void handleMessage()}
-                  />
-                </View>
-              ) : null}
-              {viewingsOn ? (
-                <View className="flex-1">
-                  <Button
-                    label={t('viewing.composer.cta')}
-                    variant="secondary"
-                    size="lg"
-                    fullWidth
-                    leftIcon={<CalendarDays size={18} color={colors.brand.primary} strokeWidth={2} />}
-                    onPress={handleRequestViewing}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {revealOn && !(offered && offered.length === 0) ? (
-          <Button
-            label={
-              revealing
-                ? t('contact.revealing')
-                : offered && !offered.includes('phone') && !offered.includes('whatsapp')
-                  ? user ? t('contact.showContact') : t('contact.signInContact')
-                  : user ? t('contact.show') : t('contact.signIn')
-            }
-            variant={offersOn ? 'secondary' : 'primary'}
-            size="lg"
-            fullWidth
-            disabled={revealing}
-            leftIcon={<Phone size={18} color={offersOn ? colors.brand.primary : colors.white} strokeWidth={2} />}
-            onPress={() => void handleShowPhone()}
-          />
-          ) : null}
-        </View>
-      </View>
+      {/* Docked actions: Message | Show phone in one row, and the floating "Make an offer" / "Request a viewing" above it (they collapse
+          to icons on scroll and hide while scrolling down). "Make an offer" shows until an offer is accepted (`under_offer`). */}
+      <ListingActionBar
+        bottomInset={insets.bottom}
+        caption={offersOn && underOffer ? t('offer.composer.underOffer') : undefined}
+        message={messagingOn ? { label: t('inbox.cta.message'), loading: opening, onPress: () => void handleMessage() } : undefined}
+        phone={
+          revealOn && !(offered && offered.length === 0)
+            ? {
+                label: offered && !offered.includes('phone') && !offered.includes('whatsapp') ? t('contact.showContact') : t('contact.show'),
+                loading: revealing,
+                onPress: () => void handleShowPhone(),
+              }
+            : undefined
+        }
+        offer={offersOn && !underOffer ? { label: t('offer.composer.cta'), onPress: handleSendOffer } : undefined}
+        viewing={viewingsOn ? { label: t('viewing.composer.cta'), onPress: handleRequestViewing } : undefined}
+        fabsVisible={fab.visible}
+        fabsExpanded={fab.expanded}
+      />
 
       {offersOn && showOffer ? (
         <OfferComposerSheet

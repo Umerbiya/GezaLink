@@ -157,14 +157,14 @@ export function PhotosStep({
 
   if (!listingId) {
     return (
-      <Section icon={<Sparkles size={18} color={colors.brand.primary} strokeWidth={2} />} title={t('wizard.step.photos')} hint={t('wizard.hint.photos')}>
+      <Section icon={<Sparkles size={18} color={colors.brand.primary} strokeWidth={2} />} title={t('wizard.step.photosVideo')} hint={t('wizard.hint.photosVideo')}>
         <Caption>{t('wizard.photos.needDraft')}</Caption>
       </Section>
     );
   }
 
   return (
-    <Section icon={<Sparkles size={18} color={colors.brand.primary} strokeWidth={2} />} title={t('wizard.step.photos')} hint={t('wizard.hint.photos')}>
+    <Section icon={<Sparkles size={18} color={colors.brand.primary} strokeWidth={2} />} title={t('wizard.step.photosVideo')} hint={t('wizard.hint.photosVideo')}>
       <View className="flex-row items-center justify-between">
         <Body className="text-[14px] font-semibold">{t('wizard.photos.title')}</Body>
         <Caption>{t('wizard.photos.count', { count: images.length, max: LIMITS.maxPhotos })}</Caption>

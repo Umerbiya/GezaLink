@@ -214,7 +214,10 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
                   source={{ uri: item.uri }}
                   style={{ width, height }}
                   contentFit="cover"
-                  transition={200}
+                  transition={150}
+                  cachePolicy="memory-disk"
+                  // The slide in view (and the feed's already-cached cover) first; the rest queue behind it.
+                  priority={Math.abs(i - index) === 0 ? 'high' : Math.abs(i - index) === 1 ? 'normal' : 'low'}
                   alt={`Listing photo ${i + 1} of ${media.length}`}
                 />
               )}
@@ -351,6 +354,8 @@ export function ListingGallery({ images, video, height = 320 }: ListingGalleryPr
                       style={{ width: THUMB_W, height: THUMB_H }}
                       contentFit="cover"
                       transition={150}
+                      cachePolicy="memory-disk"
+                      priority="low"
                     />
                   )}
                 </Pressable>

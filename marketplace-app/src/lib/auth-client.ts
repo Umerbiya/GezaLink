@@ -111,9 +111,45 @@ export const authClient = createAuthClient({
   },
 });
 
-/** The stored bearer token, or `null` for a guest. Used as `api.ts`'s `getToken`. */
+/**
+ * The signed session token inside the cookie jar `expoClient` keeps (`name=value; name2=value2`), or `null`. The `bearer()` plugin accepts
+ * exactly this value (`<token>.<signature>`, URL-encoded in the cookie), so it is a valid `Authorization: Bearer` credential.
+ */
+export function sessionTokenFromCookie(cookie: string | null | undefined): string | null {
+  if (!cookie) return null;
+  for (const part of cookie.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    const name = part.slice(0, eq).trim();
+    if (name !== 'gezalink.session_token' && name !== '__Secure-gezalink.session_token') continue;
+    const raw = part.slice(eq + 1).trim();
+    if (!raw) return null;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+/**
+ * The bearer token, or `null` for a guest. Used as `api.ts`'s `getToken`.
+ *
+ * The `set-auth-token` header is not always seen (the sign-up session is minted by `phoneNumber.verify`, and `useSession` goes on
+ * reporting a user from the cookie jar), which left a signed-in app calling the API as a guest: every authenticated call answered
+ * `unauthenticated` ("Please sign in again"). So when no token was captured, the session cookie `expoClient` stored is used, and kept.
+ */
 export async function getBearerToken(): Promise<string | null> {
-  return (await getStoredToken()) ?? null;
+  const stored = await getStoredToken();
+  if (stored) return stored;
+  try {
+    const token = sessionTokenFromCookie(await authClient.getCookie());
+    if (token) await setStoredToken(token);
+    return token;
+  } catch {
+    return null;
+  }
 }
 
 /** Clear the stored bearer token. Called on sign-out in addition to `authClient.signOut()`

@@ -223,6 +223,18 @@ d('revealPhone', () => {
       await w.asService();
       const unverified = await w.lister({ phone: false });
       expect(await refused(w, () => revealAs(w, unverified, s.listing))).toBe('phone_not_verified');
+      // an unverified phone AND an unverified email is still refused (the same code)
+      await w.asService();
+      await w.rows(
+        `INSERT INTO ba_user (id, name, email, "emailVerified", "updatedAt") VALUES ($1::uuid, 'T', $2, false, now())`,
+        unverified, `${unverified}@example.test`,
+      );
+      expect(await refused(w, () => revealAs(w, unverified, s.listing))).toBe('phone_not_verified');
+      // a verified EMAIL is enough without a phone (a seeker abroad); the log and the daily limit still apply
+      await w.rows(`UPDATE ba_user SET "emailVerified" = true WHERE id = $1::uuid`, unverified);
+      const shown = await revealAs(w, unverified, s.listing);
+      expect(shown.phone).toBe(PHONE);
+      expect(await reveals(w, s.listing)).toBe(1);
       // a suspended member (a write key)
       await w.asService();
       const suspended = await w.lister({ status: 'suspended' });
@@ -230,7 +242,7 @@ d('revealPhone', () => {
       // a lister with no number on file
       await givePhone(w, s.lister, null);
       expect(await refused(w, () => revealAs(w, s.seeker, s.listing))).toBe('lister_phone_unavailable');
-      expect(await reveals(w, s.listing)).toBe(0);
+      expect(await reveals(w, s.listing)).toBe(1); // only the email-verified member's reveal above
     }));
 
   it('a paused listing is not found, and a block (either way) answers listing_unavailable without naming itself', () =>

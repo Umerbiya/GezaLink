@@ -38,7 +38,9 @@ export function FilterTabBar<K extends string>({ items, activeKey, onChange }: F
               onPress={() => onChange(item.key)}
               className={cn(
                 'flex-row items-center gap-1.5 rounded-pill border px-3.5 py-2',
-                active ? 'border-brand-primary bg-brand-primary shadow-sm' : 'border-card-border bg-neutral-bg',
+                // `shadow-*` sets CSS variables, which NativeWind must see on the FIRST render: a tab that gains a shadow only once
+                // it is pressed is "upgraded" mid-life and its element tree changes shape. Every tab therefore carries a shadow class.
+                active ? 'border-brand-primary bg-brand-primary shadow-sm' : 'border-card-border bg-neutral-bg shadow-none',
               )}
               style={({ pressed }) => (pressed ? { opacity: 0.75 } : undefined)}
             >

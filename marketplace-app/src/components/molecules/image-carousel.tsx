@@ -49,13 +49,23 @@ export function ImageCarousel({ images, height = 200, alt, className }: ImageCar
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           keyExtractor={(uri, i) => `${i}-${uri}`}
+          // A feed card holds up to 20 photos but shows one: render the first slide, then
+          // only its neighbours as the person swipes, so a card never starts 10 downloads.
+          initialNumToRender={1}
+          maxToRenderPerBatch={1}
+          windowSize={3}
+          removeClippedSubviews
+          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           onMomentumScrollEnd={onMomentumEnd}
           renderItem={({ item, index }) => (
             <Image
               source={{ uri: item }}
               style={{ width, height }}
               contentFit="cover"
-              transition={200}
+              transition={150}
+              cachePolicy="memory-disk"
+              recyclingKey={item}
+              priority={index === 0 ? 'high' : 'normal'}
               alt={alt ? `${alt} — photo ${index + 1}` : undefined}
             />
           )}

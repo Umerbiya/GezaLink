@@ -33,7 +33,7 @@ import {
   findLiveApproval,
   findOpenSubmission,
   findVerification,
-  hasApprovedPhone,
+  hasVerifiedContact,
   myAccountFacts,
   verificationsOf,
   type VerificationRecord,
@@ -192,8 +192,8 @@ export async function submitVerification(
   if (!facts) throw new DomainError('profile_not_found');
   // `profiles.account_type` is NULL until the person first lists (or becomes an agency): that is `none`.
   if (!(ACCOUNT_TYPES_FOR_KIND[input.kind] as readonly string[]).includes(facts.account_type ?? 'none')) throw new DomainError('wrong_account_type');
-  // A document from an account whose phone nobody confirmed is not worth a moderator's time (D15: the phone comes first).
-  if (!(await hasApprovedPhone(tx, actor.id))) throw new DomainError('phone_not_verified');
+  // A document from an account whose phone and email nobody confirmed is not worth a moderator's time (D15: the phone comes first).
+  if (!(await hasVerifiedContact(tx, actor.id))) throw new DomainError('phone_not_verified');
 
   if (!DOCUMENT_TYPES[input.kind].includes(input.document_type)) throw new DomainError('invalid_document_type');
   const documentNo = input.document_no.trim();
@@ -253,10 +253,16 @@ export interface MyVerifications {
 /** The caller's own verifications and the badges they currently earn. */
 export async function listMyVerifications(tx: Tx, actor: Actor): Promise<MyVerifications> {
   assertCan(actor, 'verification.submit', { ownerId: actor.id });
-  const [rows, facts, badges] = await Promise.all([verificationsOf(tx, actor.id), myAccountFacts(tx), getProfileBadges(tx, actor.id)]);
+  const [rows, facts, badges, contactOk] = await Promise.all([
+    verificationsOf(tx, actor.id),
+    myAccountFacts(tx),
+    getProfileBadges(tx, actor.id),
+    hasVerifiedContact(tx, actor.id),
+  ]);
   return {
     account_type: facts?.account_type ?? null,
-    phone_verified: badges.trust.includes('phone_verified'),
+    // The clients read this as "the first gate is passed" (a phone OR a verified email); the Phone verified BADGE is `badges`, unchanged.
+    phone_verified: badges.trust.includes('phone_verified') || contactOk,
     items: rows.map(toItem),
     badges,
   };

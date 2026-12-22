@@ -31,15 +31,26 @@ export interface LocalPhoto {
   height?: number;
 }
 
+/**
+ * Longest edge stored for a listing photo. A phone camera makes 4000 px or more, which is
+ * 1 to 3 MB a file for a card that shows 200 px; 1600 px covers the full-screen lightbox on
+ * any phone and keeps a photo to a few hundred KB. Never upscale: a smaller photo is kept as is.
+ */
+const MAX_PHOTO_EDGE = 1600;
+
 async function toLocalPhotos(assets: ImagePicker.ImagePickerAsset[]): Promise<LocalPhoto[]> {
   const processed: LocalPhoto[] = [];
   for (const a of assets) {
     if (!a.uri) continue;
     try {
       // Compress and convert to webp format to satisfy storage limits and mimetypes
+      const longest = Math.max(a.width ?? 0, a.height ?? 0);
+      const isLandscape = (a.width ?? 0) >= (a.height ?? 0);
       const manipResult = await ImageManipulator.manipulateAsync(
         a.uri,
-        [],
+        longest > MAX_PHOTO_EDGE
+          ? [{ resize: isLandscape ? { width: MAX_PHOTO_EDGE } : { height: MAX_PHOTO_EDGE } }]
+          : [],
         { compress: 0.8, format: ImageManipulator.SaveFormat.WEBP, base64: true }
       );
       if (manipResult.base64) {

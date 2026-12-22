@@ -109,7 +109,9 @@ export function PropertyCard({
           source={{ uri: property.coverImage }}
           style={{ width: '100%', height: 180 }}
           contentFit="cover"
-          transition={220}
+          transition={150}
+          cachePolicy="memory-disk"
+          recyclingKey={property.coverImage}
           alt={`Photo of ${property.title}`}
         />
 

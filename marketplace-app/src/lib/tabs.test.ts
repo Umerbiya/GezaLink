@@ -7,10 +7,14 @@ import { messages } from '@/i18n/messages';
 const dir = join(__dirname, '../app/(tabs)');
 const layout = readFileSync(join(dir, '_layout.tsx'), 'utf8');
 
-describe('the tab bar (S6.4): Home, Search, Inbox, Favorites, Account', () => {
+describe('the tab bar (S6.4): Home, Favorites, Inbox, Account, with Search reached from Home', () => {
   it('has exactly those five screens, in that order', () => {
-    expect([...layout.matchAll(/<Tabs\.Screen\s+name="([a-z]+)"/g)].map((m) => m[1])).toEqual(['index', 'search', 'inbox', 'favorites', 'account']);
+    expect([...layout.matchAll(/<Tabs\.Screen\s+name="([a-z]+)"/g)].map((m) => m[1])).toEqual(['index', 'search', 'favorites', 'inbox', 'account']);
     expect(readdirSync(dir).filter((f) => f !== '_layout.tsx').map((f) => f.replace('.tsx', '')).sort()).toEqual(['account', 'favorites', 'inbox', 'index', 'search']);
+  });
+
+  it('keeps Search routable but out of the bar (Home has the button; five tabs plus Add were too tight)', () => {
+    expect(layout).toMatch(/name="search"\s+options=\{\{[^}]*?href: null/s);
   });
 
   it('names them the way the plan does, in both languages', () => {

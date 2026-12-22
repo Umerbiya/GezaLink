@@ -1,7 +1,7 @@
 import { ArrowLeft, Send } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AmenitiesStep, BasicSection, DescriptionSection, emptyExtras, type Extras, FeaturesSection, joinNames, LocationStep, NeighborhoodSection, splitNames } from '@/components/lister/wizard-steps';
@@ -20,12 +20,14 @@ import {
   fromDetail,
   isAutosaveStatus,
   isEditableInWizard,
+  LIMITS,
   toPayload,
   validateStep,
   WIZARD_STEPS,
   type FieldError,
   type WizardValues,
 } from '@/lib/listing-wizard';
+import { fieldLabelKey } from '@/lib/wizard-copy';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import { fetchSubCities } from '@/services/api/geography-repo';
@@ -78,7 +80,9 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
   const colors = useThemeColors();
   const [footerHeight, setFooterHeight] = useState(0);
 
-  const [values, setValues] = useState<WizardValues>(emptyValues);
+  // The steppers and the floor picker show 0 / Ground until touched, so the form must HOLD those values: an empty string would
+  // read "required" at submit while the screen says 0.
+  const [values, setValues] = useState<WizardValues>(() => ({ ...emptyValues(), bedrooms: '0', bathrooms: '0', floor_count: '0' }));
   const [extras, setExtras] = useState<Extras>(emptyExtras);
   const [listingId, setListingId] = useState<string | null>(initialId ?? null);
   const [status, setStatus] = useState<string>('draft');
@@ -136,8 +140,12 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialId]);
 
+  // counts edits, so a save knows whether anything changed while it was in flight
+  const editSeq = useRef(0);
+
   const set = useCallback(<K extends keyof WizardValues>(key: K, value: WizardValues[K]) => {
     setValues((v) => ({ ...v, [key]: value }));
+    editSeq.current += 1;
     setDirty(true);
     setMessage(undefined);
     setErrors((e) => {
@@ -150,40 +158,86 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
 
   const setExtra = useCallback((key: keyof Extras, value: string) => {
     setExtras((x) => ({ ...x, [key]: value }));
+    editSeq.current += 1;
     setDirty(true);
     setMessage(undefined);
   }, []);
 
   // ── Saving ──────────────────────────────────────────────────────────────────
-  const remember = (d: ListingDetail) => {
+  const remember = useCallback((d: ListingDetail) => {
     setDetail(d);
     setStatus(d.status);
     setListingId(d.id);
-  };
+  }, []);
 
-  /** Save the whole form as a draft (a draft or rejected listing only; a live one is saved by `saveLive`). */
-  const persist = useCallback(async (): Promise<void> => {
-    if (!autosave) return;
-    if (!listingId) {
-      // The row cannot exist without a purpose, a type and a sub-city.
-      if (Object.keys({ ...validateStep('purpose', values), ...validateStep('location', values) }).length > 0) return;
-      remember(await saveDraft({ ...toPayload(values, 'purpose'), ...toPayload(values, 'location') } as unknown as SaveDraftInput));
-      setDirty(false);
-      return;
-    }
-    remember(await saveDraft({ id: listingId, ...asInput(toPayload(values), extras) }));
-    setDirty(false);
-  }, [autosave, listingId, values, extras]);
-
-  // The photos need a row to attach to: create the draft as soon as purpose, type and location are filled in.
-  const creating = useRef(false);
+  // What a save reads is kept in refs, so a save that runs late (queued behind another, or after the screen is gone) still sends the
+  // form as it is NOW, and a second save can never create a second draft.
+  const valuesRef = useRef(values);
+  const extrasRef = useRef(extras);
+  const idRef = useRef<string | null>(initialId ?? null);
+  const autosaveRef = useRef(autosave);
+  const dirtyRef = useRef(dirty);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    if (listingId || !autosave || creating.current) return;
-    if (Object.keys({ ...validateStep('purpose', values), ...validateStep('location', values) }).length > 0) return;
-    creating.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- creating the draft is the point of this effect
-    void persist().catch(() => undefined).finally(() => { creating.current = false; });
-  }, [values, listingId, autosave, persist]);
+    valuesRef.current = values;
+    extrasRef.current = extras;
+    autosaveRef.current = autosave;
+    dirtyRef.current = dirty;
+  }, [values, extras, autosave, dirty]);
+
+  /**
+   * Save the WHOLE form as a draft (a draft or rejected listing only; a live one is saved by `saveLive`). The first save creates
+   * the row, and it carries every field typed so far, not just purpose and location. Saves run one after another. `dirty` is
+   * cleared only when nothing was edited while the request was in flight, otherwise those edits would never be saved.
+   */
+  const persist = useCallback((): Promise<void> => {
+    const run = async (): Promise<void> => {
+      if (!autosaveRef.current) return;
+      const seq = editSeq.current;
+      const v = valuesRef.current;
+      const x = extrasRef.current;
+      if (!idRef.current) {
+        // The row cannot exist without a purpose, a type and a sub-city.
+        if (Object.keys({ ...validateStep('purpose', v), ...validateStep('location', v) }).length > 0) return;
+        const created = await saveDraft(asInput(toPayload(v), x));
+        idRef.current = created.id;
+        remember(created);
+      } else {
+        remember(await saveDraft({ id: idRef.current, ...asInput(toPayload(v), x) }));
+      }
+      if (editSeq.current === seq) setDirty(false);
+    };
+    const job = queue.current.then(run);
+    queue.current = job.catch(() => undefined);
+    return job;
+  }, [remember]);
+
+  // Autosave: the draft is created as soon as purpose, type and sub-city are filled in (the photos need a row to attach to), then
+  // saved a moment after the lister stops typing. Nothing here waits for the back button.
+  useEffect(() => {
+    if (loading || !autosave) return;
+    if (listingId && !dirty) return;
+    const timer = setTimeout(() => {
+      persist().catch((err) => setMessage({ tone: 'error', text: listingErrorMessage(err, t) }));
+    }, listingId ? 900 : 300);
+    return () => clearTimeout(timer);
+    // `t` changes with the language only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values, extras, dirty, listingId, autosave, loading, persist]);
+
+  // Whatever is still unsaved when the screen goes (the iOS swipe back, the app sent to the background) is saved then.
+  useEffect(() => {
+    const flush = () => {
+      if (autosaveRef.current && (dirtyRef.current || !idRef.current)) void persist().catch(() => undefined);
+    };
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') flush();
+    });
+    return () => {
+      sub.remove();
+      flush();
+    };
+  }, [persist]);
 
   const saveLive = async () => {
     if (!listingId) return;
@@ -225,7 +279,8 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     for (const s of WIZARD_STEPS) Object.assign(found, validateStep(s, values, { photoCount }));
     setErrors(found);
     if (Object.keys(found).length > 0) {
-      setMessage({ tone: 'error', text: t('wizard.error.fixHighlighted') });
+      const names = Object.keys(found).map((f) => t(fieldLabelKey(f, values.purpose)));
+      setMessage({ tone: 'error', text: `${t('wizard.error.fixHighlighted')} ${[...new Set(names)].join(', ')}` });
       return false;
     }
     return true;
@@ -237,12 +292,13 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     setBusy(true);
     setMessage(undefined);
     try {
-      if (!listingId) {
+      await persist();
+      const id = idRef.current;
+      if (!id) {
         setMessage({ tone: 'error', text: t('wizard.photos.needDraft') });
         return;
       }
-      remember(await saveDraft({ id: listingId, ...asInput(toPayload(values), extras) }));
-      const result = await submitListing(listingId, paying ? planChoice?.duration : null);
+      const result = await submitListing(id, paying ? planChoice?.duration : null);
       // billing on and nothing in stock: the listing waits for payment, and the next screen says how to pay
       if (result.order) {
         router.replace({ pathname: '/orders/[id]', params: { id: result.order.id } });
@@ -260,14 +316,27 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
     }
   };
 
-  /** Leave: a draft keeps what was typed on this step; unsaved changes to a live listing are asked about. */
+  /** Leave: a draft is saved first (and if that fails the lister is told, not silently sent away); unsaved changes to a live listing are asked about. */
   const exit = useCallback(async () => {
-    if (dirty && autosave && listingId) await persist().catch(() => undefined);
-    if (dirty && !autosave) {
-      Alert.alert(t('wizard.leaveTitle'), undefined, [
+    const confirmLeave = (body?: string) =>
+      Alert.alert(t('wizard.leaveTitle'), body, [
         { text: t('wizard.stay'), style: 'cancel' },
         { text: t('wizard.leave'), style: 'destructive', onPress: () => router.back() },
       ]);
+    if (autosave) {
+      if (dirty || !listingId) {
+        try {
+          await persist();
+        } catch (err) {
+          confirmLeave(listingErrorMessage(err, t));
+          return;
+        }
+      }
+      router.back();
+      return;
+    }
+    if (dirty) {
+      confirmLeave();
       return;
     }
     router.back();
@@ -329,7 +398,7 @@ export function ListingWizard({ listingId: initialId }: { listingId?: string }) 
           media={media}
           onMediaChange={setMedia}
           canReplaceVideo={status === 'active' || status === 'under_offer' || status === 'paused'}
-          photoError={errors.photos ? t('wizard.error.photosFew', { min: 3 }) : undefined}
+          photoError={errors.photos && photoCount < LIMITS.minPhotos ? t('wizard.error.photosFew', { min: LIMITS.minPhotos }) : undefined}
         />
         <FeaturesSection {...stepProps} />
         <AmenitiesStep {...stepProps} />

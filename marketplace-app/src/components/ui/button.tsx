@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, type PressableProps, Text } from 'react-n
 import { cn } from '@/lib/cn';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 export type ButtonSize = 'md' | 'lg';
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style' | 'disabled'> {
@@ -22,6 +22,7 @@ export interface ButtonProps extends Omit<PressableProps, 'children' | 'style' |
 const containerStyles: Record<ButtonVariant, string> = {
   primary: 'bg-brand-primary',
   secondary: 'bg-brand-light',
+  outline: 'border-[1.5px] border-brand-primary bg-transparent',
   ghost: 'bg-transparent',
   danger: 'bg-danger-bg',
 };
@@ -29,6 +30,7 @@ const containerStyles: Record<ButtonVariant, string> = {
 const labelStyles: Record<ButtonVariant, string> = {
   primary: 'text-white',
   secondary: 'text-brand-dark',
+  outline: 'text-brand-primary',
   ghost: 'text-brand-primary',
   danger: 'text-danger',
 };
@@ -76,7 +78,7 @@ export function Button({
       ) : (
         <>
           {leftIcon}
-          <Text className={cn('text-[15px] font-semibold', labelStyles[variant])}>{label}</Text>
+          <Text numberOfLines={1} className={cn('shrink text-[15px] font-semibold', labelStyles[variant])}>{label}</Text>
           {rightIcon}
         </>
       )}

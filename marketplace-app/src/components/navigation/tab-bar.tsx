@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isStaffRole } from '@/lib/roles';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
@@ -216,8 +217,8 @@ function DetachedFAB() {
 export function CustomTabBar({ state, descriptors, emitter, navigateToTab }: CustomTabBarProps) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  // Brokers list exclusively via partner-app — no "Add Listing" affordance here.
-  const { isBroker } = useAuth();
+  // Staff (admin, moderator, finance) cannot list, so they get no "Add Listing" affordance. The server refuses their writes either way.
+  const { role } = useAuth();
 
   // Lift the floating row above the home indicator / gesture nav bar.
   const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
@@ -342,8 +343,8 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab }: Cus
           </View>
         </View>
 
-        {/* Detached, circular "Add Listing" FAB — hidden for broker sessions. */}
-        {isBroker ? null : <DetachedFAB />}
+        {/* Detached, circular "Add Listing" FAB — hidden for staff sessions. */}
+        {isStaffRole(role) ? null : <DetachedFAB />}
       </Animated.View>
     </View>
   );

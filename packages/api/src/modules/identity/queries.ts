@@ -37,6 +37,13 @@ export async function hasApprovedPhone(tx: Tx, profileId: string): Promise<boole
   return (await tx.verification.count({ where: { profile_id: profileId, kind: 'phone', status: 'approved' } })) > 0;
 }
 
+/** A verified phone, or the caller's verified email (SQL `_my_contact_verified`, which answers for the caller only). */
+export async function hasVerifiedContact(tx: Tx, profileId: string): Promise<boolean> {
+  if (await hasApprovedPhone(tx, profileId)) return true;
+  const rows = await tx.$queryRaw<{ ok: boolean }[]>`SELECT public._my_contact_verified(${profileId}::uuid) AS ok`;
+  return rows[0]?.ok === true;
+}
+
 export interface AccountFacts {
   /** NULL until the person first lists or becomes an agency. */
   account_type: string | null;

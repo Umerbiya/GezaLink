@@ -61,5 +61,9 @@ export function chatErrorMessage(err: unknown, t: Translate): string {
   const key = `chatError.${code}` as MessageKey;
   const translated = code ? t(key) : '';
   if (translated && translated !== key) return translated;
+  if (!ERROR_MESSAGES[code] && typeof __DEV__ !== 'undefined' && __DEV__) {
+    // The generic line hides what the server said; in development say which code had no copy.
+    console.warn(`[chat-errors] no copy for error code ${JSON.stringify(code)}`, err);
+  }
   return ERROR_MESSAGES[code] ?? t('chatError.generic');
 }

@@ -61,10 +61,7 @@ function toMessage(error: unknown, fallback = 'Something went wrong. Please try 
  * via the SECURITY DEFINER `get_broker_status` RPC. Returns `null` when there's no
  * session, the profile can't be read, or the network call fails.
  *
- * Marketplace-app treats a `local_broker` session as a plain tenant-view session:
- * brokers create and manage listings exclusively in partner-app, so the owner
- * self-listing flow here is closed to them. Consumers gate on this (see
- * `auth-provider`'s `isBroker`).
+ * v2 roles: `admin`, `moderator`, `finance` or `user` (`lib/roles.ts` says which are staff).
  */
 export async function fetchMyRole(): Promise<string | null> {
   const { data, error } = await apiClient.call<{ role?: string | null }>('get_broker_status');

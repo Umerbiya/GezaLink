@@ -36,24 +36,17 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   /**
-   * The signed-in user's platform role from `profiles` (e.g. `tenant`,
-   * `local_broker`), or `null` when signed out / not yet resolved. Read via the
+   * The signed-in user's platform role from `profiles` (`user`, or a staff
+   * role: `admin`, `moderator`, `finance`), or `null` when signed out / not yet resolved. Read via the
    * `get_broker_status` RPC — never from the session user object.
    */
   role: string | null;
   /**
    * True once the role has been resolved for the current session (or there is no
-   * session). Gate broker-only redirects on this to avoid acting before the role
+   * session). Gate role-only redirects on this to avoid acting before the role
    * fetch completes.
    */
   roleResolved: boolean;
-  /**
-   * True when the session belongs to a `local_broker`. Brokers use marketplace-app
-   * as a tenant-view session; the owner self-listing flow (Add Listing / My
-   * Listings) is hidden from them and rejected server-side. Listing creation and
-   * management live exclusively in partner-app.
-   */
-  isBroker: boolean;
   /**
    * True while the user is mid password-reset: the OTP was verified via the
    * recovery path and the app root should route to `/reset-password` instead of
@@ -100,14 +93,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const initializing = isPending;
 
-  // Resolve the session's platform role (tenant vs. local_broker) from `profiles`.
+  // Resolve the session's platform role (`user` vs. a staff role) from `profiles`.
   // Re-runs whenever the signed-in user changes; clears immediately on sign-out so
-  // a stale broker flag can never linger into the next session.
+  // a stale role can never linger into the next session.
   const userId = session?.user?.id ?? null;
   useEffect(() => {
     if (!userId) {
       // Synchronous reset on sign-out, not a fetch result — mirrors the
-      // pre-Phase-8 implementation's identical early-return. A stale broker
+      // pre-Phase-8 implementation's identical early-return. A stale role
       // flag lingering into the next render (the alternative here) is worse
       // than the one extra render this causes.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -148,7 +141,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!session?.user,
       role,
       roleResolved,
-      isBroker: role === 'local_broker',
       recoveryPending,
       signUp: (input) =>
         input.method === 'email'

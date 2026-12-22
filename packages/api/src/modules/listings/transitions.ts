@@ -44,7 +44,7 @@ import {
   countPhotos,
   findListing,
   findPendingRevision,
-  hasVerifiedPhone,
+  hasVerifiedContact,
   type ListingRecord,
 } from './queries';
 import {
@@ -168,7 +168,7 @@ async function notifyLister(tx: Tx, id: string, key: NotificationKey, vars: Reco
 }
 
 async function requireVerifiedPhone(tx: Tx, profileId: string): Promise<void> {
-  if (!(await hasVerifiedPhone(tx, profileId))) throw new DomainError('phone_not_verified');
+  if (!(await hasVerifiedContact(tx, profileId))) throw new DomainError('phone_not_verified');
 }
 
 const slotListing = (rec: ListingRecord): billing.SlotListing => ({

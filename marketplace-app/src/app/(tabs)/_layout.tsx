@@ -37,9 +37,21 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="search"
         options={{
+          // Search is reached from Home's search button (and deep links, saved searches, onboarding), not from the bar: five tabs plus the
+          // Add button left each tab about 50 dp wide on a 360 dp phone, too tight for an Amharic label. `href: null` keeps the screen (and
+          // `/search`) routable; the bar skips it and keeps Home highlighted while it is open.
+          href: null,
           title: t('tabs.search'),
           tabBarIcon: ({ color, size }) => <Search color={color} size={size} strokeWidth={2} />,
           tabBarAccessibilityLabel: t('tabs.searchA11y'),
+        }}
+      />
+      <Tabs.Screen
+        name="favorites"
+        options={{
+          title: t('tabs.saved'),
+          tabBarIcon: ({ color, size }) => <Heart color={color} size={size} strokeWidth={2} />,
+          tabBarAccessibilityLabel: t('tabs.savedA11y'),
         }}
       />
       <Tabs.Screen
@@ -50,14 +62,6 @@ export default function TabsLayout() {
           tabBarBadge: unreadBadgeText(unread) ?? undefined,
           tabBarIcon: ({ color, size }) => <MessageSquare color={color} size={size} strokeWidth={2} />,
           tabBarAccessibilityLabel: t('tabs.inboxA11y'),
-        }}
-      />
-      <Tabs.Screen
-        name="favorites"
-        options={{
-          title: t('tabs.saved'),
-          tabBarIcon: ({ color, size }) => <Heart color={color} size={size} strokeWidth={2} />,
-          tabBarAccessibilityLabel: t('tabs.savedA11y'),
         }}
       />
       <Tabs.Screen
