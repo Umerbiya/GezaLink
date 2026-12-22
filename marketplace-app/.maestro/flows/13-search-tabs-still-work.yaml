@@ -8,6 +8,8 @@ tags: [regression, search, navigation]
 - extendedWaitUntil:
     notVisible: "Explore Listings"
     timeout: 8000
+# Search auto-focuses its input, so the keyboard covers the bar until it is dismissed.
+- hideKeyboard
 - tapOn: "Favorite listings"
 - extendedWaitUntil:
     visible: "\\d+ propert.* saved.*"
