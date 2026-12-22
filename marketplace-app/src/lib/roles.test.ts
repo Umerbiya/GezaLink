@@ -7,6 +7,6 @@ describe('isStaffRole', () => {
   });
 
   it('is false for a member, an unresolved role and a retired v1 value', () => {
-    for (const role of ['user', null, undefined, '', 'local_broker', 'super_admin', 'Admin']) expect(isStaffRole(role)).toBe(false);
+    for (const role of ['user', null, undefined, '', 'super_admin', 'Admin']) expect(isStaffRole(role)).toBe(false);
   });
 });

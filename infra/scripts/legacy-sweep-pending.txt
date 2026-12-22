@@ -40,7 +40,6 @@
 5 infra/postgres/extracted/functions-index.txt
 9 infra/postgres/extracted/functions.sql
 1 marketplace-app/src/components/contact-sheet.tsx
-1 marketplace-app/src/components/navigation/tab-bar.tsx
 1 marketplace-app/src/components/save-search-sheet.tsx
 1 marketplace-app/src/components/trust-strip.tsx
 1 marketplace-app/src/components/video-slot.tsx
@@ -49,10 +48,8 @@
 1 marketplace-app/src/lib/auth-client.ts
 1 marketplace-app/src/lib/phone.ts
 2 marketplace-app/src/lib/telemetry.ts
-5 marketplace-app/src/providers/auth-provider.tsx
 1 marketplace-app/src/providers/saved-searches-provider.tsx
 1 marketplace-app/src/services/api/video-upload.ts
-2 marketplace-app/src/services/auth-service.ts
 23 packages/api-client/src/generated.ts
 4 packages/api-client/src/index.test.ts
 5 packages/api-client/src/index.ts

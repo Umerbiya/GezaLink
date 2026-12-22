@@ -94,6 +94,7 @@ export function PropertyCard({
   return (
     <Animated.View entering={FadeInDown.springify().damping(18).delay(Math.min(index, 8) * 45)}>
       <Pressable
+        testID="listing-card"
         accessibilityRole="button"
         accessibilityLabel={`${property.title} in ${property.subcity}, ${property.city}`}
         className={cn(

@@ -321,6 +321,7 @@ export default function DiscoveryScreen() {
             </View>
 
             <Pressable
+              testID="home-search-button"
               accessibilityRole="button"
               accessibilityLabel={t('discovery.searchA11y')}
               onPress={() => router.push('/search')}

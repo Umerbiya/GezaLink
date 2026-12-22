@@ -33,7 +33,7 @@
  *    limit silently becomes a global one.
  */
 
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -59,6 +59,8 @@ import { registerRpcRoutes } from './routes/v1/rpc-routes.ts';
 
 /** Better Auth's configured basePath. Rewritten onto from `/v1/auth`. */
 const AUTH_BASE_PATH = '/api/auth';
+/** Both prefixes the handler answers on: the app's `/v1/auth` and Better Auth's own `/api/auth`. */
+const AUTH_PREFIX = /^\/(?:v1|api)\/auth/;
 
 export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableStream; readinessProbes?: Probes } = {}): FastifyInstance {
   const app = Fastify({
@@ -132,14 +134,14 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
    * here would turn a working endpoint into a 404 that looks like a
    * misconfiguration of Better Auth rather than of this route.
    */
-  app.all('/v1/auth/*', async (req, reply) => {
+  const betterAuthRoute = async (req: FastifyRequest, reply: FastifyReply) => {
     const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`);
     // S7.1 / dec-8 M1: per-phone / per-email / per-IP windows on Redis before every POST (`@Gezalink/api/auth-limits`, one table shared with the portal)
-    if (req.method === 'POST' && !(await authRequestAllowed(url.pathname.replace(/^\/v1\/auth/, ''), req.body, req.ip))) {
+    if (req.method === 'POST' && !(await authRequestAllowed(url.pathname.replace(AUTH_PREFIX, ''), req.body, req.ip))) {
       return reply.code(429).send({ data: null, error: 'rate_limited', message: 'rate_limited' });
     }
     // Deviation 3: rewrite onto the instance's own basePath.
-    url.pathname = url.pathname.replace(/^\/v1\/auth/, AUTH_BASE_PATH);
+    url.pathname = url.pathname.replace(AUTH_PREFIX, AUTH_BASE_PATH);
 
     const request = new Request(url, {
       method: req.method,
@@ -169,7 +171,12 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
     }
 
     return reply.send(response.body ? await response.text() : null);
-  });
+  };
+  app.all('/v1/auth/*', betterAuthRoute);
+  // Better Auth builds the provider `redirect_uri` (Google's callback) and the links in its emails from its own basePath, not from
+  // the `/v1/auth` prefix the app calls, so the provider's redirect back lands on `/api/auth/*` of this origin. Without this route it
+  // was a 404 and "Continue with Google" never finished in the app.
+  app.all('/api/auth/*', betterAuthRoute);
 
   app.register(
     async (v1) => {

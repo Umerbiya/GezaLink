@@ -98,3 +98,21 @@ describe('route surface / the legacy Supabase session bridge is gone (P1.5)', ()
     expect(res.statusCode).toBe(404);
   });
 });
+
+describe('route surface / Better Auth answers on both prefixes', () => {
+  // Better Auth builds Google's `redirect_uri` from its own basePath (`/api/auth`), so the provider's redirect back lands there,
+  // not on the `/v1/auth` prefix the app calls. A 404 here is "Continue with Google" never finishing in the app.
+  it.each(['/v1/auth/callback/google', '/api/auth/callback/google'])('GET %s reaches Better Auth (no state: a redirect, not a 404)', async (path) => {
+    const res = await app.inject({ method: 'GET', url: `${path}?code=x&state=y` });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toContain('/api/auth/error');
+  });
+
+  it('the provider redirect_uri it hands out is a path this server serves', async () => {
+    const res = await app.inject({ method: 'POST', url: '/v1/auth/sign-in/social', payload: { provider: 'google', callbackURL: '/' } });
+    if (res.statusCode !== 200) return; // Google is not configured in this environment: nothing to check
+    const redirectUri = new URL(new URL(res.json().url).searchParams.get('redirect_uri') ?? '');
+    const callback = await app.inject({ method: 'GET', url: `${redirectUri.pathname}?code=x&state=y` });
+    expect(callback.statusCode).not.toBe(404);
+  });
+});
