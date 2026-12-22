@@ -40,7 +40,9 @@ const COMPATIBILITY_WINDOW_RPCS = [
   'create_inquiry', 'create_find_me_request', 'owner_clear_deal', 'owner_list_offers', 'become_owner',
 ];
 
-/** Inventory §5 group 3, plus `get_broker_status` (marketplace-app's auth bootstrap calls it). */
+/**
+ * Routes that stay mapped (the two `owner_*` writes among them answer 410 since dec-22 SEC-01).
+ * Inventory §5 group 3, plus `get_broker_status` (marketplace-app's auth bootstrap calls it). */
 const KEPT_RPCS = [
   'list_cities', 'list_sub_cities', 'get_broker_status', 'get_notification_prefs',
   'update_notification_prefs', 'get_my_notifications', 'register_push_token', 'report_listing',

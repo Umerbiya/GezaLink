@@ -396,6 +396,31 @@ describe.skipIf(!hasDatabase)('IDOR sweep: a second user on every :id endpoint (
     expect((await call(lister, 'GET', `/listings/${ids.draft}/media`)).status).toBe(200);
   });
 
+  // dec-22 SEC-01: the nine v1 writes are retired. The routes stay for old builds and answer 410 to the OWNER, not only to a stranger.
+  it('every retired v1 write answers 410 gone_upgrade_required to the owner and changes nothing', async () => {
+    const before = await snapshot();
+    const listingBody = {
+      p_title: 'The owner renamed this listing', p_description: 'd'.repeat(60), p_price: 1, p_property_type: 'apartment', p_purpose: 'rent',
+      p_sub_city_id: '00000000-0000-4000-8000-000000000001',
+    };
+    const retired: Array<[Method, string, object?]> = [
+      ['POST', '/owner/listings', listingBody],
+      ['PATCH', `/owner/listings/${ids.listing}`, listingBody],
+      ['POST', `/owner/listings/${ids.draft}/submit`, {}],
+      ['POST', `/owner/listings/${ids.listing}/renew`, {}],
+      ['DELETE', `/owner/listings/${ids.draft}`],
+      ['DELETE', `/owner/media/${ids.media}`],
+      ['PUT', `/owner/media/${ids.media}/primary`, {}],
+      ['PUT', `/owner/listings/${ids.draft}/media/order`, { p_ids: [ids.media] }],
+      ['DELETE', `/owner/video/${ids.media}`],
+    ];
+    for (const [method, url, body] of retired) {
+      const res = await call(lister, method, url, body);
+      expect([res.status, res.body.error], `${method} ${url}`).toEqual([410, 'gone_upgrade_required']);
+    }
+    expect(await snapshot()).toEqual(before);
+  });
+
   it('a stranger is refused on every :id endpoint, gets no data, and changes nothing', async () => {
     const before = await snapshot();
     const leaks: string[] = [];

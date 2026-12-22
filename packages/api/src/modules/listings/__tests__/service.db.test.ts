@@ -287,19 +287,6 @@ d('price history (R4): every writer, and only prices the market saw', () => {
       expect(await hist(expired)).toHaveLength(1);
     }));
 
-  it('the legacy owner_update_listing RPC writes exactly one row (the trigger), not two', () =>
-    inWorld(async (w) => {
-      const me = await w.lister();
-      const id = await w.listing(me, { status: 'active', price: 100000 });
-      await w.asUser(me);
-      await w.rows(
-        `SELECT public.owner_update_listing($1::uuid, 'A two bedroom apartment in Bole', 'desc', 80000::numeric, 'apartment', 'rent', $2::uuid)`,
-        id, await (async () => { await w.asService(); const s = await w.subCity(); await w.asUser(me); return s; })(),
-      );
-      await w.asService();
-      expect(await w.rows(`SELECT 1 FROM listing_price_history WHERE listing_id = $1::uuid`, id)).toHaveLength(1);
-    }));
-
   it('a decrease of 5 % or more shows the price_reduced badge, a smaller one or an increase does not', () =>
     inWorld(async (w) => {
       const me = await w.lister();

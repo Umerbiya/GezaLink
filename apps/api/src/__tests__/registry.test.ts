@@ -148,9 +148,10 @@ describe('registry / live catalog parity', () => {
       'create_find_me_request',
       'get_my_appointments',
       'get_my_requirements',
-      // S3.6 deleted the owner/* screens and the boost screen, so no current app calls these. Stage 3's plan
-      // keeps the owner_* RPCs as aliases (and the boost ones are 410 stubs) for installed builds until the
-      // compatibility window ends; S7.3 removes the routes and these names with them.
+      // S3.6 deleted the owner/* screens and the boost screen, so no current app calls these. The routes stay
+      // for installed builds until the compatibility window ends (S7.3 removes them and these names). The
+      // boost ones and every owner_* write are `gone_upgrade_required` stubs (dec-22 SEC-01 retired the last
+      // nine writes); only the owner_* and get_my_listings reads still answer.
       'become_owner',
       'get_boost_options',
       'get_my_boost_requests',
