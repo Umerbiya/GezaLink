@@ -1,0 +1,22 @@
+appId: com.Gezalink.app
+name: 13 Bar tabs still work while and after Search is open
+tags: [regression, search, navigation]
+---
+# Search is a tab the bar does not draw. Opening it must not break the visible tabs (Home / Favorites / Account).
+- runFlow: ../subflows/start-app.yaml
+- tapOn: "Search listings"
+- extendedWaitUntil:
+    notVisible: "Explore Listings"
+    timeout: 8000
+- tapOn: "Favorite listings"
+- extendedWaitUntil:
+    visible: "\\d+ propert.* saved.*"
+    timeout: 8000
+- tapOn: "Account settings"
+- extendedWaitUntil:
+    visible: "Edit your profile"
+    timeout: 8000
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "\\d+\\+? listings? available"
+    timeout: 10000

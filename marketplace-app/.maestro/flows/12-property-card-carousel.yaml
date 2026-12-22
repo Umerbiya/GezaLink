@@ -1,0 +1,21 @@
+appId: com.Gezalink.app
+name: 12 Property card photo carousel on Home
+tags: [regression, cards, gallery, known-intermittent]
+---
+# Read-only. Swipes the FIRST card's photo (x 40..682, y 359..734 on the 720x1600 test phone) from 78% to 22% of the screen width,
+# at y = 34%, which is the photo's centre, over 250 ms.
+#
+# Known intermittent (found in the 2026-12-22 device QA): on the physical Samsung A06 about 1 in 6 horizontal drags over
+# the photo is delivered as a TAP on the card and opens the listing instead of paging, and the odds get worse the slower the drag
+# (a 900 ms drag opened the listing 5 times in 6). A vertical drag over the same photo never does. The app is deliberately unchanged
+# so this flow keeps reporting it: do not add retries or loosen the assertion to turn it green.
+- runFlow: ../subflows/start-app.yaml
+- assertVisible: ".+ — photo 1"
+- swipe:
+    start: 78%, 34%
+    end: 22%, 34%
+    duration: 250
+- waitForAnimationToEnd
+- assertVisible: ".+ — photo 2"
+- takeScreenshot: 12-card-carousel-photo2
+- assertVisible: "Add to favorites"       # heart present on the card, NOT tapped

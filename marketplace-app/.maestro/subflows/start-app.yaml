@@ -1,0 +1,10 @@
+# Cold-start GezaLink on the connected device and wait for the Home feed.
+# NEVER clears state: the installed app is signed in to a real account.
+# Always runs first in a flow so a tap can never land in another app (dialer, launcher, ...).
+appId: com.Gezalink.app
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "\\d+\\+? listings? available"
+    timeout: 30000

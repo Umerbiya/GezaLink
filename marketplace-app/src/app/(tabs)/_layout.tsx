@@ -38,9 +38,11 @@ export default function TabsLayout() {
         name="search"
         options={{
           // Search is reached from Home's search button (and deep links, saved searches, onboarding), not from the bar: five tabs plus the
-          // Add button left each tab about 50 dp wide on a 360 dp phone, too tight for an Amharic label. `href: null` keeps the screen (and
-          // `/search`) routable; the bar skips it and keeps Home highlighted while it is open.
-          href: null,
+          // Add button left each tab about 50 dp wide on a 360 dp phone, too tight for an Amharic label. It must NOT use `href: null`:
+          // Expo Router 58 maps that to `hidden`, and a focused hidden tab is `replace`d with Home, so `/search` could never open
+          // (v1.3.0 shipped with that bug). `display: 'none'` keeps the tab navigable; the bar skips it (`lib/bar-tabs.ts`) and keeps
+          // Home highlighted while it is open.
+          tabBarItemStyle: { display: 'none' },
           title: t('tabs.search'),
           tabBarIcon: ({ color, size }) => <Search color={color} size={size} strokeWidth={2} />,
           tabBarAccessibilityLabel: t('tabs.searchA11y'),

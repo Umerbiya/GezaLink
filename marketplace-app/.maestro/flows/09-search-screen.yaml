@@ -1,0 +1,23 @@
+appId: com.Gezalink.app
+name: 09 Search opens from Home, takes text, Back returns to Home
+tags: [regression, search]
+---
+# Regression for the v1.3.0 bug: Expo Router 58 turned `href: null` into a hidden tab and redirected a focused hidden tab to Home, so
+# the Home search button and gezalink://search never opened Search. Read-only: nothing is submitted or saved.
+- runFlow: ../subflows/start-app.yaml
+- tapOn: "Search listings"
+- extendedWaitUntil:
+    notVisible: "Explore Listings"
+    timeout: 8000
+- assertVisible: "Search"
+# The input is auto-focused: it must accept text.
+- inputText: "Bole"
+- assertVisible: "Bole"
+- takeScreenshot: 09-search-with-text
+# Back returns to Home.
+- hideKeyboard
+- back
+- extendedWaitUntil:
+    visible: "\\d+\\+? listings? available"
+    timeout: 10000
+- takeScreenshot: 09-back-on-home

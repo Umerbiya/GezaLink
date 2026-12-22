@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isBarTab } from '@/lib/bar-tabs';
 import { isStaffRole } from '@/lib/roles';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
@@ -35,6 +36,8 @@ interface TabBarDescriptorOptions {
   tabBarBadge?: string | number;
   /** `null` keeps a screen out of the bar (a tab behind a release flag that is off). */
   href?: string | null;
+  /** `{ display: 'none' }` keeps a navigable screen (Search) out of the bar; see `lib/bar-tabs.ts`. */
+  tabBarItemStyle?: unknown;
 }
 
 interface TabBarDescriptor {
@@ -223,8 +226,9 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab }: Cus
   // Lift the floating row above the home indicator / gesture nav bar.
   const bottomOffset = Math.max(insets.bottom, FLOAT_GAP);
 
-  // A screen with `href: null` (the Inbox while its release flag is off) is not a tab: it takes no room and no index in the bar.
-  const routes = state.routes.filter((r) => descriptors[r.key]?.options.href !== null);
+  // A screen the bar does not draw (Search, which Home's button opens; `href: null`) takes no room and no index in the bar. While such a
+  // screen is focused, `activeIndex` falls back to 0, so Home stays highlighted.
+  const routes = state.routes.filter((r) => isBarTab(descriptors[r.key]?.options));
   const activeIndex = Math.max(
     routes.findIndex((r) => r.key === state.routes[state.index]?.key),
     0,
