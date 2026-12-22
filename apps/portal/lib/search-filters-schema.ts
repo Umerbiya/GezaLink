@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasOversizedArray } from '@Gezalink/core-sdk/input-size';
 import type { SearchFilters } from '@/lib/marketplace-types';
 
 /**
@@ -58,13 +59,14 @@ export const cursorSchema = z.string().min(1).max(800).regex(/^[A-Za-z0-9_-]+$/)
  * non-UUID entry in localStorage is dropped by `getListingCardsByIds`, not
  * treated as a reason to show nothing.
  */
-export const listingIdsSchema = z.array(z.string().max(64)).max(200);
+export const listingIdsSchema = z.preprocess((ids) => (hasOversizedArray(ids) ? null : ids), z.array(z.string().max(64)).max(200));
 
 export type Bounds = z.infer<typeof boundsSchema>;
 
 export function parseFilters(input: unknown): SearchFilters | null {
   // `tier` was a v1 filter (S2.4 removed it). A tab opened before the deploy can still send it; drop it
   // rather than let the strict schema reject the whole search.
+  if (hasOversizedArray(input)) return null;
   let raw = input;
   if (raw && typeof raw === 'object' && 'tier' in raw) {
     const { tier: _legacy, ...rest } = raw as Record<string, unknown>;

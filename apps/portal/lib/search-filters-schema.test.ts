@@ -63,3 +63,18 @@ describe('search-filters-schema', () => {
     expect(listingIdsSchema.safeParse([{ id: UUID }]).success).toBe(false);
   });
 });
+
+describe('oversized arrays from a guest (dec-22 DEP-01)', () => {
+  // zod 3 would build one issue per element; the bound answers with one, or with null, without walking the schema.
+  const huge = Array(5000).fill({});
+
+  it('are refused by the id list with a single issue', () => {
+    const res = listingIdsSchema.safeParse(huge);
+    expect(res.success).toBe(false);
+    if (!res.success) expect(res.error.issues).toHaveLength(1);
+  });
+
+  it('are refused by the filters', () => {
+    expect(parseFilters({ property_type: huge })).toBeNull();
+  });
+});

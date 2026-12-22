@@ -37,6 +37,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import { hasOversizedArray } from '@Gezalink/core-sdk/input-size';
 import { auth } from '@Gezalink/api/auth-server';
 import { getRedis } from '@Gezalink/api/redis';
 import { prisma } from '@Gezalink/database';
@@ -96,6 +97,11 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
     timeWindow: '1 minute',
     // Behind the one proxy hop, `req.ip` is the address that proxy saw (trustProxy trusts one hop).
     keyGenerator: (req) => req.ip,
+  });
+
+  // dec-22 DEP-01: every body, before any schema (see `core-sdk/input-size`). Query strings are already capped by the URL length.
+  app.addHook('preValidation', async (req, reply) => {
+    if (hasOversizedArray(req.body)) return reply.code(422).send({ data: null, error: 'invalid_input', message: 'invalid_input' });
   });
 
   // Liveness: answers from the process alone, so a slow dependency never makes the container look dead.

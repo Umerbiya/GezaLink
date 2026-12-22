@@ -15,6 +15,7 @@
  */
 import { z } from 'zod';
 import { prisma } from '@Gezalink/database';
+import { hasOversizedArray } from '@Gezalink/core-sdk/input-size';
 
 import { getServerSession } from '../auth';
 import { err, ok, type ServerActionResult } from '../errors';
@@ -45,6 +46,7 @@ export async function reportListing(input: {
   reasons: string[];
   note?: string;
 }): Promise<ServerActionResult<{ id: string; duplicate: boolean }>> {
+  if (hasOversizedArray(input)) return err('VALIDATION_ERROR', 'Choose what is wrong with this listing.');
   const parsed = InputSchema.safeParse({ ...input, reasons: [...new Set(input.reasons)] });
   if (!parsed.success) return err('VALIDATION_ERROR', 'Choose what is wrong with this listing.');
   const { listingId, reasons, note } = parsed.data;
