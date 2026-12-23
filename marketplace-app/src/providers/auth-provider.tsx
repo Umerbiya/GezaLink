@@ -64,7 +64,9 @@ interface AuthContextValue {
   /** Send the code that verifies the phone number of the account that is signed in (the lister's submit gate, S3.6). */
   sendMyPhoneOtp: (phone: string) => Promise<AuthResult>;
   /** Confirm that code; on success the number is verified for posting. */
-  verifyMyPhoneOtp: (phone: string, code: string) => Promise<AuthResult>;
+  verifyMyPhoneOtp: typeof authService.verifyMyPhoneOtp;
+  /** The confirmation code an account with no password needs before its number changes. */
+  sendIdentityProofCode: typeof authService.sendIdentityProofCode;
   /** "Continue with Google" — built-in social sign-in via `@better-auth/expo`. */
   signInWithGoogle: () => Promise<AuthResult>;
   /** Flag/unflag the recovery routing state (see `recoveryPending`). */
@@ -151,6 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyOtp: authService.verifyOtp,
       sendMyPhoneOtp: authService.sendMyPhoneOtp,
       verifyMyPhoneOtp: authService.verifyMyPhoneOtp,
+      sendIdentityProofCode: authService.sendIdentityProofCode,
       signInWithGoogle: authService.signInWithGoogle,
       setRecoveryPending,
       updatePassword: authService.updatePassword,

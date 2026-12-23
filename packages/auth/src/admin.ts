@@ -31,7 +31,7 @@
  * or a REST route without its own authorization check in front.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { prisma } from '@Gezalink/database';
 
@@ -126,6 +126,16 @@ export async function hasCredential(userId: string): Promise<boolean> {
     where: { userId, providerId: 'credential', password: { not: null } },
   });
   return count > 0;
+}
+
+/** A linked provider, or an email address the person has proven: a way in other than the phone number. */
+export async function hasOtherSignIn(userId: string): Promise<boolean> {
+  const user = await prisma.ba_user.findUnique({
+    where: { id: userId },
+    select: { email: true, emailVerified: true, _count: { select: { accounts: { where: { providerId: { not: 'credential' } } } } } },
+  });
+  if (!user) return false;
+  return user._count.accounts > 0 || (user.emailVerified && !isSyntheticPhoneEmail(user.email));
 }
 
 // ---------------------------------------------------------------------------
@@ -375,6 +385,41 @@ export async function setUserPassword(
       },
     });
   });
+}
+
+// ---------------------------------------------------------------------------
+// Proof for setting a password without the current one
+// ---------------------------------------------------------------------------
+
+/** How long a one-time-code check allows a password to be set. */
+const PASSWORD_PROOF_TTL_MS = 15 * 60 * 1000;
+
+const passwordProofId = (sessionToken: string) => `password-setup:${createHash('sha256').update(sessionToken).digest('hex')}`;
+
+/**
+ * Record that the holder of this session has just passed a one-time code sent to the account's own phone or email. This, or the
+ * current password, is what a new password needs: a session alone is never enough. Call it only straight after such a check.
+ */
+export async function grantPasswordSetup(userId: string, sessionToken: string): Promise<void> {
+  const now = new Date();
+  await prisma.ba_verification.create({
+    data: {
+      id: randomUUID(),
+      identifier: passwordProofId(sessionToken),
+      value: userId,
+      expiresAt: new Date(now.getTime() + PASSWORD_PROOF_TTL_MS),
+      createdAt: now,
+      updatedAt: now,
+    },
+  });
+}
+
+/** Spend the proof. True at most once per grant (the delete is the claim), and only for that session and user, before it expires. */
+export async function consumePasswordSetup(userId: string, sessionToken: string): Promise<boolean> {
+  const { count } = await prisma.ba_verification.deleteMany({
+    where: { identifier: passwordProofId(sessionToken), value: userId, expiresAt: { gt: new Date() } },
+  });
+  return count > 0;
 }
 
 /**

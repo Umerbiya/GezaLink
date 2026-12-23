@@ -104,7 +104,7 @@ describe.skipIf(!hasDatabase)('AUD-006 (a, b): the email notices go to follows t
     const m = await signUp(oldE);
     expect((await profileRow(m.id))!.email).toBe(oldE);
 
-    await auth.api.changeEmail({ body: { newEmail: newE }, headers: m.headers });
+    await auth.api.changeEmail({ body: { newEmail: newE, currentPassword: PASSWORD } as { newEmail: string }, headers: m.headers });
     expect(mails.map((x) => [x.kind, x.to])).toEqual([['verify', newE]]);
     // requested, not verified: neither the login identity nor the notice address moved
     expect(await loginEmail(m.id)).toBe(oldE);
@@ -142,7 +142,7 @@ describe.skipIf(!hasDatabase)('AUD-006 (a, b): the email notices go to follows t
     const m = await signUp(synthetic);
     expect((await profileRow(m.id))!.email).toBeNull(); // the synthetic address is never stored on the profile
 
-    await auth.api.changeEmail({ body: { newEmail: realE }, headers: m.headers });
+    await auth.api.changeEmail({ body: { newEmail: realE, currentPassword: PASSWORD } as { newEmail: string }, headers: m.headers });
     expect(mails.map((x) => [x.kind, x.to])).toEqual([['verify', realE]]);
     expect((await profileRow(m.id))!.email).toBeNull();
 

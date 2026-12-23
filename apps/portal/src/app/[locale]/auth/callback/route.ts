@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { NEUTRAL_DISPLAY_NAME, usableDisplayName } from '@Gezalink/auth';
 import { headers } from 'next/headers';
 import { auth } from '@Gezalink/api/auth-server';
 import { prisma } from '@Gezalink/database';
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ locale:
       await prisma.profile.create({
         data: {
           id: user.id,
-          full_name: user.name?.trim() || 'GezaLink user',
+          full_name: usableDisplayName(user.name) ?? NEUTRAL_DISPLAY_NAME,
           phone_number: user.phoneNumber || null,
           email: user.email?.toLowerCase() ?? null,
           role: 'user',

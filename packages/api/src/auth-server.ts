@@ -18,7 +18,9 @@
  * marking it would make every property access an async RPC.
  */
 
+import { AUTH_WINDOWS } from './auth-limits';
 import { consumePasswordProof } from './login-lockout';
+import { slidingWindowAllow } from './redis';
 import { createGezalinkAuth, type GezalinkAuth } from '@Gezalink/auth';
 
 import {
@@ -54,4 +56,12 @@ export const auth: GezalinkAuth =
     // P4.1: second-factor roles only get a session from the code step, after the
     // login route proved the password.
     consumePasswordProof,
+    allowPasswordGuess: (userId) => {
+      const { key, limit, windowMs } = AUTH_WINDOWS.passwordSignIn;
+      return slidingWindowAllow(`ratelimit:${key}:change:${userId}`, limit, windowMs);
+    },
+    allowProofSend: (userId) => {
+      const { key, limit, windowMs } = AUTH_WINDOWS.otpRequest;
+      return slidingWindowAllow(`ratelimit:${key}:proof:${userId}`, limit, windowMs, { failClosed: true });
+    },
   }));

@@ -7,6 +7,7 @@ import { prisma, ProfileStatus } from '@Gezalink/database';
 
 import { appError } from './errors';
 import { getServerSession } from './auth';
+import { checkRateLimit, getPasswordSignInLimit } from './public/rate-limit';
 import type { ServerActionResult } from './errors';
 
 /**
@@ -81,6 +82,13 @@ export async function reauthenticate(password: string): Promise<ServerActionResu
   const { data: { user }, error: sessErr } = await getServerSession();
   if (sessErr || !user) {
     return { data: null, error: appError('UNAUTHORIZED', 'You are not signed in.') };
+  }
+
+  // A held session must not be a place to guess the password at will. Same window as sign-in, keyed on the person.
+  try {
+    await checkRateLimit(getPasswordSignInLimit(), `reauth:${user.id}`);
+  } catch {
+    return { data: null, error: appError('RATE_LIMITED', 'Too many attempts. Please try again later.') };
   }
 
   // Verified by user id, not by email. The old code required `user.email` and

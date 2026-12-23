@@ -55,6 +55,7 @@ export const AUTH_WINDOWS = {
   passwordResetSmsIp: { key: 'password-reset-sms-ip', limit: 30, windowMs: HOUR },
   passwordResetVerify: { key: 'password-reset-verify', limit: 5, windowMs: 10 * MINUTE },
   passwordResetVerifyIp: { key: 'password-reset-verify-ip', limit: 60, windowMs: HOUR },
+  passwordChangeIp: { key: 'password-change-ip', limit: 30, windowMs: HOUR },
   verifyEmailRequest: { key: 'verify-email-request', limit: 3, windowMs: 10 * MINUTE },
   verifyEmailRequestDay: { key: 'verify-email-request-day', limit: 10, windowMs: DAY },
   verifyEmailRequestIp: { key: 'verify-email-request-ip', limit: 30, windowMs: HOUR },
@@ -97,6 +98,9 @@ export const AUTH_LIMITS: Record<string, AuthLimitRule> = {
   '/phone-number/reset-password': { field: 'phoneNumber', perId: [W.passwordResetVerify], perIp: W.passwordResetVerifyIp },
   '/sign-in/phone-number': { field: 'phoneNumber', perId: [W.passwordSignIn], perIp: W.passwordSignInIp },
 
+  // a code to the account's own email or phone (identity-proof.ts); the account is the session's, limited there
+  '/identity-proof/send-code': { field: null, perId: [], perIp: W.otpRequestIp, failClosed: true },
+
   // email OTP: sends an email
   '/email-otp/send-verification-otp': {
     field: 'email',
@@ -127,6 +131,8 @@ export const AUTH_LIMITS: Record<string, AuthLimitRule> = {
   // email and password
   '/sign-up/email': { field: 'email', perId: [W.accountCreate], perIp: W.accountCreateIp },
   '/sign-in/email': { field: 'email', perId: [W.passwordSignIn], perIp: W.passwordSignInIp },
+  // checks the current password; the request names no one (the session does)
+  '/change-password': { field: null, perId: [], perIp: W.passwordChangeIp },
   '/request-password-reset': { field: 'email', perId: [W.passwordReset, W.passwordResetDay], perIp: W.passwordResetIp, failClosed: true },
   // the token is the secret, so there is no one to key on
   '/reset-password': { field: null, perId: [], perIp: W.passwordResetVerifyIp },
@@ -156,6 +162,16 @@ export function normalizeAuthPath(path: string): string {
   }
   p = `/${p.toLowerCase()}`.replace(/\/{2,}/g, '/');
   return p.length > 1 ? p.replace(/\/+$/, '') || '/' : p;
+}
+
+/**
+ * A POST the limiter can read. Better Auth also takes form bodies on some endpoints (`/sign-in/email`), and the limiter reads
+ * JSON only, so a form post skipped the per-account window. Every client here sends JSON; anything else with a body is refused.
+ * The OAuth callback is the provider's request, not ours.
+ */
+export function authContentTypeAllowed(path: string, contentType: string | null, hasBody: boolean): boolean {
+  if (!hasBody || normalizeAuthPath(path).startsWith(UNLIMITED_PREFIX)) return true;
+  return (contentType ?? '').split(';')[0]!.trim().toLowerCase() === 'application/json';
 }
 
 export type Allow = (key: string, limit: number, windowMs: number, opts?: { failClosed?: boolean }) => Promise<boolean>;

@@ -1,5 +1,6 @@
 'use server';
 
+import { containsPhoneNumber } from '@Gezalink/auth';
 import { prisma, type Profile } from '@Gezalink/database';
 import { getServerSession } from '../auth';
 import { assertCan } from '../core/permissions';
@@ -60,7 +61,7 @@ export async function updateMemberProfile(id: string, fullName: string): Promise
   if (auth.actor.id !== id) return { error: 'UNAUTHORIZED' };
 
   const trimmedName = fullName.trim();
-  if (!trimmedName) return { error: 'INVALID_NAME' };
+  if (!trimmedName || containsPhoneNumber(trimmedName)) return { error: 'INVALID_NAME' };
 
   try {
     await prisma.profile.update({ where: { id }, data: { full_name: trimmedName } });

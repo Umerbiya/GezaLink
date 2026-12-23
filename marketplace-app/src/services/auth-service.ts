@@ -43,6 +43,17 @@ export interface SignUpResult extends AuthServiceResult {
   needsVerification?: boolean;
 }
 
+/**
+ * What the server asks for before an account's phone number changes: its password, or (for an account with none) a code sent to
+ * the email or phone it already has. `error` is set only when what was typed was refused.
+ */
+export interface PhoneVerifyResult extends AuthServiceResult {
+  needs?: 'password' | 'code';
+  refused?: 'invalid_password' | 'invalid_code' | 'rate_limited';
+}
+
+export type IdentityProof = { currentPassword?: string; identityCode?: string };
+
 /** Sentinel used when the user backs out of the OAuth browser (not a real error). */
 export const CANCELLED = 'cancelled';
 
@@ -87,6 +98,7 @@ let pendingSignupPhone: string | null = null;
  * phone number above until `verifyOtp` can attach it — see that
  * function's doc comment. */
 let pendingSignupPassword: string | null = null;
+let pendingSignupName: string | null = null;
 /** Email twin of the two above: the address awaiting its code, with the password and name chosen on the sign-up screen. */
 let pendingEmailSignup: { email: string; password: string; name: string } | null = null;
 
@@ -120,6 +132,7 @@ export async function signUpWithPhone(input: {
   if (error) return { error: toMessage(error) };
   pendingSignupPhone = phone;
   pendingSignupPassword = input.password;
+  pendingSignupName = input.fullName.trim();
   return { needsVerification: true };
 }
 
@@ -257,6 +270,10 @@ export async function verifyOtp(contact: string, code: string): Promise<AuthServ
       // signup that already succeeded.
       await apiClient.request('POST', '/account/set-initial-password', { password });
     }
+    // The OTP creates the account without a name. Best-effort, like the password; it can be edited in the profile.
+    const name = pendingSignupName;
+    pendingSignupName = null;
+    if (name) await authClient.updateUser({ name });
     return {};
   }
 
@@ -328,13 +345,25 @@ export async function sendMyPhoneOtp(phone: string): Promise<AuthServiceResult> 
  * instead of signing someone in by it. The server's `callbackOnVerification` then records the approved `phone` verification, which
  * is what the submit gate (`phone_not_verified`) and the Phone verified badge read (`packages/auth/src/phone-verification.ts`).
  */
-export async function verifyMyPhoneOtp(phone: string, code: string): Promise<AuthServiceResult> {
+export async function verifyMyPhoneOtp(phone: string, code: string, proof: IdentityProof = {}): Promise<PhoneVerifyResult> {
   const { error } = await authClient.phoneNumber.verify({
     phoneNumber: toE164Ethiopia(phone),
     code: code.trim(),
     updatePhoneNumber: true,
+    ...proof,
   });
-  return error ? { error: toMessage(error) } : {};
+  if (!error) return {};
+  // Refused before the SMS code was looked at, so the same code is sent again with the proof.
+  if (error.code === 'password_required') return { needs: 'password' };
+  if (error.code === 'code_required') return { needs: 'code' };
+  const refused = error.code === 'invalid_password' || error.code === 'invalid_code' || error.code === 'rate_limited' ? error.code : undefined;
+  return { error: toMessage(error), refused };
+}
+
+/** Send that confirmation code, to the email (or else the phone) the account already has. */
+export async function sendIdentityProofCode(): Promise<AuthServiceResult & { channel?: 'email' | 'phone' }> {
+  const { data, error } = await authClient.$fetch<{ channel: 'email' | 'phone' }>('/identity-proof/send-code', { method: 'POST', body: {} });
+  return error || !data ? { error: toMessage(error) } : { channel: data.channel };
 }
 
 // ── Google OAuth ───────────────────────────────────────────────────────────────

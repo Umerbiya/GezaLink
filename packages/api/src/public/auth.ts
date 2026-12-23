@@ -1,9 +1,13 @@
 'use server';
 
 import { prisma } from '@Gezalink/database';
-import { isProfileEmailTaken, parseSetCookieHeader, toCookieOptions } from '@Gezalink/auth';
+import {
+  containsPhoneNumber, isPlaceholderName, isProfileEmailTaken, parseSetCookieHeader, toCookieOptions,
+} from '@Gezalink/auth';
 import { sendPasswordChangedEmail } from '../email';
-import { findAuthUserByEmail, findAuthUserByPhone, setUserPassword } from '@Gezalink/auth/admin';
+import {
+  consumePasswordSetup, findAuthUserByEmail, findAuthUserByPhone, grantPasswordSetup, hasCredential, setUserPassword,
+} from '@Gezalink/auth/admin';
 import { cookies, headers } from 'next/headers';
 
 import { auth } from '../auth-server';
@@ -40,6 +44,18 @@ export type Result = { success: boolean; error?: string; code?: AuthErrorCode };
 export type AuthUserRef = { id: string };
 
 const fail = (code: AuthErrorCode): Result => ({ success: false, error: authMessage(code), code });
+
+/**
+ * The session as the database has it now, not the 5-minute cookie cache: a password is never set from a revoked session.
+ */
+async function liveSession() {
+  return auth.api.getSession({ headers: await headers(), query: { disableCookieCache: true } });
+}
+
+/** A one-time code has just been checked: the new session may set a password, once. */
+async function allowPasswordSetup(userId: string, sessionToken: string | null | undefined): Promise<void> {
+  if (sessionToken) await grantPasswordSetup(userId, sessionToken);
+}
 
 /**
  * Hand the session cookies Better Auth just issued to the browser.
@@ -82,7 +98,7 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
 
   // Sanitize full name
   const sanitizedName = sanitizeText(fullName, { maxLength: 100 });
-  if (!sanitizedName) return fail('invalid_name');
+  if (!sanitizedName || containsPhoneNumber(sanitizedName)) return fail('invalid_name');
 
   try {
     const existing = await prisma.profile.findUnique({
@@ -112,7 +128,9 @@ export async function createTenantProfile(userId: string, fullName: string): Pro
 // permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function requestOtpAction(phone: string): Promise<Result> {
   try {
+    // Per caller and, as on the HTTP route, per number: many addresses must not be able to text one phone without bound.
     await checkRateLimit(getOtpRequestLimit());
+    await checkRateLimit(getOtpRequestLimit(), phone.replace(/\D/g, '').slice(-9));
 
     // Create-if-absent, matching Supabase's default `shouldCreateUser: true`:
     // this is the phone signup/login entry point, so a first-time number must be
@@ -128,6 +146,8 @@ export async function requestOtpAction(phone: string): Promise<Result> {
 }
 // permissions: n/a — authentication entry point: the credential being presented (OTP, password, reset code, or the just-issued session) is the authorization; there is no role to check
 export async function verifyOtpAction(phone: string, token: string): Promise<Result & { user?: AuthUserRef }> {
+  // The code was sent to the normalized number (`startPhoneRegistration`), so `0911…` must be checked as `+251911…` too.
+  phone = normalizePhone(phone) ?? phone;
   try {
     await checkRateLimit(getOtpVerifyLimit(), phone);
 
@@ -139,6 +159,7 @@ export async function verifyOtpAction(phone: string, token: string): Promise<Res
     });
     if (!response?.user) return fail('invalid_code');
     await adoptSessionCookies(out);
+    await allowPasswordSetup(response.user.id, response.token);
 
     return { success: true, user: response.user };
   } catch (err: unknown) {
@@ -264,6 +285,7 @@ export async function verifyEmailRegistrationOtp(
     });
     if (!result?.user) return fail('invalid_code');
     await adoptSessionCookies(out);
+    await allowPasswordSetup(result.user.id, result.token);
     return { success: true, user: result.user };
   } catch (err: unknown) {
     console.error('verifyEmailRegistrationOtp error:', getErrorBodyMessage(err) ?? err);
@@ -274,7 +296,8 @@ export async function verifyEmailRegistrationOtp(
 /**
  * Finish registration after OTP verification: set the account password and
  * create the tenant Profile. Derives phone/email from the just-verified session
- * (whichever channel the user registered with). Requires an active session.
+ * (whichever channel the user registered with). Requires the single-use proof the
+ * code check left on that session: a session alone cannot set a password.
  */
 // permissions: n/a — completes the session user's own profile; the user id comes from the session
 export async function completeRegistration(
@@ -293,7 +316,7 @@ export async function completeRegistration(
   }
 
   const sanitizedName = sanitizeText(input.fullName, { maxLength: 100 });
-  if (!sanitizedName) return fail('invalid_name');
+  if (!sanitizedName || containsPhoneNumber(sanitizedName)) return fail('invalid_name');
 
   const pwError = passwordErrorCode(input.password);
   if (pwError) return fail(pwError);
@@ -302,16 +325,27 @@ export async function completeRegistration(
   const email = session.data.user.email?.toLowerCase() ?? null;
 
   try {
-    // The OTP that got us here is the proof of identity. Neither of Better Auth's
+    // The one-time code that got us here is the proof of identity, spent here. Neither of Better Auth's
     // two endpoints fits: `changePassword` demands a current password this user has
     // never had, and `setPassword` throws PASSWORD_ALREADY_SET if one somehow
-    // exists (a re-run of a partially-completed registration). `setUserPassword`
-    // handles both, and keeps THIS session alive while dropping any others.
-    const current = await auth.api.getSession({ headers: await headers() });
-    await setUserPassword(userId, input.password, { keepSessionToken: current?.session?.token });
+    // exists (someone registering again with their own number or address, which is a
+    // recovery). `setUserPassword` handles both, and keeps THIS session alive while dropping any others.
+    const current = await liveSession();
+    const token = current?.session?.token;
+    if (!token || current.user.id !== userId || !(await consumePasswordSetup(userId, token))) return fail('unauthorized');
+    const replaced = await hasCredential(userId);
+    await setUserPassword(userId, input.password, { keepSessionToken: token });
+    if (replaced && email) void sendPasswordChangedEmail(email);
 
-    const existing = await prisma.profile.findUnique({ where: { id: userId } });
-    if (existing) return { success: true };
+    // The auth user-create hook has normally made the profile already, with a made-up name: the typed one replaces it here.
+    const existing = await prisma.profile.findUnique({ where: { id: userId }, select: { full_name: true, email: true } });
+    if (existing) {
+      if (isPlaceholderName(existing.full_name, existing.email ?? email)) {
+        await prisma.profile.update({ where: { id: userId }, data: { full_name: sanitizedName } });
+        await prisma.ba_user.update({ where: { id: userId }, data: { name: sanitizedName } });
+      }
+      return { success: true };
+    }
 
     const data = { id: userId, full_name: sanitizedName, phone_number: phone, email, role: 'user' as const };
     try {
@@ -346,7 +380,7 @@ export async function startPasswordReset(
   identifier: string,
 ): Promise<Result> {
   try {
-    await checkRateLimit(getPasswordResetLimit(), identifier);
+    await checkRateLimit(getPasswordResetLimit(), normalizePhone(identifier) ?? identifier.trim().toLowerCase());
   } catch {
     return fail('rate_limited');
   }
@@ -413,7 +447,7 @@ export async function verifyResetOtp(
   token: string,
 ): Promise<Result & { user?: AuthUserRef }> {
   try {
-    await checkRateLimit(getOtpVerifyLimit(), identifier);
+    await checkRateLimit(getOtpVerifyLimit(), normalizePhone(identifier) ?? identifier.trim().toLowerCase());
   } catch {
     return fail('rate_limited');
   }
@@ -429,6 +463,7 @@ export async function verifyResetOtp(
       });
       if (!result?.user) return fail('invalid_code');
       await adoptSessionCookies(out);
+      await allowPasswordSetup(result.user.id, result.token);
       return { success: true, user: result.user };
     }
 
@@ -445,6 +480,7 @@ export async function verifyResetOtp(
     });
     if (!result?.user) return fail('invalid_code');
     await adoptSessionCookies(out);
+    await allowPasswordSetup(result.user.id, result.token);
     return { success: true, user: result.user };
   } catch (err: unknown) {
     const message = getErrorBodyMessage(err) ?? maybeErrorMessage(err);
@@ -464,7 +500,7 @@ export async function setNewPassword(password: string): Promise<Result> {
   if (pwError) return fail(pwError);
 
   try {
-    // A forgot-password reset. The caller proved identity with an OTP, not with
+    // A forgot-password reset. The caller proved identity with an OTP (spent below), not with
     // their old password — which they have by definition forgotten — so
     // `changePassword` cannot be used; and `setPassword` would throw
     // PASSWORD_ALREADY_SET, which is the normal case here. See
@@ -473,8 +509,8 @@ export async function setNewPassword(password: string): Promise<Result> {
     // Their current session survives (they just verified a code and expect to land
     // signed in); every OTHER session is dropped, which is what makes this a real
     // recovery action if the account was compromised.
-    const current = await auth.api.getSession({ headers: await headers() });
-    if (!current?.user?.id) return fail('unauthorized');
+    const current = await liveSession();
+    if (!current?.user?.id || !(await consumePasswordSetup(current.user.id, current.session.token))) return fail('unauthorized');
     await setUserPassword(current.user.id, password, { keepSessionToken: current.session?.token });
     if (current.user.email) void sendPasswordChangedEmail(current.user.email);
     return { success: true };

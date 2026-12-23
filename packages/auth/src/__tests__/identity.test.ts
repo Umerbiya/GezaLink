@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSyntheticPhoneEmail, phoneTempEmail, profileDefaultsFor } from '../identity';
+import {
+  containsPhoneNumber, isPhoneNumberName, isPlaceholderName, isSyntheticPhoneEmail, phoneTempEmail, profileDefaultsFor,
+} from '../identity';
 
 /**
  * These two functions are the places where a mismatch is silent and expensive, so
@@ -19,7 +21,7 @@ import { isSyntheticPhoneEmail, phoneTempEmail, profileDefaultsFor } from '../id
  * chains have to match it exactly:
  *
  *   full_name    ← meta.full_name → meta.name → local-part of email → 'Gezalink User'
- *   phone_number ← user.phone → meta.phone → 'pending:' || id
+ *   phone_number ← user.phone → meta.phone → NULL
  *   role         ← 'user'
  *   status       ← 'active'
  */
@@ -70,8 +72,8 @@ describe('profileDefaultsFor — handle_new_user() parity', () => {
     expect(profileDefaultsFor({ id, email }).full_name).toBe('Gezalink User');
   });
 
-  it("writes the 'pending:<uuid>' phone placeholder when no phone is known", () => {
-    expect(profileDefaultsFor({ id, email: 'a@b.com' }).phone_number).toBe(`pending:${id}`);
+  it('stores no phone for an email-only sign-up', () => {
+    expect(profileDefaultsFor({ id, email: 'a@b.com' }).phone_number).toBeNull();
   });
 
   it("reads metadata 'phone' — the key become_owner() uses, not 'phone_number'", () => {
@@ -80,9 +82,7 @@ describe('profileDefaultsFor — handle_new_user() parity', () => {
     );
     // 'phone_number' is emitted by the auth.users view for compatibility but is
     // NOT the key the SQL reads, so it must not win here either.
-    expect(profileDefaultsFor({ id, email: null, metadata: { phone_number: '+251900000000' } }).phone_number).toBe(
-      `pending:${id}`,
-    );
+    expect(profileDefaultsFor({ id, email: null, metadata: { phone_number: '+251900000000' } }).phone_number).toBeNull();
   });
 
   it('prefers a real phone column over metadata', () => {
@@ -102,5 +102,32 @@ describe('profileDefaultsFor — handle_new_user() parity', () => {
     expect(defaults.role).toBe('user');
     expect(defaults.status).toBe('active');
     expect(defaults.id).toBe(id);
+  });
+});
+
+describe('display names are public: never a phone number', () => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  const phones = ['+251911223344', '251911223344', '0911223344', '+251 911 22 33 44', '(091) 122-3344'];
+
+  it('recognises every spelling, and leaves real names alone', () => {
+    for (const p of phones) expect(isPhoneNumberName(p), p).toBe(true);
+    for (const n of ['Abebe Kebede', 'ሀና በቀለ', 'Unit 4', '2024', 'Abebe 2', 'abebe1990']) expect(isPhoneNumberName(n), n).toBe(false);
+    expect(containsPhoneNumber('Call Abebe 0911 22 33 44')).toBe(true);
+    expect(containsPhoneNumber('Studio 54')).toBe(false);
+  });
+
+  it('never takes a phone number as the profile name, whichever field carries it', () => {
+    for (const p of phones) {
+      for (const user of [{ name: p }, { metadata: { full_name: p } }, { email: `${p.replace(/\D/g, '')}@example.com` }]) {
+        expect(profileDefaultsFor({ id, phoneNumber: '+251911223344', ...user }).full_name, p).toBe('Gezalink User');
+      }
+    }
+  });
+
+  it('lets a typed name replace only a made-up one', () => {
+    for (const made of ['Gezalink User', 'GezaLink user', '+251911223344', 'abebe.k']) {
+      expect(isPlaceholderName(made, 'abebe.k@example.com'), made).toBe(true);
+    }
+    expect(isPlaceholderName('Abebe Kebede', 'abebe.k@example.com')).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OtpInput } from '@/components/auth/otp-input';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
+import { InputField } from '@/components/ui/input-field';
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { isEmailContact } from '@/lib/identifier';
@@ -41,7 +42,8 @@ export function VerifyOtpView({
   const { t } = useTranslation();
   const isEmail = isEmailContact(contact);
 
-  const { verifyOtp, sendOtp, sendMyPhoneOtp, verifyMyPhoneOtp, updateProfile, setRecoveryPending } = useAuth();
+  const { verifyOtp, sendOtp, sendMyPhoneOtp, verifyMyPhoneOtp, sendIdentityProofCode, updateProfile, setRecoveryPending } =
+    useAuth();
   const [code, setCode] = useState('');
   const [codeIncomplete, setCodeIncomplete] = useState(false);
   const [serverError, setServerError] = useState<string | undefined>();
@@ -54,6 +56,23 @@ export function VerifyOtpView({
     const id = setInterval(() => setCountdown((c) => (c <= 1 ? 0 : c - 1)), 1000);
     return () => clearInterval(id);
   }, [countdown]);
+
+  // Asked only when the server says so: changing the number of an account takes its password, or a code to what it already has.
+  const [proofKind, setProofKind] = useState<'password' | 'code' | null>(null);
+  const [proof, setProof] = useState('');
+  const [codeSentTo, setCodeSentTo] = useState<'email' | 'phone'>('email');
+
+  const sendProofCode = useCallback(async () => {
+    setServerError(undefined);
+    setProof('');
+    const sent = await sendIdentityProofCode();
+    if (sent.error) {
+      setServerError(sent.error);
+      return;
+    }
+    setCodeSentTo(sent.channel ?? 'email');
+    setProofKind('code');
+  }, [sendIdentityProofCode]);
 
   // Guard against double-submit when both autofill-complete and the button fire.
   const submittedFor = useRef<string | null>(null);
@@ -72,12 +91,22 @@ export function VerifyOtpView({
       if (mode === 'recovery') setRecoveryPending(true);
 
       if (mode === 'phone') {
-        const confirmed = await verifyMyPhoneOtp(contact, value);
+        const given = proofKind && proof ? { [proofKind === 'password' ? 'currentPassword' : 'identityCode']: proof.trim() } : {};
+        const confirmed = await verifyMyPhoneOtp(contact, value, given);
         setLoading(false);
+        if (confirmed.needs === 'password') {
+          setProofKind('password');
+          return;
+        }
+        if (confirmed.needs === 'code') {
+          await sendProofCode();
+          return;
+        }
         if (confirmed.error) {
-          setServerError(confirmed.error);
-          setCode('');
+          setServerError(confirmed.refused ? t(`auth.otp.proof.${confirmed.refused}`) : confirmed.error);
           submittedFor.current = null;
+          // A refused password or confirmation code says nothing about the SMS code: keep it.
+          if (!confirmed.refused) setCode('');
           return;
         }
         onDone?.();
@@ -99,7 +128,7 @@ export function VerifyOtpView({
       // Session is established via onAuthStateChange; the root guard swaps groups
       // (→ tabs for signup, → reset-password for recovery) — no manual nav here.
     },
-    [contact, isEmail, mode, name, onDone, setRecoveryPending, updateProfile, verifyMyPhoneOtp, verifyOtp],
+    [contact, isEmail, mode, name, onDone, proof, proofKind, sendProofCode, setRecoveryPending, t, updateProfile, verifyMyPhoneOtp, verifyOtp],
   );
   const handleComplete = (value: string) => {
     if (submittedFor.current === value) return;
@@ -162,6 +191,30 @@ export function VerifyOtpView({
             <Caption className="text-danger">{serverError}</Caption>
           ) : null}
 
+          {proofKind ? (
+            <View className="gap-2">
+              <InputField
+                label={t(
+                  proofKind === 'password'
+                    ? 'auth.otp.proof.password'
+                    : codeSentTo === 'phone'
+                      ? 'auth.otp.proof.codePhone'
+                      : 'auth.otp.proof.codeEmail',
+                )}
+                value={proof}
+                onChangeText={setProof}
+                secureTextEntry={proofKind === 'password'}
+                autoCapitalize="none"
+                keyboardType={proofKind === 'code' ? 'number-pad' : 'default'}
+              />
+              {proofKind === 'code' ? (
+                <Pressable onPress={() => void sendProofCode()} hitSlop={8} className="items-center py-1">
+                  <Caption className="text-brand-primary">{t('auth.otp.proof.resend')}</Caption>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
           <Button
             label={
               loading
@@ -174,7 +227,7 @@ export function VerifyOtpView({
             }
             size="lg"
             loading={loading}
-            disabled={code.length < CODE_LENGTH || loading}
+            disabled={code.length < CODE_LENGTH || loading || (proofKind !== null && !proof.trim())}
             onPress={() => submit(code)}
           />
 

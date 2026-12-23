@@ -43,7 +43,11 @@ import { prisma } from '@Gezalink/database';
 import { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 import { recordSignIn } from './admin';
 import { hashCurrent, verifyLegacyOrCurrent } from './legacy-password';
-import { consumeWelcomeSuppression, isSyntheticPhoneEmail, phoneTempEmail, profileDefaultsFor } from './identity';
+import {
+  consumeWelcomeSuppression, isPlaceholderName, isSyntheticPhoneEmail, NEUTRAL_DISPLAY_NAME, phoneTempEmail, profileDefaultsFor,
+  usableDisplayName,
+} from './identity';
+import { identityProof, requireIdentityProof, spendIdentityCode } from './identity-proof';
 import { ensurePhoneVerificationFor, recordPhoneVerified } from './phone-verification';
 import { requiresSecondFactor, SECOND_FACTOR_SESSION_PATH } from './two-factor-policy';
 
@@ -74,6 +78,10 @@ export type AuthTransports = {
   sendEmailChangeConfirmation?: (currentEmail: string, newEmail: string, url: string) => Promise<void>;
   /** R2.5: told to the address(es) the account used to have, AFTER the new one was verified and became the account's email. Must never throw. */
   sendEmailChangedNotice?: (oldEmail: string, newEmail: string) => Promise<unknown>;
+  /** Counts a current-password attempt made with a session; `false` refuses it. Keyed by account, so it holds across IP addresses. */
+  allowPasswordGuess?: (userId: string) => Promise<boolean>;
+  /** Counts the confirmation codes sent to one account (`identity-proof.ts`); `false` refuses another. */
+  allowProofSend?: (userId: string) => Promise<boolean>;
 };
 
 /** A unique violation (P2002) on `profiles.email`, as opposed to the phone number or the id. */
@@ -107,6 +115,46 @@ export function verifiedEmailChange(
     return null;
   }
 }
+
+/** "Just signed in", for changes that hand out a new way into the account. */
+export const RECENT_SIGN_IN_MS = 15 * 60 * 1000;
+export function isRecentSignIn(createdAt: Date | string | null | undefined): boolean {
+  const age = createdAt ? Date.now() - new Date(createdAt).getTime() : Number.NaN;
+  return age >= -60_000 && age <= RECENT_SIGN_IN_MS;
+}
+
+/** The app signs requests with `Authorization: Bearer`; this turns that into the session cookie every endpoint reads. */
+const bearerPlugin = bearer();
+
+/**
+ * The session this request will act as, read from the database, for use inside `hooks.before`.
+ *
+ * Every before-hook is handed the request as it ARRIVED, and this app's hooks run before the bearer plugin's, so
+ * `getSessionFromCtx(ctx)` alone sees no session on an app request. A gate that let such a request through was open to every
+ * bearer caller. So the bearer conversion is run here first, and a gate that gets `null` back must refuse.
+ */
+async function sessionBeforePlugins(ctx: Parameters<typeof getSessionFromCtx>[0]) {
+  let headers = ctx.headers;
+  for (const hook of bearerPlugin.hooks.before) {
+    const input = { ...ctx, returnHeaders: false } as never;
+    if (!hook.matcher(input)) continue;
+    const converted = (await hook.handler(input)) as { context?: { headers?: Headers } } | undefined;
+    headers = converted?.context?.headers ?? headers;
+  }
+  const lookup = { ...ctx, headers, context: { ...ctx.context, session: null } };
+  return getSessionFromCtx(lookup, { disableCookieCache: true }).catch(() => null);
+}
+
+/**
+ * Every session Better Auth resolves is read from the database. The 5-minute cookie cache let a revoked session go on reading,
+ * editing the profile and minting tokens until it lapsed. The portal's proxy still reads the signed cache for `/admin` routing.
+ */
+const liveSessions = {
+  id: 'gezalink-live-sessions',
+  hooks: {
+    before: [{ matcher: () => true, handler: createAuthMiddleware(async () => ({ context: { query: { disableCookieCache: true } } })) }],
+  },
+};
 
 function requireSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -339,9 +387,8 @@ export function createGezalinkAuth(transports: AuthTransports) {
         },
         signUpOnVerification: {
           getTempEmail: phoneTempEmail,
-          // The profile hook below replaces this with a real name; using the
-          // phone number keeps `ba_user.name` non-empty in the meantime.
-          getTempName: (phone) => phone,
+          // Must be non-empty, and must never be the phone number: the profile hook copies it, and profile names are public.
+          getTempName: () => NEUTRAL_DISPLAY_NAME,
         },
       }),
 
@@ -375,7 +422,11 @@ export function createGezalinkAuth(transports: AuthTransports) {
       }),
 
       /** Mobile: `Authorization: Bearer <token>` instead of a cookie jar. */
-      bearer(),
+      bearerPlugin,
+
+      liveSessions,
+
+      identityProof(transports),
 
       /**
        * The signed JWT whose claims become `request.jwt.claims` in Postgres,
@@ -416,11 +467,71 @@ export function createGezalinkAuth(transports: AuthTransports) {
        * under the generic per-IP window (`auth-limits.ts`).
        */
       before: createAuthMiddleware(async (ctx) => {
+        /**
+         * Open email-and-password sign-up: no client uses it (both register by one-time code), and it created accounts for any
+         * address, unproven, including another person's synthetic phone address. Closed to HTTP callers; `ctx.request` is unset
+         * for server-side `auth.api` calls.
+         */
+        if (ctx.path === '/sign-up/email' && ctx.request) throw new APIError('BAD_REQUEST', { message: 'sign_up_disabled' });
+
+        /**
+         * Returns every session's bearer token, so an old stolen session could borrow a newer one and pass the "signed in
+         * moments ago" checks below. No client calls it.
+         */
+        if (ctx.path === '/list-sessions' && ctx.request) throw new APIError('BAD_REQUEST', { message: 'not_available' });
+
+        /** Answers "is this the password?" for anyone holding a session. No client calls it. */
+        if (ctx.path === '/verify-password' && ctx.request) throw new APIError('BAD_REQUEST', { message: 'not_available' });
+
+        /**
+         * Removing a sign-in method needed only a recent session: with the password gone, the app's first-password route took a
+         * new one without the old. No client calls it. `ctx.path` is the endpoint's own path, however the URL was written.
+         */
+        if (ctx.path === '/unlink-account' && ctx.request) throw new APIError('BAD_REQUEST', { message: 'not_available' });
+
+        /** The current password is the only thing between a stolen session and the account, so guesses are counted per account. */
+        if (ctx.path === '/change-password' && ctx.request) {
+          const session = await sessionBeforePlugins(ctx);
+          if (!session) throw new APIError('UNAUTHORIZED', { message: 'unauthorized' });
+          if (transports.allowPasswordGuess && !(await transports.allowPasswordGuess(session.user.id))) {
+            throw new APIError('TOO_MANY_REQUESTS', { message: 'rate_limited' });
+          }
+          return;
+        }
+
+        /**
+         * A new phone number is a new way to reset the password, so a session alone may not attach one: the person must have
+         * signed in moments ago AND prove the account is theirs. Confirming the number already on the account is not a change.
+         */
+        if (ctx.path === '/phone-number/verify') {
+          const body = ctx.body as { updatePhoneNumber?: unknown; phoneNumber?: unknown } | undefined;
+          if (!body?.updatePhoneNumber) return;
+          const session = await sessionBeforePlugins(ctx);
+          if (!session) throw new APIError('UNAUTHORIZED', { message: 'unauthorized' });
+          if ((session.user as { phoneNumber?: string | null }).phoneNumber === body.phoneNumber) return;
+          if (!isRecentSignIn(session.session.createdAt)) {
+            throw new APIError('FORBIDDEN', { message: 'For your security, sign in again before changing your phone number.' });
+          }
+          await requireIdentityProof(ctx.context.internalAdapter as never, session.user.id, body, transports);
+          return;
+        }
+
+        /** `{ phoneNumber: null }` here removes the number, which for a phone account is its sign-in. No client sends it. */
+        if (ctx.path === '/update-user' && ctx.request && ctx.body && typeof ctx.body === 'object' && 'phoneNumber' in ctx.body) {
+          throw new APIError('BAD_REQUEST', { message: 'not_available' });
+        }
+
         if (ctx.path !== '/change-email') return;
         const newEmail = String((ctx.body as { newEmail?: unknown } | undefined)?.newEmail ?? '').trim().toLowerCase();
         if (!newEmail) return; // Better Auth's own validation answers
-        const session = await getSessionFromCtx(ctx).catch(() => null);
-        if (!session) return; // and so does its 401
+        const session = await sessionBeforePlugins(ctx);
+        if (!session) throw new APIError('UNAUTHORIZED', { message: 'unauthorized' });
+        // With a verified address the approval link goes to the CURRENT inbox, which proves the owner. Without one, the only mail
+        // goes to the new address, so a session alone would be enough to take the account over.
+        const provenInbox = session.user.emailVerified && !isSyntheticPhoneEmail(session.user.email);
+        if (!provenInbox && !isRecentSignIn(session.session.createdAt)) {
+          throw new APIError('FORBIDDEN', { message: 'reauth_required' });
+        }
         if (isSyntheticPhoneEmail(newEmail)) throw new APIError('BAD_REQUEST', { message: 'invalid_email' });
         const [onProfile, onLogin] = await Promise.all([
           prisma.profile.findFirst({ where: { email: { equals: newEmail, mode: 'insensitive' } }, select: { id: true } }),
@@ -428,6 +539,21 @@ export function createGezalinkAuth(transports: AuthTransports) {
         ]);
         const holder = onProfile?.id ?? onLogin?.id;
         if (holder && holder !== session.user.id) throw new APIError('BAD_REQUEST', { message: 'email_in_use' });
+        if (!provenInbox) await requireIdentityProof(ctx.context.internalAdapter as never, session.user.id, ctx.body, transports);
+      }),
+      /** A changed password signs every other device out, whether or not the client asked for it. */
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.context.returned instanceof APIError) return;
+        if ((ctx.path === '/phone-number/verify' || ctx.path === '/change-email') && (ctx.body as { identityCode?: unknown } | undefined)?.identityCode) {
+          const session = ctx.context.session ?? (await getSessionFromCtx(ctx));
+          if (session) await spendIdentityCode(ctx.context.internalAdapter, session.user.id);
+          return;
+        }
+        if (ctx.path !== '/change-password') return;
+        // With `revokeOtherSessions` Better Auth has already done it and issued a new session.
+        if ((ctx.body as { revokeOtherSessions?: boolean } | undefined)?.revokeOtherSessions) return;
+        const session = ctx.context.session ?? (await getSessionFromCtx(ctx));
+        if (session) await prisma.ba_session.deleteMany({ where: { userId: session.user.id, id: { not: session.session.id } } });
       }),
     },
 
@@ -441,6 +567,19 @@ export function createGezalinkAuth(transports: AuthTransports) {
            * failure here is left for the mismatch report rather than turned into a failed verification.
            */
           after: async (user, ctx) => {
+            // A name set after sign-up (the app's `updateUser`) replaces a made-up profile name, never one the person already has.
+            try {
+              const named = user as { id?: string; name?: string | null } | null;
+              const name = usableDisplayName(named?.name)?.slice(0, 100);
+              if (named?.id && name) {
+                const row = await prisma.profile.findUnique({ where: { id: named.id }, select: { full_name: true, email: true } });
+                if (row && row.full_name !== name && isPlaceholderName(row.full_name, row.email)) {
+                  await prisma.profile.update({ where: { id: named.id }, data: { full_name: name } });
+                }
+              }
+            } catch (error) {
+              console.error(`[auth] mirroring a name failed for ${(user as { id?: string } | null)?.id}`, error);
+            }
             try {
               const u = user as { id: string; email?: string | null } | null;
               if (!u?.email) return;
@@ -612,6 +751,9 @@ export { COOKIE_PREFIX, SESSION_CACHE_MAX_AGE_SECONDS } from './constants';
 // must be copied onto the browser response by hand (see `adoptSessionCookies` in
 // packages/api/src/public/auth.ts). Re-exported so `@Gezalink/api` needs no direct dependency on better-auth.
 export { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
-export { phoneTempEmail, isSyntheticPhoneEmail, profileDefaultsFor } from './identity';
+export {
+  phoneTempEmail, isSyntheticPhoneEmail, profileDefaultsFor, containsPhoneNumber, isPlaceholderName, usableDisplayName,
+  NEUTRAL_DISPLAY_NAME,
+} from './identity';
 export { hashCurrent, verifyLegacyOrCurrent, isBcryptHash } from './legacy-password';
 export { canonicalPhone, ensurePhoneVerificationFor, recordPhoneVerified } from './phone-verification';

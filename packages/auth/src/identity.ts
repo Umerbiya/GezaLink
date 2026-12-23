@@ -50,17 +50,12 @@ export const isSyntheticPhoneEmail = (email: string | null | undefined): boolean
  * re-derived:
  *
  *   full_name    ← meta.full_name → meta.name → local-part of email → 'Gezalink User'
- *   phone_number ← user.phone → meta.phone → 'pending:' || id
+ *   phone_number ← user.phone → meta.phone → NULL
  *   role         ← 'user'
  *   status       ← 'active'  (the column default; a phone or identity verification is a `verifications` row, not a profile column)
  *
- * The `'pending:<uuid>'` placeholder is reproduced rather than improved. No code
- * reads it back (grepped: nothing matches `pending:%`), and `phone_number` is
- * nullable with a UNIQUE index that treats NULLs as distinct, so NULL would also
- * work. But every live profile row that lacks a phone was created *with* the
- * placeholder, and `phone_number IS NULL` is therefore currently a statement
- * about how a profile was created, not just about whether a phone is known.
- * Changing the new-signup default would quietly split that meaning in two.
+ * No phone is stored as NULL, not as the trigger's `'pending:<uuid>'`: registration by email alone is complete, and the placeholder was
+ * shown to those members as their phone number. `phone_number` is nullable and its UNIQUE index treats NULLs as distinct.
  *
  * One addition over the trigger: `email`. The trigger never populated
  * `profiles.email` (it only had the auth row), while `createTenantProfile()` and
@@ -69,6 +64,33 @@ export const isSyntheticPhoneEmail = (email: string | null | undefined): boolean
  * every creation path agree. Synthetic phone addresses are excluded, so
  * `profiles.email` never holds one.
  */
+/** The display name of someone who has given none. Never derived from a phone number. */
+export const NEUTRAL_DISPLAY_NAME = 'Gezalink User';
+
+/** The whole value is a phone number (digits and phone punctuation only). Migration `20261231120000_v2_phone_names` mirrors this. */
+export function isPhoneNumberName(value: string): boolean {
+  const v = value.trim();
+  return /^\+?[0-9 ().-]+$/.test(v) && v.replace(/[^0-9]/g, '').length >= 7;
+}
+
+/** A name a person may not type: a phone number, or text with one inside it (names are public). */
+export function containsPhoneNumber(value: string): boolean {
+  return isPhoneNumberName(value) || /[0-9](?:[ ().-]{0,2}[0-9]){8,}/.test(value);
+}
+
+/** `raw` as a display name, or `null` when it is empty, a phone number or the neutral placeholder. */
+export function usableDisplayName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  if (!v || isPhoneNumberName(v) || v.toLowerCase() === NEUTRAL_DISPLAY_NAME.toLowerCase()) return null;
+  return v;
+}
+
+/** A profile name the system made up, which a name the person typed may replace. Anything else is theirs and is kept. */
+export function isPlaceholderName(fullName: string, email?: string | null): boolean {
+  return usableDisplayName(fullName) === null || (!!email && fullName.trim().toLowerCase() === email.split('@')[0]?.toLowerCase());
+}
+
 export function profileDefaultsFor(user: {
   id: string;
   email?: string | null;
@@ -78,7 +100,7 @@ export function profileDefaultsFor(user: {
 }): {
   id: string;
   full_name: string;
-  phone_number: string;
+  phone_number: string | null;
   email: string | null;
   role: 'user';
   status: 'active';
@@ -95,12 +117,12 @@ export function profileDefaultsFor(user: {
   return {
     id: user.id,
     full_name:
-      metaStr('full_name') ??
-      metaStr('name') ??
-      (user.name?.trim() || null) ??
-      emailLocalPart ??
-      'Gezalink User',
-    phone_number: (user.phoneNumber?.trim() || null) ?? metaStr('phone') ?? `pending:${user.id}`,
+      usableDisplayName(metaStr('full_name')) ??
+      usableDisplayName(metaStr('name')) ??
+      usableDisplayName(user.name) ??
+      usableDisplayName(emailLocalPart) ??
+      NEUTRAL_DISPLAY_NAME,
+    phone_number: (user.phoneNumber?.trim() || null) ?? metaStr('phone'),
     email: email && !isSyntheticPhoneEmail(email) ? email : null,
     role: 'user',
     status: 'active',

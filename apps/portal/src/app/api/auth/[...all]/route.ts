@@ -20,7 +20,7 @@
  */
 
 import { auth } from '@Gezalink/api/auth-server';
-import { authRequestAllowed } from '@Gezalink/api/auth-limits';
+import { authContentTypeAllowed, authRequestAllowed } from '@Gezalink/api/auth-limits';
 import { clientIpFrom } from '@Gezalink/api/ratelimit';
 
 export const runtime = 'nodejs';
@@ -30,6 +30,10 @@ export const dynamic = 'force-dynamic';
 export const GET = (request: Request) => auth.handler(request);
 export async function POST(request: Request) {
   const path = new URL(request.url).pathname.replace(/^\/api\/auth/, '');
+  const hasBody = (await request.clone().text()) !== '';
+  if (!authContentTypeAllowed(path, request.headers.get('content-type'), hasBody)) {
+    return Response.json({ data: null, error: 'unsupported_media_type', message: 'unsupported_media_type' }, { status: 415 });
+  }
   // a clone, so Better Auth can still read the body; an unreadable one is left to Better Auth to refuse
   const body: unknown = await request.clone().json().catch(() => null);
   if (!(await authRequestAllowed(path, body, clientIpFrom(request.headers.get('x-forwarded-for'))))) {

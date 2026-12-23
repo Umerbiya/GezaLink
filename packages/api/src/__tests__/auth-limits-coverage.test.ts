@@ -29,7 +29,6 @@ const SENSITIVE = /otp|password|verify|sign-in|sign-up|email/;
  * fails the test until it gets a rule or lands here with a reason.
  */
 const GENERIC_BY_DESIGN: Record<string, string> = {
-  '/change-password': 'needs a signed-in session and the current password; nobody to text or email',
   '/change-email': 'needs a signed-in session; the email-OTP change flow has its own rules',
   '/verify-password': 'needs a signed-in session',
   '/verify-email': 'a GET: the link in the email carries a signed token',
@@ -71,6 +70,7 @@ describe('the auth limit table against the live Better Auth endpoints', () => {
       '/email-otp/request-email-change',
       '/request-password-reset',
       '/send-verification-email',
+      '/identity-proof/send-code',
     ];
     for (const p of sending) expect(AUTH_LIMITS[p]?.failClosed, p).toBe(true);
     // and on nothing else: a sign-in must keep working through a Redis restart

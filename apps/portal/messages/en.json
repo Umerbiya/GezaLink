@@ -467,6 +467,7 @@
     "saving": "Saving…",
     "saveChanges": "Save changes",
     "saved": "Saved",
+    "nameInvalid": "Enter your name. A phone number cannot be used, because your name is public.",
     "saveError": "Could not save. Please try again.",
     "deleteTitle": "Delete account",
     "deleteBody": "Deleting your account is immediate and can’t be undone.",
@@ -492,7 +493,15 @@
     "emailChangeButton": "Send confirmation link",
     "emailChanging": "Sending…",
     "emailChangeSent": "Check your inbox. We sent a link to the new address, and your current email stays in use until you open it. We may also ask your current address to approve the change.",
+    "emailReauth": "For your security, sign out and sign in again, then change your email.",
     "emailSame": "That is already your email.",
+    "emailProofPassword": "Enter your current password to confirm the change",
+    "emailProofCodeEmail": "Enter the code we sent to your current email",
+    "emailProofCodePhone": "Enter the code we texted to your phone",
+    "emailWrongPassword": "That password is not correct.",
+    "emailWrongCode": "That code is wrong or has expired. Send a new one.",
+    "emailResendCode": "Send a new code",
+    "emailRateLimited": "Too many attempts. Please try again later.",
     "emailChangeError": "Could not start the change. Please try again."
   },
   "owner": {
