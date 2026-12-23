@@ -34,7 +34,7 @@ export default async function MemberLayout({
 
   return (
     <PageContainer className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10 lg:py-10">
-      <aside className="lg:sticky lg:top-24 lg:self-start">
+      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
         <div className="rounded-2xl border border-border bg-card p-2 shadow-sm">
           <AccountNav flags={flags} />
           <div className="mt-2 hidden border-t border-border pt-2 lg:block">
