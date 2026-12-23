@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 const listings = vi.fn();
 const agencies = vi.fn();
 const landing = vi.fn();
+const flags = vi.fn(async () => ({ v2_billing: true, v2_subscriptions: true }) as Record<string, boolean>);
+vi.mock('@Gezalink/api/modules/admin', () => ({ evaluateFlags: () => flags() }));
 vi.mock('@Gezalink/api/public/listing-detail', () => ({ getAllActiveListingIds: () => listings() }));
 vi.mock('@Gezalink/api/public/lister-profile', () => ({ listAgencySlugsForSitemap: () => agencies() }));
 vi.mock('@Gezalink/api/public/landing', () => ({ getLandingIndex: () => landing() }));
@@ -32,6 +34,18 @@ describe('sitemap', () => {
       am: 'https://gezalink.et/am/addis-ababa/apartments-for-rent',
     });
     expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it('offers /pricing only while plans are on sale (dec-23 ACC-04)', async () => {
+    listings.mockResolvedValue([]);
+    agencies.mockResolvedValue([]);
+    landing.mockResolvedValue([]);
+    const pricing = async () => (await sitemap()).some((e) => e.url.endsWith('/pricing'));
+    flags.mockResolvedValueOnce({ v2_billing: true, v2_subscriptions: false });
+    expect(await pricing()).toBe(false);
+    flags.mockRejectedValueOnce(new Error('db down'));
+    expect(await pricing()).toBe(false);
+    expect(await pricing()).toBe(true);
   });
 
   it('puts the landing pages before the listings, all-types first in priority', async () => {

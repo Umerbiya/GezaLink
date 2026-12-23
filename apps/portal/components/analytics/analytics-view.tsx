@@ -21,9 +21,11 @@ export interface AnalyticsViewProps {
   detail: ListingAnalytics | null;
   selectedId: string | null;
   days: 30 | 90;
+  /** Are plans on sale? Off, the upsell carries no link: `/pricing` answers 404. */
+  plansOpen: boolean;
 }
 
-export function AnalyticsView({ stats, detail, selectedId, days }: AnalyticsViewProps) {
+export function AnalyticsView({ stats, detail, selectedId, days, plansOpen }: AnalyticsViewProps) {
   const t = useTranslations('analytics');
   const locale = useLocale();
   const n = (v: number) => new Intl.NumberFormat(locale).format(v);
@@ -91,7 +93,7 @@ export function AnalyticsView({ stats, detail, selectedId, days }: AnalyticsView
               <p className="text-sm text-muted-foreground">{t('upsellBody')}</p>
             </div>
           </div>
-          <Link href="/pricing" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('upsellCta')}</Link>
+          {plansOpen ? <Link href="/pricing" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('upsellCta')}</Link> : null}
         </aside>
       ) : null}
     </div>

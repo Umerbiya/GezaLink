@@ -1,6 +1,7 @@
 'use server';
 
-import { isFlagEnabled } from '@/lib/flags';
+import { getFlags, isFlagEnabled } from '@/lib/flags';
+import { plansOpen } from '@/lib/account-links';
 
 /**
  * Is the offers release (`v2_offers`) on for the caller? A Server Action so a CLIENT component on a cached page (the listing detail page,
@@ -31,4 +32,9 @@ export async function phoneRevealEnabledAction(): Promise<boolean> {
  */
 export async function messagingEnabledAction(): Promise<boolean> {
   return isFlagEnabled('v2_messaging');
+}
+
+/** Are plans on sale (`v2_billing` and `v2_subscriptions`) for the caller? The footer and the help pages are cached, so they ask after load. */
+export async function plansEnabledAction(): Promise<boolean> {
+  return plansOpen(await getFlags());
 }

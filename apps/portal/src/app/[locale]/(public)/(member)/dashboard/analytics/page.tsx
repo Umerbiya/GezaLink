@@ -4,6 +4,8 @@ import { getTranslations } from 'next-intl/server';
 import { getListingAnalyticsAction, listMyListingStatsAction } from '@Gezalink/api/modules/engagement/actions';
 import { AnalyticsView } from '@/components/analytics/analytics-view';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
+import { plansOpen } from '@/lib/account-links';
+import { getFlags } from '@/lib/flags';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,5 +36,5 @@ export default async function AnalyticsPage({
 
   const selectedId = stats.data.items.find((i) => i.listing_id === listing)?.listing_id ?? null;
   const detail = selectedId ? await getListingAnalyticsAction({ listing_id: selectedId, days }) : null;
-  return <AnalyticsView stats={stats.data} detail={detail?.data ?? null} selectedId={selectedId} days={days} />;
+  return <AnalyticsView stats={stats.data} detail={detail?.data ?? null} selectedId={selectedId} days={days} plansOpen={plansOpen(await getFlags())} />;
 }

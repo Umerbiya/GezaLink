@@ -9,6 +9,7 @@ import { BrandIcon } from '@/components/brand/brand-icon';
 import { BrandWordmark } from '@/components/brand/brand-wordmark';
 import { PageContainer } from '@/components/marketplace/page-shell';
 import { StoreBadges, configuredStores } from '@/components/marketplace/store-badges';
+import { WhenPlansOpen } from '@/components/marketplace/when-plans-open';
 import { telLink } from '@/lib/contact-links';
 import { BRAND_NAME, SOCIAL_LINKS, SUPPORT_EMAIL, type SocialKey } from '@/lib/site-config';
 import { cn } from '@/lib/utils';
@@ -144,13 +145,16 @@ export async function SiteFooter() {
             <nav key={col.heading} aria-label={col.heading}>
               <p className="text-balance text-sm font-semibold text-foreground">{col.heading}</p>
               <ul className="mt-4 space-y-2.5">
-                {col.links.map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} className={linkClass}>
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
+                {col.links.map((l) => {
+                  const item = (
+                    <li key={l.href}>
+                      <Link href={l.href} className={linkClass}>
+                        {l.label}
+                      </Link>
+                    </li>
+                  );
+                  return l.href === '/pricing' ? <WhenPlansOpen key={l.href}>{item}</WhenPlansOpen> : item;
+                })}
               </ul>
             </nav>
           ))}

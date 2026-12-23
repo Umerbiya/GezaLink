@@ -26,3 +26,8 @@ export type AccountHref = keyof typeof ACCOUNT_LINK_FLAGS;
 export function visibleAccountLinks<T extends { href: AccountHref }>(links: readonly T[], flags: Record<string, boolean>): T[] {
   return links.filter((link) => ACCOUNT_LINK_FLAGS[link.href].every((flag) => flags[flag] === true));
 }
+
+/** Are plans on sale? The same flags as the My plan page, which `/pricing` also asks. */
+export function plansOpen(flags: Record<string, boolean>): boolean {
+  return visibleAccountLinks([{ href: '/dashboard/plan' }], flags).length === 1;
+}

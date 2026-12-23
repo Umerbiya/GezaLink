@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_LINK_FLAGS, visibleAccountLinks, type AccountHref } from './account-links';
+import { ACCOUNT_LINK_FLAGS, plansOpen, visibleAccountLinks, type AccountHref } from './account-links';
 
 const links = (Object.keys(ACCOUNT_LINK_FLAGS) as AccountHref[]).map((href) => ({ href }));
 const ALL = { v2_messaging: true, v2_offers: true, v2_viewings: true, v2_billing: true, v2_subscriptions: true };
@@ -25,5 +25,13 @@ describe('visibleAccountLinks (dec-23 ACC-01)', () => {
 
   it('treats a missing flag as off', () => {
     expect(hidden({})).toEqual(['/inbox', '/dashboard/plan', '/dashboard/invoices', '/offers', '/offers/received', '/viewings', '/viewings/received']);
+  });
+});
+
+describe('plansOpen (dec-23 ACC-04: the /pricing links)', () => {
+  it('needs billing and subscriptions both', () => {
+    expect(plansOpen(ALL)).toBe(true);
+    expect(plansOpen({ ...ALL, v2_billing: false })).toBe(false);
+    expect(plansOpen({ ...ALL, v2_subscriptions: false })).toBe(false);
   });
 });

@@ -45,29 +45,35 @@ const trend = (benchmark: boolean): NonNullable<ListingAnalytics['trend']> => ({
 
 describe.each(['en', 'am'] as const)('the analytics page in %s', (locale) => {
   it('no listings: says so and offers nothing to pick', () => {
-    const html = render(locale, createElement(AnalyticsView, { stats: { plan_analytics: false, items: [] }, detail: null, selectedId: null, days: 30 }));
+    const html = render(locale, createElement(AnalyticsView, { stats: { plan_analytics: false, items: [] }, detail: null, selectedId: null, days: 30, plansOpen: true }));
     expect(html).toContain('<h1');
     expect(html).not.toContain('<table');
   });
 
   it('counters for everyone: a row per listing, a link to each, the plan upsell, and never a person', () => {
     const html = render(locale, createElement(AnalyticsView, {
-      stats: { plan_analytics: false, items: [row('a', 'active'), row('b', 'paused'), row('c', 'draft')] }, detail: null, selectedId: null, days: 30 }));
+      stats: { plan_analytics: false, items: [row('a', 'active'), row('b', 'paused'), row('c', 'draft')] }, detail: null, selectedId: null, days: 30, plansOpen: true }));
     expect(html.match(/analytics\?listing=/g)).toHaveLength(3);
     expect(html).toContain('/pricing');
     expect(html).not.toMatch(/viewer|who revealed/i);
   });
 
+  it('no link to the pricing page while plans are not on sale (dec-23 ACC-04)', () => {
+    const html = render(locale, createElement(AnalyticsView, {
+      stats: { plan_analytics: false, items: [row('a', 'active')] }, detail: null, selectedId: null, days: 30, plansOpen: false }));
+    expect(html).not.toContain('/pricing');
+  });
+
   it('a lister without the plan sees the windows and a locked trend', () => {
     const html = render(locale, createElement(AnalyticsView, {
-      stats: { plan_analytics: false, items: [row('a', 'active')] }, detail: detail(), selectedId: 'a', days: 30 }));
+      stats: { plan_analytics: false, items: [row('a', 'active')] }, detail: detail(), selectedId: 'a', days: 30, plansOpen: true }));
     expect(html).toContain('id="analytics-detail"');
     expect(html).not.toContain('<figure');
   });
 
   it('a plan with analytics sees the trend (an accessible table behind the bars), the sources and the benchmark', () => {
     const html = render(locale, createElement(AnalyticsView, {
-      stats: { plan_analytics: true, items: [row('a', 'active')] }, detail: detail({ plan_analytics: true, trend: trend(true) }), selectedId: 'a', days: 30 }));
+      stats: { plan_analytics: true, items: [row('a', 'active')] }, detail: detail({ plan_analytics: true, trend: trend(true) }), selectedId: 'a', days: 30, plansOpen: true }));
     expect(html).toContain('<figure');
     expect(html).toContain('class="sr-only"');
     expect(html.match(/<tr>/g)!.length).toBeGreaterThan(30);
@@ -77,7 +83,7 @@ describe.each(['en', 'am'] as const)('the analytics page in %s', (locale) => {
 
   it('too few similar listings: the benchmark says so instead of inventing numbers', () => {
     const html = render(locale, createElement(AnalyticsView, {
-      stats: { plan_analytics: true, items: [row('a', 'active')] }, detail: detail({ plan_analytics: true, trend: trend(false) }), selectedId: 'a', days: 90 }));
+      stats: { plan_analytics: true, items: [row('a', 'active')] }, detail: detail({ plan_analytics: true, trend: trend(false) }), selectedId: 'a', days: 90, plansOpen: true }));
     expect(html).toContain('<figure');
   });
 });

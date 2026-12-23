@@ -3,7 +3,12 @@ import { getAllActiveListingIds } from '@Gezalink/api/public/listing-detail';
 import { listAgencySlugsForSitemap } from '@Gezalink/api/public/lister-profile';
 import { getLandingIndex } from '@Gezalink/api/public/landing';
 import { landingPath } from '@Gezalink/core-sdk/seo';
+import { evaluateFlags } from '@Gezalink/api/modules/admin';
 import { routing } from '@/i18n/routing';
+import { plansOpen } from '@/lib/account-links';
+
+// The flag and the listings are read again at most this often.
+export const revalidate = 600;
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://gezalink.et';
 
@@ -25,12 +30,21 @@ function localized(
   };
 }
 
+/** `/pricing` answers 404 while plans are off. Asked as a guest, who is who a crawler is; unknown counts as off. */
+async function pricingPath(): Promise<Array<[string, number]>> {
+  try {
+    return plansOpen(await evaluateFlags(null)) ? [['/pricing', 0.6]] : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPaths: Array<[string, number]> = [
     ['', 1],
     ['/listings', 0.9],
     ['/map', 0.7],
-    ['/pricing', 0.6],
+    ...(await pricingPath()),
     ['/agencies', 0.6],
     ['/help', 0.5],
     ['/help/posting', 0.4],

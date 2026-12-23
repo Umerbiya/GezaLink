@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { BadgesExplainer } from '@/components/marketplace/badges-explainer';
 import { PageContainer, PageHeader } from '@/components/marketplace/page-shell';
 import { buttonVariants } from '@/components/ui/button';
+import { WhenPlansOpen } from '@/components/marketplace/when-plans-open';
 import { HELP_RELATED, HELP_TOPICS, isHelpTopic, type HelpSection } from '@/lib/help';
 import { routing } from '@/i18n/routing';
 import { localeAlternates, pageTitle } from '@/lib/seo';
@@ -63,11 +64,14 @@ export default async function HelpTopicPage({ params }: { params: Promise<Params
       </div>
 
       <nav aria-label={t('relatedLabel')} className="mt-12 flex flex-wrap gap-3 border-t border-border pt-6">
-        {HELP_RELATED[topic].map((r) => (
-          <Link key={r.href} href={r.href} className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
-            {t(`related.${r.labelKey}`)}
-          </Link>
-        ))}
+        {HELP_RELATED[topic].map((r) => {
+          const link = (
+            <Link key={r.href} href={r.href} className={buttonVariants({ variant: 'outline', size: 'md', shape: 'pill' })}>
+              {t(`related.${r.labelKey}`)}
+            </Link>
+          );
+          return r.href === '/pricing' ? <WhenPlansOpen key={r.href}>{link}</WhenPlansOpen> : link;
+        })}
       </nav>
     </PageContainer>
   );
