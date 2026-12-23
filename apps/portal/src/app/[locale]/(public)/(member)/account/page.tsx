@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
-import { Tag, Calendar, Bell, Heart, Search, ArrowRight, Phone, Mail, ShieldCheck } from 'lucide-react';
+import { Tag, Calendar, Home, Bell, Heart, Search, ArrowRight, Phone, Mail, ShieldCheck } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getMemberProfile } from '@Gezalink/api/public/member-account';
 import { Link } from '@/i18n/navigation';
 import { PageHeader } from '@/components/marketplace/page-shell';
 import { TrustBadges } from '@/components/badges/trust-badges';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
+import { visibleAccountLinks } from '@/lib/account-links';
+import { getFlags } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -23,13 +25,15 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
   // D17: the badges are derived from approved verifications (`_profile_trust_badges`), never read from a flag on the profile.
   const trustBadges: string[] = profile?.trust_badges ?? [];
 
-  const cards = [
+  // The same rule as the sidebar: no card for a page whose release flag is off.
+  const cards = visibleAccountLinks([
+    { href: '/dashboard', icon: Home, title: t('navMyListings'), body: t('cardListingsBody') },
     { href: '/offers', icon: Tag, title: t('navOffers'), body: t('cardOffersBody') },
     { href: '/viewings', icon: Calendar, title: t('navViewings'), body: t('cardViewingsBody') },
     { href: '/notifications', icon: Bell, title: t('navNotifications'), body: t('cardNotificationsBody') },
     { href: '/favorites', icon: Heart, title: t('navSavedHomes'), body: t('cardSavedHomesBody') },
     { href: '/saved-searches', icon: Search, title: t('navSavedSearches'), body: t('cardSavedSearchesBody') },
-  ];
+  ] as const, await getFlags());
 
   return (
     <div>
@@ -72,7 +76,7 @@ export default async function AccountOverviewPage({ params }: { params: Promise<
         </div>
       </section>
 
-      <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <ul data-testid="overview-cards" className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((c) => (
           <li key={c.href}>
             <Link
