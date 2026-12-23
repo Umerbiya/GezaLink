@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BULK_FROM as SERVICE_BULK_FROM } from '@Gezalink/api/modules/listings';
-import { BULK_FROM, bulkEligibility, filterCount, parseFilter, STATUS_FILTERS, FILTER_STATUSES } from './dashboard';
+import { BULK_FROM, bulkEligibility, filterCount, rowActions, parseFilter, STATUS_FILTERS, FILTER_STATUSES } from './dashboard';
 import { LISTING_STATUSES } from './owner-listing-status';
 
 describe('filters', () => {
@@ -41,5 +41,26 @@ describe('bulkEligibility', () => {
 describe('BULK_FROM', () => {
   it('is the service’s table', () => {
     expect(BULK_FROM).toEqual(SERVICE_BULK_FROM);
+  });
+});
+
+describe('rowActions and Boost (dec-23 ACC-06)', () => {
+  const on = { v2_billing: true, v2_boosts: true };
+  const boosts = (flags: Record<string, boolean>, hasBoost = false) => rowActions('active', 'rent', { flags, hasBoost }).includes('boost');
+
+  it('offers Boost only when billing and boosts are both on', () => {
+    expect(boosts(on)).toBe(true);
+    expect(boosts({ ...on, v2_billing: false })).toBe(false);
+    expect(boosts({ ...on, v2_boosts: false })).toBe(false);
+    expect(boosts({})).toBe(false);
+  });
+
+  it('keeps it for a listing that already has a boost to manage', () => {
+    expect(boosts({}, true)).toBe(true);
+    expect(rowActions('under_offer', 'sale', { flags: {}, hasBoost: true })).toEqual(['boost', 'reopen', 'sold', 'archive']);
+  });
+
+  it('never offers it on a listing that cannot take one', () => {
+    for (const status of ['draft', 'paused', 'expired', 'sold']) expect(rowActions(status, 'rent', { flags: on, hasBoost: true })).not.toContain('boost');
   });
 });

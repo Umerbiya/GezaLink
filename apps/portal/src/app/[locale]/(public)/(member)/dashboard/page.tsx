@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { AlertTriangle, Building2, Clock, FilePen, Hourglass, Plus, Radio, ShieldCheck, Smartphone } from 'lucide-react';
+import { listMyBoostedListingIdsAction } from '@Gezalink/api/modules/billing/actions';
 import { getDashboardOverviewAction, listMyListingsAction } from '@Gezalink/api/modules/listings/actions';
 import { Link } from '@/i18n/navigation';
 import { TrustBadges } from '@/components/badges/trust-badges';
@@ -15,6 +16,7 @@ import { ListingsTable, type DashboardRow } from '@/components/dashboard/listing
 import { editHref, filterCount, FILTER_STATUSES, PAGE_SIZE, parseFilter, STATUS_FILTERS } from '@/lib/dashboard';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
 import { parseRejection } from '@/lib/rejection';
+import { getFlags } from '@/lib/flags';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -81,6 +83,9 @@ export default async function DashboardPage({
     const s = query.toString();
     return `/dashboard${s ? `?${s}` : ''}`;
   };
+  // Which rows offer Boost: all live ones while boosts are on sale, otherwise only those with a boost to manage.
+  const flags = await getFlags();
+  const boostedIds = flags.v2_billing && flags.v2_boosts ? [] : (await listMyBoostedListingIdsAction()).data ?? [];
   const titleOf = (id: string, title: string) => title.trim() || t('untitled');
 
   return (
@@ -238,7 +243,7 @@ export default async function DashboardPage({
               <EmptyState icon={AlertTriangle} tone="muted" title={t('noMatches')} body={t('noMatchesBody')} />
             )
           ) : (
-            <ListingsTable rows={rows} />
+            <ListingsTable rows={rows} boost={{ flags, boostedIds }} />
           )}
         </div>
 

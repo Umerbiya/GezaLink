@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { assertTransitionGuarded, closeRolledBackTx, hasDatabase as hasDb, id as idOf, keep, openRolledBackTx, type Tx } from '../../../__tests__/db-harness';
 import { codeOf, hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
-import { applyBoost, cancelBoost, getBoostPlan, openBoostOrder, refreshListingQuality, runBoostTick, scheduleFeatured } from '../boosts';
+import { applyBoost, cancelBoost, getBoostPlan, listMyBoostedListingIds, openBoostOrder, refreshListingQuality, runBoostTick, scheduleFeatured } from '../boosts';
 import { confirmPayment } from '../orders';
 
 // dec-8 M6: every seeded flag row is off, and these tests are about what happens behind the billing gate (`flag-gate.db.test.ts` is the
@@ -86,6 +86,26 @@ async function jobs(w: World, key: string): Promise<Array<{ recipient_id: string
 }
 
 const hoursBetween = (a: Date, b: Date) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 3_600_000);
+
+d('listings with a boost to manage (dec-23 ACC-06)', () => {
+  it('lists the caller’s own listings with a running or queued Premium or Featured boost, and no others', () =>
+    inWorld(async (w) => {
+      const [owner, other] = [await w.lister(), await w.lister()];
+      const [boosted, plain, cancelled] = [await live(w, owner), await live(w, owner), await live(w, owner)];
+      const theirs = await live(w, other);
+      await stock(w, owner, 'boost_premium');
+      await stock(w, owner, 'boost_premium');
+      await stock(w, owner, 'refresh');
+      await stock(w, other, 'boost_premium');
+      await applyBoost(w.tx, await w.asUser(other), { listing_id: theirs, kind: 'premium' });
+      const actor = await w.asUser(owner);
+      await applyBoost(w.tx, actor, { listing_id: boosted, kind: 'premium' });
+      await applyBoost(w.tx, actor, { listing_id: plain, kind: 'refresh' }); // a Refresh is over at once: nothing to manage
+      const gone = await applyBoost(w.tx, actor, { listing_id: cancelled, kind: 'premium' });
+      await cancelBoost(w.tx, actor, { boost_id: gone.boost_id });
+      expect(await listMyBoostedListingIds(w.tx, actor)).toEqual([boosted]);
+    }));
+});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Applying

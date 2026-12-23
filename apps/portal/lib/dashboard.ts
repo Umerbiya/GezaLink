@@ -57,3 +57,23 @@ export const editHref = (id: string): string => `/dashboard/listings/${id}/edit`
 export const isPubliclyViewable = (status: string): boolean => status === 'active' || status === 'under_offer';
 
 export const PAGE_SIZE = 20;
+
+export type RowAction = 'boost' | 'pause' | 'resume' | 'renew' | 'reopen' | 'archive' | 'rented' | 'sold' | 'cancelSubmission' | 'pay';
+
+/**
+ * The row actions a status allows, in menu order. Boost is on offer only while boosts are on sale (`v2_billing` and `v2_boosts`), or
+ * when the listing already has one to manage (dec-23 ACC-06).
+ */
+export function rowActions(status: string, purpose: string, boost: { flags: Record<string, boolean>; hasBoost: boolean }): RowAction[] {
+  const boosting: RowAction[] = boost.hasBoost || (boost.flags.v2_billing && boost.flags.v2_boosts) ? ['boost'] : [];
+  const close = purpose === 'rent' ? 'rented' : 'sold';
+  switch (status) {
+    case 'active': return [...boosting, 'pause', close, 'archive'];
+    case 'under_offer': return [...boosting, 'reopen', close, 'archive'];
+    case 'paused': return ['resume', 'archive'];
+    case 'expired': return ['renew', 'archive'];
+    case 'pending_payment': return ['pay', 'cancelSubmission'];
+    case 'draft': case 'rejected': case 'pending_review': return ['archive'];
+    default: return [];
+  }
+}

@@ -33,7 +33,7 @@ import {
   type InvoiceListInput,
 } from './invoices';
 import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
-import { applyBoost, cancelBoost, getBoostPlan, openBoostOrder, type BoostKindValue } from './boosts';
+import { applyBoost, cancelBoost, getBoostPlan, listMyBoostedListingIds, openBoostOrder, type BoostKindValue } from './boosts';
 import { cancelOrder, confirmPayment, getOrder, listFinanceQueuePage, refundOrder, rejectPayment, submitReceipt } from './orders';
 import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
@@ -215,6 +215,10 @@ export async function cancelOrderAction(id: string) {
 // S4.5: the "Boost this listing" sheet. Every action runs as the signed-in lister; the service asks the matrix (`listing.boost`,
 // `listing.boost_cancel`) against the listing's owner, and the SQL doors check it again.
 // ---------------------------------------------------------------------------------------------------------------------
+
+export async function listMyBoostedListingIdsAction() {
+  return runAsSessionActor('listMyBoostedListingIds', listMyBoostedListingIds);
+}
 
 export async function getBoostPlanAction(listingId: string) {
   return runAsSessionActor('getBoostPlan', (tx, actor) => getBoostPlan(tx, actor, { listing_id: listingId }));

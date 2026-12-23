@@ -18,7 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { BoostDialog } from '@/components/dashboard/boost-dialog';
 import { RenewDialog } from '@/components/dashboard/renew-dialog';
-import { bulkEligibility, editHref, isPubliclyViewable } from '@/lib/dashboard';
+import { bulkEligibility, editHref, isPubliclyViewable, rowActions, type RowAction } from '@/lib/dashboard';
 import { errorKey } from '@/lib/lister-errors';
 import { ownerStatusKey, ownerStatusVariant } from '@/lib/owner-listing-status';
 import { formatEtb, formatShortDate, priceUnitForPurpose } from '@/lib/utils';
@@ -37,22 +37,14 @@ export interface DashboardRow {
   pending_revision_id: string | null;
 }
 
-type RowAction = 'boost' | 'pause' | 'resume' | 'renew' | 'reopen' | 'archive' | 'rented' | 'sold' | 'cancelSubmission' | 'pay';
-
-/** The row actions a status allows, in menu order. */
-function rowActions(status: string, purpose: string): RowAction[] {
-  switch (status) {
-    case 'active': return ['boost', 'pause', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
-    case 'under_offer': return ['boost', 'reopen', purpose === 'rent' ? 'rented' : 'sold', 'archive'];
-    case 'paused': return ['resume', 'archive'];
-    case 'expired': return ['renew', 'archive'];
-    case 'pending_payment': return ['pay', 'cancelSubmission'];
-    case 'draft': case 'rejected': case 'pending_review': return ['archive'];
-    default: return [];
-  }
+/** What decides whether a row offers Boost (`rowActions`). Absent, no row does. */
+export interface BoostAccess {
+  flags: Record<string, boolean>;
+  /** Listings with a boost running or queued, which the sheet still manages while boosts are off sale. */
+  boostedIds: readonly string[];
 }
 
-export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
+export function ListingsTable({ rows, boost }: { rows: DashboardRow[]; boost?: BoostAccess }) {
   const t = useTranslations('dashboard');
   const owner = useTranslations('owner');
   const router = useRouter();
@@ -171,7 +163,7 @@ export function ListingsTable({ rows }: { rows: DashboardRow[] }) {
               const cover = resolveMediaUrl(r.cover_url);
               const statusKey = ownerStatusKey(r.status);
               const title = r.title.trim() || t('untitled');
-              const actions = rowActions(r.status, r.purpose);
+              const actions = rowActions(r.status, r.purpose, { flags: boost?.flags ?? {}, hasBoost: boost?.boostedIds.includes(r.id) ?? false });
               return (
                 <TableRow key={r.id} data-state={selected.includes(r.id) ? 'selected' : undefined}>
                   <TableCell>

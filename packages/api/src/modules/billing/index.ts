@@ -89,6 +89,7 @@ export {
   applyBoost,
   cancelBoost,
   getBoostPlan,
+  listMyBoostedListingIds,
   openBoostOrder,
   refreshListingQuality,
   runBoostTick,

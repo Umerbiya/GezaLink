@@ -176,6 +176,19 @@ async function readListing(tx: Tx, id: string): Promise<ListingFacts> {
 // The sheet
 // ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * The caller's listings with a Premium or Featured boost running or queued (dec-23 ACC-06). With boosts off sale, these are the only ones
+ * whose dashboard row still offers the sheet: there is something to see and cancel. A Refresh ends as it happens.
+ */
+export async function listMyBoostedListingIds(tx: Tx, actor: Actor): Promise<string[]> {
+  assertCan(actor, 'listing.boost', { listingOwnerId: actor.id });
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT b.listing_id AS id
+      FROM public.listing_boosts b JOIN public.listings l ON l.id = b.listing_id
+     WHERE l.owner_id = ${actor.id}::uuid AND l.deleted_at IS NULL AND b.status IN ('scheduled', 'active') AND b.kind <> 'refresh'`;
+  return rows.map((r) => r.id);
+}
+
 /** The date a Featured boost of `durationDays` would start for this listing: now, or the first window with room in its city. */
 export async function scheduleFeatured(
   tx: Tx,
