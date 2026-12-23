@@ -5,7 +5,9 @@ import { ExternalLink } from 'lucide-react';
 import { getMyAgencyAction } from '@Gezalink/api/modules/identity/actions';
 import { getPublicSubCities } from '@Gezalink/api/public/search';
 import { Link } from '@/i18n/navigation';
-import { AgencyForm, emptyAgency } from '@/components/agency/agency-form';
+import { AgencyForm } from '@/components/agency/agency-form';
+import { emptyAgency } from '@/lib/agency';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/marketplace/page-shell';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
@@ -23,7 +25,16 @@ export default async function BecomeAgencyPage({ params }: { params: Promise<{ l
   const t = await getTranslations({ locale, namespace: 'agencyForm' });
   const [mine, subCities] = await Promise.all([getMyAgencyAction(), getPublicSubCities()]);
   if (mine.error?.code === 'UNAUTHENTICATED') redirect(`/${locale}?signin=1&redirect=/become-agency`);
-  const agency = mine.error ? null : mine.data;
+  // A failed read is not "no agency": offering the create form then would be wrong.
+  if (mine.error) {
+    return (
+      <div className="max-w-3xl">
+        <PageHeader title={t('title')} />
+        <Alert variant="destructive" role="alert" className="mt-6"><AlertDescription>{t('loadError')}</AlertDescription></Alert>
+      </div>
+    );
+  }
+  const agency = mine.data;
 
   return (
     <div className="max-w-3xl">

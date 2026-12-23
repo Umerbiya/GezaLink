@@ -16,26 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { errorKey } from '@/lib/lister-errors';
-import { AGENCY_LANGUAGES, isValidSlug, slugify } from '@/lib/agency';
-
-export interface AgencyValues {
-  business_name: string;
-  slug: string;
-  about_en: string;
-  about_am: string;
-  office_address: string;
-  sub_city_id: string;
-  office_phone: string;
-  website: string;
-  languages: string[];
-  logo_key: string | null;
-  cover_key: string | null;
-}
-
-export const emptyAgency = (): AgencyValues => ({
-  business_name: '', slug: '', about_en: '', about_am: '', office_address: '', sub_city_id: '', office_phone: '', website: '',
-  languages: ['en', 'am'], logo_key: null, cover_key: null,
-});
+import { AGENCY_LANGUAGES, isValidSlug, slugify, type AgencyValues } from '@/lib/agency';
 
 type Slug = 'idle' | 'checking' | 'free' | 'taken' | 'invalid';
 

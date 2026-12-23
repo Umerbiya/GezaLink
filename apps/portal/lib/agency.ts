@@ -20,3 +20,23 @@ export function slugify(name: string): string {
 }
 
 export const isValidSlug = (slug: string): boolean => slug.length >= MIN_SLUG && slug.length <= MAX_SLUG && SLUG_PATTERN.test(slug);
+
+// Not in the form's 'use client' file: the server page calls `emptyAgency()`.
+export interface AgencyValues {
+  business_name: string;
+  slug: string;
+  about_en: string;
+  about_am: string;
+  office_address: string;
+  sub_city_id: string;
+  office_phone: string;
+  website: string;
+  languages: string[];
+  logo_key: string | null;
+  cover_key: string | null;
+}
+
+export const emptyAgency = (): AgencyValues => ({
+  business_name: '', slug: '', about_en: '', about_am: '', office_address: '', sub_city_id: '', office_phone: '', website: '',
+  languages: ['en', 'am'], logo_key: null, cover_key: null,
+});

@@ -33,7 +33,8 @@ vi.mock('@Gezalink/api/modules/identity/actions', () => {
   return { becomeAgencyAction: ok, updateAgencyAction: ok, isSlugAvailableAction: ok, uploadAgencyImageAction: ok };
 });
 
-import { AgencyForm, emptyAgency } from '@/components/agency/agency-form';
+import { AgencyForm } from '@/components/agency/agency-form';
+import { emptyAgency } from '@/lib/agency';
 import { ListingsTable, type DashboardRow } from '@/components/dashboard/listings-table';
 import { ListingWizard } from '@/components/listing-wizard/wizard';
 import { emptyValues, WIZARD_STEPS, type WizardValues } from '@/lib/listing-wizard';

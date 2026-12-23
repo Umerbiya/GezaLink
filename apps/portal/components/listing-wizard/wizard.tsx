@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { saveDraftAction, submitListingAction, updateListingAction } from '@Gezalink/api/modules/listings/actions';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -44,7 +44,6 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
   const dash = useTranslations('dashboard');
   const posting = useTranslations('posting');
   const router = useRouter();
-  const locale = useLocale();
   const autosave = isAutosaveStatus(initial.status);
   const editing = initial.id !== null;
 
@@ -91,11 +90,20 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
     if (!id) {
       idRef.current = res.data.id;
       setListingId(res.data.id);
-      window.history.replaceState(null, '', `/${locale}/dashboard/listings/${res.data.id}/edit`);
+      // A query parameter, not the /edit path: the router follows history changes, and a different route would remount the wizard
+      // (back to step 1) at the next action that refreshes the page. `?draft=` is only read on a fresh load (below).
+      window.history.replaceState(null, '', `?draft=${res.data.id}`);
     }
     setSave('saved');
     return true;
-  }, [autosave, locale]);
+  }, [autosave]);
+
+  // A reload of `/new?draft=<id>`: the saved draft opens in the edit screen.
+  useEffect(() => {
+    const draft = new URLSearchParams(window.location.search).get('draft');
+    if (initial.id === null && draft) router.replace(`/dashboard/listings/${draft}/edit`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only: during the session the wizard already holds the draft
+  }, []);
 
   // Autosave a moment after the lister stops typing, once the draft exists.
   const first = useRef(true);

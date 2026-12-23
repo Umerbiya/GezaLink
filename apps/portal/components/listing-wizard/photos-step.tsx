@@ -65,8 +65,9 @@ export function PhotosStep({
       const body = new FormData();
       body.set('listing_id', listingId);
       body.set('file', file);
-      const res = await uploadListingPhotoAction(body);
-      if (res.error) { notes.push(t('failed', { name: file.name })); continue; }
+      // A dropped connection rejects instead of answering: without this the button stayed "Uploading" with no message.
+      const res = await uploadListingPhotoAction(body).catch(() => null);
+      if (!res || res.error) { notes.push(t('failed', { name: file.name })); continue; }
       current = [...current, { id: res.data.id, storage_url: res.data.storage_url, is_primary: res.data.is_primary, sort_order: res.data.sort_order }];
       onChange(current);
       if (size) {

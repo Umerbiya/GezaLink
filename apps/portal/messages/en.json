@@ -280,10 +280,10 @@
     "copy": "Copy",
     "copied": "Copied",
     "revealsLeft": "{count, plural, =0 {You can’t show more numbers today.} one {You can show # more number today.} other {You can show # more numbers today.}}",
-    "revealNote": "Free for signed-in members with a verified phone. Showing a number is logged.",
+    "revealNote": "Free for signed-in members with a verified phone number or email. Showing a number is logged.",
     "safetyNote": "Never pay before you have seen the property.",
-    "verifyPhoneTitle": "Verify your phone first",
-    "verifyPhoneBody": "To see a lister’s number, verify your own phone number in the Gezalink app.",
+    "verifyPhoneTitle": "Verify your phone or email first",
+    "verifyPhoneBody": "To see a lister’s number, verify your own phone number or email address.",
     "telegram": "Telegram"
   },
   "card": {
@@ -624,7 +624,7 @@
       "contactingTitle": "Messages, offers and viewings",
       "contactingBody": "Messages, offers and viewing times are between you and the other person. An offer or an acceptance on Gezalink records what two people intend; it is not a lease or a sale contract, and you should sign a proper agreement outside Gezalink. We keep messages so a report can be checked, and a moderator reads a conversation only after it has been reported. Each time a phone number is shown is recorded.",
       "accountsTitle": "Accounts",
-      "accountsBody": "You need an account to list, message, make an offer, book a viewing or show a phone number, and a phone number confirmed with a one-time code to list. You are responsible for what happens under your account and for keeping your details current. An agency account speaks for a business, and the person who opens it confirms they may do so.",
+      "accountsBody": "You need an account to list, message, make an offer, book a viewing or show a phone number, and a confirmed phone number or email address to list. You are responsible for what happens under your account and for keeping your details current. An agency account speaks for a business, and the person who opens it confirms they may do so.",
       "liabilityTitle": "Liability",
       "liabilityBody": "Gezalink provides the platform “as is”. A badge means we checked a document, not that a property is as described or that a person will behave well. To the extent the law allows, we are not liable for disputes, losses or damages arising from dealings between users.",
       "changesTitle": "Changes and law",
@@ -811,7 +811,7 @@
       "listing_unavailable": "This listing is not taking offers right now.",
       "listing_under_offer": "This listing is under offer. You can still message the lister.",
       "cannot_offer_own_listing": "You cannot make an offer on your own listing.",
-      "phone_not_verified": "Verify your phone number before you make or answer an offer.",
+      "phone_not_verified": "Verify your phone number or email before you make or answer an offer.",
       "conversation_blocked": "Offers cannot be sent between you and this person.",
       "conversation_limit_reached": "You have started many conversations today. Try again later.",
       "rate_limited": "You are doing this too often. Wait a minute and try again.",
@@ -959,7 +959,7 @@
       "listing_not_found": "This listing was not found.",
       "listing_unavailable": "This listing is not taking viewings right now.",
       "cannot_view_own_listing": "You cannot ask to view your own listing.",
-      "phone_not_verified": "Verify your phone number before you ask for or answer a viewing.",
+      "phone_not_verified": "Verify your phone number or email before you ask for or answer a viewing.",
       "conversation_blocked": "Viewings cannot be arranged between you and this person.",
       "conversation_limit_reached": "You have started many conversations today. Try again later.",
       "rate_limited": "You are doing this too often. Wait a minute and try again.",
@@ -1168,8 +1168,8 @@
       "other": "See the reviewer note"
     },
     "account": {
-      "phoneTitle": "Verify your phone to publish",
-      "phoneBody": "You can write drafts now. A listing can be submitted once your phone number is confirmed with a one-time code. Verify it in the Gezalink app.",
+      "phoneTitle": "Verify your phone or email to publish",
+      "phoneBody": "You can write drafts now. A listing can be submitted once your phone number or email address is confirmed.",
       "verifyTitle": "Get verified",
       "verifyBodyOwner": "Verified owners skip the manual review when every automatic check passes. Submit your ID in the Gezalink app.",
       "verifyBodyAgency": "Verified agencies skip the manual review when every automatic check passes. Submit your business licence in the Gezalink app.",
@@ -1245,7 +1245,7 @@
       "forbidden": "You cannot do that.",
       "account_suspended": "Your account is suspended, so changes are paused.",
       "not_found": "We could not find that listing.",
-      "phone_not_verified": "Verify your phone number first.",
+      "phone_not_verified": "Verify your phone number or email first.",
       "incomplete_listing": "The listing is missing something it needs before it can be submitted.",
       "text_policy_violation": "The wording you changed has terms that are not allowed on Gezalink. Rewrite it and save again.",
       "UNAUTHENTICATED": "Sign in again to continue."
@@ -1434,8 +1434,8 @@
       "submitting": "Submitting…",
       "resubmit": "Submit again",
       "submitHint": "Most listings are reviewed within a day. Verified owners and agencies go live straight away when every check passes.",
-      "phoneTitle": "Verify your phone first",
-      "phoneBody": "A listing can only be submitted from a verified phone number. Your draft is saved. Verify it in the Gezalink app.",
+      "phoneTitle": "Verify your phone or email first",
+      "phoneBody": "A listing can only be submitted from a verified phone number or email address. Your draft is saved.",
       "wentLive": "Your listing is live.",
       "inReview": "Submitted. A moderator will review it, and we will tell you the result.",
       "viewListing": "View listing",
@@ -1457,6 +1457,7 @@
     }
   },
   "agencyForm": {
+    "loadError": "We could not load your agency details. Reload the page to try again.",
     "title": "Become an agency",
     "editTitle": "Your agency page",
     "intro": "An agency page shows your business, your badges and your live listings to buyers at a public address. You can keep listing as before.",
@@ -1590,7 +1591,7 @@
       "invalid_duration": "That duration is not on offer. Choose one of the options.",
       "posting_fee_unavailable": "Posting fees are not available for this type of listing yet. Please try again later.",
       "payment_under_review": "Your payment receipt is with us, so the listing cannot be taken back until we decide.",
-      "phone_not_verified": "Verify your phone number first.",
+      "phone_not_verified": "Verify your phone number or email first.",
       "incomplete_listing": "The listing is missing something it needs before it can be submitted.",
       "invalid_status": "This listing is not in a state where that can be done.",
       "forbidden": "You cannot do that.",
@@ -2009,7 +2010,7 @@
       "message_not_found": "That message no longer exists.",
       "conversation_closed": "This listing is no longer available, so you can read this conversation but not reply.",
       "conversation_blocked": "You can't reply to this conversation.",
-      "phone_not_verified": "Verify your phone number to message other people.",
+      "phone_not_verified": "Verify your phone number or email to message other people.",
       "invalid_message": "Write a message or add a photo.",
       "message_too_long": "A message can have up to 2,000 characters.",
       "too_many_attachments": "You can send up to 5 photos in one message.",
@@ -2186,8 +2187,8 @@
       "message": "Message",
       "signIn": "Sign in to message the lister",
       "own": "This is your own listing.",
-      "verifyPhoneTitle": "Verify your phone number",
-      "verifyPhoneBody": "Verify your phone number in the Gezalink app to message listers. It keeps conversations safe for everyone.",
+      "verifyPhoneTitle": "Verify your phone or email",
+      "verifyPhoneBody": "Verify your phone number or email address to message listers. It keeps conversations safe for everyone.",
       "safetyTip": "Safety tips for renting and buying"
     }
   },
@@ -2395,7 +2396,7 @@
         "sections": [
           {
             "title": "Before you start",
-            "body": "You need an account and a phone number confirmed with a one-time code. Have at least three photos ready, and write the description yourself: at least 80 characters, with no phone numbers or links, because seekers reach you through Gezalink.",
+            "body": "You need an account with a confirmed phone number or email address. Have at least three photos ready, and write the description yourself: at least 80 characters, with no phone numbers or links, because seekers reach you through Gezalink.",
             "items": [
               "Choose Individual or Agency. An agency has its own page and can list many properties; ask for it from My listings.",
               "Photos should show the property as it is now. Photos copied from another listing are caught by our checks.",
