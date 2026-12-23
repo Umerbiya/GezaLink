@@ -8,8 +8,9 @@ import { Link, usePathname } from '@/i18n/navigation';
 import { useInboxUnread } from '@/hooks/use-inbox-unread';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { visibleAccountLinks, type AccountHref } from '@/lib/account-links';
 
-const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean; excludes?: string[] }[] = [
+const ITEMS: { href: AccountHref; labelKey: string; icon: LucideIcon; exact?: boolean; excludes?: string[] }[] = [
   { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
   { href: '/inbox', labelKey: 'navInbox', icon: MessageSquare },
   { href: '/dashboard', labelKey: 'navMyListings', icon: Home, excludes: ['/dashboard/plan', '/dashboard/invoices', '/dashboard/analytics'] },
@@ -34,15 +35,7 @@ const ITEMS: { href: string; labelKey: string; icon: LucideIcon; exact?: boolean
  * arrow-key roving that navigation does not have). The current item is scrolled into view on
  * load so "Profile" is not hidden off the right edge.
  */
-export function AccountNav({
-  offersEnabled = true,
-  viewingsEnabled = true,
-  messagingEnabled = true,
-}: {
-  offersEnabled?: boolean;
-  viewingsEnabled?: boolean;
-  messagingEnabled?: boolean;
-}) {
+export function AccountNav({ flags }: { flags: Record<string, boolean> }) {
   const t = useTranslations('account');
   const pathname = usePathname(); // locale-stripped
   const { count: unread } = useInboxUnread();
@@ -61,7 +54,7 @@ export function AccountNav({
         ref={listRef}
         className="-mx-1 flex gap-1 overflow-x-auto px-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:[mask-image:none] [&::-webkit-scrollbar]:hidden"
       >
-        {ITEMS.filter((item) => (messagingEnabled || item.href !== '/inbox') && (offersEnabled || !item.href.startsWith('/offers')) && (viewingsEnabled || !item.href.startsWith('/viewings'))).map((item) => {
+        {visibleAccountLinks(ITEMS, flags).map((item) => {
           const active =
             (item.exact
               ? pathname === item.href
