@@ -126,6 +126,9 @@ export function authErrorCode(raw: string | null | undefined): AuthErrorCode {
   if (
     m.includes('invalid email or password') ||
     m.includes('invalid password') ||
+    // The phone plugin's wording for the same failure.
+    m.includes('invalid phone number or password') ||
+    m.includes('invalid_phone_number_or_password') ||
     m.includes('invalid_email_or_password') ||
     m.includes('invalid_password') ||
     // No credential row at all — an OAuth-only or invited-never-activated

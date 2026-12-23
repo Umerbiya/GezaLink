@@ -37,11 +37,12 @@ export function formatFloor(level: number): string {
   return String(level);
 }
 
-// Short calendar date, e.g. "Sep 1, 2026". Accepts an ISO YYYY-MM-DD string.
+// Short calendar date, e.g. "Sep 1, 2026". Accepts an ISO YYYY-MM-DD string, or a full timestamp, shown as its day in Addis Ababa.
 export function formatShortDate(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
+  const dayOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const d = new Date(dayOnly ? `${iso}T00:00:00` : iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', ...(dayOnly ? {} : { timeZone: 'Africa/Addis_Ababa' }) });
 }
 
 // Long viewing date from a full ISO timestamp, e.g. "Mon, Sep 1, 2026".

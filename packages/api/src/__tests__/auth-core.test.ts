@@ -98,6 +98,9 @@ describe('friendlyAuthError', () => {
 describe('authErrorCode', () => {
   it('classifies the raw Supabase failures the modal must handle', () => {
     expect(authErrorCode('Invalid login credentials')).toBe('invalid_credentials');
+    // dec-23 QA-6: the phone plugin's wrong-password message must not read as "your password is too short".
+    expect(authErrorCode('Invalid phone number or password')).toBe('invalid_credentials');
+    expect(authErrorCode('INVALID_PHONE_NUMBER_OR_PASSWORD')).toBe('invalid_credentials');
     expect(authErrorCode('User already registered')).toBe('account_exists');
     expect(authErrorCode('Token has expired or is invalid')).toBe('invalid_code');
     expect(authErrorCode('over_request_rate_limit')).toBe('rate_limited');

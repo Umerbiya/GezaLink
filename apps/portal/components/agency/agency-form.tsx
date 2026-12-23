@@ -60,8 +60,9 @@ function ImageField({ kind, value, onChange, onError }: { kind: 'logo' | 'cover'
       <div className={kind === 'logo' ? 'mt-1.5 relative size-24 overflow-hidden rounded-xl border border-border bg-muted' : 'mt-1.5 relative aspect-3/1 w-full overflow-hidden rounded-xl border border-border bg-muted'}>
         {url ? <Image src={url} alt={t(kind === 'logo' ? 'logoAlt' : 'coverAlt')} fill sizes={kind === 'logo' ? '96px' : '640px'} className={kind === 'logo' ? 'object-contain' : 'object-cover'} /> : null}
       </div>
-      <Input
-        ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={t('chooseImage')}
+      {/* A plain input: the shared Input forces full width, which made the page scroll sideways (dec-23 ACC-05). The button below opens it. */}
+      <input
+        ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label={t('chooseImage')}
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void upload(f); }}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
