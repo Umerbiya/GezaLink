@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 
 import am from '../messages/am.json';
-import { db, dbUrl, expect, photo, test } from './fixtures';
+import { db, dbUrl, expect, photo, registerByPhone, signInAsStaff, test } from './fixtures';
 
 /**
  * dec-23 phase 3: a member sends an ID on the web, an admin approves it in the console, and the badge shows on their listing.
@@ -18,10 +17,6 @@ const PASSWORD = 'E2e-Passw0rd!42';
 const ADMIN = `e2e-admin-${stamp}@local.invalid`;
 const TITLE = `E2E verified listing ${stamp}`;
 
-const captured = (file: string, to: string) =>
-  readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
-    .filter((m) => JSON.stringify(m).includes(to)).at(-1);
-
 test.describe.configure({ mode: 'serial' });
 test.describe('ID verification on the web', () => {
   test.skip(!SMS_LOG || !EMAIL_LOG || !dbUrl, 'set E2E_SMS_LOG, E2E_EMAIL_LOG and E2E_DB_URL (throwaway local database)');
@@ -36,31 +31,8 @@ test.describe('ID verification on the web', () => {
     await member?.close();
   });
   const main = () => member.locator('main');
-  /** Sign up by phone in the header's window, as any member does. */
-  async function register(page: Page, number: string, name: string) {
-    const to = `+251${number.slice(1)}`;
-    const smsCode = () => captured(SMS_LOG, to)?.message.match(/\d{6}/)?.[0];
-    await page.goto('/en');
-    const dialog = page.getByRole('dialog');
-    await expect(async () => {
-      await page.getByRole('button', { name: 'Sign up' }).click();
-      await expect(dialog).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await dialog.getByRole('textbox', { name: 'Phone' }).fill(number);
-    await dialog.getByRole('button', { name: 'Send code' }).click();
-    await expect.poll(smsCode).toBeTruthy();
-    await dialog.getByRole('textbox', { name: 'Verification code 1 / 6' }).pressSequentially(smsCode()!);
-    const passwords = dialog.locator('input[type="password"]');
-    await passwords.nth(0).fill(PASSWORD);
-    await passwords.nth(1).fill(PASSWORD);
-    await dialog.getByRole('textbox', { name: 'Full name' }).fill(name);
-    await passwords.nth(1).press('Enter');
-    await expect(dialog).toBeHidden();
-    return db(`select id from profiles where phone_number = '${to}'`);
-  }
-
   test('a member sends an ID and sees it waiting', async () => {
-    memberId = await register(member, local, NAME);
+    memberId = await registerByPhone(member, local, NAME, PASSWORD);
 
     await member.goto('/en/account/verification');
     const card = main().locator('[data-kind="identity"]');
@@ -91,23 +63,8 @@ test.describe('ID verification on the web', () => {
   });
 
   test('an admin approves it and the badge shows on the listing', async ({ browser }) => {
-    // staff: a second ordinary account, promoted in the throwaway database, which then signs in as staff do (email, then the code)
     const staff = await browser.newPage();
-    const adminId = await register(staff, `07${stamp}`, 'E2E Admin');
-    db(`update ba_user set email = '${ADMIN}', "emailVerified" = true where id::text = '${adminId}';
-        update profiles set email = '${ADMIN}', role = 'admin' where id = '${adminId}'`);
-    await staff.context().clearCookies();
-
-    await staff.goto('/en/auth/login');
-    await staff.locator('input[name="email"]').fill(ADMIN);
-    await staff.locator('input[name="password"]').fill(PASSWORD);
-    await staff.locator('button[type="submit"]').click();
-    const otp = () => JSON.stringify(captured(EMAIL_LOG, ADMIN) ?? '').match(/\b\d{6}\b/)?.[0];
-    await expect(staff).toHaveURL(/verify-2fa/);
-    await expect.poll(otp).toBeTruthy();
-    await staff.locator('input').first().pressSequentially(otp()!);
-    await staff.locator('button[type="submit"]').click({ timeout: 2000 }).catch(() => {});
-    await expect(staff).toHaveURL(/\/en\/admin/);
+    await signInAsStaff(staff, 'admin', `07${stamp}`, ADMIN, PASSWORD);
 
     const id = db(`select id from verifications where profile_id = '${memberId}' and kind = 'identity'`);
     await staff.goto(`/en/admin/verifications/${id}`);

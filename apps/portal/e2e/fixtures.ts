@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { expect, test as base, type Page } from '@playwright/test';
 
 /** 1x1 PNG, served in place of CDN media when E2E_STUB_MEDIA=1 (a machine that cannot resolve the CDN host). */
@@ -112,4 +113,55 @@ export function db(statement: string) {
     throw new Error('E2E_DB_URL must be a throwaway local database');
   }
   return execFileSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-qAtc', statement], { encoding: 'utf8' }).trim();
+}
+
+/** The newest message a local SMS or email gateway captured for `to` (`E2E_SMS_LOG`, `E2E_EMAIL_LOG`: one JSON object per line). */
+export function captured(file: string, to: string) {
+  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    .filter((m) => JSON.stringify(m).includes(to)).at(-1);
+}
+
+/** Signs up by phone in the header's window, as any member does, and returns the new profile's id. Needs the throwaway database. */
+export async function registerByPhone(page: Page, number: string, name: string, password: string) {
+  const to = `+251${number.slice(1)}`;
+  const smsCode = () => captured(process.env.E2E_SMS_LOG ?? '', to)?.message.match(/\d{6}/)?.[0];
+  await page.goto('/en');
+  const dialog = page.getByRole('dialog');
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Sign up' }).click();
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByRole('textbox', { name: 'Phone' }).fill(number);
+  await dialog.getByRole('button', { name: 'Send code' }).click();
+  await expect.poll(smsCode).toBeTruthy();
+  await dialog.getByRole('textbox', { name: 'Verification code 1 / 6' }).pressSequentially(smsCode()!);
+  const passwords = dialog.locator('input[type="password"]');
+  await passwords.nth(0).fill(password);
+  await passwords.nth(1).fill(password);
+  await dialog.getByRole('textbox', { name: 'Full name' }).fill(name);
+  await passwords.nth(1).press('Enter');
+  await expect(dialog).toBeHidden();
+  return db(`select id from profiles where phone_number = '${to}'`);
+}
+
+/**
+ * A staff member in a page of their own: an ordinary account, promoted in the throwaway database, which then signs in as staff do
+ * (email and password, then the emailed code).
+ */
+export async function signInAsStaff(page: Page, role: 'admin' | 'finance', number: string, email: string, password: string) {
+  const id = await registerByPhone(page, number, `E2E ${role}`, password);
+  db(`update ba_user set email = '${email}', "emailVerified" = true where id::text = '${id}';
+      update profiles set email = '${email}', role = '${role}' where id = '${id}'`);
+  await page.context().clearCookies();
+
+  await page.goto('/en/auth/login');
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.locator('button[type="submit"]').click();
+  const otp = () => JSON.stringify(captured(process.env.E2E_EMAIL_LOG ?? '', email) ?? '').match(/\b\d{6}\b/)?.[0];
+  await expect(page).toHaveURL(/verify-2fa/);
+  await expect.poll(otp).toBeTruthy();
+  await page.locator('input').first().pressSequentially(otp()!);
+  await page.locator('button[type="submit"]').click({ timeout: 2000 }).catch(() => {});
+  await expect(page).toHaveURL(/\/en\/admin/);
 }
