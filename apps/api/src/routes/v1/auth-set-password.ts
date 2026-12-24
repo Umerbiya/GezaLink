@@ -31,13 +31,6 @@ import { fromThrown, raiseError, UNAUTHENTICATED_ERROR } from '../../errors.ts';
 // the same bounds Better Auth applies: a longer password would be stored here and then refused at sign-in
 const requestBody = z.object({ password: z.string().min(8).max(128) }).strict();
 
-/** The bearer token *is* the session token Better Auth's `bearer()` plugin issued. */
-function bearerToken(req: FastifyRequest): string | null {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return null;
-  return header.slice('Bearer '.length).trim() || null;
-}
-
 export async function registerSetInitialPasswordRoute(app: FastifyInstance): Promise<void> {
   app.post('/account/set-initial-password', async (req: FastifyRequest, reply: FastifyReply) => {
     const identity = req.identity;
@@ -66,7 +59,8 @@ export async function registerSetInitialPasswordRoute(app: FastifyInstance): Pro
         return reply.code(mapped.status).send(mapped.body);
       }
       await setUserPassword(identity.id, parsed.data.password, {
-        keepSessionToken: bearerToken(req),
+        // the stored token: the header carries the signed value, which matches no row and would drop this session too
+        keepSessionToken: identity.session_token,
       });
       return reply.code(200).send({ data: { ok: true }, error: null });
     } catch (error) {

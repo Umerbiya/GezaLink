@@ -45,6 +45,8 @@ export type RequestIdentity = {
   phone: string | null;
   /** When the caller's session was minted (a sign-in). Account deletion asks for a recent one (R3.1). `null` when the session carries none. */
   session_created_at: Date | null;
+  /** The stored token of that session (not the signed value a client sends), to keep it while the others are dropped. */
+  session_token?: string | null;
 };
 
 /**
@@ -84,7 +86,8 @@ export async function resolveIdentity(req: FastifyRequest): Promise<RequestIdent
       phoneNumber?: string | null;
     };
 
-    const createdAt = (session.session as { createdAt?: Date | string } | undefined)?.createdAt;
+    const current = session.session as { createdAt?: Date | string; token?: string } | undefined;
+    const createdAt = current?.createdAt;
     const created = createdAt ? new Date(createdAt) : null;
 
     return {
@@ -92,6 +95,7 @@ export async function resolveIdentity(req: FastifyRequest): Promise<RequestIdent
       email: isSyntheticPhoneEmail(u.email) ? null : u.email,
       phone: u.phoneNumber ?? null,
       session_created_at: created && !Number.isNaN(created.getTime()) ? created : null,
+      session_token: current?.token ?? null,
     };
   } catch (error) {
     req.log.warn({ err: error }, 'session resolution failed; treating request as anonymous');

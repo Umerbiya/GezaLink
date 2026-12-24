@@ -79,6 +79,28 @@ describe.skipIf(!hasDatabase)('POST /v1/account/set-initial-password', () => {
     await me.app.close();
   });
 
+  // dec-23: the app sends the signed cookie value (`<token>.<signature>`), not the stored token. The route compared that with the stored
+  // token, matched nothing and deleted every session, so a phone sign-up in the app ended signed out and lost the typed name.
+  it('keeps the calling session when the app sends the signed token', async () => {
+    const me = await setup();
+    const { headers } = (await me.auth.api.signInPhoneNumber({
+      body: { phoneNumber: me.phone, password: 'x' },
+      returnHeaders: true,
+    }).catch(async () => {
+      await me.auth.api.sendPhoneNumberOTP({ body: { phoneNumber: me.phone } });
+      return me.auth.api.verifyPhoneNumber({ body: { phoneNumber: me.phone, code: sent.get(me.phone)! }, returnHeaders: true });
+    })) as { headers: Headers };
+    const signed = /session_token=([^;]+)/.exec(headers.get('set-cookie') ?? '')![1]!;
+    expect(decodeURIComponent(signed)).toContain('.');
+
+    expect((await me.setPassword('First-Passw0rd', signed)).statusCode).toBe(200);
+    const after = await me.app.inject({ method: 'GET', url: '/v1/auth/get-session', headers: { authorization: `Bearer ${signed}` } });
+    expect(after.json()?.user?.id).toBe(me.userId);
+    // the other session (the one `setup` minted) is still dropped
+    expect((await admin.query('SELECT 1 FROM ba_session WHERE "userId" = $1::uuid', [me.userId])).rowCount).toBe(1);
+    await me.app.close();
+  });
+
   it('refuses an older session on a passwordless account', async () => {
     const me = await setup();
     await admin.query(`UPDATE ba_session SET "createdAt" = now() - interval '1 hour' WHERE "userId" = $1::uuid`, [me.userId]);
