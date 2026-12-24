@@ -28,13 +28,19 @@ import { propagateAccess } from './access';
 import { completeAccountDeletion, deleteMyAccount, isRecentSignIn } from './account-deletion';
 import { assignStaffRole, checkStaffInvite, listStaff, type StaffInviteInput } from './staff';
 import { getUserDetail, searchUsers, setUserStatus, type UserSearchInput } from './users-admin';
-import { putStorageObject } from '../../storage';
+import { enforceRatelimit } from '../../ratelimit';
+import { deleteStorageObjects, putStorageObject } from '../../storage';
 import { becomeAgency, getMyAgency, isSlugAvailable, updateAgency, type AgencyFields } from './agency';
 import { approveVerification, rejectVerification, revokeVerification } from './transitions';
 import {
   getVerificationCounts,
   getVerificationDetail,
+  listMyVerifications,
   listVerificationQueue,
+  newEvidenceKey,
+  submitVerification,
+  unreferencedEvidence,
+  type SubmitVerificationInput,
   type VerificationTab,
 } from './verification';
 import type { SubmittableKind } from './rules';
@@ -71,6 +77,55 @@ export async function rejectVerificationAction(input: { id: string; reason_code:
 export async function revokeVerificationAction(input: { id: string; reason_code: string; note?: string | null }) {
   const result = await runAsSessionActor('revokeVerification', (tx, actor) => revokeVerification(tx, actor, input));
   if (!result.error) refresh(input.id);
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// dec-23 3.1: the lister's own verification on the web
+// ---------------------------------------------------------------------------------------------
+
+export async function listMyVerificationsAction() {
+  return runAsSessionActor('listMyVerifications', (tx, actor) => listMyVerifications(tx, actor));
+}
+
+/**
+ * One evidence file (`FormData`: `file`) to the PRIVATE bucket, from the server, so that bucket needs no browser access. One file
+ * per call keeps each request under the Server Action body limit. The returned key goes into `submitVerificationAction`.
+ */
+export async function uploadEvidenceAction(formData: FormData): Promise<ServerActionResult<{ key: string }>> {
+  const file = formData.get('file');
+  if (!(file instanceof File)) return { data: null, error: appError('VALIDATION_ERROR', 'invalid_input') };
+  const slot = await runAsSessionActor('uploadEvidence', async (_tx, actor) => ({
+    actorId: actor.id,
+    key: newEvidenceKey(actor, { content_type: file.type, size_bytes: file.size }),
+  }));
+  if (slot.error) return slot;
+  try {
+    await enforceRatelimit(`evidence-upload:${slot.data.actorId}`);
+  } catch {
+    return { data: null, error: appError('RATE_LIMITED', 'rate_limited') };
+  }
+  try {
+    await putStorageObject(slot.data.key, Buffer.from(await file.arrayBuffer()), file.type);
+  } catch {
+    return { data: null, error: appError('INTERNAL', 'upload_failed') };
+  }
+  return { data: { key: slot.data.key }, error: null };
+}
+
+export async function submitVerificationAction(input: SubmitVerificationInput) {
+  if (!Array.isArray(input?.evidence_keys) || input.evidence_keys.length > 3) {
+    return { data: null, error: appError('VALIDATION_ERROR', 'invalid_input') };
+  }
+  const result = await runAsSessionActor('submitVerification', (tx, actor) => submitVerification(tx, actor, input));
+  if (!result.error) {
+    revalidatePath('/account/verification');
+    revalidatePath('/dashboard');
+    return result;
+  }
+  // The form uploads again on the next try, so what was just sent and no row holds is removed (best effort).
+  const loose = await runAsSessionActor('discardEvidence', (tx, actor) => unreferencedEvidence(tx, actor, input.evidence_keys));
+  if (loose.data?.length) await deleteStorageObjects(loose.data).catch(() => {});
   return result;
 }
 

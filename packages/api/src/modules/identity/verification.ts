@@ -142,6 +142,27 @@ export interface EvidenceUploadSlot {
   expires_in: number;
 }
 
+/** A new key under the caller's own prefix for one evidence file, with the format and size checked first. */
+export function newEvidenceKey(
+  actor: Actor,
+  input: { content_type: string; size_bytes: number },
+  uuid: () => string = randomUUID,
+): string {
+  assertCan(actor, 'verification.submit', { ownerId: actor.id });
+  if (!(EVIDENCE_CONTENT_TYPES as readonly string[]).includes(input.content_type)) throw new DomainError('unsupported_format');
+  if (!(input.size_bytes > 0) || input.size_bytes > MAX_EVIDENCE_BYTES) throw new DomainError('file_too_large');
+  const ext = extensionFor(input.content_type);
+  if (!ext) throw new DomainError('unsupported_format');
+  return `${evidencePrefix(actor.id)}${uuid()}.${ext}`;
+}
+
+/** Which of these keys are the caller's own uploads that no verification row holds: the only ones safe to delete after a refusal. */
+export async function unreferencedEvidence(tx: Tx, actor: Actor, keys: string[]): Promise<string[]> {
+  assertCan(actor, 'verification.submit', { ownerId: actor.id });
+  const held = new Set((await verificationsOf(tx, actor.id)).flatMap((r) => r.evidence_keys));
+  return keys.filter((k) => isEvidenceKeyOf(actor.id, k) && !held.has(k));
+}
+
 /**
  * A presigned PUT for one evidence file. Photos and PDFs up to 8 MB; the key is minted here, under the caller's own prefix.
  */
@@ -151,13 +172,8 @@ export async function requestEvidenceUpload(
   input: { content_type: string; size_bytes: number },
   deps: VerificationDeps = defaultVerificationDeps,
 ): Promise<EvidenceUploadSlot> {
-  assertCan(actor, 'verification.submit', { ownerId: actor.id });
   void tx;
-  if (!(EVIDENCE_CONTENT_TYPES as readonly string[]).includes(input.content_type)) throw new DomainError('unsupported_format');
-  if (!(input.size_bytes > 0) || input.size_bytes > MAX_EVIDENCE_BYTES) throw new DomainError('file_too_large');
-  const ext = extensionFor(input.content_type);
-  if (!ext) throw new DomainError('unsupported_format');
-  const key = `${evidencePrefix(actor.id)}${deps.uuid()}.${ext}`;
+  const key = newEvidenceKey(actor, input, deps.uuid);
   const upload_url = await deps.presignPut(key, input.content_type, EVIDENCE_PRESIGN_TTL_SECONDS);
   return { key, upload_url, content_type: input.content_type, expires_in: EVIDENCE_PRESIGN_TTL_SECONDS };
 }
