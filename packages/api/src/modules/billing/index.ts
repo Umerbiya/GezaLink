@@ -66,12 +66,14 @@ export {
   getOrder,
   listFinanceQueue,
   listMyOrders,
+  listMyOrdersWithSubjects,
+  hasMyOrders,
   ORDER_PAYMENT_WINDOW_HOURS,
   refundOrder,
   rejectPayment,
   submitReceipt,
 } from './orders';
-export type { CheckoutLineInput, FinanceQueueRow, OrderItemView, OrderStatusValue, OrderView, PaymentStatusValue, SubmitReceiptInput } from './orders';
+export type { CheckoutLineInput, FinanceQueueRow, MyOrderRow, OrderItemView, OrderStatusValue, OrderView, PaymentStatusValue, SubmitReceiptInput } from './orders';
 export { generateOrderReference, REFERENCE_ALPHABET, REFERENCE_PATTERN } from './reference';
 export { ManualBankProvider, manualBankProvider } from './providers';
 

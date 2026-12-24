@@ -9,7 +9,8 @@ export const ACCOUNT_LINK_FLAGS = {
   '/dashboard': [],
   '/dashboard/analytics': [],
   '/dashboard/plan': ['v2_billing', 'v2_subscriptions'],
-  '/dashboard/invoices': ['v2_billing'],
+  '/dashboard/orders': ['billing_records'],
+  '/dashboard/invoices': ['billing_records'],
   '/offers': ['v2_offers'],
   '/offers/received': ['v2_offers'],
   '/viewings': ['v2_viewings'],
@@ -26,6 +27,14 @@ export type AccountHref = keyof typeof ACCOUNT_LINK_FLAGS;
 
 export function visibleAccountLinks<T extends { href: AccountHref }>(links: readonly T[], flags: Record<string, boolean>): T[] {
   return links.filter((link) => ACCOUNT_LINK_FLAGS[link.href].every((flag) => flags[flag] === true));
+}
+
+/**
+ * Orders and Invoices are records of money, so they stay open to a member who already has an order when billing is off (dec-23 4.1).
+ * `billing_records` is not a release flag: it is worked out here, per member, and listed like one.
+ */
+export function withBillingRecords(flags: Record<string, boolean>, hasOrders: boolean): Record<string, boolean> {
+  return { ...flags, billing_records: flags.v2_billing === true || hasOrders };
 }
 
 /** Are plans on sale? The same flags as the My plan page, which `/pricing` also asks. */

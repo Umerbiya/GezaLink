@@ -459,7 +459,8 @@
     "navAnalytics": "Analytics",
     "navInbox": "Messages",
     "inboxUnread": "{count} unread",
-    "navVerification": "Verification"
+    "navVerification": "Verification",
+    "navOrders": "Orders"
   },
   "phoneVerify": {
     "cta": "Verify your phone or email",
@@ -2701,5 +2702,37 @@
       "invalid_evidence_count": "Add the right number of files.",
       "account_suspended": "Your account is suspended."
     }
+  },
+  "orders": {
+    "metaTitle": "My orders",
+    "title": "Orders",
+    "subtitle": "Everything you have ordered. Unpaid orders are first.",
+    "empty": {
+      "title": "No orders yet",
+      "body": "A posting fee, a boost or a plan that you order shows here."
+    },
+    "for": {
+      "posting": "Posting fee",
+      "postingNamed": "Posting fee for {title}",
+      "boost": "Boost",
+      "boostNamed": "Boost for {title}",
+      "plan": "Plan",
+      "planNamed": "{name} plan"
+    },
+    "status": {
+      "awaiting_payment": "Waiting for payment",
+      "payment_submitted": "Being checked",
+      "confirmed": "Confirmed",
+      "rejected": "Receipt rejected",
+      "expired": "Expired",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "total": "{amount} ETB",
+    "opened": "Ordered {date}",
+    "payBefore": "Pay before {date}",
+    "pay": "Pay order {reference}",
+    "open": "Open order {reference}",
+    "invoice": "Invoice {number}"
   }
 }

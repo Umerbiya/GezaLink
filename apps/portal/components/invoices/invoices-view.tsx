@@ -76,7 +76,7 @@ export function InvoicesView({ invoices, details }: { invoices: InvoiceView[]; d
         ) : (
           <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
             {invoices.map((inv) => (
-              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <li key={inv.id} id={`invoice-${inv.id}`} className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0 space-y-0.5">
                   <p className="font-mono text-sm font-semibold">{inv.number}</p>
                   <p className="text-xs text-muted-foreground">

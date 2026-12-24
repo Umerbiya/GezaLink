@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getPublicAuthState } from '@Gezalink/api/public/member-account';
-import { getFlags } from '@/lib/flags';
+import { getAccountFlags } from '@/lib/billing-records';
 import { AccountNav } from '@/components/marketplace/account-nav';
 import { SignOutButton } from '@/components/marketplace/sign-out-button';
 import { PageContainer } from '@/components/marketplace/page-shell';
@@ -30,7 +30,7 @@ export default async function MemberLayout({
   const { userId } = await getPublicAuthState();
   if (!userId) redirect(`/${locale}?signin=1&redirect=/account`);
   // The nav drops the pages whose release flag is off for this person (`lib/account-links.ts`).
-  const flags = await getFlags();
+  const flags = await getAccountFlags();
 
   return (
     <PageContainer className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10 lg:py-10">

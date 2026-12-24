@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, BellRing, User, ShieldCheck, Crown, ReceiptText, Inbox, CalendarCheck, BarChart3, MessageSquare, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, BellRing, User, ShieldCheck, Crown, ReceiptText, ShoppingBag, Inbox, CalendarCheck, BarChart3, MessageSquare, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { unreadBadgeText } from '@Gezalink/core-sdk/messaging';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -13,9 +13,10 @@ import { visibleAccountLinks, type AccountHref } from '@/lib/account-links';
 const ITEMS: { href: AccountHref; labelKey: string; icon: LucideIcon; exact?: boolean; excludes?: string[] }[] = [
   { href: '/account', labelKey: 'navOverview', icon: LayoutGrid, exact: true },
   { href: '/inbox', labelKey: 'navInbox', icon: MessageSquare },
-  { href: '/dashboard', labelKey: 'navMyListings', icon: Home, excludes: ['/dashboard/plan', '/dashboard/invoices', '/dashboard/analytics'] },
+  { href: '/dashboard', labelKey: 'navMyListings', icon: Home, excludes: ['/dashboard/plan', '/dashboard/orders', '/dashboard/invoices', '/dashboard/analytics'] },
   { href: '/dashboard/analytics', labelKey: 'navAnalytics', icon: BarChart3 },
   { href: '/dashboard/plan', labelKey: 'navMyPlan', icon: Crown },
+  { href: '/dashboard/orders', labelKey: 'navOrders', icon: ShoppingBag },
   { href: '/dashboard/invoices', labelKey: 'navInvoices', icon: ReceiptText },
   { href: '/offers', labelKey: 'navOffers', icon: Tag, excludes: ['/offers/received'] },
   { href: '/offers/received', labelKey: 'navOffersReceived', icon: Inbox },

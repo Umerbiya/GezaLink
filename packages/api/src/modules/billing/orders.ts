@@ -280,6 +280,51 @@ export async function listMyOrders(tx: Tx, actor: Actor): Promise<OrderView[]> {
   return rows.map((r) => viewOf(r, items.get(r.id) ?? []));
 }
 
+/** An order with what the member's list says about it (dec-23 4.1): the listing or plan it is for, and its invoice once one exists. */
+export interface MyOrderRow extends OrderView {
+  listing_title: string | null;
+  plan_name_en: string | null;
+  plan_name_am: string | null;
+  invoice: { id: string; number: string } | null;
+}
+
+export async function listMyOrdersWithSubjects(tx: Tx, actor: Actor): Promise<MyOrderRow[]> {
+  // permissions: n/a — the orders, listings and invoices read here are the caller's own (row security and the `user_id` filter).
+  const orders = await listMyOrders(tx, actor);
+  if (orders.length === 0) return [];
+  const items = orders.flatMap((o) => o.items);
+  const listingIds = items.flatMap((i) => (i.target_listing_id ? [i.target_listing_id] : []));
+  const planIds = items.flatMap((i) => (i.target_plan_id ? [i.target_plan_id] : []));
+  const listings = await tx.$queryRaw<{ id: string; title: string }[]>`
+    SELECT l.id, l.title FROM public.listings l WHERE l.id = ANY (${listingIds}::uuid[])`;
+  const plans = await tx.$queryRaw<{ id: string; name_en: string; name_am: string }[]>`
+    SELECT p.id, p.name_en, p.name_am FROM public.plans p WHERE p.id = ANY (${planIds}::uuid[])`;
+  const invoices = await tx.$queryRaw<{ id: string; number: string; order_id: string }[]>`
+    SELECT i.id, i.number, i.order_id FROM public.invoices i
+     WHERE i.user_id = ${actor.id}::uuid AND i.order_id = ANY (${orders.map((o) => o.id)}::uuid[])`;
+
+  return orders.map((o) => {
+    const listingId = o.items.find((i) => i.target_listing_id)?.target_listing_id;
+    const plan = plans.find((p) => p.id === o.items.find((i) => i.target_plan_id)?.target_plan_id);
+    const invoice = invoices.find((i) => i.order_id === o.id);
+    return {
+      ...o,
+      listing_title: listings.find((l) => l.id === listingId)?.title ?? null,
+      plan_name_en: plan?.name_en ?? null,
+      plan_name_am: plan?.name_am ?? null,
+      invoice: invoice ? { id: invoice.id, number: invoice.number } : null,
+    };
+  });
+}
+
+/** Has the member ever opened an order? The Orders and Invoices pages stay open to them while billing is off: money may have been sent. */
+export async function hasMyOrders(tx: Tx, actor: Actor): Promise<boolean> {
+  // permissions: n/a — RLS already restricts the SELECT to the caller's own orders.
+  void actor;
+  const rows = await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM public.orders LIMIT 1`;
+  return rows.length > 0;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The buyer's doors
 // ---------------------------------------------------------------------------------------------------------------------

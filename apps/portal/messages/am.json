@@ -459,7 +459,8 @@
     "navAnalytics": "ትንታኔ",
     "navInbox": "መልእክቶች",
     "inboxUnread": "{count} ያልተነበቡ",
-    "navVerification": "ማረጋገጫ"
+    "navVerification": "ማረጋገጫ",
+    "navOrders": "ትዕዛዞች"
   },
   "phoneVerify": {
     "cta": "ስልክዎን ወይም ኢሜይልዎን ያረጋግጡ",
@@ -2701,5 +2702,37 @@
       "invalid_evidence_count": "ትክክለኛውን የፋይል ብዛት ያክሉ።",
       "account_suspended": "መለያዎ ታግዷል።"
     }
+  },
+  "orders": {
+    "metaTitle": "ትዕዛዞቼ",
+    "title": "ትዕዛዞች",
+    "subtitle": "ያዘዟቸው በሙሉ። ያልተከፈሉ ትዕዛዞች መጀመሪያ ናቸው።",
+    "empty": {
+      "title": "እስካሁን ትዕዛዝ የለም",
+      "body": "የሚያዝዙት የማውጫ ክፍያ፣ ማስተዋወቂያ ወይም ዕቅድ እዚህ ይታያል።"
+    },
+    "for": {
+      "posting": "የማውጫ ክፍያ",
+      "postingNamed": "የ{title} የማውጫ ክፍያ",
+      "boost": "ማስተዋወቂያ",
+      "boostNamed": "የ{title} ማስተዋወቂያ",
+      "plan": "ዕቅድ",
+      "planNamed": "{name} ዕቅድ"
+    },
+    "status": {
+      "awaiting_payment": "ክፍያ በመጠበቅ ላይ",
+      "payment_submitted": "እየተረጋገጠ ነው",
+      "confirmed": "ተረጋግጧል",
+      "rejected": "ደረሰኝ ተቀባይነት አላገኘም",
+      "expired": "ጊዜው አልፏል",
+      "cancelled": "ተሰርዟል",
+      "refunded": "ተመልሷል"
+    },
+    "total": "{amount} ብር",
+    "opened": "የታዘዘው {date}",
+    "payBefore": "ከ{date} በፊት ይክፈሉ",
+    "pay": "ትዕዛዝ {reference} ይክፈሉ",
+    "open": "ትዕዛዝ {reference} ክፈት",
+    "invoice": "የታክስ ደረሰኝ {number}"
   }
 }

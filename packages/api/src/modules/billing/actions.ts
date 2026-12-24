@@ -34,7 +34,17 @@ import {
 } from './invoices';
 import { getUserEntitlementLedger, grant, listUserEntitlements, type GrantInput } from './entitlements';
 import { applyBoost, cancelBoost, getBoostPlan, listMyBoostedListingIds, openBoostOrder, type BoostKindValue } from './boosts';
-import { cancelOrder, confirmPayment, getOrder, listFinanceQueuePage, refundOrder, rejectPayment, submitReceipt } from './orders';
+import {
+  cancelOrder,
+  confirmPayment,
+  getOrder,
+  hasMyOrders,
+  listFinanceQueuePage,
+  listMyOrdersWithSubjects,
+  refundOrder,
+  rejectPayment,
+  submitReceipt,
+} from './orders';
 import { getPaymentInstructions, MAX_RECEIPT_BYTES, RECEIPT_CONTENT_TYPES } from './payment';
 import { listPlans, updatePlan, type PlanPatch } from './plans';
 import {
@@ -328,6 +338,16 @@ export async function updateCompanyProfileAction(input: CompanyProfileInput) {
   const result = await runAsSessionActor('updateCompanyProfile', (tx, actor) => updateCompanyProfile(tx, actor, input));
   if (!result.error) revalidatePath('/admin/invoices');
   return result;
+}
+
+/** The buyer's orders (their own rows), each with what it is for and its invoice (dec-23 4.1). */
+export async function listMyOrdersAction() {
+  return runAsSessionActor('listMyOrders', (tx, actor) => listMyOrdersWithSubjects(tx, actor));
+}
+
+/** Whether the buyer has any order: what keeps Orders and Invoices open while billing is off. */
+export async function hasMyOrdersAction() {
+  return runAsSessionActor('hasMyOrders', (tx, actor) => hasMyOrders(tx, actor));
 }
 
 /** The buyer's invoices (their own rows). */
