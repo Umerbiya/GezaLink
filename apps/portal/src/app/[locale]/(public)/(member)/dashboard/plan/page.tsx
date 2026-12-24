@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getMyPlanAction } from '@Gezalink/api/modules/billing/actions';
 import { getPricing } from '@Gezalink/api/public/pricing';
+import { isBillingEnforced } from '@Gezalink/api/modules/admin';
 import { PlanView } from '@/components/plan/plan-view';
 import { isFlagEnabled } from '@/lib/flags';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
@@ -20,8 +21,8 @@ export default async function MyPlanPage({ params }: { params: Promise<{ locale:
   // dec-8 M6: the plan screens are dark with the billing kill switch or the subscriptions release off (the services refuse too).
   if (!(await isFlagEnabled('v2_billing')) || !(await isFlagEnabled('v2_subscriptions'))) notFound();
   const { locale } = await params;
-  const [mine, pricing] = await Promise.all([getMyPlanAction(), getPricing()]);
+  const [mine, pricing, feesCharged] = await Promise.all([getMyPlanAction(), getPricing(), isBillingEnforced()]);
   if (mine.error?.code === 'UNAUTHENTICATED') redirect(`/${locale}?signin=1&redirect=/dashboard/plan`);
   if (mine.error) throw new Error(`my plan: ${mine.error.message}`);
-  return <PlanView plan={mine.data} plans={pricing.error ? [] : pricing.data.plans} />;
+  return <PlanView plan={mine.data} plans={pricing.error ? [] : pricing.data.plans} feesCharged={feesCharged} />;
 }

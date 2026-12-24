@@ -1637,7 +1637,6 @@
     }
   },
   "payment": {
-    "title": "Pay for your posting",
     "toDashboard": "Back to my listings",
     "forListing": "Posting fee for {title}",
     "notFound": {
@@ -1655,19 +1654,25 @@
       },
       "confirmed": {
         "title": "Payment confirmed",
-        "body": "Thank you. Your listing is now in review and you can follow it from your dashboard."
+        "body": "Thank you. Your listing is now in review and you can follow it from your dashboard.",
+        "bodyBoost": "Thank you. Your boost is applied to your listing, or kept for you to use if the listing cannot take it now.",
+        "bodyPlan": "Thank you. Your plan is ready."
       },
       "rejected": {
         "title": "We could not accept your receipt",
-        "body": "Upload a new receipt below. Your listing is still waiting for you."
+        "body": "Upload a new receipt below. Your listing is still waiting for you.",
+        "bodyBoost": "Upload a new receipt below.",
+        "bodyPlan": "Upload a new receipt below."
       },
       "expired": {
         "title": "This order expired",
-        "body": "We did not receive a payment in time. Start again from your listings."
+        "body": "We did not receive a payment in time. Start again from your listings.",
+        "bodyPlan": "We did not receive a payment in time. Start again from the plans."
       },
       "cancelled": {
         "title": "This order was cancelled",
-        "body": "Nothing was charged. Start again from your listings when you are ready."
+        "body": "Nothing was charged. Start again from your listings when you are ready.",
+        "bodyPlan": "Nothing was charged. Choose a plan again when you are ready."
       },
       "refunded": {
         "title": "This order was refunded",
@@ -1740,8 +1745,16 @@
       "forbidden": "You cannot do that.",
       "account_suspended": "Your account is suspended, so changes are paused."
     },
-    "forPlan": "Pay for your plan",
-    "invoiceLink": "Download your invoice"
+    "invoiceLink": "Download your invoice",
+    "metaTitle": "Payment",
+    "heading": {
+      "posting": "Pay for your posting",
+      "boost": "Pay for your boost",
+      "plan": "Pay for your plan"
+    },
+    "forBoost": "Boost for {title}",
+    "toPlan": "Back to my plan",
+    "toOrders": "Back to my orders"
   },
   "boost": {
     "title": "Boost this listing",
@@ -1812,7 +1825,7 @@
     "metaTitle": "Plans and pricing",
     "metaDescription": "Listing plans for owners and agencies on Gezalink. Prices are in birr and include VAT.",
     "title": "Plans for people who list often",
-    "subtitle": "Keep your listings live and visible for the whole month on one plan. Prices are in birr and include VAT. Listing once? A single posting fee is still available.",
+    "subtitle": "Keep your listings live and visible for the whole month on one plan. Prices are in birr and include VAT.",
     "periodLabel": "Billing period",
     "monthly": "Monthly",
     "yearly": "Yearly",
@@ -1863,7 +1876,9 @@
       "UNAUTHENTICATED": "Sign in to continue.",
       "generic": "Something went wrong. Try again in a moment."
     },
-    "emptyAction": "Go to my listings"
+    "emptyAction": "Go to my listings",
+    "subtitlePostingFee": "Listing once? A single posting fee is still available.",
+    "emptyBodyFree": "Posting a listing is free for now. You can do it from your dashboard."
   },
   "plan": {
     "metaTitle": "My plan",
@@ -1871,7 +1886,8 @@
     "seePlans": "See plans",
     "none": {
       "title": "You are not on a plan",
-      "body": "A plan gives you listing places and boost credits every month, and the listings on it renew with it. You can still post a single listing with a posting fee."
+      "body": "A plan gives you listing places and boost credits every month, and the listings on it renew with it.",
+      "postingFee": "You can still post a single listing with a posting fee."
     },
     "ended": {
       "title": "Your plan has ended",

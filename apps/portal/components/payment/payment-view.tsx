@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { orderSubject } from '@/lib/orders';
 import { birr, errorCopyKey, PAYABLE_STATUSES, RECEIPT_ACCEPT, RECEIPT_MAX_BYTES } from '@/lib/posting-fee';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +43,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
  * where the order is (waiting for a receipt, with Finance, rejected with a reason, confirmed, closed), and a buyer can replace
  * their receipt until Finance acts. The reference is the whole matching mechanism, so it is large and copyable.
  */
-export function PaymentView({ data }: { data: PaymentData }) {
+export function PaymentView({ data, plansOpen }: { data: PaymentData; plansOpen: boolean }) {
   const t = useTranslations('payment');
   const locale = useLocale();
   const router = useRouter();
@@ -51,6 +52,20 @@ export function PaymentView({ data }: { data: PaymentData }) {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const { order, accounts, listing } = data;
   const payable = (PAYABLE_STATUSES as readonly string[]).includes(order.status);
+  const subject = orderSubject(order.items);
+  // a plan order belongs to My plan; while plans are closed that page is a 404, so it goes to the orders instead
+  const back =
+    subject !== 'plan'
+      ? ({ href: '/dashboard', label: 'toDashboard' } as const)
+      : plansOpen
+        ? ({ href: '/dashboard/plan', label: 'toPlan' } as const)
+        : ({ href: '/dashboard/orders', label: 'toOrders' } as const);
+  // only a posting fee takes its listing back to a draft when it is cancelled
+  const holdsListing = listing?.status === 'pending_payment' && subject === 'posting';
+  const statusBody = () => {
+    const own = `status.${order.status}.${subject === 'plan' ? 'bodyPlan' : subject === 'boost' ? 'bodyBoost' : 'body'}`;
+    return t((t.has(own as never) ? own : `status.${order.status}.body`) as never);
+  };
   const fmt = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
   const problemText = (error: { code?: string; message?: string } | null | undefined) => {
@@ -78,10 +93,10 @@ export function PaymentView({ data }: { data: PaymentData }) {
     start(async () => {
       setProblem(null);
       // a posting fee goes back to a draft with its listing; any other order is cancelled on its own
-      const res = listing && listing.status === 'pending_payment' ? await cancelSubmissionAction(listing.id) : await cancelOrderAction(order.id);
+      const res = holdsListing ? await cancelSubmissionAction(listing!.id) : await cancelOrderAction(order.id);
       if (res.error) return setProblem(problemText(res.error));
       toast.success(t('cancelled'));
-      router.push('/dashboard');
+      router.push(back.href);
     });
 
   const statusIcon = order.status === 'confirmed' ? CheckCircle2 : order.status === 'payment_submitted' ? Hourglass : order.status === 'rejected' ? AlertTriangle : Clock;
@@ -91,16 +106,15 @@ export function PaymentView({ data }: { data: PaymentData }) {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <header>
-        <h1 className="text-2xl font-bold heading-1 sm:text-3xl">{t('title')}</h1>
-        {listing && <p className="mt-1 text-sm text-muted-foreground">{t('forListing', { title: listing.title })}</p>}
-        {!listing && order.items.some((i) => i.product_kind === 'subscription') && <p className="mt-1 text-sm text-muted-foreground">{t('forPlan')}</p>}
+        <h1 className="text-2xl font-bold heading-1 sm:text-3xl">{t(`heading.${subject}`)}</h1>
+        {listing && <p className="mt-1 text-sm text-muted-foreground">{t(subject === 'boost' ? 'forBoost' : 'forListing', { title: listing.title })}</p>}
       </header>
 
       <Alert variant={order.status === 'rejected' ? 'destructive' : undefined} role="status">
         <StatusIcon aria-hidden />
         <AlertTitle>{t(`status.${order.status}.title` as never)}</AlertTitle>
         <AlertDescription>
-          <p>{t(`status.${order.status}.body` as never)}</p>
+          <p>{statusBody()}</p>
           {order.status === 'rejected' && rejectionKey && (
             <p className="mt-1 font-medium">{t.has(rejectionKey as never) ? t(rejectionKey as never) : t('rejectedReason.other')}</p>
           )}
@@ -186,11 +200,11 @@ export function PaymentView({ data }: { data: PaymentData }) {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/dashboard" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('toDashboard')}</Link>
+        <Link href={back.href} className={buttonVariants({ variant: 'outline', size: 'md' })}>{t(back.label)}</Link>
         {order.status === 'awaiting_payment' && (
           confirmingCancel ? (
             <span className={cn('flex flex-wrap items-center gap-2 rounded-xl border border-border p-2')}>
-              <span className="text-sm">{listing ? t('cancelConfirmListing') : t('cancelConfirm')}</span>
+              <span className="text-sm">{holdsListing ? t('cancelConfirmListing') : t('cancelConfirm')}</span>
               <Button variant="destructive" size="md" disabled={pending} onClick={onCancel}>{t('cancelYes')}</Button>
               <Button variant="outline" size="md" onClick={() => setConfirmingCancel(false)}>{t('cancelNo')}</Button>
             </span>

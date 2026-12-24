@@ -94,7 +94,7 @@ const mine = (over: Partial<MyPlan> = {}): MyPlan => ({
 });
 
 describe.each(['en', 'am'] as const)('my plan (%s)', (locale) => {
-  const view = (data: MyPlan) => render(locale, createElement(PlanView, { plan: data, plans: PLANS }));
+  const view = (data: MyPlan, feesCharged = false) => render(locale, createElement(PlanView, { plan: data, plans: PLANS, feesCharged }));
 
   it('an active plan: usage bars, credits, the renewal, the ways to change it and the payments', () => {
     const html = view(mine());
@@ -140,6 +140,13 @@ describe.each(['en', 'am'] as const)('my plan (%s)', (locale) => {
     for (const data of [mine({ subscription: null, usage: null, payments: [] }), mine({ subscription: sub({ status: 'lapsed', ended_at: '2027-01-08T00:00:00.000Z' }), usage: null })]) {
       expect(view(data)).toContain('href="/pricing"');
     }
+  });
+
+  it('mentions the posting fee only when posting is charged (dec-23 4.3)', () => {
+    const fee = (locale === 'en' ? en : am).plan.none.postingFee;
+    const none = mine({ subscription: null, usage: null, payments: [] });
+    expect(view(none)).not.toContain(fee);
+    expect(view(none, true)).toContain(fee);
   });
 
   it('never calls a member badge "verified"', () => {

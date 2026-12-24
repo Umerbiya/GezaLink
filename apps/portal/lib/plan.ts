@@ -39,6 +39,14 @@ export function planErrorKey(error: { code?: string; message?: string } | null |
   return `errors.${(PLAN_ERROR_CODES as readonly string[]).includes(code) ? code : 'generic'}`;
 }
 
+/**
+ * The Pricing page's sentences about a single posting fee, which only exists while posting is charged (`billing_enforce`, dec-23 4.3).
+ * Keys under `pricing`.
+ */
+export function pricingWords(feesCharged: boolean): { subtitleExtra: 'subtitlePostingFee' | null; emptyBody: 'emptyBody' | 'emptyBodyFree' } {
+  return feesCharged ? { subtitleExtra: 'subtitlePostingFee', emptyBody: 'emptyBody' } : { subtitleExtra: null, emptyBody: 'emptyBodyFree' };
+}
+
 /** 0 to 100, for a usage bar. A quota of nothing is an empty bar, not a division by zero. */
 export function usagePercent(used: number, quota: number): number {
   if (!(quota > 0) || !(used > 0)) return 0;

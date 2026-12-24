@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SubscriptionView } from '@Gezalink/api/modules/billing';
-import { changeKind, daysLeft, planErrorKey, planState, PLAN_ERROR_CODES, usagePercent, yearlySavingPercent } from './plan';
+import { changeKind, daysLeft, planErrorKey, planState, PLAN_ERROR_CODES, usagePercent, yearlySavingPercent, pricingWords } from './plan';
 import en from '../messages/en.json';
 import am from '../messages/am.json';
 
@@ -68,5 +68,12 @@ describe('error copy', () => {
         expect(errors[code]!.length).toBeGreaterThanOrEqual(8);
       }
     }
+  });
+});
+
+describe('pricingWords (dec-23 4.3)', () => {
+  it('mentions a posting fee only when posting is charged', () => {
+    expect(pricingWords(true)).toEqual({ subtitleExtra: 'subtitlePostingFee', emptyBody: 'emptyBody' });
+    expect(pricingWords(false)).toEqual({ subtitleExtra: null, emptyBody: 'emptyBodyFree' });
   });
 });

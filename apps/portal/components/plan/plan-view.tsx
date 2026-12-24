@@ -32,7 +32,7 @@ function Bar({ percent, label }: { percent: number; label: string }) {
  * is waiting to be paid, the other plans to move to, how to stop renewing, and the payments so far. Every action is the subscriber's
  * own and ends in a refresh, so the page always shows what the server now says.
  */
-export function PlanView({ plan: data, plans }: { plan: MyPlan; plans: PricingPlan[] }) {
+export function PlanView({ plan: data, plans, feesCharged }: { plan: MyPlan; plans: PricingPlan[]; feesCharged: boolean }) {
   const t = useTranslations('plan');
   const locale = useLocale();
   const router = useRouter();
@@ -66,7 +66,9 @@ export function PlanView({ plan: data, plans }: { plan: MyPlan; plans: PricingPl
         <Alert role="status">
           <CalendarClock aria-hidden />
           <AlertTitle>{state === 'ended' ? t('ended.title') : t('none.title')}</AlertTitle>
-          <AlertDescription>{state === 'ended' && sub?.ended_at ? t('ended.body', { date: fmt(sub.ended_at) }) : t('none.body')}</AlertDescription>
+          <AlertDescription>
+            {state === 'ended' && sub?.ended_at ? t('ended.body', { date: fmt(sub.ended_at) }) : feesCharged ? `${t('none.body')} ${t('none.postingFee')}` : t('none.body')}
+          </AlertDescription>
         </Alert>
         {data.open_order && (
           <Link href={`/dashboard/orders/${data.open_order.id}`} className={buttonVariants({ variant: 'outline', size: 'md' })}>

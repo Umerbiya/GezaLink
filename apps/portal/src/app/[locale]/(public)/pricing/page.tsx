@@ -5,11 +5,13 @@ import { Tags } from 'lucide-react';
 import { getMyPlanAction } from '@Gezalink/api/modules/billing/actions';
 import { getPricing } from '@Gezalink/api/public/pricing';
 import { getPublicAuthState } from '@Gezalink/api/public/member-account';
+import { isBillingEnforced } from '@Gezalink/api/modules/admin';
 import { Link } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader } from '@/components/marketplace/page-shell';
 import { PricingView } from '@/components/plan/pricing-view';
 import { isFlagEnabled } from '@/lib/flags';
+import { pricingWords } from '@/lib/plan';
 import { pageTitle } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,8 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
   if (!(await isFlagEnabled('v2_billing')) || !(await isFlagEnabled('v2_subscriptions'))) notFound();
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'pricing' });
-  const [pricing, auth] = await Promise.all([getPricing(), getPublicAuthState()]);
+  const [pricing, auth, feesCharged] = await Promise.all([getPricing(), getPublicAuthState(), isBillingEnforced()]);
+  const words = pricingWords(feesCharged);
   const signedIn = Boolean(auth.userId);
 
   let current: { code: string; listing_quota: number | null } | null = null;
@@ -41,14 +44,14 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
 
   return (
     <PageContainer className="py-8 sm:py-12">
-      <PageHeader title={t('title')} description={t('subtitle')} />
+      <PageHeader title={t('title')} description={words.subtitleExtra ? `${t('subtitle')} ${t(words.subtitleExtra)}` : t('subtitle')} />
       <div className="mt-8">
         {pricing.error || pricing.data.plans.length === 0 ? (
           <EmptyState
             icon={Tags}
             tone="muted"
             title={t('emptyTitle')}
-            body={t('emptyBody')}
+            body={t(words.emptyBody)}
             action={<Link href="/dashboard" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('emptyAction')}</Link>}
           />
         ) : (

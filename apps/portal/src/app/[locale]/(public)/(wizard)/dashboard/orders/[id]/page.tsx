@@ -7,6 +7,8 @@ import { Link } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/marketplace/page-shell';
 import { PaymentView } from '@/components/payment/payment-view';
+import { plansOpen } from '@/lib/account-links';
+import { getFlags } from '@/lib/flags';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -14,11 +16,11 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'payment' });
-  return { title: pageTitle(t('title')), robots: PRIVATE_ROBOTS };
+  return { title: pageTitle(t('metaTitle')), robots: PRIVATE_ROBOTS };
 }
 
 /**
- * How to pay a posting fee (S4.4): the order's reference, the company's bank accounts, and the receipt upload. The order is the
+ * How to pay an order (S4.4; a posting fee, a boost or a plan): the order's reference, the company's bank accounts, and the receipt upload. The order is the
  * caller's own (row security); a stranger's id, or one that does not exist, reads back as not found.
  */
 export default async function OrderPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
@@ -34,5 +36,5 @@ export default async function OrderPage({ params }: { params: Promise<{ locale: 
       />
     );
   }
-  return <PaymentView data={res.data} />;
+  return <PaymentView data={res.data} plansOpen={plansOpen(await getFlags())} />;
 }

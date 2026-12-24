@@ -50,31 +50,71 @@ const data = (status: string, over: Partial<PaymentData['order']> = {}, rest: Pa
 
 describe.each(['en', 'am'] as const)('the payment page (%s)', (locale) => {
   it.each(['awaiting_payment', 'payment_submitted', 'confirmed', 'rejected', 'expired', 'cancelled', 'refunded'])('renders an order that is %s', (status) => {
-    const html = render(locale, createElement(PaymentView, { data: data(status, status === 'rejected' ? { rejection_reason: 'unreadable_receipt' } : {}) }));
+    const html = render(locale, createElement(PaymentView, { plansOpen: true, data: data(status, status === 'rejected' ? { rejection_reason: 'unreadable_receipt' } : {}) }));
     expect(html).toContain('K7M4QX');
     expect(html).toContain('1,150');
   });
 
   it('shows the accounts and the receipt form only while the order can still take a receipt', () => {
-    const open = render(locale, createElement(PaymentView, { data: data('awaiting_payment') }));
+    const open = render(locale, createElement(PaymentView, { plansOpen: true, data: data('awaiting_payment') }));
     expect(open).toContain('1000123456789');
     expect(open).toContain('type="file"');
     expect(open).toContain('name="payer_name"');
     for (const status of ['confirmed', 'expired', 'cancelled', 'refunded']) {
-      const closed = render(locale, createElement(PaymentView, { data: data(status) }));
+      const closed = render(locale, createElement(PaymentView, { plansOpen: true, data: data(status) }));
       expect(closed).not.toContain('1000123456789');
       expect(closed).not.toContain('type="file"');
     }
   });
 
   it('offers to replace a receipt that is already with us, and offers no cancel while Finance checks it', () => {
-    const html = render(locale, createElement(PaymentView, { data: data('payment_submitted', {}, { receipt_uploaded: true }) }));
+    const html = render(locale, createElement(PaymentView, { plansOpen: true, data: data('payment_submitted', {}, { receipt_uploaded: true }) }));
     expect(html).toContain('type="file"');
     expect(html).not.toContain(locale === 'en' ? 'Cancel this order' : 'ይህን ትዕዛዝ ሰርዝ');
   });
 
   it('puts the reference in large type, copyable', () => {
-    const html = render(locale, createElement(PaymentView, { data: data('awaiting_payment') }));
+    const html = render(locale, createElement(PaymentView, { plansOpen: true, data: data('awaiting_payment') }));
     expect(html).toMatch(/text-4xl[^>]*>K7M4QX</);
+  });
+});
+
+describe.each(['en', 'am'] as const)('the order page words what is bought (dec-23 4.3) (%s)', (locale) => {
+  const of = (kind: string, status = 'awaiting_payment', plansOpen = true) =>
+    render(
+      locale,
+      createElement(PaymentView, {
+        plansOpen,
+        data: data(status, { items: [{ product_kind: kind }] as never }, kind === 'subscription' ? { listing: null } : {}),
+      }),
+    );
+  const words = (locale === 'en' ? en : am).payment;
+
+  it('heads the page by what is bought', () => {
+    expect(of('posting_fee')).toContain(`>${words.heading.posting}</h1>`);
+    expect(of('boost_premium')).toContain(`>${words.heading.boost}</h1>`);
+    expect(of('subscription')).toContain(`>${words.heading.plan}</h1>`);
+  });
+
+  it('calls only a posting fee a posting fee', () => {
+    const posting = words.forListing.replace('{title}', 'Two bedroom apartment in Bole');
+    expect(of('posting_fee')).toContain(posting);
+    expect(of('boost_featured')).not.toContain(posting);
+    expect(of('boost_featured')).toContain(words.forBoost.replace('{title}', 'Two bedroom apartment in Bole'));
+  });
+
+  it('goes back to My plan from a plan order, or to the orders while plans are closed', () => {
+    expect(of('subscription')).toContain('href="/dashboard/plan"');
+    expect(of('subscription', 'awaiting_payment', false)).not.toContain('href="/dashboard/plan"');
+    expect(of('subscription', 'awaiting_payment', false)).toContain('href="/dashboard/orders"');
+    expect(of('boost_premium')).toContain('href="/dashboard"');
+  });
+
+  it('does not tell the buyer of a boost or a plan that a listing is in review or waiting', () => {
+    // an expired or cancelled boost order does send the buyer back to their listings, so those two keep the posting words
+    for (const status of ['confirmed', 'rejected'] as const) expect(of('boost_premium', status)).not.toContain(words.status[status].body);
+    for (const status of ['confirmed', 'rejected', 'expired', 'cancelled'] as const) {
+      expect(of('subscription', status)).not.toContain(words.status[status].body);
+    }
   });
 });
