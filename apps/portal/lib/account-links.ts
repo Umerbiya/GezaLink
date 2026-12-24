@@ -19,6 +19,7 @@ export const ACCOUNT_LINK_FLAGS = {
   '/favorites': [],
   '/saved-searches': [],
   '/account/profile': [],
+  '/account/verification': ['v2_verification'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type AccountHref = keyof typeof ACCOUNT_LINK_FLAGS;

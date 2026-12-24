@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, BellRing, User, Crown, ReceiptText, Inbox, CalendarCheck, BarChart3, MessageSquare, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Home, Tag, Calendar, Heart, Search, Bell, BellRing, User, ShieldCheck, Crown, ReceiptText, Inbox, CalendarCheck, BarChart3, MessageSquare, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { unreadBadgeText } from '@Gezalink/core-sdk/messaging';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -26,6 +26,7 @@ const ITEMS: { href: AccountHref; labelKey: string; icon: LucideIcon; exact?: bo
   { href: '/favorites', labelKey: 'navSavedHomes', icon: Heart },
   { href: '/saved-searches', labelKey: 'navSavedSearches', icon: Search },
   { href: '/account/profile', labelKey: 'navProfile', icon: User },
+  { href: '/account/verification', labelKey: 'navVerification', icon: ShieldCheck },
 ];
 
 /**

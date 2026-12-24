@@ -458,7 +458,8 @@
     "navViewingsReceived": "የጉብኝት ጥያቄዎች",
     "navAnalytics": "ትንታኔ",
     "navInbox": "መልእክቶች",
-    "inboxUnread": "{count} ያልተነበቡ"
+    "inboxUnread": "{count} ያልተነበቡ",
+    "navVerification": "ማረጋገጫ"
   },
   "phoneVerify": {
     "cta": "ስልክዎን ወይም ኢሜይልዎን ያረጋግጡ",
@@ -2587,5 +2588,116 @@
     "helpTitle": "መግባት አልቻሉም?",
     "helpBody": "የአካውንትዎን መዳረሻ ካጡ ድጋፍን ያነጋግሩና በአካውንቱ ላይ ያለውን ስልክ ቁጥር ወይም ኢሜይል ይንገሩን።",
     "contact": "ድጋፍን ያነጋግሩ"
+  },
+  "verification": {
+    "title": "ማረጋገጫ",
+    "intro": "ባጆች ፈላጊዎች ከማን ጋር እንደሚገናኙ ይነግራሉ። የሚገኙት በአወያይ ፈቃድ ሲሆን ሊነሱም ይችላሉ፤ እዚህ ምንም አይገዛም።",
+    "phone": "ስልክ",
+    "phoneVerified": "ስልክ ተረጋግጧል",
+    "phoneNot": "ገና አልተረጋገጠም",
+    "phoneAction": "ስልኬን አረጋግጥ",
+    "kind": {
+      "identity": "የመታወቂያ ማረጋገጫ",
+      "business_license": "የንግድ ፈቃድ"
+    },
+    "badge": {
+      "identity": "የተረጋገጠ ባለቤት ባጅ ያስገኛል",
+      "business_license": "የተረጋገጠ ኤጀንሲ ባጅ ያስገኛል"
+    },
+    "status": {
+      "none": "አልገባም",
+      "submitted": "ግምገማ በመጠበቅ ላይ",
+      "approved": "ተረጋግጧል",
+      "rejected": "አልተቀበለም",
+      "revoked": "ተነስቷል"
+    },
+    "expires": "እስከ {date} ያገለግላል",
+    "submit": "ሰነድ ያክሉ",
+    "resubmit": "እንደገና አስገባ",
+    "reasonLine": "ምክንያት፦ {reason}",
+    "wrongAccountIdentity": "የመታወቂያ ማረጋገጫ ለግለሰብ መለያ ነው። መለያዎ ኤጀንሲ ስለሆነ በንግድ ፈቃድ ያረጋግጡ።",
+    "wrongAccountLicence": "የንግድ ፈቃድ ለኤጀንሲ መለያ ነው።",
+    "reason": {
+      "unreadable": "ፎቶዎቹ ሊነበቡ አልቻሉም",
+      "document_mismatch": "ሰነዱ ከተሞላው ዝርዝር ጋር አይዛመድም",
+      "name_mismatch": "ስሙ ከመለያዎ ጋር አይዛመድም",
+      "expired_document": "ሰነዱ ጊዜው አልፎበታል",
+      "document_not_accepted": "ይህ ዓይነት ሰነድ አይቀበልም",
+      "suspected_fraud": "ይህን ሰነድ ማረጋገጥ አልቻልንም",
+      "other": "የገምጋሚውን ማስታወሻ ይመልከቱ",
+      "document_invalid": "ሰነዱ ከእንግዲህ ተቀባይነት የለውም",
+      "licence_lapsed": "ፈቃዱ ጊዜው አልፎበታል",
+      "details_changed": "ዝርዝሮችዎ ተለውጠዋል",
+      "requested_by_user": "እንዲነሳ ጠይቀዋል",
+      "expired": "የሰነዱ ጊዜ አብቅቷል",
+      "number_changed": "ስልክ ቁጥርዎ ተለውጧል"
+    },
+    "submitTitle": {
+      "identity": "መታወቂያዎን ያረጋግጡ",
+      "business_license": "የንግድ ፈቃድዎን ያረጋግጡ"
+    },
+    "submitIntro": {
+      "identity": "የመታወቂያዎን ግልጽ ፎቶዎች ያንሱ። አወያይ ከመለያዎ ስም ጋር ያመሳስላቸዋል፣ ብዙውን ጊዜ በአንድ ቀን ውስጥ።",
+      "business_license": "የንግድ ፈቃድዎን ግልጽ ፎቶዎች ያንሱ። አወያይ ከኤጀንሲዎ ስም ጋር ያመሳስለዋል፣ ብዙውን ጊዜ በአንድ ቀን ውስጥ።"
+    },
+    "field": {
+      "documentType": "የሰነድ ዓይነት",
+      "documentNo": "የሰነድ ቁጥር",
+      "name": "በሰነዱ ላይ ያለ ስም",
+      "tin": "የግብር ከፋይ ቁጥር (አማራጭ)",
+      "expiresIdentity": "የሰነዱ ማብቂያ ቀን (አማራጭ)",
+      "expiresLicence": "የፈቃዱ የሚታደስበት ቀን",
+      "choose": "አንዱን ይምረጡ"
+    },
+    "doc": {
+      "national_id": "ብሔራዊ መታወቂያ",
+      "fayda": "ፋይዳ መታወቂያ",
+      "passport": "ፓስፖርት",
+      "driving_licence": "መንጃ ፈቃድ",
+      "trade_license": "የንግድ ፈቃድ"
+    },
+    "photos": {
+      "title": "የሰነዱ ፎቶዎች ወይም PDF",
+      "hintIdentity": "የመታወቂያውን ፊት፣ ከዚያ ጀርባውን። ሦስተኛ ፋይል አማራጭ ነው። እያንዳንዱ እስከ 8 ሜጋባይት።",
+      "hintLicence": "የፈቃዱ አንድ ወይም ሁለት ገጾች። እያንዳንዱ እስከ 8 ሜጋባይት።",
+      "count": "ከ{max} ፋይሎች {count}"
+    },
+    "privacy": "ሰነድዎን የሚያዩት አወያዮቻችን ብቻ ናቸው። በግል ይጠበቃል፤ ከተቀባይነት ማጣት ወይም ከመነሳት 90 ቀናት በኋላ ይሰረዛል።",
+    "error": {
+      "required": "ይህ ያስፈልጋል።",
+      "documentNoShort": "ቁጥሩ ቢያንስ 3 ቁምፊዎች ያስፈልገዋል።",
+      "documentNoLong": "ቁጥሩ በጣም ረጅም ነው።",
+      "nameShort": "ስሙ ቢያንስ 2 ቁምፊዎች ያስፈልገዋል።",
+      "nameLong": "ስሙ በጣም ረጅም ነው።",
+      "tin": "ፊደላትን፣ ቁጥሮችን እና ሰረዞችን ብቻ ይጠቀሙ።",
+      "date": "እንደ 2027-01-15 ያለ ትክክለኛ ቀን ያስገቡ።",
+      "datePast": "ቀኑ ዛሬ ወይም ከዚያ በኋላ መሆን አለበት።",
+      "photosFew": "ትክክለኛውን የፎቶ ብዛት ይጨምሩ።"
+    },
+    "submitted": "ገብቷል። አወያይ ይገመግመዋል፤ ውጤቱንም እንነግርዎታለን።",
+    "submitting": "በመስቀል እና በማስገባት ላይ…",
+    "loadFailed": "የማረጋገጫ ሁኔታዎን መጫን አልተቻለም።",
+    "createAgency": "የኤጀንሲ ገጽዎን ይፍጠሩ",
+    "needContact": "መጀመሪያ ስልክዎን ወይም ኢሜይልዎን ያረጋግጡ። ሰነድ መላክ የሚቻለው ከተረጋገጠ መለያ ብቻ ነው።",
+    "send": "ለግምገማ ላክ",
+    "cancel": "ተው",
+    "failure": {
+      "generic": "አልተሳካም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።",
+      "file_too_large": "አንድ ፋይል ከ8 ሜጋባይት ይበልጣል። ያነሰ ይምረጡ።",
+      "unsupported_format": "JPEG፣ PNG ወይም WebP ፎቶ ወይም PDF ይጠቀሙ።",
+      "upload_failed": "መጫኑ አልተሳካም። እንደገና ይሞክሩ።",
+      "rate_limited": "በአንድ ጊዜ ብዙ ፋይሎች ተጭነዋል። ጥቂት ሰከንዶች ይጠብቁ።",
+      "phone_not_verified": "መጀመሪያ ስልክዎን ወይም ኢሜይልዎን ያረጋግጡ።",
+      "verification_pending": "የዚህ ዓይነት ሰነድ አስቀድሞ ግምገማ እየጠበቀ ነው።",
+      "already_verified": "ለዚህ አስቀድመው ተረጋግጠዋል።",
+      "wrong_account_type": "ይህ ማረጋገጫ ለሌላ ዓይነት መለያ ነው።",
+      "invalid_expiry": "ቀኑ ዛሬ ወይም ከዚያ በኋላ መሆን አለበት።",
+      "expiry_required": "የእድሳት ቀኑን ያስገቡ።",
+      "invalid_document_no": "የሰነድ ቁጥሩን ያረጋግጡ።",
+      "invalid_name": "ስሙን ያረጋግጡ።",
+      "invalid_tin": "ፊደላት፣ ቁጥሮች እና ሰረዝ ብቻ ይጠቀሙ።",
+      "invalid_evidence_count": "ትክክለኛውን የፋይል ብዛት ያክሉ።",
+      "account_suspended": "መለያዎ ታግዷል።"
+    }
   }
 }

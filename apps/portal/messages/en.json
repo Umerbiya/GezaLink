@@ -458,7 +458,8 @@
     "navViewingsReceived": "Viewing requests",
     "navAnalytics": "Analytics",
     "navInbox": "Messages",
-    "inboxUnread": "{count} unread"
+    "inboxUnread": "{count} unread",
+    "navVerification": "Verification"
   },
   "phoneVerify": {
     "cta": "Verify your phone or email",
@@ -2587,5 +2588,116 @@
     "helpTitle": "Cannot sign in?",
     "helpBody": "If you have lost access to your account, contact support and tell us the phone number or email on it.",
     "contact": "Contact support"
+  },
+  "verification": {
+    "title": "Verification",
+    "intro": "Badges tell seekers who they are dealing with. They are earned by a moderator's approval and can be taken away; nothing here can be bought.",
+    "phone": "Phone",
+    "phoneVerified": "Phone verified",
+    "phoneNot": "Not verified yet",
+    "phoneAction": "Verify my phone",
+    "kind": {
+      "identity": "ID check",
+      "business_license": "Business licence"
+    },
+    "badge": {
+      "identity": "Earns the Verified Owner badge",
+      "business_license": "Earns the Verified Agency badge"
+    },
+    "status": {
+      "none": "Not submitted",
+      "submitted": "Waiting for review",
+      "approved": "Verified",
+      "rejected": "Not accepted",
+      "revoked": "Removed"
+    },
+    "expires": "Valid until {date}",
+    "submit": "Add a document",
+    "resubmit": "Submit again",
+    "reasonLine": "Reason: {reason}",
+    "wrongAccountIdentity": "An ID check is for an individual account. Your account is an agency, so verify with the business licence.",
+    "wrongAccountLicence": "A business licence is for an agency account.",
+    "reason": {
+      "unreadable": "The photos were not readable",
+      "document_mismatch": "The document does not match the details",
+      "name_mismatch": "The name does not match your account",
+      "expired_document": "The document has expired",
+      "document_not_accepted": "That kind of document is not accepted",
+      "suspected_fraud": "We could not confirm this document",
+      "other": "See the reviewer note",
+      "document_invalid": "The document is no longer valid",
+      "licence_lapsed": "The licence has lapsed",
+      "details_changed": "Your details changed",
+      "requested_by_user": "You asked for it to be removed",
+      "expired": "The document ended",
+      "number_changed": "Your phone number changed"
+    },
+    "submitTitle": {
+      "identity": "Verify your ID",
+      "business_license": "Verify your business licence"
+    },
+    "submitIntro": {
+      "identity": "Add clear photos of your ID. A moderator checks them against the name on your account, usually within a day.",
+      "business_license": "Add clear photos of your trade licence. A moderator checks it against your agency name, usually within a day."
+    },
+    "field": {
+      "documentType": "Document type",
+      "documentNo": "Document number",
+      "name": "Name on the document",
+      "tin": "TIN (optional)",
+      "expiresIdentity": "Document expiry date (optional)",
+      "expiresLicence": "Licence renewal date",
+      "choose": "Choose one"
+    },
+    "doc": {
+      "national_id": "National ID",
+      "fayda": "Fayda ID",
+      "passport": "Passport",
+      "driving_licence": "Driving licence",
+      "trade_license": "Trade licence"
+    },
+    "photos": {
+      "title": "Photos or a PDF of the document",
+      "hintIdentity": "Front of the ID, then the back. A third file is optional. Up to 8 MB each.",
+      "hintLicence": "One or two pages of the licence. Up to 8 MB each.",
+      "count": "{count} of {max} files"
+    },
+    "privacy": "Only our moderators see your document. It is kept private and deleted 90 days after a rejection or a removal.",
+    "error": {
+      "required": "This is required.",
+      "documentNoShort": "The number needs at least 3 characters.",
+      "documentNoLong": "The number is too long.",
+      "nameShort": "The name needs at least 2 characters.",
+      "nameLong": "The name is too long.",
+      "tin": "Use letters, numbers and dashes only.",
+      "date": "Enter a real date like 2027-01-15.",
+      "datePast": "The date must be today or later.",
+      "photosFew": "Add the right number of photos."
+    },
+    "submitted": "Submitted. A moderator will review it, and we will tell you the result.",
+    "submitting": "Uploading and submitting…",
+    "loadFailed": "We could not load your verification status.",
+    "createAgency": "Create your agency page",
+    "needContact": "Verify your phone or email first. A document can be sent only from a verified account.",
+    "send": "Send for review",
+    "cancel": "Cancel",
+    "failure": {
+      "generic": "That did not work. Check your connection and try again.",
+      "file_too_large": "A file is over 8 MB. Choose a smaller one.",
+      "unsupported_format": "Use a JPEG, PNG or WebP photo, or a PDF.",
+      "upload_failed": "The upload failed. Try again.",
+      "rate_limited": "Too many uploads at once. Wait a few seconds and try again.",
+      "phone_not_verified": "Verify your phone or email first.",
+      "verification_pending": "A document of this kind is already waiting for review.",
+      "already_verified": "You are already verified for this.",
+      "wrong_account_type": "This check is for another kind of account.",
+      "invalid_expiry": "The date must be today or later.",
+      "expiry_required": "Enter the renewal date.",
+      "invalid_document_no": "Check the document number.",
+      "invalid_name": "Check the name.",
+      "invalid_tin": "Use letters, numbers and dashes only.",
+      "invalid_evidence_count": "Add the right number of files.",
+      "account_suspended": "Your account is suspended."
+    }
   }
 }
