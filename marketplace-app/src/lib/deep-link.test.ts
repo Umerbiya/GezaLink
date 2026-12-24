@@ -43,9 +43,10 @@ describe('every notification template opens a screen of this app (fixture writte
 });
 
 describe('isKnownRoute', () => {
-  it('opens a posting fee\'s payment screen, never an orders list (there is none)', () => {
+  it('opens the orders list and one order\'s payment screen', () => {
     expect(isKnownRoute('/orders/8f6c2f5e')).toBe(true);
-    expect(isKnownRoute('/orders')).toBe(false);
+    expect(isKnownRoute('/orders')).toBe(true);
+    expect(isKnownRoute('/orders/')).toBe(false);
   });
 
   it('opens the Inbox tab and one conversation', () => {
@@ -66,6 +67,7 @@ describe('isKnownRoute', () => {
       '/verification/identity',
       '/plan',
       '/invoices',
+      '/orders',
       '/become-agency',
       '/notification-settings',
       '/offers/7b2c',
@@ -108,6 +110,7 @@ describe('resolveDeepLink', () => {
     expect(resolveDeepLink('/dashboard/plan')).toBe('/plan');
     expect(resolveDeepLink('/dashboard/invoices')).toBe('/invoices');
     expect(resolveDeepLink('/dashboard/orders/7b2c')).toBe('/orders/7b2c');
+    expect(resolveDeepLink('/dashboard/orders')).toBe('/orders');
     expect(resolveDeepLink('/account/notifications')).toBe('/notification-settings');
     expect(resolveDeepLink('/offers/received')).toBe('/offers');
     expect(resolveDeepLink('/viewings/received')).toBe('/viewings');

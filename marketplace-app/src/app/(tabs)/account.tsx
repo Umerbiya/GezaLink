@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BadgeCheck,
   Bell,
@@ -12,6 +12,7 @@ import {
   CircleDollarSign,
   FileText,
   Receipt,
+  ReceiptText,
   WalletCards,
   Home,
   CircleHelp,
@@ -30,7 +31,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
-import { plansOpen } from '@/lib/app-flags';
+import { billingRecordsOpen, plansOpen } from '@/lib/app-flags';
 import { cn } from '@/lib/cn';
 import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAuth } from '@/providers/auth-provider';
@@ -40,6 +41,7 @@ import { useFlag, useFlags } from '@/providers/remote-config-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/api/media-upload';
+import { fetchMyOrders } from '@/services/api/orders-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
 import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
@@ -106,7 +108,9 @@ export default function AccountScreen() {
   const offersOn = useFlag('v2_offers');
   const viewingsOn = useFlag('v2_viewings');
   const plansOn = plansOpen(useFlags());
-  const billingOn = useFlag('v2_billing');
+  // Orders and Invoices: on sale, or the member already has an order (the web's rule, `billing_records`).
+  const [orderCount, setOrderCount] = useState(0);
+  const recordsOn = billingRecordsOpen(useFlags(), orderCount);
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
   const tabBarHeight = useTabBarHeight();
@@ -122,6 +126,21 @@ export default function AccountScreen() {
       active = false;
     };
   }, [user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return;
+      let active = true;
+      fetchMyOrders()
+        .then((orders) => {
+          if (active) setOrderCount(orders.length);
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }, [user]),
+  );
 
   const confirmSignOut = () => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -183,8 +202,14 @@ export default function AccountScreen() {
           } as MenuItem,
         ]
       : []),
-    ...(billingOn
+    ...(recordsOn
       ? [
+          {
+            icon: ReceiptText,
+            label: t('account.orders'),
+            hint: t('account.ordersHint'),
+            onPress: () => router.push('/orders'),
+          } as MenuItem,
           {
             icon: Receipt,
             label: t('account.invoices'),

@@ -33,13 +33,14 @@ const STATIC_ROUTES = new Set([
   '/viewings',
   '/plan',
   '/invoices',
+  '/orders',
   '/become-agency',
   '/account-delete',
 ]);
 
 /**
  * Screens with parameters, as the segments after the first one. A `*` is one id; a path has exactly the listed depth, so
- * `/listing/<id>/anything` is not a route. `/orders` has no list screen, only `/orders/<id>`.
+ * `/listing/<id>/anything` is not a route.
  */
 const PARAM_ROUTES: readonly (readonly string[])[] = [
   ['listing', '*'],
@@ -109,6 +110,7 @@ function translate(segments: string[]): string | undefined {
     if (second === 'invoices' && segments.length === 2) return '/invoices';
     if (second === 'listings' && segments.length === 2) return '/my-listings';
     if (second === 'listings' && third === 'new' && segments.length === 3) return '/my-listings/new';
+    if (second === 'orders' && segments.length === 2) return '/orders';
     if (second === 'orders' && third && segments.length === 3) return `/orders/${third}`;
   }
   if (head === 'offers' && second === 'received' && segments.length === 2) return '/offers';

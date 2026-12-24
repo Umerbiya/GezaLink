@@ -129,6 +129,7 @@ function RootStack() {
         <Stack.Screen name="my-listings/[id]/index" />
         <Stack.Screen name="my-listings/[id]/edit" options={{ gestureEnabled: false }} />
         <Stack.Screen name="my-listings/[id]/renew" />
+        <Stack.Screen name="orders/index" />
         <Stack.Screen name="orders/[id]" />
         <Stack.Screen name="verification/index" />
         <Stack.Screen name="verification/[kind]" />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { boostOffered, plansOpen } from '@/lib/app-flags';
+import { billingRecordsOpen, boostOffered, plansOpen } from '@/lib/app-flags';
 
 const flags = (on: string[]) => (key: string) => on.includes(key);
 
@@ -16,5 +16,11 @@ describe('flag rules, the same as the web (dec-23 APP-01, ACC-06)', () => {
     expect(boostOffered(flags(['v2_billing', 'v2_boosts']))).toBe(true);
     expect(boostOffered(flags(['v2_boosts']))).toBe(false);
     expect(boostOffered(flags(['v2_billing']))).toBe(false);
+  });
+
+  it('keeps orders and invoices open to anyone who already has an order, billing on or off', () => {
+    expect(billingRecordsOpen(flags(['v2_billing']), 0)).toBe(true);
+    expect(billingRecordsOpen(flags([]), 2)).toBe(true);
+    expect(billingRecordsOpen(flags([]), 0)).toBe(false);
   });
 });

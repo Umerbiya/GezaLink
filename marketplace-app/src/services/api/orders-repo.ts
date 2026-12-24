@@ -25,6 +25,8 @@ function unwrap<T>(res: Res<T>): T {
 export const fetchPaymentInstructions = async (id: string): Promise<PaymentInstructions> =>
   unwrap(await apiClient.contract('billing.getPaymentInstructions', { id }));
 
+export const fetchMyOrders = async (): Promise<OrderView[]> => unwrap(await apiClient.contract('billing.listMyOrders', {})).items;
+
 export const cancelOrder = async (id: string): Promise<OrderView> => unwrap(await apiClient.contract('billing.cancelOrder', { id }));
 
 /** A photo of a receipt, on the device and ready to upload. */
