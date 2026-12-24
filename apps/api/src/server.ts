@@ -63,6 +63,9 @@ const AUTH_BASE_PATH = '/api/auth';
 /** Both prefixes the handler answers on: the app's `/v1/auth` and Better Auth's own `/api/auth`. */
 const AUTH_PREFIX = /^\/(?:v1|api)\/auth/;
 
+/** A session cache cookie being written (not cleared: a cleared one has an empty value). */
+const REWRITTEN_CACHE_COOKIE = /^(__Secure-)?gezalink\.session_data(\.\d+)?=[^;]/;
+
 export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableStream; readinessProbes?: Probes } = {}): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -173,7 +176,10 @@ export function build(env: Env = loadEnv(), deps: { logStream?: NodeJS.WritableS
     const setCookies = (response.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie?.();
     if (setCookies && setCookies.length > 0) {
       reply.removeHeader('set-cookie');
-      for (const cookie of setCookies) reply.header('set-cookie', cookie);
+      // The Expo client asks for the session again whenever a session cookie changes, and sessions are read live, so each
+      // `get-session` would rewrite the cache cookie and loop. The app never reads that cache (the portal's proxy does).
+      const fromApp = url.pathname.endsWith('/get-session') && req.headers['expo-origin'] !== undefined;
+      for (const cookie of setCookies) if (!(fromApp && REWRITTEN_CACHE_COOKIE.test(cookie))) reply.header('set-cookie', cookie);
     }
 
     return reply.send(response.body ? await response.text() : null);
