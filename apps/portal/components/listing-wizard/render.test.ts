@@ -99,6 +99,12 @@ describe.each(['en', 'am'] as const)('lister screens (%s)', (locale) => {
     expect(render(locale, createElement(ListingsTable, { rows: [row('active', { pending_revision_id: 'r1' })] }))).toContain(locale === 'en' ? 'Edit in review' : 'ማስተካከያ በግምገማ ላይ');
   });
 
+  it('offers no way into the wizard from the table while it is off', () => {
+    const out = render(locale, createElement(ListingsTable, { rows: [row('draft'), row('active')], canEdit: false }));
+    expect(out).toContain('Listing draft');
+    expect(out).not.toContain('/edit"');
+  });
+
   it('renders the agency form to create and to edit', () => {
     const create = render(locale, createElement(AgencyForm, { mode: 'create', initial: emptyAgency(), subCities }));
     expect(create).toContain('id="a-slug"');

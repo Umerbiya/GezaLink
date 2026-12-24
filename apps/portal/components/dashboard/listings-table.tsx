@@ -44,7 +44,12 @@ export interface BoostAccess {
   boostedIds: readonly string[];
 }
 
-export function ListingsTable({ rows, boost }: { rows: DashboardRow[]; boost?: BoostAccess }) {
+export function ListingsTable({ rows, boost, canEdit = true }: {
+  rows: DashboardRow[];
+  boost?: BoostAccess;
+  /** `v2_listing_wizard`: no way into the wizard while it is off (dec-23 2.3). */
+  canEdit?: boolean;
+}) {
   const t = useTranslations('dashboard');
   const owner = useTranslations('owner');
   const router = useRouter();
@@ -175,9 +180,13 @@ export function ListingsTable({ rows, boost }: { rows: DashboardRow[]; boost?: B
                         {cover ? <Image src={cover} alt="" fill sizes="56px" className="object-cover" /> : null}
                       </div>
                       <div className="min-w-0">
-                        <Link href={editHref(r.id)} className="block truncate rounded-sm font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
-                          {title}
-                        </Link>
+                        {canEdit ? (
+                          <Link href={editHref(r.id)} className="block truncate rounded-sm font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                            {title}
+                          </Link>
+                        ) : (
+                          <p className="truncate font-semibold">{title}</p>
+                        )}
                         <p className="truncate text-xs text-muted-foreground">
                           {[r.subcity_name, r.city_name].filter(Boolean).join(', ')}
                           {r.subcity_name || r.city_name ? ' · ' : ''}
@@ -196,9 +205,11 @@ export function ListingsTable({ rows, boost }: { rows: DashboardRow[]; boost?: B
                   <TableCell className="hidden text-muted-foreground md:table-cell">{r.expires_at ? formatShortDate(r.expires_at) : '—'}</TableCell>
                   <TableCell className="text-end">
                     <div className="flex items-center justify-end gap-1">
-                      <Link href={editHref(r.id)} aria-label={`${t('row.edit')}: ${title}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}>
-                        <Pencil aria-hidden />
-                      </Link>
+                      {canEdit && (
+                        <Link href={editHref(r.id)} aria-label={`${t('row.edit')}: ${title}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}>
+                          <Pencil aria-hidden />
+                        </Link>
+                      )}
                       {actions.length > 0 || isPubliclyViewable(r.status) ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger className={buttonVariants({ variant: 'ghost', size: 'icon' })} aria-label={t('row.more', { title })} disabled={pending}>

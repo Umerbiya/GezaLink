@@ -87,6 +87,7 @@ export default async function DashboardPage({
   // Which rows offer Boost: all live ones while boosts are on sale, otherwise only those with a boost to manage.
   const flags = await getFlags();
   const boostedIds = flags.v2_billing && flags.v2_boosts ? [] : (await listMyBoostedListingIdsAction()).data ?? [];
+  const canEdit = flags.v2_listing_wizard === true;
   const titleOf = (id: string, title: string) => title.trim() || t('untitled');
 
   return (
@@ -105,14 +106,23 @@ export default async function DashboardPage({
                 <Building2 aria-hidden /> {t('becomeAgency')}
               </Link>
             )}
-            <Link href="/dashboard/listings/new" className={buttonVariants({ size: 'md' })}>
-              <Plus aria-hidden /> {t('createListing')}
-            </Link>
+            {canEdit && (
+              <Link href="/dashboard/listings/new" className={buttonVariants({ size: 'md' })}>
+                <Plus aria-hidden /> {t('createListing')}
+              </Link>
+            )}
           </>
         }
       />
 
       <div className="mt-6 space-y-3">
+        {!canEdit && (
+          <Alert>
+            <Clock aria-hidden />
+            <AlertTitle>{t('soonTitle')}</AlertTitle>
+            <AlertDescription><p>{t('soonBody')}</p></AlertDescription>
+          </Alert>
+        )}
         {!o.account.phone_verified && (
           <Alert>
             <Smartphone aria-hidden />
@@ -167,7 +177,11 @@ export default async function DashboardPage({
             <ul className="mt-3 divide-y divide-border">
               {o.expiring_soon.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 py-2">
-                  <Link href={editHref(e.id)} className="min-w-0 truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">{titleOf(e.id, e.title)}</Link>
+                  {canEdit ? (
+                    <Link href={editHref(e.id)} className="min-w-0 truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">{titleOf(e.id, e.title)}</Link>
+                  ) : (
+                    <span className="min-w-0 truncate text-sm font-medium">{titleOf(e.id, e.title)}</span>
+                  )}
                   <Badge variant={e.days_left <= 1 ? 'deal' : 'warning'}>{t('daysLeft', { days: e.days_left })}</Badge>
                 </li>
               ))}
@@ -185,7 +199,11 @@ export default async function DashboardPage({
                 const reason = parsed ? (t.has(`reasons.${parsed.code}`) ? t(`reasons.${parsed.code}` as never) : parsed.code) : '';
                 return (
                   <li key={`${a.kind}-${a.id}`} className="py-2">
-                    <Link href={editHref(a.id)} className="block rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">{titleOf(a.id, a.title)}</Link>
+                    {canEdit ? (
+                      <Link href={editHref(a.id)} className="block rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">{titleOf(a.id, a.title)}</Link>
+                    ) : (
+                      <span className="block text-sm font-medium">{titleOf(a.id, a.title)}</span>
+                    )}
                     <p className="text-xs text-muted-foreground">
                       {t(`attention.${a.kind}`, { reason })}
                       {parsed?.note ? ` “${parsed.note}”` : ''}
@@ -238,13 +256,13 @@ export default async function DashboardPage({
                 icon={Plus}
                 title={t('empty')}
                 body={t('emptyBody')}
-                action={<Link href="/dashboard/listings/new" className={buttonVariants({ size: 'md' })}>{t('createListing')}</Link>}
+                action={canEdit ? <Link href="/dashboard/listings/new" className={buttonVariants({ size: 'md' })}>{t('createListing')}</Link> : undefined}
               />
             ) : (
               <EmptyState icon={AlertTriangle} tone="muted" title={t('noMatches')} body={t('noMatchesBody')} />
             )
           ) : (
-            <ListingsTable rows={rows} boost={{ flags, boostedIds }} />
+            <ListingsTable canEdit={canEdit} rows={rows} boost={{ flags, boostedIds }} />
           )}
         </div>
 

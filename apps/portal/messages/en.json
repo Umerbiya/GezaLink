@@ -1159,6 +1159,8 @@
     }
   },
   "dashboard": {
+    "soonTitle": "Listing on the web opens soon",
+    "soonBody": "For now, create and edit listings in the Gezalink app.",
     "title": "My listings",
     "subtitle": "Create, edit and renew your listings. Changes to a live listing that matter to buyers wait for review while the current version stays visible.",
     "createListing": "Create a listing",
