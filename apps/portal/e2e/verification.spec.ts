@@ -13,7 +13,6 @@ const SMS_LOG = process.env.E2E_SMS_LOG ?? '';
 const EMAIL_LOG = process.env.E2E_EMAIL_LOG ?? '';
 const stamp = String(Date.now()).slice(-8);
 const local = `09${stamp}`;
-const e164 = `+251${local.slice(1)}`;
 const NAME = 'Selam Testverified';
 const PASSWORD = 'E2e-Passw0rd!42';
 const ADMIN = `e2e-admin-${stamp}@local.invalid`;
