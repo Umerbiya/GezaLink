@@ -434,7 +434,7 @@
       "telegramHint": "Opens your Telegram profile. Needs your username.",
       "telegramUsername": "Telegram username",
       "chatAlways": "Messaging in Gezalink is always available. Turn everything off to be reached by messages only.",
-      "verifyPhone": "Call and WhatsApp use your phone number, so you need to verify your phone first. You can do that in the Gezalink app.",
+      "verifyPhone": "Call and WhatsApp use your phone number, so you need to verify your phone first, in the Phone section of this page.",
       "save": "Save",
       "saving": "Saving…",
       "saved": "Saved",
