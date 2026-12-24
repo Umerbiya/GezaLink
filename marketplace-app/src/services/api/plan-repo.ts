@@ -32,4 +32,8 @@ export const downgradePlan = async (planId: string | null) => unwrap(await apiCl
 export const cancelPlan = async (cancel: boolean) => unwrap(await apiClient.contract('billing.cancelPlan', { cancel }));
 
 export const fetchInvoices = async (): Promise<InvoiceItem[]> => unwrap(await apiClient.contract('billing.listMyInvoices', {})).items;
+export type BillingDetails = ContractOutputs['billing.getBillingDetails'];
+export const fetchBillingDetails = async (): Promise<BillingDetails> => unwrap(await apiClient.contract('billing.getBillingDetails', {}));
+export const saveBillingDetails = async (details: BillingDetails): Promise<BillingDetails> => unwrap(await apiClient.contract('billing.saveBillingDetails', details));
+
 export const fetchInvoiceLink = async (id: string, locale: 'en' | 'am') => unwrap(await apiClient.contract('billing.getInvoiceDownload', { id, locale }));

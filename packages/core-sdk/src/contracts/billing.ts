@@ -493,3 +493,28 @@ export const getInvoiceDownload = defineEndpoint({
   errors: ['forbidden', 'invoice_not_found', 'invoice_pdf_pending', 'invoice_pdf_unavailable', 'invalid_locale'],
   summary: 'A five-minute presigned link to the invoice PDF in English or Amharic; invoice_pdf_pending until the render job has run.',
 });
+
+// The "billed to" details (S4.7, dec-23 5.3): what the buyer's next invoices are addressed to. Keyed on the caller, so there is no id.
+// The service checks the lengths and the TIN and answers the codes below; the caps here only keep a huge string out.
+const billingDetails = z.object({ legal_name: z.string().nullable(), tin: z.string().nullable(), address: z.string().nullable() });
+const detailField = z.string().max(2000).nullable().optional();
+
+export const getBillingDetails = defineEndpoint({
+  method: 'GET',
+  path: '/me/billing-details',
+  auth: 'required',
+  input: z.object({}),
+  output: billingDetails,
+  errors: ['forbidden'],
+  summary: "The name, TIN and address printed as \"billed to\" on the caller's next invoices; each is null until set.",
+});
+
+export const saveBillingDetails = defineEndpoint({
+  method: 'PUT',
+  path: '/me/billing-details',
+  auth: 'required',
+  input: z.object({ legal_name: detailField, tin: detailField, address: detailField }),
+  output: billingDetails,
+  errors: ['forbidden', 'account_suspended', 'invalid_billing_name', 'invalid_tin', 'invalid_address'],
+  summary: "Replace the caller's \"billed to\" details; a blank field is cleared. An invoice already issued does not change.",
+});

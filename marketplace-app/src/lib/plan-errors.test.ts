@@ -14,6 +14,8 @@ const NAMES = [
   'billing.cancelPlan',
   'billing.listMyInvoices',
   'billing.getInvoiceDownload',
+  'billing.getBillingDetails',
+  'billing.saveBillingDetails',
   'identity.getMyAgency',
   'identity.isAgencySlugAvailable',
   'identity.becomeAgency',
@@ -24,7 +26,7 @@ const GENERIC = new Set(['invalid_input', 'internal_error']);
 describe('plan, invoice and agency error copy', () => {
   const codes: string[] = [...new Set(NAMES.flatMap((n): string[] => [...CONTRACTS[n].errors]))].filter((c) => !GENERIC.has(c)).sort();
 
-  it('names every code the thirteen contracts can answer, and nothing else (unauthenticated is the universal one)', () => {
+  it('names every code these contracts can answer, and nothing else (unauthenticated is the universal one)', () => {
     const wanted = [...codes, 'unauthenticated'].filter((c, i, a) => a.indexOf(c) === i);
     expect(wanted.filter((c) => !(c in PLAN_ERROR_MESSAGES))).toEqual([]);
     expect(Object.keys(PLAN_ERROR_MESSAGES).filter((c) => !wanted.includes(c))).toEqual([]);

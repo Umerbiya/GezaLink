@@ -46,6 +46,8 @@ export const contracts = {
   'billing.getPricing': billing.getPricing,
   'billing.listMyInvoices': billing.listMyInvoices,
   'billing.listMyOrders': billing.listMyOrders,
+  'billing.getBillingDetails': billing.getBillingDetails,
+  'billing.saveBillingDetails': billing.saveBillingDetails,
   'billing.renewPlan': billing.renewPlan,
   'billing.requestReceiptUpload': billing.requestReceiptUpload,
   'billing.submitReceipt': billing.submitReceipt,

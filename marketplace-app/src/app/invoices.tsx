@@ -1,11 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { FileText } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Linking, RefreshControl, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/button';
+import { BilledToForm } from '@/components/billed-to-form';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
 import { formatDateLong } from '@/lib/date';
@@ -71,7 +73,7 @@ export default function InvoicesScreen() {
           <ActivityIndicator color={colors.brand.primary} />
         </View>
       ) : (
-        <ScrollView
+        <FormScrollView
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} tintColor={colors.brand.primary} />}
           contentContainerStyle={{ padding: 20, paddingBottom: Math.max(insets.bottom, 20) + 24, gap: 12, flexGrow: 1 }}
@@ -104,7 +106,8 @@ export default function InvoicesScreen() {
               </View>
             ))
           )}
-        </ScrollView>
+          <BilledToForm />
+        </FormScrollView>
       )}
     </SafeAreaView>
   );
