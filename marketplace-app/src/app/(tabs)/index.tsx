@@ -41,13 +41,13 @@ import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { Property, PropertyType } from '@/types/property';
 
-const propertyTypes: ChipOption[] = [
-  { label: 'House', value: 'House', icon: House },
-  { label: 'Apartment', value: 'Apartment', icon: Building2 },
-  { label: 'Condo', value: 'Condo', icon: Building },
-  { label: 'Land', value: 'Land', icon: Trees },
-  { label: 'Commercial', value: 'Commercial', icon: Store },
-];
+const PROPERTY_TYPES = [
+  { value: 'House', name: 'wizard.type.house', icon: House },
+  { value: 'Apartment', name: 'wizard.type.apartment', icon: Building2 },
+  { value: 'Condo', name: 'wizard.type.condo', icon: Building },
+  { value: 'Land', name: 'wizard.type.land', icon: Trees },
+  { value: 'Commercial', name: 'wizard.type.commercial', icon: Store },
+] as const;
 
 // ─── View Toggle Pill ─────────────────────────────────────────────────────────
 
@@ -130,6 +130,8 @@ export default function DiscoveryScreen() {
   const { hydrated } = useListings();
   const colors = useThemeColors();
   const { t } = useTranslation();
+
+  const propertyTypes = useMemo<ChipOption[]>(() => PROPERTY_TYPES.map((p) => ({ label: t(p.name), value: p.value, icon: p.icon })), [t]);
 
   const [mode, setMode] = useState<'list' | 'map'>('list');
   const [types, setTypes] = useState<string[]>([]);

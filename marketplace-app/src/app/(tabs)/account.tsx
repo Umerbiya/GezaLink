@@ -143,9 +143,9 @@ export default function AccountScreen() {
   );
 
   const confirmSignOut = () => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+    Alert.alert(t('account.signOut'), t('account.signOutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('account.signOut'), style: 'destructive', onPress: () => void signOut() },
     ]);
   };
 
@@ -220,15 +220,14 @@ export default function AccountScreen() {
       : []),
     {
       icon: Bookmark,
-      label: 'Saved searches',
-      hint:
-        searches.length > 0 ? `${searches.length} saved` : 'Get notified about new matches',
+      label: t('account.savedSearches'),
+      hint: searches.length > 0 ? t('account.savedSearchesCount', { count: searches.length }) : t('account.savedSearchesHint'),
       onPress: () => router.push('/saved-searches'),
     },
     {
       icon: Bell,
-      label: 'Notifications',
-      hint: unreadCount > 0 ? `${unreadCount} unread` : 'Renewals, replies & alerts',
+      label: t('account.notifications'),
+      hint: unreadCount > 0 ? t('account.notificationsUnread', { count: unreadCount }) : t('account.notificationsHint'),
       onPress: () => router.push('/notifications'),
     },
     {
@@ -251,14 +250,14 @@ export default function AccountScreen() {
         Linking.openURL(`${appConfig.supportWebsite}/${locale}/help`).catch(() => Alert.alert(t('about.linkError')));
       },
     },
-    { icon: ShieldCheck, label: 'Privacy Policy', onPress: () => router.push('/legal') },
+    { icon: ShieldCheck, label: t('about.privacyPolicy'), onPress: () => router.push('/legal') },
     {
       icon: FileText,
-      label: 'Terms & Conditions',
+      label: t('about.termsConditions'),
       onPress: () => router.push({ pathname: '/legal', params: { tab: 'terms' } }),
     },
-    { icon: Info, label: 'About Gezalink', onPress: () => router.push('/about') },
-    { icon: LogOut, label: 'Sign out', danger: true, onPress: confirmSignOut },
+    { icon: Info, label: t('about.title'), onPress: () => router.push('/about') },
+    { icon: LogOut, label: t('account.signOut'), danger: true, onPress: confirmSignOut },
     {
       icon: Trash2,
       label: t('account.deleteAccount'),
@@ -268,7 +267,8 @@ export default function AccountScreen() {
     },
   ];
 
-  const firstName = getFirstName(user);
+  // Someone with only a phone number has no name to greet, so the card says whose account it is.
+  const firstName = getFullName(user) || getEmail(user) ? getFirstName(user) : t('account.noName');
   const contactLine = getFullName(user) || getEmail(user) || getPhone(user) || '';
 
   return (
@@ -279,7 +279,7 @@ export default function AccountScreen() {
         {/* Identity card — tap to edit profile */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Edit your profile"
+          accessibilityLabel={t('account.editProfile')}
           onPress={() => router.push('/profile')}
           className="flex-row items-center gap-3 rounded-card bg-brand-primary p-5"
           style={({ pressed }) => (pressed ? { opacity: 0.9 } : undefined)}
@@ -290,7 +290,7 @@ export default function AccountScreen() {
                 source={{ uri: resolveAvatarUrl(avatarKey) }}
                 style={{ width: 56, height: 56 }}
                 contentFit="cover"
-                alt="Your profile photo"
+                alt={t('account.photo')}
               />
             ) : (
               <Body className="text-[22px] font-bold text-white">
@@ -307,7 +307,7 @@ export default function AccountScreen() {
             </Caption>
             <View className="mt-1.5 flex-row items-center gap-1">
               <User size={12} color={colors.white} strokeWidth={2.2} />
-              <Caption className="text-white/90">Tap to edit your profile</Caption>
+              <Caption className="text-white/90">{t('account.tapToEdit')}</Caption>
             </View>
           </View>
           <ChevronRight size={20} color={colors.white} strokeWidth={2} />
