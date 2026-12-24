@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
+import { VerifyContactLink } from '@/components/marketplace/verify-contact-link';
 import { EmptyState, PageHeader } from '@/components/marketplace/page-shell';
 import { ListingsTable, type DashboardRow } from '@/components/dashboard/listings-table';
 import { editHref, filterCount, FILTER_STATUSES, PAGE_SIZE, parseFilter, STATUS_FILTERS } from '@/lib/dashboard';
@@ -118,7 +119,7 @@ export default async function DashboardPage({
             <AlertTitle>{t('account.phoneTitle')}</AlertTitle>
             <AlertDescription>
               <p>{t('account.phoneBody')}</p>
-              <div className="mt-2"><OwnerAppCta /></div>
+              <div className="mt-2"><VerifyContactLink /></div>
             </AlertDescription>
           </Alert>
         )}

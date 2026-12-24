@@ -14,7 +14,7 @@ import { chatErrorKey } from '@/lib/chat-errors';
 import { phoneRevealEnabledAction } from '@/lib/flag-actions';
 import { useGatedAction } from '@/hooks/use-gated-action';
 import { useAuthStore } from '@/stores/auth';
-import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
+import { VerifyContactLink } from '@/components/marketplace/verify-contact-link';
 import { MessageLister } from '@/components/marketplace/message-lister';
 
 /**
@@ -288,7 +288,7 @@ function RevealPanel({ listingId, title, channels }: { listingId: string; title:
           <AlertTitle>{t('verifyPhoneTitle')}</AlertTitle>
           <AlertDescription>
             <p>{t('verifyPhoneBody')}</p>
-            <div className="mt-2"><OwnerAppCta /></div>
+            <div className="mt-2"><VerifyContactLink /></div>
           </AlertDescription>
         </Alert>
       ) : null}

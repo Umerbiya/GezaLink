@@ -21,7 +21,7 @@ export const OWNER_APP_HOME = 'gezalink://owner';
  *
  * The server HTML is the desktop variant (`useMobilePlatform` is `null` until hydration).
  */
-export function OwnerAppCta() {
+export function OwnerAppCta({ canAskForLink = true }: { canAskForLink?: boolean }) {
   const t = useTranslations('owner');
   const platform = useMobilePlatform();
   const stores = configuredStores();
@@ -52,10 +52,12 @@ export function OwnerAppCta() {
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{t('desktopHint')}</p>
-      <Link href="/company/contact" className={buttonVariants({ size: 'touch', shape: 'pill' })}>
-        {t('askForLink')}
-      </Link>
+      <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{t(canAskForLink ? 'desktopHint' : 'desktopHintNoLink')}</p>
+      {canAskForLink && (
+        <Link href="/company/contact" className={buttonVariants({ size: 'touch', shape: 'pill' })}>
+          {t('askForLink')}
+        </Link>
+      )}
     </div>
   );
 }

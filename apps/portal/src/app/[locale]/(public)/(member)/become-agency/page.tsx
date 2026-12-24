@@ -10,6 +10,7 @@ import { emptyAgency } from '@/lib/agency';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/marketplace/page-shell';
+import { getFlags } from '@/lib/flags';
 import { PRIVATE_ROBOTS, pageTitle } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,7 @@ export default async function BecomeAgencyPage({ params }: { params: Promise<{ l
     );
   }
   const agency = mine.data;
+  const flags = await getFlags();
 
   return (
     <div className="max-w-3xl">
@@ -49,6 +51,7 @@ export default async function BecomeAgencyPage({ params }: { params: Promise<{ l
       />
       <div className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
         <AgencyForm
+          showLicence={flags.v2_verification === true}
           mode={agency ? 'edit' : 'create'}
           subCities={subCities}
           initial={agency ? {

@@ -461,6 +461,7 @@
     "inboxUnread": "{count} unread"
   },
   "phoneVerify": {
+    "cta": "Verify your phone or email",
     "label": "Phone",
     "intro": "Verify a phone number to publish listings and to let people call or message you on WhatsApp.",
     "number": "Phone number",
@@ -561,6 +562,7 @@
     "manageInAppNote": "Creating and editing listings, photos and responding to offers happen in the GezaLink app. This page is a read-only view of your properties.",
     "changesRequestedNote": "Reviewer note: {reason}",
     "getApp": "Get the GezaLink Owner app",
+    "desktopHintNoLink": "Listing happens in the GezaLink app. Open this page on your phone.",
     "desktopHint": "Listing happens in the GezaLink app. Open this page on your phone, or ask us and we will send you the download link.",
     "askForLink": "Ask for the app link",
     "howVerificationWorks": "How verification works"

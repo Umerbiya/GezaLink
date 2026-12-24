@@ -46,7 +46,7 @@ export default async function EditListingPage({
   return (
     <Flag
       name="v2_listing_wizard"
-      fallback={<EmptyState as="h1" icon={Smartphone} title={t('flagOff.title')} body={t('flagOff.body')} action={<OwnerAppCta />} />}
+      fallback={<EmptyState as="h1" icon={Smartphone} title={t('flagOff.title')} body={t('flagOff.body')} action={<OwnerAppCta canAskForLink={false} />} />}
     >
       <ListingWizard
         subCities={subCities}

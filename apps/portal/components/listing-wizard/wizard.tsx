@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { saveDraftAction, submitListingAction, updateListingAction } from '@Gezalink/api/modules/listings/actions';
 import { Link, useRouter } from '@/i18n/navigation';
-import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
+import { VerifyContactLink } from '@/components/marketplace/verify-contact-link';
 import { ChoiceGroup } from '@/components/marketplace/choice-group';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -376,7 +376,7 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
               {needsPhone && (
                 <Alert>
                   <AlertTitle>{t('review.phoneTitle')}</AlertTitle>
-                  <AlertDescription><p>{t('review.phoneBody')}</p><div className="mt-2"><OwnerAppCta /></div></AlertDescription>
+                  <AlertDescription><p>{t('review.phoneBody')}</p><div className="mt-2"><VerifyContactLink /></div></AlertDescription>
                 </Alert>
               )}
               {problem && <Alert variant="destructive" role="alert"><AlertDescription>{problem}</AlertDescription></Alert>}

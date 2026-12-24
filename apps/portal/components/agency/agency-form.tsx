@@ -57,7 +57,13 @@ function ImageField({ kind, value, onChange, onError }: { kind: 'logo' | 'cover'
   );
 }
 
-export function AgencyForm({ mode, initial, subCities }: { mode: 'create' | 'edit'; initial: AgencyValues; subCities: { id: string; name: string }[] }) {
+export function AgencyForm({ mode, initial, subCities, showLicence = false }: {
+  mode: 'create' | 'edit';
+  initial: AgencyValues;
+  subCities: { id: string; name: string }[];
+  /** `v2_verification`: the licence cannot be sent anywhere while it is off. */
+  showLicence?: boolean;
+}) {
   const t = useTranslations('agencyForm');
   const [v, setV] = useState<AgencyValues>(initial);
   const [slugEdited, setSlugEdited] = useState(mode === 'edit');
@@ -123,10 +129,12 @@ export function AgencyForm({ mode, initial, subCities }: { mode: 'create' | 'edi
             <Link href="/dashboard" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('toDashboard')}</Link>
           </div>
         </div>
-        <Alert>
-          <AlertTitle>{t('licenceTitle')}</AlertTitle>
-          <AlertDescription><p>{t('licenceBody')}</p><div className="mt-2"><OwnerAppCta /></div></AlertDescription>
-        </Alert>
+        {showLicence && (
+          <Alert>
+            <AlertTitle>{t('licenceTitle')}</AlertTitle>
+            <AlertDescription><p>{t('licenceBody')}</p><div className="mt-2"><OwnerAppCta /></div></AlertDescription>
+          </Alert>
+        )}
       </div>
     );
   }

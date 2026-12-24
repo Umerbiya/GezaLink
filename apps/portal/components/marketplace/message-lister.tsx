@@ -8,7 +8,7 @@ import { openConversationAction } from '@Gezalink/api/modules/engagement/actions
 import { Link, useRouter } from '@/i18n/navigation';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
+import { VerifyContactLink } from '@/components/marketplace/verify-contact-link';
 import { useMessagingEnabled } from '@/hooks/use-inbox-unread';
 import { useGatedAction } from '@/hooks/use-gated-action';
 import { chatErrorKey } from '@/lib/chat-errors';
@@ -84,7 +84,7 @@ export function MessageLister({ listingId, variant = 'rail', className }: { list
           <AlertTitle>{t('verifyPhoneTitle')}</AlertTitle>
           <AlertDescription>
             <p>{t('verifyPhoneBody')}</p>
-            <div className="mt-2"><OwnerAppCta /></div>
+            <div className="mt-2"><VerifyContactLink /></div>
           </AlertDescription>
         </Alert>
       ) : null}
