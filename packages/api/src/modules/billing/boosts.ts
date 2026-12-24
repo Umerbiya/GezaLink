@@ -36,7 +36,7 @@ import type { Tx } from '../../core/tx';
 import { getPriceSheet, quote, type CatalogKind } from './catalog';
 import { door, type EntitlementSourceValue } from './entitlements';
 import { assertBillingOpen } from './flag-gate';
-import { checkout, type OrderView } from './orders';
+import { checkout, lockAndFindOpenOrder, type OrderView } from './orders';
 
 export type BoostKindValue = 'premium' | 'featured' | 'refresh';
 export type BoostStatusValue = 'scheduled' | 'active' | 'ended' | 'cancelled';
@@ -344,7 +344,8 @@ export async function cancelBoost(
 /**
  * Buys a boost for a listing: an order for one product, targeting the listing, through the same `checkout` every purchase uses. When
  * Finance confirms it, the unit is applied to the listing in the same transaction (a listing that cannot take it then leaves it in stock).
- * Refused up front for a listing that cannot be boosted at all.
+ * Refused up front for a listing that cannot be boosted at all. Buying the same product for the same listing again while its order is
+ * open returns that order.
  */
 export async function openBoostOrder(
   tx: Tx,
@@ -358,6 +359,8 @@ export async function openBoostOrder(
   const sheet = await getPriceSheet(tx, null);
   const product = sheet.items.find((i) => i.product_id === input.product_id);
   if (!product || !(Object.values(BOOST_PRODUCT_KIND) as CatalogKind[]).includes(product.kind)) throw new DomainError('product_not_available');
+  const open = await lockAndFindOpenOrder(tx, { listingId: input.listing_id, productId: input.product_id });
+  if (open) return open;
   return checkout(tx, actor, {
     items: [{ product_id: input.product_id, quantity: 1, target_listing_id: input.listing_id, meta: { trigger: 'boost' } }],
   });

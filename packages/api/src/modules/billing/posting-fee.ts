@@ -23,7 +23,7 @@ import type { Tx } from '../../core/tx';
 import { getPriceSheet, quote, type PriceCategory } from './catalog';
 import type { ListingSlotSource } from './entitlements';
 import { assertBillingOpen } from './flag-gate';
-import { checkout, type OrderView } from './orders';
+import { checkout, lockAndFindOpenOrder, type OrderView } from './orders';
 
 export type PostingTrigger = 'submit' | 'resubmit' | 'renew';
 
@@ -110,7 +110,8 @@ export async function postingPlan(tx: Tx, listing: PostingListing): Promise<Post
 
 /**
  * Opens the order for a listing that needs a slot it does not have: one posting-fee line for the chosen duration, targeting the
- * listing, marked with what the lister was doing (`submit`, `resubmit`, `renew`) so the confirmation knows how to review it.
+ * listing, marked with what the lister was doing (`submit`, `resubmit`, `renew`) so the confirmation knows how to review it. An open
+ * order for the same listing and duration is returned instead of a second one.
  */
 export async function openPostingOrder(
   tx: Tx,
@@ -124,6 +125,8 @@ export async function openPostingOrder(
   if (input.duration_days === null || input.duration_days === undefined) throw new DomainError('duration_required');
   const option = options.find((o) => o.duration_days === input.duration_days);
   if (!option) throw new DomainError('invalid_duration');
+  const open = await lockAndFindOpenOrder(tx, { listingId: input.listing.id, productId: option.product_id });
+  if (open) return open;
   return checkout(tx, actor, {
     items: [
       {

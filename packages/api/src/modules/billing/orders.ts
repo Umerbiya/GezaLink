@@ -393,6 +393,30 @@ export async function findOpenListingOrder(tx: Tx, listingId: string): Promise<O
   return viewOf(order, items);
 }
 
+/**
+ * The order for this listing and product that is still open (dec-23 4.2), so a second purchase gives it back instead of opening
+ * another: unpaid inside its payment window, waiting on Finance, or rejected and open to a new receipt. The listing row is locked
+ * first and stays locked until the caller commits, so two simultaneous clicks queue and the second one sees the first one's order.
+ * The caller has already checked that the listing is the actor's own (row security lets nobody else lock it).
+ */
+export async function lockAndFindOpenOrder(tx: Tx, input: { listingId: string; productId: string }): Promise<OrderView | null> {
+  // permissions: n/a — internal seam, called after the caller's own assertCan; RLS restricts the orders to the caller's.
+  await tx.$queryRaw`SELECT l.id FROM public.listings l WHERE l.id = ${input.listingId}::uuid FOR NO KEY UPDATE`;
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT o.id FROM public.orders o
+      JOIN public.order_items oi ON oi.order_id = o.id
+      JOIN public.catalog_prices cp ON cp.id = oi.price_id
+     WHERE oi.target_listing_id = ${input.listingId}::uuid AND cp.product_id = ${input.productId}::uuid
+       AND (o.status IN ('payment_submitted', 'rejected') OR (o.status = 'awaiting_payment' AND o.expires_at > now()))
+     ORDER BY o.created_at DESC LIMIT 1`;
+  const id = rows[0]?.id;
+  if (!id) return null;
+  const order = await findOwnOrder(tx, id);
+  if (!order) return null;
+  const items = (await itemsOf(tx, [order.id])).get(order.id) ?? [];
+  return viewOf(order, items);
+}
+
 export async function cancelOrder(tx: Tx, actor: Actor, input: { order_id: string }): Promise<OrderView> {
   const order = await findOwnOrder(tx, input.order_id);
   if (!order) throw new DomainError('order_not_found');
