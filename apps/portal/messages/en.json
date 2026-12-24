@@ -460,7 +460,11 @@
     "navInbox": "Messages",
     "inboxUnread": "{count} unread",
     "navVerification": "Verification",
-    "navOrders": "Orders"
+    "navOrders": "Orders",
+    "groupListing": "Listing",
+    "groupLooking": "Looking",
+    "groupBilling": "Billing",
+    "groupAccount": "Account"
   },
   "phoneVerify": {
     "cta": "Verify your phone or email",

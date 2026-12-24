@@ -460,7 +460,11 @@
     "navInbox": "መልእክቶች",
     "inboxUnread": "{count} ያልተነበቡ",
     "navVerification": "ማረጋገጫ",
-    "navOrders": "ትዕዛዞች"
+    "navOrders": "ትዕዛዞች",
+    "groupListing": "ዝርዝር",
+    "groupLooking": "ፍለጋ",
+    "groupBilling": "ክፍያ",
+    "groupAccount": "መለያ"
   },
   "phoneVerify": {
     "cta": "ስልክዎን ወይም ኢሜይልዎን ያረጋግጡ",

@@ -29,6 +29,22 @@ export function visibleAccountLinks<T extends { href: AccountHref }>(links: read
   return links.filter((link) => ACCOUNT_LINK_FLAGS[link.href].every((flag) => flags[flag] === true));
 }
 
+/** The sidebar, in four headed groups (dec-23 4.4). The phone's one scrolling row keeps the same order. */
+export const ACCOUNT_GROUPS: readonly { labelKey: string; hrefs: readonly AccountHref[] }[] = [
+  { labelKey: 'groupListing', hrefs: ['/dashboard', '/offers/received', '/viewings/received', '/dashboard/analytics'] },
+  { labelKey: 'groupLooking', hrefs: ['/favorites', '/saved-searches', '/offers', '/viewings'] },
+  { labelKey: 'groupBilling', hrefs: ['/dashboard/plan', '/dashboard/orders', '/dashboard/invoices'] },
+  { labelKey: 'groupAccount', hrefs: ['/account', '/inbox', '/notifications', '/account/notifications', '/account/verification', '/account/profile'] },
+];
+
+/** The groups with only the links this person can open; a group with none is left out. */
+export function visibleAccountGroups(flags: Record<string, boolean>) {
+  return ACCOUNT_GROUPS.map((g) => ({
+    labelKey: g.labelKey,
+    hrefs: visibleAccountLinks(g.hrefs.map((href) => ({ href })), flags).map((l) => l.href),
+  })).filter((g) => g.hrefs.length > 0);
+}
+
 /**
  * Orders and Invoices are records of money, so they stay open to a member who already has an order when billing is off (dec-23 4.1).
  * `billing_records` is not a release flag: it is worked out here, per member, and listed like one.
