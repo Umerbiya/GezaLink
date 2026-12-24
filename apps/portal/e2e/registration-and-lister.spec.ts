@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 
-import { expect, photo, recoverPassword, test, testListing } from './fixtures';
+import am from '../messages/am.json';
+import { db, dbUrl, expect, photo, recoverPassword, test, testListing } from './fixtures';
 
 /**
  * Regression tests for the four bugs of the 2026-12-22 audit. They register one new phone account per run, so they need the SMS
@@ -28,7 +29,7 @@ test.describe('a newly registered phone account', () => {
   });
 
   const code = () =>
-    readFileSync(SMS_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((m) => m.to === e164).at(-1)?.message.match(/\d{6}/)?.[0];
+    readFileSync(SMS_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.to === e164).at(-1)?.message.match(/\d{6}/)?.[0];
 
   const main = () => page.locator('main');
   const next = () => main().getByRole('button', { name: 'Continue' }).click();
@@ -178,6 +179,92 @@ test.describe('a newly registered phone account', () => {
     await page.goto('/en/become-agency');
     await expect(main().getByRole('heading', { level: 1, name: 'Your agency page' })).toBeVisible();
     await expect(main().getByRole('textbox', { name: 'Business name' })).toHaveValue(business);
+  });
+
+  /** The id and status of this run's listing with that title. */
+  const listing = (title: string) => {
+    const [id = '', status = ''] = db(`select id, status from listings where title = '${title.replace(/'/g, "''")}'`).split('|');
+    return { id, status };
+  };
+  const move = (id: string, to: 'active' | 'rejected') =>
+    db(`set role service_role; select _transition_listing('${id}', '${to}', 'pending_review')`);
+  const directTitle = () => db(`select title from listings where title like 'E2E direct listing %' order by created_at desc limit 1`);
+  const wizardTitle = () => db(`select title from listings where title like 'E2E wizard listing %' order by created_at desc limit 1`);
+
+  test('a live listing can be edited', async () => {
+    test.skip(!dbUrl, 'set E2E_DB_URL (throwaway local database)');
+    const { id, status } = listing(wizardTitle());
+    if (status === 'pending_review') move(id, 'active');
+    expect(db(`select status from listings where id = '${id}'`)).toBe('active');
+
+    await page.goto(`/en/dashboard/listings/${id}/edit?step=price`);
+    const price = main().getByLabel('Rent per month (ETB)');
+    await expect(async () => {
+      await price.fill('16500');
+      await next();
+      await expect(main().getByRole('button', { name: 'Save changes' })).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await main().getByRole('button', { name: 'Save changes' }).click();
+    await expect(main().getByRole('status').filter({ hasText: /Changes saved|waits for review/ })).toBeVisible();
+    await expect.poll(() => db(`select price::int from listings where id = '${id}'`)).toBe('16500');
+  });
+
+  test('a listing sent back for changes can be submitted again', async () => {
+    test.skip(!dbUrl, 'set E2E_DB_URL (throwaway local database)');
+    const { id, status } = listing(directTitle());
+    expect(status).toBe('pending_review');
+    move(id, 'rejected');
+    db(`update listings set rejection_reason = 'poor_photos: too dark' where id = '${id}'`);
+
+    await page.goto(`/en/dashboard/listings/${id}/edit?step=review`);
+    await expect(main().getByText('too dark')).toBeVisible();
+    await main().getByRole('button', { name: 'Submit again' }).click();
+    await expect(main().getByRole('heading', { name: /Submitted|listing is live/ })).toBeVisible();
+    await expect.poll(() => db(`select status from listings where id = '${id}'`)).not.toBe('rejected');
+  });
+
+  test('wizard: the whole flow at 390 px in Amharic', async () => {
+    const t = am.wizard;
+    await page.setViewportSize({ width: 390, height: 844 });
+    const forward = () => main().getByRole('button', { name: t.nav.continue }).click();
+    // names what sticks out, so a failure says which element to fix
+    const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= 390 ? [] :
+      [...document.querySelectorAll('main *')]
+        .filter((e) => e.getBoundingClientRect().right > 391 && ![...e.children].some((c) => c.getBoundingClientRect().right > 391))
+        .slice(0, 5).map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().right)} ${e.textContent?.slice(0, 40)} .${e.getAttribute('class')?.slice(0, 80)}`))).toEqual([]);
+    const uploaded = t.photos.count.replace('{count}', '3').replace('{max}', '20');
+
+    await page.goto('/am/dashboard/listings/new');
+    await expect(async () => {
+      await main().getByRole('button', { name: t.fields.purposeRent }).click();
+      await expect(main().getByRole('button', { name: t.fields.purposeRent })).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+    }).toPass();
+    await main().getByRole('button', { name: t.fields.types.apartment, exact: true }).click();
+    await fits();
+    await forward();
+    await main().getByRole('combobox', { name: t.fields.subCity }).click();
+    await page.getByRole('option').first().click();
+    await fits();
+    await forward();
+    await main().getByRole('textbox', { name: t.fields.title }).fill(`E2E የአማርኛ ዝርዝር ${Date.now()}`);
+    await main().getByRole('textbox', { name: t.fields.description }).fill('ይህ በራስ-ሰር የሚሞከር ዝርዝር ነው። ሁለት ብሩህ ክፍሎች፣ ወጥ ቤት እና በረንዳ አለው። ከዋናው መንገድ አጠገብ፣ የውሃ ማጠራቀሚያ ያለው ነው።');
+    for (const field of [t.fields.bedrooms, t.fields.bathrooms, t.fields.floors]) await main().getByRole('textbox', { name: field }).fill('2');
+    await fits();
+    await forward();
+    await fits();
+    await forward();
+    await main().locator('input[type="file"]').setInputFiles([await photo(page, 'j.jpg', 20), await photo(page, 'k.jpg', 140), await photo(page, 'l.jpg', 260)]);
+    await expect(main().getByText(uploaded)).toBeVisible();
+    await fits();
+    await forward();
+    await main().getByRole('textbox', { name: t.fields.priceRent }).fill('14000');
+    await fits();
+    await forward();
+    await fits();
+    await main().getByRole('button', { name: t.review.submit }).click();
+    await expect(main().getByRole('heading', { name: new RegExp(`${t.review.inReview}|${t.review.wentLive}`) })).toBeVisible();
+    await fits();
+    await page.setViewportSize({ width: 1280, height: 720 });
   });
 
   test('recovers the password by phone', async () => {

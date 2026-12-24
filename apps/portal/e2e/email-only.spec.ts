@@ -7,6 +7,7 @@ import { expect, photo, recoverPassword, test, testListing } from './fixtures';
  * of a local email gateway (`E2E_EMAIL_LOG`, one JSON message per line with `to`). Two accounts an hour per IP, like the phone spec.
  */
 const EMAIL_LOG = process.env.E2E_EMAIL_LOG ?? '';
+const SMS_LOG = process.env.E2E_SMS_LOG ?? '';
 const email = `e2e-${Date.now()}@qa.invalid`;
 const NAME = 'Liya Emailonly';
 const PASSWORD = 'E2e-Passw0rd!42';
@@ -21,6 +22,7 @@ test.describe('an email-only account', () => {
   };
 
   test('registers without a phone and can use the member area and contact a lister', async ({ page }) => {
+    test.setTimeout(120_000);
     await page.goto('/en');
     const dialog = page.getByRole('dialog');
     await expect(async () => {
@@ -74,6 +76,29 @@ test.describe('an email-only account', () => {
       await next();
       await main.getByRole('button', { name: 'Submit for review' }).click();
       await expect(main.getByRole('heading', { name: /Submitted/ })).toBeVisible();
+    }
+
+    // a phone can be added afterwards on the profile page (dec-23 2.1)
+    if (SMS_LOG) {
+      const local = `09${String(Date.now()).slice(-8)}`;
+      const sms = () => {
+        const lines = readFileSync(SMS_LOG, 'utf8').trim().split('\n').filter((l) => l.includes(`+251${local.slice(1)}`));
+        return lines.at(-1)?.match(/(?<!\d)\d{6}(?!\d)/)?.[0];
+      };
+      await page.goto('/en/account/profile');
+      const section = page.locator('#phone');
+      await expect(async () => {
+        await section.getByRole('textbox').first().fill(local);
+        await section.getByRole('button', { name: 'Send code' }).click({ timeout: 1000 });
+        await expect.poll(sms, { timeout: 5000 }).toBeTruthy();
+      }).toPass();
+      await section.locator('#phone-code').fill(sms()!);
+      await section.getByRole('button', { name: 'Verify phone' }).click();
+      const password = section.locator('input[type="password"]');
+      await expect(password).toBeVisible();
+      await password.fill(PASSWORD);
+      await section.getByRole('button', { name: 'Verify phone' }).click();
+      await expect(section.getByText(/verified/i).first()).toBeVisible();
     }
 
     test.skip(!testListing, 'set E2E_LISTING_ID for the contact part');

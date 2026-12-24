@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test as base, type Page } from '@playwright/test';
 
 /** 1x1 PNG, served in place of CDN media when E2E_STUB_MEDIA=1 (a machine that cannot resolve the CDN host). */
@@ -98,4 +99,17 @@ export async function recoverPassword(
   await expect(dialog).toBeHidden();
   await page.goto('/en/account');
   await expect(page).toHaveURL(/\/en\/account/);
+}
+
+/**
+ * A throwaway local database, for the steps only staff can do in the browser (approve, request changes). Refuses anything that
+ * is not on this machine, and port 5432 (the usual SSH tunnel to production).
+ */
+export const dbUrl = process.env.E2E_DB_URL ?? '';
+export function db(statement: string) {
+  const url = new URL(dbUrl);
+  if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port === '' || url.port === '5432') {
+    throw new Error('E2E_DB_URL must be a throwaway local database');
+  }
+  return execFileSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-qAtc', statement], { encoding: 'utf8' }).trim();
 }

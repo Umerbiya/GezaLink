@@ -14,6 +14,7 @@ pnpm --filter @Gezalink/portal test:e2e
 | `E2E_STUB_MEDIA=1` | serve a placeholder for images when the media CDN is unreachable |
 | `E2E_SMS_LOG` | capture file of a local SMS gateway (`{"to","message"}` per line); enables `registration-and-lister.spec.ts` |
 | `E2E_EMAIL_LOG` | capture file of a local email gateway; enables `email-only.spec.ts` |
+| `E2E_DB_URL` | a throwaway local database (never port 5432); enables the steps that need a moderator's decision |
 | `E2E_CHANNEL` | browser channel, default the installed `chrome` |
 
 `known-bugs.spec.ts` holds confirmed, unfixed bugs marked `test.fail()`.

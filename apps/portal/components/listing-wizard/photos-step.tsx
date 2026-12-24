@@ -113,7 +113,7 @@ export function PhotosStep({
         type="file"
         accept={PHOTO_TYPES.join(',')}
         multiple
-        className="sr-only"
+        className="sr-only w-px"
         aria-label={t('add')}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -150,12 +150,12 @@ export function PhotosStep({
                 {p.is_primary && <span className="absolute start-2 top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">{t('cover')}</span>}
               </div>
               {hints[p.id] && <p className="px-2 pt-2 text-xs text-gold-text">{t(hints[p.id] === 'small' ? 'hintSmall' : 'hintPortrait', { n })}</p>}
-              <div className="flex items-center justify-between gap-1 p-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 p-1.5">
                 <div className="flex">
                   <Button type="button" variant="ghost" size="icon" aria-label={t('earlier', { n })} disabled={disabled || i === 0} onClick={() => void reorder(moveId(ids, p.id, -1))}><ArrowLeft aria-hidden className="rtl:rotate-180" /></Button>
                   <Button type="button" variant="ghost" size="icon" aria-label={t('later', { n })} disabled={disabled || i === photos.length - 1} onClick={() => void reorder(moveId(ids, p.id, 1))}><ArrowRight aria-hidden className="rtl:rotate-180" /></Button>
                 </div>
-                <div className="flex">
+                <div className="ms-auto flex">
                   {!p.is_primary && <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => void makeCover(p.id)}><Star aria-hidden /> {t('makeCover')}</Button>}
                   <Button type="button" variant="ghost" size="icon" aria-label={t('remove', { n })} disabled={disabled} onClick={() => void remove(p.id)}><Trash2 aria-hidden /></Button>
                 </div>
