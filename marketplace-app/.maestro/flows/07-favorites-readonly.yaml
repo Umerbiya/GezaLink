@@ -1,0 +1,25 @@
+appId: com.Gezalink.app
+name: 07 Favorites screen (read-only, no heart taps)
+tags: [regression, favorites]
+---
+- runFlow: ../subflows/start-app.yaml
+- tapOn: "Favorite listings"
+- assertVisible: "\\d+ propert.* saved.*"
+# Branch A: the account has saved listings (checked first, it does not navigate away)
+- runFlow:
+    when:
+      notVisible: "No saved properties yet"
+    commands:
+      - assertVisible: "Remove from favorites"
+      - takeScreenshot: 07-favorites-with-items
+# Branch B: empty state, then the "Browse listings" call to action returns to Home
+- runFlow:
+    when:
+      visible: "No saved properties yet"
+    commands:
+      - assertVisible: "Browse listings"
+      - takeScreenshot: 07-favorites-empty
+      - tapOn: "Browse listings"
+      - extendedWaitUntil:
+          visible: "Explore Listings"
+          timeout: 15000

@@ -52,7 +52,7 @@ services:
       # comparisons behave identically to what the dump came from.
       POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
     ports:
-      - "55433:5432"
+      - "127.0.0.1:55433:5432"
     volumes:
       - selfhostdata:/var/lib/postgresql/data
     healthcheck:

@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import { useState, useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Loader2 } from 'lucide-react';
@@ -87,6 +88,7 @@ export function OfferCard({ offer: initial, onChange }: { offer: Card; onChange?
               {offer.listing.title}
             </Link>
           ) : null}
+          <ListingRefText value={offer.listing?.reference_number} />
           {offer.counterpart ? <p className="text-xs text-muted-foreground">{t('card.withName', { name: offer.counterpart.name })}</p> : null}
         </div>
         <Badge variant={TONE_VARIANT[OFFER_STATUS_TONE[offer.status]]}>{statusLabel}</Badge>

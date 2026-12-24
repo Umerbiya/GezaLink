@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { Tag } from 'lucide-react';
@@ -68,6 +69,7 @@ export function OffersView({ box, filter, offers }: { box: OffersBox; filter: Of
             <section key={g.listing.id} aria-labelledby={`g-${g.listing.id}`} className="space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id={`g-${g.listing.id}`} className="text-base font-semibold">{g.listing.title}</h2>
+                <ListingRefText value={g.listing.reference_number} />
                 <p className="text-sm text-muted-foreground">
                   {t('group.count', { count: g.items.length })} ·{' '}
                   <Link href={`/listings/${g.listing.id}`} className="underline-offset-2 hover:underline">{t('group.viewListing')}</Link>

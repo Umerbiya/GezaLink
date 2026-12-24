@@ -35,7 +35,7 @@ import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { getPriceSheet, quote, type CatalogKind } from './catalog';
 import { door, type EntitlementSourceValue } from './entitlements';
-import { assertBillingOpen } from './flag-gate';
+import { assertBillingOpen, isBillingOpen } from './flag-gate';
 import { checkout, lockAndFindOpenOrder, type OrderView } from './orders';
 
 export type BoostKindValue = 'premium' | 'featured' | 'refresh';
@@ -222,18 +222,20 @@ export async function getBoostPlan(tx: Tx, actor: Actor, input: { listing_id: st
     input.listing_id,
   );
 
+  // With boosts not on sale there is nothing to buy or spend (`applyBoost` refuses too); what is already running stays, to be cancelled.
+  const open = await isBillingOpen(tx, actor, 'v2_boosts');
   const stockRows = await tx.$queryRaw<{ kind: string; duration_days: number | null; n: number }[]>`
     SELECT kind::text AS kind, duration_days, count(*)::integer AS n
       FROM public.entitlements
      WHERE user_id = ${actor.id}::uuid AND status = 'available' AND kind <> 'listing_slot' AND (valid_until IS NULL OR valid_until > now())
      GROUP BY kind, duration_days ORDER BY kind, duration_days NULLS FIRST`;
-  const stock: BoostStock[] = stockRows.map((r) => ({
+  const stock: BoostStock[] = (open ? stockRows : []).map((r) => ({
     kind: r.kind === 'boost_premium' ? 'premium' : r.kind === 'boost_featured' ? 'featured' : 'refresh',
     duration_days: r.duration_days,
     count: r.n,
   }));
 
-  const options = await boostOptions(tx, actor, input.listing_id);
+  const options = open ? await boostOptions(tx, actor, input.listing_id) : [];
   const cfg = await tx.$queryRaw<{ enforce: number }[]>`SELECT public._cfg('billing_enforce')::integer AS enforce`;
 
   return {

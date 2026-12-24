@@ -88,6 +88,7 @@ export function OfferCard({
               {offer.listing.title}
             </Body>
           ) : null}
+          {showListing ? <Caption selectable className="text-ink-muted">{offer.listing.reference_number}</Caption> : null}
           <Caption className="text-ink-muted">{t('offer.card.withName', { name: offer.counterpart.name })}</Caption>
         </View>
         <View className={cn('rounded-pill px-2.5 py-1', tone.bg)}>

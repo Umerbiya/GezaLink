@@ -1,7 +1,8 @@
 import { getTranslations } from 'next-intl/server';
-import { MapPin, CalendarClock, Hash, Tag } from 'lucide-react';
+import { MapPin, CalendarClock, Tag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { TrustBadges } from '@/components/badges/trust-badges';
+import { ListingReference } from '@/components/marketplace/listing-reference';
 import { ListingActions } from '@/components/marketplace/listing-actions';
 import { formatEtb, type PriceUnit } from '@/lib/utils';
 
@@ -27,7 +28,7 @@ export async function ListingHeader({
   pricePerSqm,
   where,
   posted,
-  shortId,
+  reference,
   negotiable,
 }: {
   id: string;
@@ -42,7 +43,7 @@ export async function ListingHeader({
   pricePerSqm: number | null;
   where: string;
   posted: string | null;
-  shortId: string;
+  reference: string;
   negotiable: boolean;
 }) {
   const t = await getTranslations('listingDetail');
@@ -69,7 +70,7 @@ export async function ListingHeader({
           ))}
           <TrustBadges badges={trustBadges} card />
         </div>
-        <ListingActions listingId={id} title={title} />
+        <ListingActions listingId={id} title={title} reference={reference} />
       </div>
 
       <h1 className="mt-3 text-2xl font-bold heading-1 sm:text-3xl">{title}</h1>
@@ -87,9 +88,7 @@ export async function ListingHeader({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <Hash className="size-3.5" aria-hidden /> {t('listingId')}: {shortId}
-        </span>
+        <ListingReference value={reference} />
         {posted && (
           <span className="inline-flex items-center gap-1">
             <CalendarClock className="size-3.5" aria-hidden /> {posted}

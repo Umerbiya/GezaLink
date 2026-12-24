@@ -3,10 +3,9 @@
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import { circlePolygon } from '@Gezalink/ui-web/web/geo';
+import { followMapTheme, mapStyleUrl } from '@Gezalink/ui-web/web/map-theme';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-// OpenFreeMap `positron` — muted vector base, matches the marketplace map.
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const BRAND = '#0E7A57';
 const AREA_RADIUS_M = 400;
 
@@ -48,12 +47,13 @@ export default function LocationMapView({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: MAP_STYLE,
+      style: mapStyleUrl(),
       center: [lng, lat],
       zoom: 14,
       interactive,
       attributionControl: { compact: true },
     });
+    const stopFollowingTheme = followMapTheme(map, ['area']);
     if (interactive) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
     map.on('load', () => {
@@ -72,6 +72,7 @@ export default function LocationMapView({
     resizeObserver.observe(containerRef.current);
 
     return () => {
+      stopFollowingTheme();
       resizeObserver.disconnect();
       map.remove();
     };

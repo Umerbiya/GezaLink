@@ -22182,6 +22182,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -22207,6 +22210,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -23073,6 +23077,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -23101,6 +23108,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -23608,6 +23616,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -23636,6 +23647,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -24131,6 +24143,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -24159,6 +24174,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -24609,6 +24625,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -24634,6 +24653,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -25087,6 +25107,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -25112,6 +25135,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -25621,6 +25645,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -25649,6 +25676,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -27967,6 +27995,9 @@
                               "format": "uuid",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                             },
+                            "reference_number": {
+                              "type": "string"
+                            },
                             "title": {
                               "type": "string"
                             },
@@ -27992,6 +28023,7 @@
                           },
                           "required": [
                             "id",
+                            "reference_number",
                             "title",
                             "price",
                             "purpose",
@@ -29232,6 +29264,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -29257,6 +29292,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -29981,6 +30017,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -30009,6 +30048,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -30943,6 +30983,9 @@
                                     "format": "uuid",
                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                   },
+                                  "reference_number": {
+                                    "type": "string"
+                                  },
                                   "title": {
                                     "type": "string"
                                   },
@@ -30968,6 +31011,7 @@
                                 },
                                 "required": [
                                   "id",
+                                  "reference_number",
                                   "title",
                                   "price",
                                   "purpose",
@@ -33728,6 +33772,9 @@
                                     "format": "uuid",
                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                   },
+                                  "reference_number": {
+                                    "type": "string"
+                                  },
                                   "title": {
                                     "type": "string"
                                   },
@@ -33753,6 +33800,7 @@
                                 },
                                 "required": [
                                   "id",
+                                  "reference_number",
                                   "title",
                                   "price",
                                   "purpose",
@@ -34285,6 +34333,9 @@
                                     "format": "uuid",
                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                   },
+                                  "reference_number": {
+                                    "type": "string"
+                                  },
                                   "title": {
                                     "type": "string"
                                   },
@@ -34313,6 +34364,7 @@
                                 },
                                 "required": [
                                   "id",
+                                  "reference_number",
                                   "title",
                                   "price",
                                   "purpose",
@@ -35017,6 +35069,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -35045,6 +35100,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -36190,6 +36246,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -36218,6 +36277,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -36755,6 +36815,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -36783,6 +36846,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -37262,6 +37326,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -37287,6 +37354,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -38371,6 +38439,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -38396,6 +38467,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -38889,6 +38961,9 @@
                                   "format": "uuid",
                                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                                 },
+                                "reference_number": {
+                                  "type": "string"
+                                },
                                 "title": {
                                   "type": "string"
                                 },
@@ -38914,6 +38989,7 @@
                               },
                               "required": [
                                 "id",
+                                "reference_number",
                                 "title",
                                 "price",
                                 "purpose",
@@ -43408,6 +43484,9 @@
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                         },
+                        "reference_number": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "type": "string",
                           "format": "uuid",
@@ -43748,6 +43827,7 @@
                       },
                       "required": [
                         "id",
+                        "reference_number",
                         "owner_id",
                         "status",
                         "title",
@@ -44682,6 +44762,9 @@
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                         },
+                        "reference_number": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "type": "string",
                           "format": "uuid",
@@ -45022,6 +45105,7 @@
                       },
                       "required": [
                         "id",
+                        "reference_number",
                         "owner_id",
                         "status",
                         "title",
@@ -45609,6 +45693,9 @@
                                 "format": "uuid",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                               },
+                              "reference_number": {
+                                "type": "string"
+                              },
                               "title": {
                                 "type": "string"
                               },
@@ -45738,6 +45825,7 @@
                             },
                             "required": [
                               "id",
+                              "reference_number",
                               "title",
                               "price",
                               "purpose",
@@ -47617,6 +47705,9 @@
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                         },
+                        "reference_number": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "type": "string",
                           "format": "uuid",
@@ -47957,6 +48048,7 @@
                       },
                       "required": [
                         "id",
+                        "reference_number",
                         "owner_id",
                         "status",
                         "title",
@@ -49185,6 +49277,9 @@
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
                         },
+                        "reference_number": {
+                          "type": "string"
+                        },
                         "owner_id": {
                           "type": "string",
                           "format": "uuid",
@@ -49525,6 +49620,7 @@
                       },
                       "required": [
                         "id",
+                        "reference_number",
                         "owner_id",
                         "status",
                         "title",

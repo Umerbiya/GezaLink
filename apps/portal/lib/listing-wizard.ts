@@ -23,6 +23,24 @@ export const LIMITS = { minTitle: 10, maxTitle: 200, minDescription: 80, maxDesc
 /** What the lister sees as an Ethiopian default: the map opens on Addis Ababa until a pin is placed. */
 export const DEFAULT_MAP_CENTER = { lat: 9.0192, lng: 38.7525 } as const;
 
+export interface CityOption {
+  id: string;
+  name: string;
+  is_active: boolean;
+  sub_cities: { id: string; name: string; is_active: boolean }[];
+}
+
+/**
+ * What the location step offers: active cities with at least one active sub-city. The saved sub-city (and its city) stays in the
+ * list even when switched off, so an existing listing still shows where it is.
+ */
+export function cityOptions(cities: CityOption[], savedSubCityId: string): CityOption[] {
+  return cities.flatMap((c) => {
+    const sub_cities = c.sub_cities.filter((s) => s.id === savedSubCityId || (c.is_active && s.is_active));
+    return sub_cities.length > 0 ? [{ ...c, sub_cities }] : [];
+  });
+}
+
 export interface WizardValues {
   purpose: (typeof PURPOSES)[number] | '';
   property_type: (typeof PROPERTY_TYPES)[number] | '';

@@ -116,7 +116,7 @@ export function ViewingCard({
         await Share.share({ url: file.uri });
       } else {
         const when = v.confirmed_slot ? formatSlot(v.confirmed_slot, locale) : '';
-        await Share.share({ title: cal.filename, message: [v.listing.title, when, v.listing.area, v.meeting_note ?? ''].filter(Boolean).join('\n') });
+        await Share.share({ title: cal.filename, message: [v.listing.title, v.listing.reference_number, when, v.listing.area, v.meeting_note ?? ''].filter(Boolean).join('\n') });
       }
     } catch (err) {
       setProblem(viewingErrorMessage(err, t));
@@ -136,6 +136,7 @@ export function ViewingCard({
               {v.listing.title}
             </Body>
           ) : null}
+          {showListing ? <Caption selectable className="text-ink-muted">{v.listing.reference_number}</Caption> : null}
           <Caption className="text-ink-muted">{t('viewing.card.withName', { name: v.counterpart.name })}</Caption>
         </View>
         <View className={cn('rounded-pill px-2.5 py-1', tone.bg)}>

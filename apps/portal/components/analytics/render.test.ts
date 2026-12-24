@@ -58,10 +58,16 @@ describe.each(['en', 'am'] as const)('the analytics page in %s', (locale) => {
     expect(html).not.toMatch(/viewer|who revealed/i);
   });
 
-  it('no link to the pricing page while plans are not on sale (dec-23 ACC-04)', () => {
-    const html = render(locale, createElement(AnalyticsView, {
-      stats: { plan_analytics: false, items: [row('a', 'active')] }, detail: null, selectedId: null, days: 30, plansOpen: false }));
-    expect(html).not.toContain('/pricing');
+  it('nothing about plans while plans are not on sale: no upsell, no locked trend, no link (dec-23 ACC-04)', () => {
+    const props = { stats: { plan_analytics: false, items: [row('a', 'active')] }, detail: detail(), selectedId: 'a', days: 30 as const };
+    const off = render(locale, createElement(AnalyticsView, { ...props, plansOpen: false }));
+    const on = render(locale, createElement(AnalyticsView, { ...props, plansOpen: true }));
+    const words = (locale === 'am' ? am : en).analytics;
+    for (const text of [words.upsellTitle, words.trendLocked]) {
+      expect(on).toContain(text);
+      expect(off).not.toContain(text);
+    }
+    expect(off).not.toContain('/pricing');
   });
 
   it('a lister without the plan sees the windows and a locked trend', () => {

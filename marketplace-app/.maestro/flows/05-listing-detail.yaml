@@ -1,0 +1,22 @@
+appId: com.Gezalink.app
+name: 05 Listing detail (read-only)
+tags: [smoke, detail]
+---
+- runFlow: ../subflows/start-app.yaml
+- runFlow: ../subflows/open-first-listing.yaml
+- assertVisible: ".*ETB.*"
+- assertVisible: "Go back"
+- assertVisible: "Share listing"
+- assertVisible: "Add to favorites"       # present, NOT tapped (would write to a real account)
+- assertVisible: "Show phone"             # present, NOT tapped (logs a contact reveal)
+- takeScreenshot: 05-detail-top
+- scrollUntilVisible:
+    element: "Details"
+    direction: DOWN
+- assertVisible: "PURPOSE"
+- assertVisible: "TYPE"
+- takeScreenshot: 05-detail-details
+- tapOn: "Go back"
+- extendedWaitUntil:
+    visible: "Explore Listings"
+    timeout: 15000

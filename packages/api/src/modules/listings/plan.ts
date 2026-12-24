@@ -56,7 +56,7 @@ export async function getSubmitPlan(tx: Tx, actor: Actor, input: { id: string })
   }
 
   const plan = rec.category
-    ? await billing.postingPlan(tx, { id: rec.id, category: rec.category, purpose: rec.purpose })
+    ? await billing.postingPlan(tx, actor, { id: rec.id, category: rec.category, purpose: rec.purpose })
     : { preview: await billing.previewListingSlot(tx, rec.id), options: [] };
   const { preview } = plan;
   if (preview.mode === 'slot') return { ...base, mode: 'slot', source: preview.source, duration_days: preview.duration_days };

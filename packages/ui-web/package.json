@@ -8,6 +8,7 @@
     "./utils": "./src/utils.ts",
     "./web/ListingMap": "./src/web/ListingMap.tsx",
     "./web/geo": "./src/web/geo.ts",
+    "./web/map-theme": "./src/web/map-theme.ts",
     "./web/search-params": "./src/web/search-params.ts",
     "./badges": "./src/badges/index.ts"
   },

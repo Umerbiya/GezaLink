@@ -1,0 +1,22 @@
+appId: com.Gezalink.app
+name: 11 Offline / error state on a server-filtered feed
+tags: [regression, error-state, disruptive]
+# DISRUPTIVE: run it through `.maestro/disruptive/run-11-offline.sh`, not on its own.
+# On the Samsung test phone (One UI, Android 16) airplane mode leaves Wi-Fi up, so the app stays online. The script
+# therefore also runs `svc wifi disable` once this flow has turned airplane mode on, and always restores Wi-Fi and
+# airplane mode afterwards (the flow's onFlowComplete and the script's trap). Read-only: it only filters the feed.
+#
+# Result of the 2026-12-22 run (qa-artifacts/run-20261222-164852-flow11): the app does notice it is offline (the
+# "You're offline" banner), but a server-filtered chip (Condo) then shows "0 listings available / No listings found / Try
+# clearing your filters", which reads as "nothing matches", not as "could not load". The banner text is also faint.
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: ../subflows/start-app.yaml
+- setAirplaneMode: enabled
+- waitForAnimationToEnd
+- tapOn: "Condo"                       # a chip change refetches the feed from the server
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertVisible: "You.re offline.*"    # the app knows it has no network
+- takeScreenshot: 11-offline-after-filter

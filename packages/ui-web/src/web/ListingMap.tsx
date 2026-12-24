@@ -11,10 +11,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 
 import type { MapPin } from '@Gezalink/api/public/map';
 import { circlePolygon } from './geo';
-
-// OpenFreeMap vector basemap. `positron` is the muted, low-contrast style — it
-// keeps the brand pins, price info and area circles readable on top.
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+import { followMapTheme, mapStyleUrl } from './map-theme';
 
 // The worker MapLibre runs its tile work in. A bundled production build cannot work out the worker's URL
 // itself (it computed '' and started a worker from the page, which the CSP refused), so the host app serves
@@ -37,6 +34,7 @@ const DEFAULT_ZOOM = 12;
 const POPUP_CSS = `
 .listing-map-popup .maplibregl-popup-content{padding:0;background:transparent;box-shadow:none;border-radius:12px}
 .listing-map-popup .maplibregl-popup-tip{border-top-color:#fff}
+.dark .listing-map-popup .maplibregl-popup-tip{border-top-color:#0f172a}
 .listing-map-cluster{display:flex;align-items:center;justify-content:center;border-radius:9999px;
   border:2px solid #fff;color:#fff;font:700 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;
   box-shadow:0 2px 8px rgba(0,0,0,0.25)}
@@ -93,8 +91,8 @@ function formatCurrency(val: string, purpose: string, locale: 'en' | 'am' = 'en'
 
 function PinPopup({ pin, locale, approximate }: { pin: MapPin; locale: 'en' | 'am'; approximate?: boolean }) {
   return (
-    <div className="w-[240px] overflow-hidden rounded-xl bg-white shadow-lg flex flex-col p-0">
-      <div className="relative h-[140px] w-full bg-slate-100">
+    <div className="w-[240px] overflow-hidden rounded-xl bg-white shadow-lg flex flex-col p-0 dark:bg-slate-900">
+      <div className="relative h-[140px] w-full bg-slate-100 dark:bg-slate-800">
         {pin.primary_image_url ? (
           <img
             src={pin.primary_image_url}
@@ -112,21 +110,21 @@ function PinPopup({ pin, locale, approximate }: { pin: MapPin; locale: 'en' | 'a
         <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
           {pin.property_type}
         </p>
-        <h3 className="mt-1 line-clamp-1 text-sm font-bold text-slate-900">
+        <h3 className="mt-1 line-clamp-1 text-sm font-bold text-slate-900 dark:text-slate-100">
           {pin.title}
         </h3>
-        <p className="mt-1.5 text-base font-extrabold" style={{ color: BRAND }}>
+        <p className="mt-1.5 text-base font-extrabold text-[#0E7A57] dark:text-[#34c796]">
           {formatCurrency(pin.price, pin.purpose, locale)}
         </p>
         {approximate && (
-          <p className="mt-1 text-[11px] font-medium text-slate-500">
+          <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
             Approximate area — exact location shared after you connect.
           </p>
         )}
 
         <Link
           href={`/listings/${pin.id}`}
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
         >
           View details <Navigation size={12} />
         </Link>
@@ -332,12 +330,13 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
     if (maplibregl.getWorkerUrl() !== WORKER_URL) maplibregl.setWorkerUrl(WORKER_URL);
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: MAP_STYLE,
+      style: mapStyleUrl(),
       center: CENTER,
       zoom: DEFAULT_ZOOM,
       attributionControl: { compact: true },
     });
     mapRef.current = map;
+    const stopFollowingTheme = followMapTheme(map, ['area-circles']);
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
     popupRef.current = new maplibregl.Popup({
@@ -367,6 +366,7 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
     resizeObserver.observe(containerRef.current);
 
     return () => {
+      stopFollowingTheme();
       resizeObserver.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current.clear();
@@ -395,11 +395,11 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
       isLoading ? (
         <div
           role="status"
-          className="absolute inset-0 z-[calc(var(--z-map-ui,20)+1)] flex items-center justify-center bg-white/40 backdrop-blur-[2px]"
+          className="absolute inset-0 z-[calc(var(--z-map-ui,20)+1)] flex items-center justify-center bg-white/40 backdrop-blur-[2px] dark:bg-black/40"
         >
-          <div className="rounded-xl bg-white px-4 py-2 shadow-lg flex items-center gap-2">
+          <div className="rounded-xl bg-white px-4 py-2 shadow-lg flex items-center gap-2 dark:bg-slate-900">
             <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#0E7A57] border-t-transparent" aria-hidden />
-            <span className="text-sm font-semibold text-slate-700">{text.searching}</span>
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{text.searching}</span>
           </div>
         </div>
       ) : null,
@@ -416,7 +416,7 @@ export default function ListingMap({ pins, onBoundsChange, isLoading, locale = '
         <button
           type="button"
           onClick={handleLocate}
-          className="flex size-10 items-center justify-center rounded bg-white text-slate-700 shadow-md outline-none hover:bg-slate-50 hover:text-[#0E7A57] focus-visible:ring-[3px] focus-visible:ring-[#0E7A57]/60 disabled:opacity-60"
+          className="flex size-10 items-center justify-center rounded bg-white text-slate-700 shadow-md outline-none hover:bg-slate-50 hover:text-[#0E7A57] focus-visible:ring-[3px] focus-visible:ring-[#0E7A57]/60 disabled:opacity-60 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-[#34c796]"
           title={text.nearMe}
           aria-label={text.nearMe}
           disabled={isLocating}

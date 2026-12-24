@@ -28,6 +28,7 @@
 import { buildViewingIcs } from '@Gezalink/core-sdk/viewings';
 
 import { DomainError } from '../../core/errors';
+import { withListingReferences } from '../../listing-reference';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import type { Counterpart } from './conversations';
@@ -69,7 +70,7 @@ export interface ViewingCore {
 
 /** A viewing with its listing and the other person: a row of "My viewings" and of the lister's list. */
 export interface ViewingView extends ViewingCore {
-  listing: { id: string; title: string; price: string; purpose: string; status: string; photo: string | null; area: string };
+  listing: { id: string; reference_number: string; title: string; price: string; purpose: string; status: string; photo: string | null; area: string };
   counterpart: Counterpart;
 }
 
@@ -108,6 +109,7 @@ interface ViewingRow {
   viewing_id: string;
   conversation_id: string;
   listing_id: string;
+  listing_reference?: string;
   listing_title: string;
   listing_price: unknown;
   listing_purpose: string;
@@ -186,6 +188,7 @@ function toView(r: ViewingRow, viewer: string): ViewingView {
     ...toCore(r, viewer),
     listing: {
       id: r.listing_id,
+      reference_number: r.listing_reference ?? '',
       title: r.listing_title,
       price: money(r.listing_price),
       purpose: r.listing_purpose,
@@ -218,7 +221,7 @@ export async function loadViewingCores(tx: Tx, viewer: string, ids: string[]): P
 async function loadViewingView(tx: Tx, viewer: string, id: string): Promise<ViewingView> {
   const rows = await tx.$queryRaw<ViewingRow[]>`SELECT * FROM public._my_viewing(${id}::uuid)`;
   if (!rows[0]) throw new DomainError('viewing_not_found');
-  return toView(rows[0], viewer);
+  return toView((await withListingReferences(tx, rows))[0]!, viewer);
 }
 
 interface ViewingSides {
@@ -283,7 +286,7 @@ export async function listViewings(
   const last = rows[rows.length - 1];
   // The open list is ordered by time, not by move, so it has no cursor: it is one page of up to 100.
   const next = input.status !== 'open' && rows.length === limit && last ? last.updated_at.toISOString() : null;
-  return { items: rows.map((r) => toView(r, actor.id)), next_before: next };
+  return { items: (await withListingReferences(tx, rows)).map((r) => toView(r, actor.id)), next_before: next };
 }
 
 /** One viewing with its history. */
@@ -315,7 +318,7 @@ export async function getViewingCalendar(
   if (v.status !== 'confirmed' || !v.confirmed_slot) throw new DomainError('viewing_not_confirmed');
   const ics = buildViewingIcs({
     uid: v.id,
-    title: v.listing.title,
+    title: `${v.listing.title} (${v.listing.reference_number})`,
     startsAt: v.confirmed_slot.starts_at,
     endsAt: v.confirmed_slot.ends_at,
     area: v.listing.area,

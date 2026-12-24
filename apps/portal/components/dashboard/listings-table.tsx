@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import { useMemo, useState, useTransition } from 'react';
 import Image from 'next/image';
 import { useTranslations } from 'next-intl';
@@ -25,6 +26,7 @@ import { formatEtb, formatShortDate, priceUnitForPurpose } from '@/lib/utils';
 
 export interface DashboardRow {
   id: string;
+  reference_number: string;
   title: string;
   price: string;
   purpose: string;
@@ -187,6 +189,7 @@ export function ListingsTable({ rows, boost, canEdit = true }: {
                         ) : (
                           <p className="truncate font-semibold">{title}</p>
                         )}
+                        <ListingRefText value={r.reference_number} className="block" />
                         <p className="truncate text-xs text-muted-foreground">
                           {[r.subcity_name, r.city_name].filter(Boolean).join(', ')}
                           {r.subcity_name || r.city_name ? ' · ' : ''}

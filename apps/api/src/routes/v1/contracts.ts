@@ -64,6 +64,8 @@ export type HandlerContext<N extends ContractName> = {
   tx: Tx;
   /** `null` for a guest, and for any `auth: 'public'` endpoint. */
   actor: Actor | null;
+  /** The signed-in caller's id on any endpoint, public ones included (for a feature flag's audience). `null` for a guest. */
+  userId: string | null;
   input: ParsedInputOf<Contracts[N]>;
   /** The caller's session (`created_at`: when they signed in), or `null` for a guest. Only an endpoint that asks for a recent sign-in reads it. */
   session: { created_at: Date | null } | null;
@@ -101,7 +103,7 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'billing.getMyPlan': ({ tx, actor }) => billing.getMyPlan(tx, need(actor)),
   'billing.getBillingDetails': ({ tx, actor }) => billing.getBillingDetails(tx, need(actor)),
   'billing.saveBillingDetails': ({ tx, actor, input }) => billing.saveBillingDetails(tx, need(actor), input),
-  'billing.getPricing': ({ tx }) => billing.getPricing(tx),
+  'billing.getPricing': ({ tx, userId }) => billing.getPricing(tx, userId),
   'billing.listMyInvoices': async ({ tx, actor }) => ({ items: await billing.listMyInvoices(tx, need(actor)) }),
   'billing.renewPlan': ({ tx, actor }) => billing.ensureRenewalOrder(tx, need(actor)),
   'billing.subscribe': ({ tx, actor, input }) => billing.subscribe(tx, need(actor), input),
@@ -294,6 +296,7 @@ function makeHandler(name: ContractName) {
         return handle({
           tx,
           actor,
+          userId: identity?.id ?? null,
           input: parsed.data,
           session: identity ? { created_at: identity.session_created_at } : null,
           afterCommit: (fn) => void after.push(fn),

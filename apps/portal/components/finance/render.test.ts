@@ -53,7 +53,7 @@ const detail = (over: Partial<PaymentDetail> = {}, status: string = 'payment_sub
   order: { id: ID, reference: 'K7M4QX', status, subtotal: '1000.00', vat_amount: '150.00', total: '1150.00', currency: 'ETB', provider: 'manual_bank', expires_at: '2026-12-05T08:00:00Z',
     confirmed_at: null, rejected_at: null, rejection_reason: null, cancelled_at: null, refunded_at: null, created_at: '2026-12-02T08:00:00Z', items: [] } as PaymentDetail['order'],
   user_id: 'u1', user_name: 'Abebe Bikila',
-  lines: [{ item_id: 'i1', product_code: 'posting_fee_rent_residential_30d', product_name: 'Posting fee · Rent · Residential · 30 days', quantity: 1, unit_amount: '1150.00', listing_id: 'l1', listing_title: 'Two bedroom apartment in Bole', plan_name: null, action: null }],
+  lines: [{ item_id: 'i1', product_code: 'posting_fee_rent_residential_30d', product_name: 'Posting fee · Rent · Residential · 30 days', quantity: 1, unit_amount: '1150.00', listing_id: 'l1', listing_reference: 'GZ-2026-000125', listing_title: 'Two bedroom apartment in Bole', plan_name: null, action: null }],
   receipts: [{ receipt_id: 'r1', payment_id: 'p1', payment_status: 'pending', amount: '1150.00', payment_created_at: '2026-12-02T09:00:00Z', sha256: 'c'.repeat(64), payer_name: 'Abebe B',
     payer_bank: 'CBE', paid_at: '2026-12-02T07:30:00Z', bank_reference: 'FT26336XYZ', flagged_duplicate: true, uploaded_at: '2026-12-02T09:00:00Z', url: 'https://signed.test/receipts/x.jpg', file_kind: 'image' }],
   duplicates: [{ order_id: 'o9', reference: 'ZZ99AA', status: 'confirmed', user_name: 'Other Buyer', total: '1150.00', uploaded_at: '2026-12-01T09:00:00Z' }],

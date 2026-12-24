@@ -1,5 +1,6 @@
 'use server';
 import { z } from 'zod';
+import { parseListingReference } from '@Gezalink/core-sdk/listing-reference';
 import { err, appError } from './errors';
 
 import { prisma } from '@Gezalink/database';
@@ -24,6 +25,7 @@ import { isStaffRole } from '@Gezalink/core-sdk/roles';
 
 export interface ListingListItem {
   id: string;
+  reference_number: string;
   title: string;
   price: string; // serialized Decimal as string
   status: string;
@@ -91,7 +93,13 @@ export async function listListings(filters?: {
       ...(filters?.category && { category: filters.category as Prisma.EnumListingCategoryNullableFilter['equals'] }),
       ...(filters?.sub_city_id && { sub_city_id: filters.sub_city_id }),
       ...(filters?.expiringSoon && { expires_at: { not: null, lte: new Date(Date.now() + WEEK_MS) } }),
-      ...(filters?.search && { title: { contains: filters.search, mode: 'insensitive' } }),
+      // The reference in any spelling (`gz2026000125`), or a part of it: staff see every status.
+      ...(filters?.search && {
+        OR: [
+          { title: { contains: filters.search, mode: 'insensitive' } },
+          { reference_number: { contains: parseListingReference(filters.search) ?? filters.search.trim(), mode: 'insensitive' } },
+        ],
+      }),
     };
 
     const [listings, total] = await Promise.all([
@@ -102,6 +110,7 @@ export async function listListings(filters?: {
         orderBy: { created_at: 'desc' },
         select: {
           id: true,
+          reference_number: true,
           title: true,
           price: true,
           status: true,

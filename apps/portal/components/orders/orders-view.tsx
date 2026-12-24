@@ -21,7 +21,7 @@ export function OrdersView({ orders }: { orders: MyOrderRow[] }) {
       const name = locale === 'am' ? o.plan_name_am : o.plan_name_en;
       return name ? t('for.planNamed', { name }) : t('for.plan');
     }
-    return o.listing_title ? t(`for.${subject}Named`, { title: o.listing_title }) : t(`for.${subject}`);
+    return o.listing_title ? t(`for.${subject}Named`, { title: `${o.listing_title} (${o.listing_reference})` }) : t(`for.${subject}`);
   };
 
   return (

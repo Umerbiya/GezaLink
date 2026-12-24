@@ -241,7 +241,7 @@ describe('viewing rules: parity with core-sdk', () => {
 describe('contact helpers, held equal to core-sdk by the fixture (S5.4)', () => {
   const fixture = JSON.parse(readFileSync(join(__dirname, '../../../core-sdk/src/__fixtures__/contact.json'), 'utf8')) as {
     phones: Array<{ input: string; digits: string | null; tel: string | null; formatted: string }>;
-    whatsapp: Array<{ phone: string; title: string; url: string | null; message: string; link: string | null }>;
+    whatsapp: Array<{ phone: string; title: string; url: string | null; reference?: string; message: string; link: string | null }>;
     verdicts: Array<{ mine: number; median: number; verdict: string }>;
     telegram: Array<{ input: string; username: string | null; url: string | null }>;
   };
@@ -254,8 +254,8 @@ describe('contact helpers, held equal to core-sdk by the fixture (S5.4)', () => 
   });
   it('whatsapp: the bilingual prefill and the link', () => {
     for (const c of fixture.whatsapp) {
-      expect(contact.buildWhatsappMessage(c.title, c.url)).toBe(c.message);
-      expect(contact.buildWhatsappUrl(c.phone, c.title, c.url)).toBe(c.link);
+      expect(contact.buildWhatsappMessage(c.title, c.url, c.reference)).toBe(c.message);
+      expect(contact.buildWhatsappUrl(c.phone, c.title, c.url, c.reference)).toBe(c.link);
     }
   });
   it('telegram: the username and the t.me link', () => {

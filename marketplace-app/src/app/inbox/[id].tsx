@@ -355,6 +355,7 @@ export default function ThreadScreen() {
         {cover ? <Image source={{ uri: cover }} style={{ width: 40, height: 40, borderRadius: 8 }} contentFit="cover" /> : <View className="h-10 w-10 rounded-lg bg-card-border" />}
         <View className="min-w-0 flex-1">
           <Body className="text-[14px] font-medium" numberOfLines={1}>{head.listing.title}</Body>
+          <Caption selectable className="text-ink-muted">{head.listing.reference_number}</Caption>
           <Caption className="text-ink-muted" numberOfLines={1}>
             {formatPrice(Number(head.listing.price), head.listing.purpose === 'sale' ? 'sale' : 'month')}
             {statusText ? ` · ${statusText}` : ''}

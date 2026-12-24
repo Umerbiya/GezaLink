@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -140,6 +141,7 @@ export function ModerationDetailView({ detail, backTab }: { detail: ModerationDe
           )}
           <div className="min-w-0 pt-0.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{listing.title}</h1>
+            <ListingRefText value={listing.reference_number} className="text-sm" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <ListingStatusBadge status={status} />
               {detail.review_queued_at && status === 'pending_review' ? (

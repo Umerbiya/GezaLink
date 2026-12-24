@@ -16,6 +16,7 @@
  * The functions are SECURITY DEFINER and guest-callable, so the answer does not depend on which of those it is.
  */
 
+import { parseListingReference } from '@Gezalink/core-sdk/listing-reference';
 import {
   applyInterpretation,
   SEARCH_LIMITS,
@@ -184,7 +185,22 @@ export interface SmartSearchOptions {
   engine?: SearchEngine;
 }
 
+/** The discoverable listing a typed property reference names (none when it is hidden or does not exist). */
+async function idsOfReference(db: SearchDb, reference: string): Promise<string[]> {
+  const rows = await db.$queryRawUnsafe<{ id: string }[]>(`SELECT id::text AS id FROM public.mobile_listings WHERE reference_number = $1`, reference);
+  return rows.map((r) => r.id);
+}
+
+/** What a reference search was read as: no chips and no words. */
+const asReference = (query: SearchQuery): SearchInterpretation => ({ terms: [], words: [], relaxed: false, query });
+
 export async function smartSearchPage(db: SearchDb, query: SearchQuery, opts: SmartSearchOptions = {}): Promise<SmartSearchPage> {
+  const reference = parseListingReference(query.q);
+  if (reference) {
+    const ids = opts.cursor ? [] : await idsOfReference(db, reference);
+    return { ids, premiumIds: [], total: ids.length, nextCursor: null, interpretation: asReference(query) };
+  }
+
   const engine = opts.engine ?? PostgresSearchEngine;
   const pageSize = Math.min(Math.max(opts.pageSize ?? SEARCH_LIMITS.pageSize, 1), 100);
   const now = opts.now ?? new Date();
@@ -242,6 +258,11 @@ export interface SmartCountOptions {
 
 /** How many listings `query` matches (the filter sheet's "Show 132 homes"), read exactly as the search reads it. */
 export async function smartCount(db: SearchDb, query: SearchQuery, opts: SmartCountOptions = {}): Promise<number> {
+  const reference = parseListingReference(query.q);
+  if (reference) {
+    // An alert is for listings that went live after a date; a reference names one the person already knows.
+    return opts.activatedAfter ? 0 : (await idsOfReference(db, reference)).length;
+  }
   const engine = opts.engine ?? PostgresSearchEngine;
   const { query: effective, words } = await interpretQuery(db, query, engine);
   const wordTerms = words.map((w) => w.term);
@@ -283,6 +304,11 @@ export async function smartMap(
   bounds: SearchBounds,
   engine: SearchEngine = PostgresSearchEngine,
 ): Promise<SmartMapResult> {
+  const reference = parseListingReference(query.q);
+  if (reference) {
+    const ids = await idsOfReference(db, reference);
+    return { pins: ids.length ? await loadPins(db, ids) : [], ids, total: ids.length, interpretation: asReference(query) };
+  }
   const { query: effective, terms, words } = await interpretQuery(db, { ...query, bbox: bounds }, engine);
   const wordTerms = words.map((w) => w.term);
   let relaxed = false;

@@ -24,6 +24,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { DomainError } from '../../core/errors';
+import { withListingReferences } from '../../listing-reference';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { slidingWindowAllow } from '../../redis';
@@ -74,7 +75,7 @@ export interface Counterpart {
 
 export interface ConversationView {
   id: string;
-  listing: { id: string; title: string; price: string; purpose: string; status: string; photo: string | null };
+  listing: { id: string; reference_number: string; title: string; price: string; purpose: string; status: string; photo: string | null };
   my_role: 'seeker' | 'lister';
   status: ConversationStatusValue;
   /** Why the thread is not open: `blocked`, or the listing's status. */
@@ -234,6 +235,7 @@ async function loadMessageView(tx: Tx, viewer: string, id: string, deps: Convers
 interface ChatRow {
   conversation_id: string;
   listing_id: string;
+  listing_reference: string;
   listing_title: string;
   listing_price: unknown;
   listing_purpose: string;
@@ -264,6 +266,7 @@ function toConversationView(r: ChatRow): ConversationView {
     id: r.conversation_id,
     listing: {
       id: r.listing_id,
+      reference_number: r.listing_reference,
       title: r.listing_title,
       price: String(r.listing_price),
       purpose: r.listing_purpose,
@@ -361,7 +364,7 @@ export async function listConversations(
 
   const rows = await tx.$queryRaw<ChatRow[]>`
     SELECT * FROM public._my_inbox(${box}, ${input.q?.trim() || null}, ${limit}, ${before}::timestamptz)`;
-  const items = rows.map(toConversationView);
+  const items = (await withListingReferences(tx, rows)).map(toConversationView);
   const last = rows[rows.length - 1];
   return { items, next_before: rows.length === limit && last?.last_message_at ? last.last_message_at.toISOString() : null };
 }
@@ -385,7 +388,7 @@ export async function getConversation(tx: Tx, actor: Actor, input: { id: string 
     ? await tx.$queryRaw<Array<{ id: string; seq: bigint }>>`SELECT id, seq FROM public.messages WHERE id = ANY(${ids}::uuid[])`
     : [];
   const seqOf = (id: string | null) => Number(seqs.find((s) => s.id === id)?.seq ?? 0);
-  return { ...toConversationView(row), read_seq: seqOf(row.last_read_message_id), counterpart_read_seq: seqOf(row.counterpart_last_read_message_id) };
+  return { ...toConversationView((await withListingReferences(tx, [row]))[0]!), read_seq: seqOf(row.last_read_message_id), counterpart_read_seq: seqOf(row.counterpart_last_read_message_id) };
 }
 
 /**

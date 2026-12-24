@@ -1,0 +1,39 @@
+appId: com.Gezalink.app
+name: 03 Home property-type filters
+tags: [regression, filters]
+---
+- runFlow: ../subflows/start-app.yaml
+- copyTextFrom:
+    text: "\\d+\\+? listings? available"
+- evalScript: ${output.total = parseInt(maestro.copiedText)}
+- assertTrue: ${output.total > 0}
+# Apartment narrows the server-side feed
+- tapOn: "Apartment"
+- extendedWaitUntil:
+    notVisible: "${output.total}\\+? listings? available"
+    timeout: 15000
+- copyTextFrom:
+    text: "\\d+\\+? listings? available"
+- evalScript: ${output.apartments = parseInt(maestro.copiedText)}
+- assertTrue: ${output.apartments < output.total}
+- takeScreenshot: 03-filter-apartment
+# Switching to Land replaces (not adds to) the selection
+- tapOn: "Apartment"
+- tapOn: "Land"
+- waitForAnimationToEnd
+- copyTextFrom:
+    text: "\\d+\\+? listings? available"
+- evalScript: ${output.land = parseInt(maestro.copiedText)}
+- assertTrue: ${output.land <= output.total}
+- takeScreenshot: 03-filter-land
+# Deselecting restores the full feed
+- tapOn: "Land"
+- extendedWaitUntil:
+    visible: "\\d+\\+? listings? available"
+    timeout: 15000
+- waitForAnimationToEnd
+- copyTextFrom:
+    text: "\\d+\\+? listings? available"
+- evalScript: ${output.restored = parseInt(maestro.copiedText)}
+# "30+" while pages load, "40" once they have: compare numerically, never by string
+- assertTrue: ${output.restored >= output.total && output.restored > output.apartments}

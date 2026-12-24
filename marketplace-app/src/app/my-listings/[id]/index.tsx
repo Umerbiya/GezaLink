@@ -114,6 +114,7 @@ export default function MyListingScreen() {
 
         <View className="gap-2">
           <Body className="text-[18px] font-bold">{listing.title || t('lister.untitled')}</Body>
+          <Caption selectable className="text-ink-muted">{t('listing.reference', { reference: listing.reference_number })}</Caption>
           <ListingStatusChip status={listing.status} />
         </View>
 

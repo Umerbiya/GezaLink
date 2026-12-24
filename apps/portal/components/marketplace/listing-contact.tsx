@@ -33,6 +33,7 @@ import { MessageLister } from '@/components/marketplace/message-lister';
 type ContactProps = {
   listingId: string;
   title: string;
+  reference: string;
   price: string;
   purpose: string;
   /**
@@ -45,7 +46,7 @@ type ContactProps = {
 /** The button says "phone" while a number is on offer, "contact" when Telegram is all there is. */
 const offersNumber = (channels: ContactChannel[] | null) => channels === null || channels.includes('phone') || channels.includes('whatsapp');
 
-export function ListingContact({ listingId, title, price, purpose, channels }: ContactProps) {
+export function ListingContact({ listingId, title, reference, price, purpose, channels }: ContactProps) {
   const t = useTranslations('listingContact');
   const tCommon = useTranslations('common');
   const [flagOn, setEnabled] = useState(false);
@@ -68,7 +69,7 @@ export function ListingContact({ listingId, title, price, purpose, channels }: C
 
   const unit = priceUnitForPurpose(purpose);
   const purposeLabel = purpose === 'sale' ? t('forSale') : t('forRent');
-  const panel = <RevealPanel listingId={listingId} title={title} channels={channels} />;
+  const panel = <RevealPanel listingId={listingId} title={title} reference={reference} channels={channels} />;
 
   return (
     <>
@@ -166,7 +167,7 @@ function Price({
 /**
  * "Show phone" and what it turns into. The number is held in state only: it is never in the server HTML, a URL or storage.
  */
-function RevealPanel({ listingId, title, channels }: { listingId: string; title: string; channels: ContactChannel[] | null }) {
+function RevealPanel({ listingId, title, reference, channels }: { listingId: string; title: string; reference: string; channels: ContactChannel[] | null }) {
   const t = useTranslations('listingContact');
   const tAll = useTranslations();
   const gated = useGatedAction();
@@ -225,7 +226,7 @@ function RevealPanel({ listingId, title, channels }: { listingId: string; title:
     const tel = shown.phone && has('phone') ? buildTelUrl(shown.phone) : null;
     const wa =
       shown.phone && has('whatsapp')
-        ? buildWhatsappUrl(shown.phone, title, typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : null)
+        ? buildWhatsappUrl(shown.phone, title, typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : null, reference)
         : null;
     const tg = shown.telegram && has('telegram') ? buildTelegramUrl(shown.telegram) : null;
     return (

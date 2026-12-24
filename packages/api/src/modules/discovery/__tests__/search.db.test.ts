@@ -79,6 +79,25 @@ async function allIds(w: World, q: Parameters<typeof smartSearchPage>[1]): Promi
 }
 
 d('visibility', () => {
+  it('a typed property reference finds exactly that listing, from the search, the count and the map, and never a hidden one', () =>
+    inWorld(async (w) => {
+      const p = await places(w);
+      const owner = await w.lister();
+      const live = await make(w, owner, { sub: p.bole, title: 'Referenced flat' });
+      await make(w, owner, { sub: p.bole, title: 'Another flat' });
+      const draft = await make(w, owner, { sub: p.bole, title: 'Draft flat', status: 'draft' });
+      const refOf = async (id: string) => (await w.one<{ r: string }>(`SELECT reference_number AS r FROM listings WHERE id = $1::uuid`, id)).r;
+      const [liveRef, draftRef] = [await refOf(live), await refOf(draft)];
+
+      await asAnon(w);
+      const typed = liveRef.toLowerCase().replace(/-/g, ' ');
+      expect((await smartSearchPage(w.tx, { q: typed, purpose: 'sale' })).ids).toEqual([live]);
+      expect(await smartCount(w.tx, { q: typed })).toBe(1);
+      expect((await smartMap(w.tx, { q: typed }, { sw: { lat: 8, lng: 38 }, ne: { lat: 10, lng: 39 } })).pins.map((x) => x.id)).toEqual([live]);
+      expect((await smartSearchPage(w.tx, { q: draftRef })).total).toBe(0);
+      expect(await smartCount(w.tx, { q: draftRef })).toBe(0);
+    }));
+
   it('returns only discoverable listings, from the search, the count, the map and the suggestions', () =>
     inWorld(async (w) => {
       const p = await places(w);

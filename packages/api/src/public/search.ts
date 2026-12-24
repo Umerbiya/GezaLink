@@ -23,6 +23,7 @@ import {
 import { smartCount, smartSearchPage, type SearchInterpretation } from '../modules/discovery/search';
 import { suggest as runSuggest } from '../modules/discovery/suggest';
 import { isEnabled } from '../modules/admin/flags';
+import { parseListingReference } from '@Gezalink/core-sdk/listing-reference';
 import { clampPageSize, searchQueryToParams, type SearchQuery } from '@Gezalink/core-sdk/search';
 
 // ============================================================================
@@ -70,6 +71,7 @@ export interface SearchFilters {
 
 export interface SearchListingResult {
   id: string;
+  reference_number: string;
   title: string;
   price: string;
   property_type: string;
@@ -123,6 +125,7 @@ export interface SearchResultInterpretation {
 
 export const SEARCH_SELECT = {
   id: true,
+  reference_number: true,
   title: true,
   price: true,
   property_type: true,
@@ -157,6 +160,7 @@ type RawSearchListing = Prisma.ListingGetPayload<{ select: typeof SEARCH_SELECT 
 export function serialize(raw: RawSearchListing, badges: CardBadges = NO_BADGES, mediaCount: number = raw.media.length): SearchListingResult {
   return {
     id: raw.id,
+    reference_number: raw.reference_number,
     title: raw.title,
     price: raw.price.toString(),
     property_type: raw.property_type,
@@ -205,6 +209,10 @@ export function buildWhere(filters: SearchFilters): Prisma.ListingWhereInput {
   const where: Prisma.ListingWhereInput = {
     ...LISTING_DISCOVERABLE,
   };
+
+  // A property reference asks for one listing: the other filters are not applied, and a hidden listing is still not found.
+  const reference = parseListingReference(filters.q);
+  if (reference) return { ...where, reference_number: reference };
 
   if (filters.purpose) {
     where.purpose = filters.purpose;
@@ -668,6 +676,25 @@ export const getPublicSubCities = unstable_cache(
     return rows;
   },
   ['public-sub-cities'],
+  { revalidate: 3600 }
+);
+
+/**
+ * Cities with their sub-cities, for the listing wizard's two selects. Inactive rows are returned with their flag, not filtered out:
+ * the edit screen still has to show the sub-city a listing was saved with (`cityOptions` in the portal hides the rest).
+ */
+export const getPublicCitiesWithSubCities = unstable_cache(
+  async (): Promise<{ id: string; name: string; is_active: boolean; sub_cities: { id: string; name: string; is_active: boolean }[] }[]> =>
+    prisma.city.findMany({
+      select: {
+        id: true,
+        name: true,
+        is_active: true,
+        sub_cities: { select: { id: true, name: true, is_active: true }, orderBy: { name: 'asc' } },
+      },
+      orderBy: { name: 'asc' },
+    }),
+  ['public-cities-with-sub-cities'],
   { revalidate: 3600 }
 );
 

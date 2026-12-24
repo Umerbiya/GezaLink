@@ -258,3 +258,7 @@ Every new migration applies the checklist in `docs/nov_30/spec/data-model.md` §
 | The public web pages (home, results, listing, pricing, `/agencies`, `/help/*`, terms and privacy) | `apps/portal/src/app/[locale]/(public)/`, their words in `apps/portal/messages/{en,am}.json`; what S6.3 changed: `docs/nov_30/stage_6_status.md` |
 | The v1 brokerage workflow, for history | `docs/archive/workflow-v1.md` (describes tables that are now in `archive_v1`; do not build on it) |
 | How production was migrated | `docs/nov_30/s2_6_cutover_runbook.md`, `packages/database/prisma/migrations_archive/README.md` |
+
+## Property reference
+
+Every listing has a permanent public reference (`GZ-2026-000125`) that customers quote to find it. See `listing-reference.md`.

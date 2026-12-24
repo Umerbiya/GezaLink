@@ -31,7 +31,7 @@ export function ConversationRow({ c, onPress }: { c: ConversationView; onPress: 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${c.counterpart.name}. ${c.listing.title}. ${preview}${badge ? `. ${t('inbox.unreadCount', { count: c.unread_count })}` : ''}`}
+      accessibilityLabel={`${c.counterpart.name}. ${c.listing.title}. ${c.listing.reference_number}. ${preview}${badge ? `. ${t('inbox.unreadCount', { count: c.unread_count })}` : ''}`}
       onPress={onPress}
       className="flex-row items-start gap-3 border-b border-card-border bg-card-bg px-4 py-3"
       style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
@@ -45,7 +45,7 @@ export function ConversationRow({ c, onPress }: { c: ConversationView; onPress: 
           {last ? <Caption className="text-ink-muted">{listTime(last.at)}</Caption> : null}
         </View>
         <Caption className="text-ink-muted" numberOfLines={1}>
-          {c.listing.title}
+          {c.listing.title} · {c.listing.reference_number}
         </Caption>
         <View className="flex-row items-center gap-2">
           <Body muted={!badge} className={cn('flex-1 text-[14px]', badge && 'font-medium')} numberOfLines={1}>

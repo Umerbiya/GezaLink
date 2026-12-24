@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -177,7 +178,7 @@ export function PaymentDetailView({ detail }: { detail: PaymentDetail }) {
                   <li key={l.item_id} className="flex items-start justify-between gap-4 py-2 text-sm">
                     <div>
                       <p className="font-medium">{l.product_name}</p>
-                      {l.listing_title ? <p className="text-xs text-muted-foreground">For: {l.listing_title}</p> : null}
+                      {l.listing_title ? <p className="text-xs text-muted-foreground">For: {l.listing_title} <ListingRefText value={l.listing_reference} /></p> : null}
                       {l.action ? <p className="text-xs text-muted-foreground">Plan {l.action}{l.plan_name ? ` · ${l.plan_name}` : ''}</p> : null}
                     </div>
                     <p className="whitespace-nowrap tabular-nums">

@@ -681,6 +681,11 @@ d('listOffers and getOffer', () => {
       const made = await listOffers(w.tx, seeker, { box: 'made' });
       expect(made.items.map((o) => o.id)).toEqual([first.offer.id, other.offer.id]);
       expect(made.items[0]).toMatchObject({ my_role: 'seeker', counterpart: { id: s.lister }, listing: { id: s.listing } });
+      // Each offer carries the reference of its own listing.
+      const refOf = async (id: string) => (await w.one<{ reference_number: string }>(`SELECT reference_number FROM public._listing_references(ARRAY[$1::uuid])`, id)).reference_number;
+      const mine = await refOf(s.listing);
+      expect(mine).toMatch(/^GZ-\d{4}-\d{6,}$/);
+      expect(made.items.map((o) => o.listing.reference_number)).toEqual([mine, await refOf(second)]);
       expect((await listOffers(w.tx, seeker, { box: 'made', status: 'open' })).items.map((o) => o.id)).toEqual([other.offer.id]);
       expect((await listOffers(w.tx, seeker, { box: 'made', status: 'closed' })).items.map((o) => o.id)).toEqual([first.offer.id]);
 

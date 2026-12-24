@@ -1,3 +1,4 @@
+import { ListingRefText } from '@/components/listing-ref-text';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { UserDetail } from '@Gezalink/api/modules/identity';
@@ -159,7 +160,8 @@ export function UserDetailView({ detail }: { detail: UserDetail }) {
                   <span>
                     <Link href={`/admin/moderation/listings/${r.listing_id}`} className="font-medium hover:underline">
                       {r.listing_title}
-                    </Link>
+                    </Link>{' '}
+                    <ListingRefText value={r.listing_reference} />
                     <span className="text-muted-foreground"> · {r.reasons.join(', ').replace(/_/g, ' ') || 'no reason given'}</span>
                   </span>
                   <span className="flex items-center gap-2">

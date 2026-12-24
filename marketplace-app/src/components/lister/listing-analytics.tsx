@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { Body, Caption } from '@/components/ui/typography';
+import { plansOpen } from '@/lib/app-flags';
 import { chatErrorMessage } from '@/lib/chat-errors';
 import { COUNTER_KEYS, benchmarkVerdict, contactsOf, trendMax } from '@/lib/contact';
 import { useTranslation } from '@/providers/locale-provider';
+import { useFlags } from '@/providers/remote-config-provider';
 import { fetchListingAnalytics, type ListingAnalytics } from '@/services/api/contact-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
@@ -17,6 +19,8 @@ import { useThemeColors } from '@/theme/use-theme-colors';
 export function ListingAnalyticsCard({ listingId, onSeePlans }: { listingId: string; onSeePlans: () => void }) {
   const { t } = useTranslation();
   const colors = useThemeColors();
+  // No plan on sale, no prompt: `/pricing` answers 404 then.
+  const plansOn = plansOpen(useFlags());
   const [days, setDays] = useState<30 | 90>(30);
   const [data, setData] = useState<ListingAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -148,13 +152,13 @@ export function ListingAnalyticsCard({ listingId, onSeePlans }: { listingId: str
             <Caption>{t('analytics.benchmark.none')}</Caption>
           )}
         </View>
-      ) : (
+      ) : plansOn ? (
         <Pressable accessibilityRole="button" onPress={onSeePlans} className="gap-1 rounded-card border border-dashed border-card-border p-3">
           <Body className="font-semibold">{t('analytics.upsell.title')}</Body>
           <Caption>{t('analytics.upsell.body')}</Caption>
           <Text className="text-[13px] font-semibold text-brand-primary">{t('analytics.upsell.cta')}</Text>
         </Pressable>
-      )}
+      ) : null}
     </View>
   );
 }

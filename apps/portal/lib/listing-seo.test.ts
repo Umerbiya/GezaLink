@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { landingJsonLd, listingAvailability, listingJsonLd, residenceTypes } from './listing-seo';
 
 const base = {
-  id: '0c0f6f0e-3c1a-4f55-9d3c-0d9a6f1c2b11',
+  id: '0c0f6f0e-3c1a-4f55-9d3c-0d9a6f1c2b11', reference_number: 'GZ-2026-000125',
   title: 'Two bedroom apartment in Bole',
   description: 'Bright flat near the road.',
   price: '45000',
@@ -30,6 +30,9 @@ const graph = (ld: Record<string, unknown>) => ld['@graph'] as Node[];
 const nodeOf = (ld: Record<string, unknown>, type: string) => graph(ld).find((n) => [n['@type']].flat().includes(type)) as Node;
 
 describe('listingJsonLd', () => {
+  it('identifies the page by the property reference', () => {
+    expect(nodeOf(listingJsonLd(base, 'en', []), 'RealEstateListing').identifier).toBe('GZ-2026-000125');
+  });
   const ld = listingJsonLd(base, 'en', ['https://cdn.example/a.jpg', 'listings/b.jpg']);
 
   it('links the page, the residence and the offer', () => {

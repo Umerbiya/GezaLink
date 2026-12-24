@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import React, { useState, useTransition, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -85,6 +86,7 @@ export function ListingsTable({ initialListings, total, stats, subCities }: List
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground line-clamp-1 group-hover:underline">{l.title}</p>
+                <ListingRefText value={l.reference_number} className="block" />
                 <p className="text-xs text-muted-foreground capitalize">{l.property_type} &middot; {l.purpose}</p>
               </div>
             </Link>
@@ -232,7 +234,7 @@ export function ListingsTable({ initialListings, total, stats, subCities }: List
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search listings by title…"
+            placeholder="Search by title or property ref…"
             className="pl-9 h-9"
           />
         </div>

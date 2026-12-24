@@ -30,7 +30,8 @@ import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { getPriceSheet, type BillingPeriodValue } from './catalog';
 import { door } from './entitlements';
-import { assertBillingOpen } from './flag-gate';
+import { assertBillingOpen, isBillingOpen } from './flag-gate';
+import { flagActorFor } from '../admin/flags';
 import { checkout, getOrder, type OrderView } from './orders';
 import type { AccountTypeValue, BoostCredits } from './plans';
 
@@ -76,10 +77,14 @@ interface PlanRow {
 
 /**
  * The plans that are on sale, with the price of each period. Public: a visitor sees what a plan costs before signing up. A plan with
- * a TBD term is never active (database CHECK), so every card here is complete.
+ * a TBD term is never active (database CHECK), so every card here is complete. No plan while `v2_billing` or `v2_subscriptions` is off
+ * for the caller (`identityId`, absent for a guest).
  */
-export async function getPricing(tx: Tx): Promise<Pricing> {
+export async function getPricing(tx: Tx, identityId?: string | null): Promise<Pricing> {
   // permissions: n/a — the plans and the price sheet are public by design (row security shows an anonymous caller only active plans).
+  if (!(await isBillingOpen(tx, await flagActorFor(tx, identityId), 'v2_subscriptions'))) {
+    return { currency: 'ETB', vat_inclusive: true, plans: [] };
+  }
   const [plans, sheet] = await Promise.all([
     tx.$queryRaw<PlanRow[]>`
       SELECT id, code, name_en, name_am, listing_quota, monthly_boost_credits, max_listing_duration_days, analytics, priority_support,

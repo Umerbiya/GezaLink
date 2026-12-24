@@ -37,6 +37,10 @@
       "types": "./src/contracts/index.ts",
       "default": "./src/contracts/index.ts"
     },
+    "./listing-reference": {
+      "types": "./src/listing-reference/index.ts",
+      "default": "./src/listing-reference/index.ts"
+    },
     "./ranking": {
       "types": "./src/ranking/index.ts",
       "default": "./src/ranking/index.ts"

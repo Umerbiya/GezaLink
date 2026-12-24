@@ -14,7 +14,7 @@ import { ReportListingDialog } from '@/components/marketplace/report-listing';
  * "Report this listing". The contact rail and the mobile bar carry only conversion actions, so
  * these three are not repeated there (audit X-02).
  */
-export function ListingActions({ listingId, title }: { listingId: string; title: string }) {
+export function ListingActions({ listingId, title, reference }: { listingId: string; title: string; reference: string }) {
   const t = useTranslations('listingDetail');
   const tCommon = useTranslations('common');
   const [reportOpen, setReportOpen] = useState(false);
@@ -22,7 +22,7 @@ export function ListingActions({ listingId, title }: { listingId: string; title:
   return (
     <div className="flex shrink-0 items-center gap-2">
       <FavoriteButton listingId={listingId} size={20} className="bg-background shadow-none ring-border" />
-      <ShareButton title={title} iconOnly />
+      <ShareButton title={`${title} (${reference})`} iconOnly />
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button type="button" variant="outline" size="icon-md" shape="pill" aria-label={t('moreActions')} />}

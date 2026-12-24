@@ -59,20 +59,21 @@ export function prefillTitle(title: string): string {
  * The WhatsApp message, in English and Amharic together (a seeker may not know which language the lister reads), naming the listing and,
  * when given, linking to it.
  */
-export function buildWhatsappMessage(title: string, url?: string | null): string {
+export function buildWhatsappMessage(title: string, url?: string | null, reference?: string | null): string {
   const t = prefillTitle(title);
+  const ref = reference ? ` (${reference})` : '';
   const lines = [
-    `Hello, I am interested in your listing "${t}" on Gezalink.`,
-    `ሰላም፣ በGezalink ላይ ያወጡትን "${t}" ማስታወቂያ በተመለከተ ማነጋገር እፈልጋለሁ።`,
+    `Hello, I am interested in your listing "${t}"${ref} on Gezalink.`,
+    `ሰላም፣ በGezalink ላይ ያወጡትን "${t}"${ref} ማስታወቂያ በተመለከተ ማነጋገር እፈልጋለሁ።`,
   ];
   if (url) lines.push(url);
   return lines.join('\n');
 }
 
 /** `https://wa.me/<digits>?text=<prefill>`, or `null`. */
-export function buildWhatsappUrl(phone: string, title: string, url?: string | null): string | null {
+export function buildWhatsappUrl(phone: string, title: string, url?: string | null, reference?: string | null): string | null {
   const d = phoneDigits(phone);
-  return d ? `https://wa.me/${d}?text=${encodeURIComponent(buildWhatsappMessage(title, url))}` : null;
+  return d ? `https://wa.me/${d}?text=${encodeURIComponent(buildWhatsappMessage(title, url, reference))}` : null;
 }
 
 export const CONTACT_CHANNELS = ['phone', 'whatsapp', 'telegram'] as const;

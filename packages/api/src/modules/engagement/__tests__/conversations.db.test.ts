@@ -220,6 +220,9 @@ d('sending and reading', () => {
       const inbox = await listConversations(w.tx, lister, { box: 'listings' });
       expect(inbox.items).toHaveLength(1);
       expect(inbox.items[0]).toMatchObject({ id: conversation_id, my_role: 'lister', unread_count: 2, can_send: true });
+      const ref = await w.one<{ reference_number: string }>(`SELECT reference_number FROM public._listing_references(ARRAY[$1::uuid])`, s.listing);
+      expect(inbox.items[0]!.listing.reference_number).toBe(ref.reference_number);
+      expect((await getConversation(w.tx, lister, { id: conversation_id })).listing.reference_number).toBe(ref.reference_number);
       expect(inbox.items[0]!.last_message).toMatchObject({ body: 'Can I view it on Saturday?', kind: 'text' });
       expect((await listConversations(w.tx, lister, { box: 'buying' })).items).toHaveLength(0);
 

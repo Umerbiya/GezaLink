@@ -14,6 +14,7 @@ import type { ConstructionStatus, Property, PropertyStatus, PropertyType } from 
 
 interface ListingRow {
   id: string;
+  reference_number?: string;
   title: string;
   description: string | null;
   price: string | number;
@@ -158,6 +159,7 @@ function toProperty(r: ListingRow, mediaByListing: Map<string, MediaRow[]>): Pro
 
   return {
     id: r.id,
+    referenceNumber: r.reference_number,
     title: r.title,
     price: Number(r.price),
     priceUnit: r.purpose === 'sale' ? 'sale' : 'month',

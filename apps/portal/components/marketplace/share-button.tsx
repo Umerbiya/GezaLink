@@ -26,7 +26,7 @@ export function ShareButton({
     const url = typeof window !== 'undefined' ? window.location.href : '';
     if (navigator.share) {
       try {
-        await navigator.share({ title, url });
+        await navigator.share({ title, text: title, url });
         return;
       } catch {
         /* user dismissed — fall through to copy */

@@ -10,16 +10,26 @@
  * may already have been sent), Finance's payments, orders, invoices and revenue screens, a refund, and a subscriber's
  * downgrade or cancel. None of those is a new purchase.
  *
+ * The same switches decide what is priced: the plan list, the boost sheet's options and the posting-fee list ask `isBillingOpen` and
+ * come back empty, so nothing that cannot be bought is quoted.
+ *
  * A flag check never replaces `assertCan`: callers authorize first, then ask here.
  */
 
 import { DomainError } from '../../core/errors';
 import type { Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
-import { isEnabled } from '../admin/flags';
+import { isEnabled, type FlagActor } from '../admin/flags';
 
 /** The flags that narrow `v2_billing` to one product family. */
 export type BillingNarrowFlag = 'v2_boosts' | 'v2_subscriptions';
+
+/** Is `v2_billing` (and `narrow`, when given) on for `actor`? `null` is a guest. For a read that leaves paid things out. */
+export async function isBillingOpen(tx: Tx, actor: FlagActor | null, narrow?: BillingNarrowFlag): Promise<boolean> {
+  // permissions: n/a — a release flag, not an authorization.
+  if (narrow && !(await isEnabled(narrow, actor, tx))) return false;
+  return isEnabled('v2_billing', actor, tx);
+}
 
 /**
  * Throws `DomainError('feature_disabled')` unless `v2_billing` (and `narrow`, when given) is on for `actor`.
@@ -27,6 +37,5 @@ export type BillingNarrowFlag = 'v2_boosts' | 'v2_subscriptions';
  */
 export async function assertBillingOpen(tx: Tx, actor: Pick<Actor, 'id' | 'role'>, narrow?: BillingNarrowFlag): Promise<void> {
   // permissions: n/a — a release flag, not an authorization; every caller has already run `assertCan`.
-  if (narrow && !(await isEnabled(narrow, actor, tx))) throw new DomainError('feature_disabled');
-  if (!(await isEnabled('v2_billing', actor, tx))) throw new DomainError('feature_disabled');
+  if (!(await isBillingOpen(tx, actor, narrow))) throw new DomainError('feature_disabled');
 }

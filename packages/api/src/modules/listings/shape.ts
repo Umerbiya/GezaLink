@@ -36,6 +36,8 @@ export interface PendingRevision {
 
 export interface ListingDetail {
   id: string;
+  /** `GZ-YYYY-NNNNNN`, what a customer quotes. */
+  reference_number: string;
   owner_id: string;
   status: ListingStatus;
   title: string;
@@ -64,6 +66,7 @@ export interface ListingDetail {
 
 export interface MyListing {
   id: string;
+  reference_number: string;
   title: string;
   price: string;
   purpose: ListingPurpose;
@@ -114,6 +117,7 @@ export function toRevision(r: RevisionRecord | null): PendingRevision | null {
 export function toDetail(rec: ListingRecord, revision: RevisionRecord | null): ListingDetail {
   return {
     id: rec.id,
+    reference_number: rec.reference_number,
     owner_id: rec.owner_id,
     status: rec.status as ListingStatus,
     title: rec.title,

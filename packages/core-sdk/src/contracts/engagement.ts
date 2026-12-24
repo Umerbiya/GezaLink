@@ -43,6 +43,7 @@ export const conversationView = z.object({
   id,
   listing: z.object({
     id,
+    reference_number: z.string(),
     title: z.string(),
     price: z.string(),
     purpose: z.string(),
@@ -115,6 +116,7 @@ export const offerCore = z.object({
 export const offerView = offerCore.extend({
   listing: z.object({
     id,
+    reference_number: z.string(),
     title: z.string(),
     price: z.string(),
     purpose: z.string(),
@@ -193,6 +195,7 @@ export const viewingCore = z.object({
 export const viewingView = viewingCore.extend({
   listing: z.object({
     id,
+    reference_number: z.string(),
     title: z.string(),
     price: z.string(),
     purpose: z.string(),

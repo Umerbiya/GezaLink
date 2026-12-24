@@ -11,10 +11,10 @@ import { describe, expect, it } from 'vitest';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 import { setFlag } from '../../admin/flag-admin';
 import { resetFlagCache } from '../../admin/flags';
-import { applyBoost, openBoostOrder } from '../boosts';
+import { applyBoost, getBoostPlan, openBoostOrder } from '../boosts';
 import { cancelOrder, checkout, confirmPayment, getOrder, listFinanceQueue, submitReceipt } from '../orders';
-import { openPostingOrder } from '../posting-fee';
-import { cancelSubscription, ensureRenewalOrder, subscribe, upgradeSubscription } from '../subscriptions';
+import { openPostingOrder, postingPlan } from '../posting-fee';
+import { cancelSubscription, ensureRenewalOrder, getPricing, subscribe, upgradeSubscription } from '../subscriptions';
 
 const d = describe.skipIf(!hasDatabase);
 
@@ -228,5 +228,69 @@ d('v2_subscriptions narrows the plan purchases', () => {
       const order = await subscribe(w.tx, c, { plan_id: pro, billing_period: 'monthly' });
       expect(order.status).toBe('awaiting_payment');
       expect(await w.refusal(() => ensureRenewalOrder(w.tx, c))).toBe('subscription_not_found');
+    }));
+});
+
+/** The reads follow the same switches as the purchases: what cannot be bought is not priced either. */
+d('paid prices are not exposed while their flags are off', () => {
+  it('getPricing lists no plan unless v2_billing and v2_subscriptions are both on', () =>
+    inWorld(async (w) => {
+      await sellPlan(w, 'pro');
+      for (const [billing, subscriptions] of [[false, false], [true, false], [false, true]] as const) {
+        await flip(w, 'v2_billing', billing);
+        await flip(w, 'v2_subscriptions', subscriptions);
+        expect((await getPricing(w.tx)).plans, `billing ${billing}, subscriptions ${subscriptions}`).toEqual([]);
+      }
+      await allOn(w);
+      const pro = (await getPricing(w.tx)).plans.find((p) => p.code === 'pro');
+      expect(pro?.prices.monthly?.amount).toBe('1000.00');
+    }));
+
+  it('getPricing is evaluated for the caller, so a test-account audience sees the plans and a guest does not', () =>
+    inWorld(async (w) => {
+      await sellPlan(w, 'pro');
+      const tester = await lister(w);
+      await allOn(w);
+      const admin = await w.asUser(await w.profile('admin'));
+      await setFlag(w.tx, admin, { key: 'v2_billing', enabled: true, audience: { profile_ids: [tester] } });
+      await w.asService();
+
+      expect((await getPricing(w.tx, null)).plans).toEqual([]);
+      await w.asUser(tester);
+      expect((await getPricing(w.tx, tester)).plans.map((p) => p.code)).toContain('pro');
+    }));
+
+  it('getBoostPlan offers no price and no stock to spend with either flag off', () =>
+    inWorld(async (w) => {
+      await sell(w, BOOST, '300.00');
+      const owner = await lister(w);
+      const listingId = await w.listing(owner, { status: 'active', photos: 3 });
+      await w.rows(`INSERT INTO entitlements (user_id, kind, duration_days, source) VALUES ($1::uuid, 'boost_premium', 7, 'credit')`, owner);
+
+      for (const [billing, boosts] of [[false, false], [true, false], [false, true]] as const) {
+        await flip(w, 'v2_billing', billing);
+        await flip(w, 'v2_boosts', boosts);
+        const off = await getBoostPlan(w.tx, await w.asUser(owner), { listing_id: listingId });
+        expect({ options: off.options, stock: off.stock }, `billing ${billing}, boosts ${boosts}`).toEqual({ options: [], stock: [] });
+      }
+      await allOn(w);
+      const on = await getBoostPlan(w.tx, await w.asUser(owner), { listing_id: listingId });
+      expect(on.options.map((o) => o.total)).toEqual(['300.00']);
+      expect(on.stock).toEqual([{ kind: 'premium', duration_days: 7, count: 1 }]);
+    }));
+
+  it('the posting-fee step has no price list with v2_billing off', () =>
+    inWorld(async (w) => {
+      await sell(w, POSTING);
+      const userId = await lister(w);
+      const listingId = await w.listing(userId, { status: 'draft', photos: 3 });
+      const listing = await w.one<{ id: string; category: string; purpose: string }>(`SELECT id, category::text, purpose::text FROM listings WHERE id = $1::uuid`, listingId);
+      const posting = { id: listing.id, category: listing.category, purpose: listing.purpose } as Parameters<typeof postingPlan>[2];
+      await w.rows(`INSERT INTO system_configuration (id, billing_enforce, created_at) VALUES (gen_random_uuid()::text, true, clock_timestamp())`);
+
+      await flip(w, 'v2_billing', false);
+      expect(await postingPlan(w.tx, await w.asUser(userId), posting)).toMatchObject({ preview: { mode: 'payment' }, options: [] });
+      await allOn(w);
+      expect((await postingPlan(w.tx, await w.asUser(userId), posting)).options.map((o) => o.total)).toEqual(['1150.00']);
     }));
 });

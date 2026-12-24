@@ -15,6 +15,7 @@
  */
 
 import { assertCan, assertCouldAct, can, couldAct, type Actor } from '../../core/permissions';
+import { withListingReferences } from '../../listing-reference';
 import { DomainError } from '../../core/errors';
 import type { Tx } from '../../core/tx';
 
@@ -138,7 +139,7 @@ export interface UserDetail {
     | null;
   reports:
     | {
-        listing: { id: string; listing_id: string; listing_title: string; reasons: string[]; status: string; created_at: string }[];
+        listing: { id: string; listing_id: string; listing_reference: string; listing_title: string; reasons: string[]; status: string; created_at: string }[];
         message: { id: string; conversation_id: string; reason: string; status: string; created_at: string }[];
       }
     | null;
@@ -159,6 +160,7 @@ export async function getUserDetail(tx: Tx, actor: Actor, input: { id: string })
   const live = d.profile.status !== 'deleted';
   return {
     ...d,
+    reports: d.reports ? { ...d.reports, listing: await withListingReferences(tx, d.reports.listing) } : null,
     can: {
       suspend: !isSelf && live && d.profile.status === 'active' && can(actor, 'user.suspend', target),
       reinstate: !isSelf && d.profile.status === 'suspended' && can(actor, 'user.reinstate', target),

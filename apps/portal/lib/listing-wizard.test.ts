@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AMENITIES, dropBefore, emptyValues, firstIncompleteStep, fromDetail, isAutosaveStatus, isEditableInWizard, moveId, photoHint, stepForField,
   toPayload, validateStep, WIZARD_STEPS,
-  type WizardValues,
-} from './listing-wizard';
+  type WizardValues, cityOptions } from './listing-wizard';
 
 const complete = (over: Partial<WizardValues> = {}): WizardValues => ({
   ...emptyValues(), purpose: 'rent', property_type: 'apartment', sub_city_id: 'sc-1', title: 'Two bedroom apartment in Bole',
@@ -169,3 +168,22 @@ interface WizardFixture {
   stepForField: Array<{ field: string; step: string }>;
   statuses: Array<{ status: string; autosave: boolean; editable: boolean }>;
 }
+
+describe('cityOptions', () => {
+  const sub = (id: string, is_active = true) => ({ id, name: id, is_active });
+  const cities = [
+    { id: 'empty', name: 'Adama', is_active: true, sub_cities: [] },
+    { id: 'off', name: 'Bahir Dar', is_active: false, sub_cities: [sub('b1')] },
+    { id: 'on', name: 'Hawassa', is_active: true, sub_cities: [sub('h1'), sub('h2', false)] },
+  ];
+  const ids = (saved: string) => cityOptions(cities, saved).map((c) => [c.id, c.sub_cities.map((s) => s.id)]);
+
+  it('offers only active cities that have an active sub-city', () => {
+    expect(ids('')).toEqual([['on', ['h1']]]);
+  });
+
+  it('keeps the saved sub-city of an existing listing even when it is switched off', () => {
+    expect(ids('b1')).toEqual([['off', ['b1']], ['on', ['h1']]]);
+    expect(ids('h2')).toEqual([['on', ['h1', 'h2']]]);
+  });
+});

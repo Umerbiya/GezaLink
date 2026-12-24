@@ -51,6 +51,7 @@ import {
   MAX_FEED_CURSOR_LENGTH,
   type KeyValues,
 } from './feed-keyset.ts';
+import { parseListingReference } from '@Gezalink/core-sdk/listing-reference';
 
 /** The column list `mobile_listing_media` is read with, verbatim from the app. */
 const MEDIA_COLUMNS = 'listing_id, storage_url, is_primary, sort_order, media_type';
@@ -130,9 +131,15 @@ export function buildFeedQuery(f: FeedFilters, limit: number, offset: number, ke
   const where: string[] = [];
   const args: unknown[] = [];
   const bind = (value: unknown) => `$${args.push(value)}`;
+  // A property reference asks for one listing: the other filters are not applied (the view holds discoverable listings only).
+  const reference = parseListingReference(f.q);
+  if (reference) {
+    f = { sort: f.sort, q: f.q };
+    where.push(`reference_number = ${bind(reference)}`);
+  }
   if (f.city) where.push(`city_name ILIKE ${bind(likeLiteral(f.city))}`);
   if (f.subcity) where.push(`subcity_name ILIKE ${bind(likeLiteral(f.subcity))}`);
-  if (f.q) {
+  if (f.q && !reference) {
     // Each word must appear somewhere in the title, area, city or type (what the app's own text filter did).
     const haystack = `(title || ' ' || subcity_name || ' ' || city_name || ' ' || property_type::text)`;
     for (const word of f.q.split(/\s+/).slice(0, 8)) where.push(`${haystack} ILIKE ${bind(likeLiteral(word))}`);

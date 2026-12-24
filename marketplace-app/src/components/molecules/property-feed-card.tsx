@@ -73,16 +73,13 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
   const discountPct = discountPercent(property);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${property.title} in ${property.subcity}, ${property.city}`}
-      onPress={onPress}
+    // The card is NOT one Pressable: the photo pager owns touches on the photo (a tap opens the listing, a swipe
+    // pages; see `image-carousel.tsx`), and the body below is the other tap target.
+    <View
       className={cn('overflow-hidden rounded-card border border-card-border bg-card-bg', className)}
-      style={({ pressed }) => [cardShadow, pressed ? { opacity: 0.97 } : null]}
+      style={cardShadow}
     >
-      <View className="relative">
-        <ImageCarousel images={gallery} height={200} alt={property.title} />
-
+      <ImageCarousel images={gallery} height={200} alt={property.title} onPress={onPress}>
         {/* Badges (top-left) — liquid-glass so photography stays clean. */}
         <View className="absolute left-3 top-3 flex-row flex-wrap gap-2">
           {discountActive && discountPct != null ? (
@@ -117,9 +114,15 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
             />
           </Pressable>
         ) : null}
-      </View>
+      </ImageCarousel>
 
-      <View className="gap-1.5 p-4">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${property.title} in ${property.subcity}, ${property.city}`}
+        onPress={onPress}
+        className="gap-1.5 p-4"
+        style={({ pressed }) => (pressed ? { opacity: 0.97 } : undefined)}
+      >
         {/* Price — the visual hero, high-contrast dark ink (struck-through + discount price + countdown when a discount is active). */}
         {discountActive ? (
           <View className="flex-row flex-wrap items-baseline gap-2">
@@ -167,7 +170,7 @@ export const PropertyFeedCard = memo(function PropertyFeedCard({
             </Text>
           </View>
         ) : null}
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 });

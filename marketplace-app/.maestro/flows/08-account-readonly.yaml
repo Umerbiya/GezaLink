@@ -1,0 +1,27 @@
+appId: com.Gezalink.app
+name: 08 Account sub-screens (read-only)
+tags: [regression, account]
+---
+- runFlow: ../subflows/start-app.yaml
+- tapOn: "Account settings"
+- assertVisible: "Edit your profile"
+- assertVisible: "English"
+- assertVisible: "Dark"
+- tapOn: "Saved searches, Get notified about new matches"
+- waitForAnimationToEnd
+- assertNotVisible: "Edit your profile"
+- takeScreenshot: 08-saved-searches
+- back
+- assertVisible: "Edit your profile"
+- tapOn: "Notifications, Renewals, replies & alerts"
+- waitForAnimationToEnd
+- assertNotVisible: "Edit your profile"
+- takeScreenshot: 08-notifications
+- back
+- assertVisible: "Edit your profile"
+- tapOn: "Notification settings, Choose what reaches you and in which language"
+- waitForAnimationToEnd
+- assertNotVisible: "Edit your profile"
+- takeScreenshot: 08-notification-settings
+- back
+- assertVisible: "Edit your profile"

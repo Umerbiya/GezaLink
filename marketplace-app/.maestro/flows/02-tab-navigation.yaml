@@ -1,0 +1,19 @@
+appId: com.Gezalink.app
+name: 02 Tab switching
+tags: [smoke, navigation]
+---
+- runFlow: ../subflows/start-app.yaml
+- tapOn: "Favorite listings"
+- assertVisible: "\\d+ propert.* saved.*"
+- takeScreenshot: 02-tab-favorites
+- tapOn: "Inbox: your conversations with listers and seekers"
+- assertVisible: "Messages"
+- assertVisible: "Buying & renting"
+- takeScreenshot: 02-tab-inbox
+- tapOn: "Account settings"
+- assertVisible: "Edit your profile"
+- assertVisible: "My listings.*"
+- takeScreenshot: 02-tab-account
+- tapOn: "Home"
+- assertVisible: "Explore Listings"
+- assertVisible: "\\d+\\+? listings? available"

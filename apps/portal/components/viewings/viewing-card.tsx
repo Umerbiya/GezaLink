@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import { useState, useTransition } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { CalendarPlus, Loader2, MapPin } from 'lucide-react';
@@ -97,6 +98,7 @@ export function ViewingCard({ viewing: initial, onChange }: { viewing: Card; onC
               {v.listing.title}
             </Link>
           ) : null}
+          <ListingRefText value={v.listing?.reference_number} />
           {v.counterpart ? <p className="text-xs text-muted-foreground">{t('card.withName', { name: v.counterpart.name })}</p> : null}
         </div>
         <Badge variant={TONE_VARIANT[VIEWING_STATUS_TONE[v.status]]}>{t(`status.${v.status}` as never)}</Badge>

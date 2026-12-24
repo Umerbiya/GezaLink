@@ -1,0 +1,17 @@
+appId: com.Gezalink.app
+name: 04 List / map toggle
+tags: [regression, map]
+---
+- runFlow: ../subflows/start-app.yaml
+- tapOn: "Switch to map view"
+- extendedWaitUntil:
+    visible: "\\d+ homes? in this area"
+    timeout: 30000
+- assertVisible: "Map marker"
+- assertVisible: "Apartment"            # chips stay available over the map
+- takeScreenshot: 04-map-view
+- tapOn: "Switch to list view"
+- extendedWaitUntil:
+    visible: "Explore Listings"
+    timeout: 15000
+- assertVisible: "\\d+\\+? listings? available"

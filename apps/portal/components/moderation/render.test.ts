@@ -30,7 +30,7 @@ import { ReportsQueue } from './ReportsQueue';
 const counts = { pending: 2, spot_check: 1, rejected: 1, removed: 1, open_reports: 3 };
 const now = Date.now();
 const row = (over: Partial<ModerationQueue['rows'][number]> = {}): ModerationQueue['rows'][number] => ({
-  listing_id: '10000000-0000-0000-0000-000000000001', title: 'Bright 2-bedroom apartment, Bole', price: '45000.00', purpose: 'rent',
+  listing_id: '10000000-0000-0000-0000-000000000001', reference_number: 'GZ-2026-000125', title: 'Bright 2-bedroom apartment, Bole', price: '45000.00', purpose: 'rent',
   property_type: 'apartment', status: 'pending_review', sub_city_name: 'Bole', city_name: 'Addis Ababa', cover_key: 'listings/x/a.webp',
   photo_count: 4, owner_id: 'o1', owner_name: 'Abebe Kebede', owner_account_type: 'individual', trust_kinds: ['phone', 'identity'],
   checks: { pass: 3, warn: 2, fail: 1 }, queued_at: new Date(now - 50 * 3_600_000).toISOString(), decided_by_name: null,
@@ -272,13 +272,14 @@ describe('ModerationDetailView', () => {
 
 describe('ReportsQueue', () => {
   const r = (status: string) => ({
-    id: `r-${status}`, listingId: 'l1', listingTitle: 'Villa', subcityName: 'CMC', reporterName: 'Anonymous', reasons: ['suspected_fraud', 'wrong_price'],
+    id: `r-${status}`, listingId: 'l1', listingReference: 'GZ-2026-000125', listingTitle: 'Villa', subcityName: 'CMC', reporterName: 'Anonymous', reasons: ['suspected_fraud', 'wrong_price'],
     note: 'Too cheap', status, reviewNote: status === 'dismissed' ? 'Checked, fine' : null, reviewedAt: null, createdAt: new Date(now).toISOString(),
   });
   const c = { pending: 1, reviewed: 0, action_taken: 0, dismissed: 1, all: 2 };
   it('links each report to the moderation detail and offers the other statuses', () => {
     const out = html(createElement(ReportsQueue, { reports: [r('pending')], counts: c, tab: 'pending' }));
     expect(out).toContain('/admin/moderation/listings/l1');
+    expect(out).toContain('GZ-2026-000125');
     expect(out).toContain('Suspected fraud');
     expect(out).toContain('Wrong price');
     expect(out).toContain('Mark reviewed');

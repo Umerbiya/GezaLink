@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Lock, Search, Smartphone } from 'lucide-react';
 import { getMyListingAction } from '@Gezalink/api/modules/listings/actions';
-import { getPublicSubCities } from '@Gezalink/api/public/search';
+import { getPublicCitiesWithSubCities } from '@Gezalink/api/public/search';
 import { Flag } from '@/components/flag';
 import { Link } from '@/i18n/navigation';
 import { buttonVariants } from '@/components/ui/button';
@@ -33,7 +33,7 @@ export default async function EditListingPage({
   const t = await getTranslations({ locale, namespace: 'wizard' });
   const back = <Link href="/dashboard" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('nav.toDashboard')}</Link>;
 
-  const [res, subCities] = await Promise.all([getMyListingAction(id), getPublicSubCities()]);
+  const [res, cities] = await Promise.all([getMyListingAction(id), getPublicCitiesWithSubCities()]);
   if (res.error?.code === 'UNAUTHENTICATED') redirect(`/${locale}?signin=1&redirect=/dashboard/listings/${id}/edit`);
   if (res.error) return <EmptyState as="h1" icon={Search} tone="muted" title={t('notFound.title')} body={t('notFound.body')} action={back} />;
 
@@ -49,7 +49,7 @@ export default async function EditListingPage({
       fallback={<EmptyState as="h1" icon={Smartphone} title={t('flagOff.title')} body={t('flagOff.body')} action={<OwnerAppCta canAskForLink={false} />} />}
     >
       <ListingWizard
-        subCities={subCities}
+        cities={cities}
         initial={{
           id: listing.id,
           status: listing.status,

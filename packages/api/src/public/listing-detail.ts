@@ -13,6 +13,7 @@ import * as Sentry from '@sentry/nextjs';
 
 export interface PublicListingDetail {
   id: string;
+  reference_number: string;
   title: string;
   description: string | null;
   price: string;
@@ -137,6 +138,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
           where: { id },
           select: {
             id: true,
+            reference_number: true,
             title: true,
             description: true,
             price: true,
@@ -262,6 +264,7 @@ export async function getListingDetail(id: string, options?: { skipSession?: boo
 
       return {
         id: listing.id,
+        reference_number: listing.reference_number,
         title: listing.title,
         description: listing.description,
         price: listing.price.toString(),

@@ -103,6 +103,7 @@ export function ListingCard({ row, onOpen, onAction }: { row: MyListingRow; onOp
         <View className="flex-1 justify-between py-0.5">
           <View className="gap-1">
             <Body className="font-semibold" numberOfLines={1}>{row.title || t('lister.untitled')}</Body>
+            <Caption selectable className="text-ink-muted">{row.reference_number}</Caption>
             {place ? <Caption numberOfLines={1}>{place}</Caption> : null}
             <Body className="text-[14px] font-bold text-brand-dark">
               {row.purpose === 'rent' ? t('lister.detail.perMonth', { price }) : price}

@@ -21,7 +21,7 @@ export interface AnalyticsViewProps {
   detail: ListingAnalytics | null;
   selectedId: string | null;
   days: 30 | 90;
-  /** Are plans on sale? Off, the upsell carries no link: `/pricing` answers 404. */
+  /** Are plans on sale? Off, there is no upsell: nothing to buy, and `/pricing` answers 404. */
   plansOpen: boolean;
 }
 
@@ -80,11 +80,11 @@ export function AnalyticsView({ stats, detail, selectedId, days, plansOpen }: An
         </section>
       )}
 
-      {detail ? <Detail detail={detail} days={days} n={n} /> : selectedId ? null : stats.items.length > 0 ? (
+      {detail ? <Detail detail={detail} days={days} n={n} plansOpen={plansOpen} /> : selectedId ? null : stats.items.length > 0 ? (
         <p className="text-sm text-muted-foreground">{t('pickOne')}</p>
       ) : null}
 
-      {!stats.plan_analytics && stats.items.length > 0 ? (
+      {plansOpen && !stats.plan_analytics && stats.items.length > 0 ? (
         <aside className="flex flex-col gap-3 rounded-2xl border bg-muted/30 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <Lock className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -93,14 +93,14 @@ export function AnalyticsView({ stats, detail, selectedId, days, plansOpen }: An
               <p className="text-sm text-muted-foreground">{t('upsellBody')}</p>
             </div>
           </div>
-          {plansOpen ? <Link href="/pricing" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('upsellCta')}</Link> : null}
+          <Link href="/pricing" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('upsellCta')}</Link>
         </aside>
       ) : null}
     </div>
   );
 }
 
-function Detail({ detail, days, n }: { detail: ListingAnalytics; days: 30 | 90; n: (v: number) => string }) {
+function Detail({ detail, days, n, plansOpen }: { detail: ListingAnalytics; days: 30 | 90; n: (v: number) => string; plansOpen: boolean }) {
   const t = useTranslations('analytics');
   const windows = [
     { key: 'd7', label: t('windows.d7'), c: detail.totals.d7 },
@@ -130,7 +130,7 @@ function Detail({ detail, days, n }: { detail: ListingAnalytics; days: 30 | 90; 
       </div>
       {conversion !== null ? <p className="text-sm text-muted-foreground">{t('conversion', { percent: conversion })}</p> : null}
 
-      {detail.trend ? <Trend detail={detail} days={days} n={n} /> : (
+      {detail.trend ? <Trend detail={detail} days={days} n={n} /> : !plansOpen ? null : (
         <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">{t('trendLocked')}</p>
       )}
     </section>

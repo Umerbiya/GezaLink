@@ -14,6 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface ListingReportRow {
   id: string;
   listingId: string;
+  listingReference: string;
   listingTitle: string;
   subcityName: string;
   reporterName: string;
@@ -55,7 +56,7 @@ export async function getListingReports(filters?: { status?: string; cursor?: st
       prisma.listingReport.findMany({
         where,
         include: {
-          listing: { select: { id: true, title: true, sub_city: { select: { name: true } } } },
+          listing: { select: { id: true, reference_number: true, title: true, sub_city: { select: { name: true } } } },
         },
         // One more than a page, to know whether there is a next one without a trailing empty page.
         orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
@@ -82,6 +83,7 @@ export async function getListingReports(filters?: { status?: string; cursor?: st
     const serialized: ListingReportRow[] = reports.map((r) => ({
       id: r.id,
       listingId: r.listing_id,
+      listingReference: r.listing.reference_number,
       listingTitle: r.listing.title,
       subcityName: r.listing.sub_city?.name ?? '',
       reporterName: r.reporter_id ? reporterMap[r.reporter_id] ?? 'Unknown' : 'Anonymous',

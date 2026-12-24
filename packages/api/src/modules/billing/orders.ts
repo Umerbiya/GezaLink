@@ -282,6 +282,7 @@ export async function listMyOrders(tx: Tx, actor: Actor): Promise<OrderView[]> {
 
 /** An order with what the member's list says about it (dec-23 4.1): the listing or plan it is for, and its invoice once one exists. */
 export interface MyOrderRow extends OrderView {
+  listing_reference: string | null;
   listing_title: string | null;
   plan_name_en: string | null;
   plan_name_am: string | null;
@@ -295,8 +296,8 @@ export async function listMyOrdersWithSubjects(tx: Tx, actor: Actor): Promise<My
   const items = orders.flatMap((o) => o.items);
   const listingIds = items.flatMap((i) => (i.target_listing_id ? [i.target_listing_id] : []));
   const planIds = items.flatMap((i) => (i.target_plan_id ? [i.target_plan_id] : []));
-  const listings = await tx.$queryRaw<{ id: string; title: string }[]>`
-    SELECT l.id, l.title FROM public.listings l WHERE l.id = ANY (${listingIds}::uuid[])`;
+  const listings = await tx.$queryRaw<{ id: string; title: string; reference_number: string }[]>`
+    SELECT l.id, l.title, l.reference_number FROM public.listings l WHERE l.id = ANY (${listingIds}::uuid[])`;
   const plans = await tx.$queryRaw<{ id: string; name_en: string; name_am: string }[]>`
     SELECT p.id, p.name_en, p.name_am FROM public.plans p WHERE p.id = ANY (${planIds}::uuid[])`;
   const invoices = await tx.$queryRaw<{ id: string; number: string; order_id: string }[]>`
@@ -309,6 +310,7 @@ export async function listMyOrdersWithSubjects(tx: Tx, actor: Actor): Promise<My
     const invoice = invoices.find((i) => i.order_id === o.id);
     return {
       ...o,
+      listing_reference: listings.find((l) => l.id === listingId)?.reference_number ?? null,
       listing_title: listings.find((l) => l.id === listingId)?.title ?? null,
       plan_name_en: plan?.name_en ?? null,
       plan_name_am: plan?.name_am ?? null,

@@ -1,0 +1,15 @@
+appId: com.Gezalink.app
+name: 10 Auth routes are closed to a signed-in user
+tags: [regression, auth]
+---
+# The phone is signed in, so the sign-in / sign-up screens must not show. (Sign-in itself is not
+# exercised: the account is real and this build talks to production.)
+- runFlow: ../subflows/start-app.yaml
+- openLink: gezalink://sign-in
+- waitForAnimationToEnd
+- assertNotVisible: "Forgot password\\?.*"
+- takeScreenshot: 10-deeplink-sign-in
+- openLink: gezalink://sign-up
+- waitForAnimationToEnd
+- assertNotVisible: "Create account"
+- takeScreenshot: 10-deeplink-sign-up

@@ -22,7 +22,7 @@ import type { Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { getPriceSheet, quote, type PriceCategory } from './catalog';
 import type { ListingSlotSource } from './entitlements';
-import { assertBillingOpen } from './flag-gate';
+import { assertBillingOpen, isBillingOpen } from './flag-gate';
 import { checkout, lockAndFindOpenOrder, type OrderView } from './orders';
 
 export type PostingTrigger = 'submit' | 'resubmit' | 'renew';
@@ -101,11 +101,12 @@ export async function postingFeeOptions(tx: Tx, listing: Pick<PostingListing, 'c
   return out;
 }
 
-/** The preview and, when the lister would have to pay, the price of each duration. */
-export async function postingPlan(tx: Tx, listing: PostingListing): Promise<PostingPlan> {
+/** The preview and, when the lister would have to pay, the price of each duration (none while `v2_billing` is off for them). */
+export async function postingPlan(tx: Tx, actor: Actor, listing: PostingListing): Promise<PostingPlan> {
   // permissions: n/a — internal seam, called by modules/listings after its own assertCan.
   const preview = await previewListingSlot(tx, listing.id);
-  return { preview, options: preview.mode === 'payment' ? await postingFeeOptions(tx, listing) : [] };
+  const priced = preview.mode === 'payment' && (await isBillingOpen(tx, actor));
+  return { preview, options: priced ? await postingFeeOptions(tx, listing) : [] };
 }
 
 /**

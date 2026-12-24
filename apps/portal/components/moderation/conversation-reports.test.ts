@@ -15,7 +15,7 @@ import { ConversationReportDetail } from './ConversationReportDetail';
 import { ConversationReportsQueue, ReportKindNav } from './ConversationReportsQueue';
 
 const item = (over: Partial<ReportedConversation> = {}): ReportedConversation => ({
-  conversation_id: 'c1', listing_id: 'l1', listing_title: '2-bedroom in Bole', open_reports: 2,
+  conversation_id: 'c1', listing_id: 'l1', listing_reference: 'GZ-2026-000125', listing_title: '2-bedroom in Bole', open_reports: 2,
   first_reported_at: '2026-12-01T08:00:00.000Z', last_reported_at: '2026-12-02T08:00:00.000Z', reasons: ['scam', 'spam'], ...over,
 });
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el);

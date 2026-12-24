@@ -22,6 +22,8 @@ export interface ListingAgent {
 
 export interface Property {
   id: string;
+  /** `GZ-YYYY-NNNNNN`, what a customer quotes. Optional only for rows cached before the server sent it. */
+  referenceNumber?: string;
   title: string;
   /** Amount in ETB. Interpreted per `priceUnit`. */
   price: number;

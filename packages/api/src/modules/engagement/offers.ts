@@ -24,6 +24,7 @@
  */
 
 import { DomainError } from '../../core/errors';
+import { withListingReferences } from '../../listing-reference';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
 import { reopenListing } from '../listings';
@@ -68,7 +69,7 @@ export interface OfferCore {
 
 /** An offer with its listing and the other person: a row of "My offers" and "Offers received". */
 export interface OfferView extends OfferCore {
-  listing: { id: string; title: string; price: string; purpose: string; status: string; photo: string | null };
+  listing: { id: string; reference_number: string; title: string; price: string; purpose: string; status: string; photo: string | null };
   counterpart: Counterpart;
 }
 
@@ -111,6 +112,7 @@ interface OfferRow {
   offer_id: string;
   conversation_id: string;
   listing_id: string;
+  listing_reference?: string;
   listing_title: string;
   listing_price: unknown;
   listing_purpose: string;
@@ -184,6 +186,7 @@ function toView(r: OfferRow, viewer: string): OfferView {
     ...toCore(r, viewer),
     listing: {
       id: r.listing_id,
+      reference_number: r.listing_reference ?? '',
       title: r.listing_title,
       price: money(r.listing_price),
       purpose: r.listing_purpose,
@@ -215,7 +218,7 @@ export async function loadOfferCores(tx: Tx, viewer: string, ids: string[]): Pro
 async function loadOfferView(tx: Tx, viewer: string, id: string): Promise<OfferView> {
   const rows = await tx.$queryRaw<OfferRow[]>`SELECT * FROM public._my_offer(${id}::uuid)`;
   if (!rows[0]) throw new DomainError('offer_not_found');
-  return toView(rows[0], viewer);
+  return toView((await withListingReferences(tx, rows))[0]!, viewer);
 }
 
 interface OfferSides {
@@ -259,7 +262,7 @@ export async function listOffers(
   const rows = await tx.$queryRaw<OfferRow[]>`
     SELECT * FROM public._my_offers(${input.box}, ${input.status ?? null}, ${limit}, ${before}::timestamptz)`;
   const last = rows[rows.length - 1];
-  return { items: rows.map((r) => toView(r, actor.id)), next_before: rows.length === limit && last ? last.updated_at.toISOString() : null };
+  return { items: (await withListingReferences(tx, rows)).map((r) => toView(r, actor.id)), next_before: rows.length === limit && last ? last.updated_at.toISOString() : null };
 }
 
 /** One offer with its history. */

@@ -7,6 +7,7 @@
  * for both so the id of someone else's draft is never confirmed.
  */
 
+import { parseListingReference } from '@Gezalink/core-sdk/listing-reference';
 import type { Prisma } from '@Gezalink/database';
 
 import type { Tx } from '../../core/tx';
@@ -57,6 +58,7 @@ export async function contentUnchangedSinceReview(tx: Tx, listingId: string): Pr
 
 export type MyListingRow = {
   id: string;
+  reference_number: string;
   title: string;
   price: string;
   purpose: string;
@@ -85,9 +87,10 @@ export async function listOwned(
   ownerId: string,
   opts: { status?: string; q?: string; limit: number; offset: number },
 ): Promise<MyListingRow[]> {
-  const q = opts.q?.trim() ? `%${opts.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  const typed = parseListingReference(opts.q) ?? opts.q?.trim();
+  const q = typed ? `%${typed.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   return tx.$queryRaw<MyListingRow[]>`
-    SELECT l.id, l.title, l.price::text AS price, l.purpose::text AS purpose, l.property_type::text AS property_type,
+    SELECT l.id, l.reference_number, l.title, l.price::text AS price, l.purpose::text AS purpose, l.property_type::text AS property_type,
            l.status::text AS status, l.sub_city_id, sc.subcity_name, sc.city_name, l.rejection_reason,
            l.published_at, l.expires_at, l.created_at, l.updated_at,
            (SELECT m.storage_url FROM public.listing_media m WHERE m.listing_id = l.id AND m.media_type = 'image'
@@ -98,7 +101,7 @@ export async function listOwned(
       LEFT JOIN public.mobile_sub_cities sc ON sc.id = l.sub_city_id
      WHERE l.owner_id = ${ownerId}::uuid AND l.deleted_at IS NULL
        AND (${opts.status ?? null}::text IS NULL OR l.status::text = ${opts.status ?? null}::text)
-       AND (${q}::text IS NULL OR l.title ILIKE ${q}::text)
+       AND (${q}::text IS NULL OR l.title ILIKE ${q}::text OR l.reference_number ILIKE ${q}::text)
      ORDER BY l.created_at DESC, l.id
      LIMIT ${opts.limit} OFFSET ${opts.offset}`;
 }

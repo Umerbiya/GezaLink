@@ -95,6 +95,7 @@ const pendingRevision = z.object({
 /** One listing, as its lister sees it. `pending_revision` is a material edit still waiting for a moderator. */
 export const listingDetail = z.object({
   id,
+  reference_number: z.string(),
   owner_id: id,
   status: listingStatus,
   title: z.string(),
@@ -123,6 +124,7 @@ export const listingDetail = z.object({
 
 export const myListingRow = z.object({
   id,
+  reference_number: z.string(),
   title: z.string(),
   price: z.string(),
   purpose,

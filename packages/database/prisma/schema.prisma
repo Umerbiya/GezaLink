@@ -341,6 +341,10 @@ model SubCity {
 model Listing {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
+  /// The property reference customers quote, `GZ-YYYY-NNNNNN` (migration 20261231140000). The database gives it on insert and refuses any
+  /// change; application code never writes it.
+  reference_number String @unique(map: "listings_reference_number_key") @default(dbgenerated())
+
   // ==========================================================================
   // CORE DISPLAY DATA
   // ==========================================================================

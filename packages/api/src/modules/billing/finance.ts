@@ -11,6 +11,7 @@
  * Refusals: `order_not_found`, `invalid_date`, `invalid_bucket`, `invalid_range`.
  */
 
+import { loadListingReferences } from '../../listing-reference';
 import { DomainError } from '../../core/errors';
 import { assertCouldAct, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
@@ -35,6 +36,7 @@ export interface PaymentLine {
   quantity: number;
   unit_amount: string;
   listing_id: string | null;
+  listing_reference: string | null;
   listing_title: string | null;
   plan_name: string | null;
   action: string | null;
@@ -107,7 +109,9 @@ export async function getPaymentDetail(tx: Tx, actor: Actor, input: { order_id: 
     SELECT user_id, user_name FROM public._finance_order_detail(${input.order_id}::uuid)`;
   if (!buyer) throw new DomainError('order_not_found');
 
-  const lines = await tx.$queryRaw<PaymentLine[]>`SELECT * FROM public._finance_order_lines(${input.order_id}::uuid)`;
+  const rawLines = await tx.$queryRaw<PaymentLine[]>`SELECT * FROM public._finance_order_lines(${input.order_id}::uuid)`;
+  const refs = await loadListingReferences(tx, rawLines.map((l) => l.listing_id));
+  const lines = rawLines.map((l) => ({ ...l, listing_reference: refs.get(l.listing_id ?? '') ?? null }));
   const raw = await tx.$queryRaw<
     {
       payment_id: string; payment_status: string; amount: string; payment_created_at: Date; receipt_id: string | null;

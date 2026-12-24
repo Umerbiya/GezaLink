@@ -13,6 +13,7 @@
 import { DomainError } from '../../core/errors';
 import { assertCan, assertCouldAct, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
+import { withListingReferences } from '../../listing-reference';
 import { extractPgMessage } from '../../rpc-error';
 import { defaultConversationDeps, type ConversationDeps } from './conversations';
 import { MODERATION_PRESIGN_GET_SECONDS } from './rules';
@@ -20,6 +21,7 @@ import { MODERATION_PRESIGN_GET_SECONDS } from './rules';
 export interface ReportedConversation {
   conversation_id: string;
   listing_id: string;
+  listing_reference: string;
   listing_title: string;
   open_reports: number;
   first_reported_at: string;
@@ -61,7 +63,7 @@ export async function listReportedConversations(tx: Tx, actor: Actor, input: { l
     >`SELECT * FROM public._moderation_reported_conversations(${input.limit ?? 50})`,
   );
   return {
-    items: rows.map((r) => ({
+    items: (await withListingReferences(tx, rows)).map((r) => ({
       ...r,
       first_reported_at: r.first_reported_at.toISOString(),
       last_reported_at: r.last_reported_at.toISOString(),

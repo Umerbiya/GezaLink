@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -417,6 +418,7 @@ export function ThreadView({ id }: { id: string }) {
           )}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{head.listing.title}</span>
+            <ListingRefText value={head.listing.reference_number} className="block" />
             <span className="block truncate text-xs text-muted-foreground">
               {formatEtb(head.listing.price, priceUnitForPurpose(head.listing.purpose))}
               {head.listing.status !== 'active' && tAll.has(`inbox.${statusKey}` as never) ? ` · ${t(statusKey as never)}` : ''}

@@ -554,6 +554,9 @@ d('listViewings', () => {
       const made = await listViewings(w.tx, asSeeker, { box: 'made', status: 'open' });
       expect(made.items.map((v) => v.id)).toEqual([soon.viewing.id, late.viewing.id]);
       expect(made.items[0]).toMatchObject({ my_role: 'seeker', counterpart: { id: s.lister }, listing: { id: second } });
+      // Each viewing carries the reference of its own listing.
+      const refOf = async (id: string) => (await w.one<{ reference_number: string }>(`SELECT reference_number FROM public._listing_references(ARRAY[$1::uuid])`, id)).reference_number;
+      expect(made.items.map((v) => v.listing.reference_number)).toEqual([await refOf(second), await refOf(s.listing)]);
       expect(made.next_before).toBeNull();
       expect((await listViewings(w.tx, asSeeker, { box: 'received' })).items).toEqual([]);
 

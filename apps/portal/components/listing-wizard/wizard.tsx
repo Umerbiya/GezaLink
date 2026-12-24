@@ -20,8 +20,8 @@ import { PhotosStep, type PhotoItem } from '@/components/listing-wizard/photos-s
 import { ReviewChecks, type ChecksState } from '@/components/listing-wizard/review-step';
 import { PostingFeePanel, type PlanChoice } from '@/components/listing-wizard/posting-fee';
 import {
-  AMENITIES, CONSTRUCTION_STATUSES, firstIncompleteStep, isAutosaveStatus, LIMITS, PROPERTY_TYPES, PURPOSES, toPayload,
-  validateStep, WIZARD_STEPS, type Amenity, type FieldError, type WizardStep, type WizardValues,
+  AMENITIES, cityOptions, CONSTRUCTION_STATUSES, firstIncompleteStep, isAutosaveStatus, LIMITS, PROPERTY_TYPES, PURPOSES, toPayload,
+  validateStep, WIZARD_STEPS, type Amenity, type CityOption, type FieldError, type WizardStep, type WizardValues,
 } from '@/lib/listing-wizard';
 import { parseRejection } from '@/lib/rejection';
 import { errorCopyKey } from '@/lib/posting-fee';
@@ -39,7 +39,7 @@ export interface WizardInitial {
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type Outcome = { kind: 'live' | 'review'; id: string } | null;
 
-export function ListingWizard({ subCities, initial }: { subCities: { id: string; name: string }[]; initial: WizardInitial }) {
+export function ListingWizard({ cities, initial }: { cities: CityOption[]; initial: WizardInitial }) {
   const t = useTranslations('wizard');
   const dash = useTranslations('dashboard');
   const posting = useTranslations('posting');
@@ -63,6 +63,13 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
   // step 7's posting-fee line (S4.4): the plan the service reports and, when the lister has to pay, the duration they picked
   const [choice, setChoice] = useState<PlanChoice | null>(null);
   const paying = choice?.plan.mode === 'payment';
+
+  // The city only narrows the sub-city list; the listing stores the sub-city. A saved one picks its city, else the first.
+  const options = useMemo(() => cityOptions(cities, initial.values.sub_city_id), [cities, initial.values.sub_city_id]);
+  const [cityId, setCityId] = useState(
+    () => (options.find((c) => c.sub_cities.some((s) => s.id === initial.values.sub_city_id)) ?? options[0])?.id ?? '',
+  );
+  const subCities = options.find((c) => c.id === cityId)?.sub_cities ?? [];
 
   const step = WIZARD_STEPS[stepIdx]!;
   const set = <K extends keyof WizardValues>(key: K, value: WizardValues[K]) => {
@@ -254,6 +261,24 @@ export function ListingWizard({ subCities, initial }: { subCities: { id: string;
 
           {step === 'location' && (
             <>
+              <div>
+                <Label htmlFor="f-city_id">{t('fields.city')}</Label>
+                <Select
+                  items={options.map((c) => ({ value: c.id, label: c.name }))} value={cityId || null}
+                  onValueChange={(v) => {
+                    if (!v || v === cityId) return;
+                    setCityId(v);
+                    set('sub_city_id', '');
+                  }}
+                >
+                  <SelectTrigger id="f-city_id" size="md" className="mt-1.5 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {options.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
               <div>
                 <Label htmlFor="f-sub_city_id">{t('fields.subCity')}</Label>
                 <Select items={subCities.map((s) => ({ value: s.id, label: s.name }))} value={values.sub_city_id || null} onValueChange={(v) => set('sub_city_id', v ?? '')}>

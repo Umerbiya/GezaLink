@@ -44,7 +44,7 @@ const detail = (over: Partial<UserDetail> = {}): UserDetail => ({
   orders: [{ id: 'o1', reference: '7k3p9q', status: 'confirmed', total: '1150', currency: 'ETB', created_at: '2026-11-11T08:00:00Z' }],
   subscriptions: [{ id: 's1', plan_code: 'pro', plan_name: 'Pro', status: 'past_due', billing_period: 'monthly', current_period_end: '2026-12-01T00:00:00Z', grace_until: '2026-12-08T00:00:00Z', ended_at: null, end_reason: null }],
   reports: {
-    listing: [{ id: 'r1', listing_id: 'l1', listing_title: '2-bed apartment, Bole', reasons: ['misleading_price'], status: 'pending', created_at: '2026-12-02T08:00:00Z' }],
+    listing: [{ id: 'r1', listing_id: 'l1', listing_reference: 'GZ-2026-000125', listing_title: '2-bed apartment, Bole', reasons: ['misleading_price'], status: 'pending', created_at: '2026-12-02T08:00:00Z' }],
     message: [{ id: 'm1', conversation_id: 'c1', reason: 'scam', status: 'open', created_at: '2026-12-03T08:00:00Z' }],
   },
   audit: [{ id: 'a1', action: 'user_suspended', entity_type: 'profile', actor_id: 'x', actor_name: 'Mona Moderator', old_value: null, new_value: { reason: 'Scam' }, note: 'Account suspended: Scam', created_at: '2026-12-03T09:00:00Z' }],

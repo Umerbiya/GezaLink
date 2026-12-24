@@ -1,0 +1,10 @@
+# Opens the first card of the Home feed (read-only). The card's accessibility label is
+# "<title> in <subcity>, <city>"; photo labels carry an em dash, so [^—]+ skips them.
+appId: com.Gezalink.app
+---
+- tapOn:
+    text: ".+ in [^—]+, .+"
+    index: 0
+- extendedWaitUntil:
+    visible: "Details"
+    timeout: 20000

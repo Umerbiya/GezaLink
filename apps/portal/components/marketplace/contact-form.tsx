@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Mail, MessageCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -24,11 +24,19 @@ export function ContactForm({ email, whatsapp }: { email: string; whatsapp: stri
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
+  const referenceInput = useRef<HTMLInputElement>(null);
+  // `?ref=GZ-…` fills the field. Written after mount, so the page stays static.
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get('ref');
+    if (ref && referenceInput.current) referenceInput.current.value = ref.slice(0, 40);
+  }, []);
   const [error, setError] = useState(false);
   const [sent, setSent] = useState<'email' | 'whatsapp' | null>(null);
 
   const compose = () => {
+    const reference = referenceInput.current?.value.trim();
     const details = [
+      reference && `${t('contactFormReference')}: ${reference}`,
       name.trim() && `${t('contactFormName')}: ${name.trim()}`,
       phone.trim() && `${t('contactFormPhone')}: ${phone.trim()}`,
     ].filter(Boolean);
@@ -84,6 +92,17 @@ export function ContactForm({ email, whatsapp }: { email: string; whatsapp: stri
             />
           </Field>
         </div>
+
+        <Field>
+          <FieldLabel htmlFor={`${ids}-reference`}>{t('contactFormReference')}</FieldLabel>
+          <Input
+            id={`${ids}-reference`}
+            controlSize="md"
+            autoCapitalize="characters"
+            placeholder="GZ-2026-000125"
+            ref={referenceInput}
+          />
+        </Field>
 
         <Field data-invalid={error || undefined}>
           <FieldLabel htmlFor={`${ids}-message`}>

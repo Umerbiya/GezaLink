@@ -50,6 +50,7 @@ const render = (locale: 'en' | 'am', el: ReturnType<typeof createElement>) =>
   );
 
 const subCities = [{ id: 's1', name: 'Bole' }, { id: 's2', name: 'Kirkos' }];
+const cities = [{ id: 'c1', name: 'Addis Ababa', is_active: true, sub_cities: subCities.map((s) => ({ ...s, is_active: true })) }];
 const filled: WizardValues = {
   ...emptyValues(), purpose: 'rent', property_type: 'apartment', sub_city_id: 's1', neighborhood: 'Near Edna Mall', lat: 9.01, lng: 38.76,
   title: 'Two bedroom apartment in Bole', description: 'd'.repeat(90), bedrooms: '2', bathrooms: '1', area_sqm: '85', floor_count: '3',
@@ -58,7 +59,7 @@ const filled: WizardValues = {
 const photos = [0, 1, 2].map((i) => ({ id: `p${i}`, storage_url: `listings/x/${i}.webp`, is_primary: i === 0, sort_order: i }));
 
 const row = (status: string, over: Partial<DashboardRow> = {}): DashboardRow => ({
-  id: `id-${status}`, title: `Listing ${status}`, price: '55000.00', purpose: 'rent', status, subcity_name: 'Bole', city_name: 'Addis Ababa',
+  id: `id-${status}`, reference_number: 'GZ-2026-000125', title: `Listing ${status}`, price: '55000.00', purpose: 'rent', status, subcity_name: 'Bole', city_name: 'Addis Ababa',
   cover_url: 'listings/x/0.webp', photo_count: 3, expires_at: new Date(Date.now() + 5 * 86_400_000).toISOString(), pending_revision_id: null, ...over,
 });
 
@@ -66,23 +67,23 @@ describe.each(['en', 'am'] as const)('lister screens (%s)', (locale) => {
   it('renders every wizard step', () => {
     for (const step of WIZARD_STEPS) {
       const out = render(locale, createElement(ListingWizard, {
-        subCities, initial: { id: 'L1', status: 'draft', rejection_reason: null, values: filled, photos, startStep: step },
+        cities, initial: { id: 'L1', status: 'draft', rejection_reason: null, values: filled, photos, startStep: step },
       }));
       expect(out, step).toContain('step-heading');
     }
   });
 
   it('renders the first step of a new listing, and a rejected listing with the reviewer’s reason', () => {
-    expect(render(locale, createElement(ListingWizard, { subCities, initial: { id: null, status: 'draft', rejection_reason: null, values: emptyValues(), photos: [] } }))).toContain('aria-labelledby="purpose-label"');
+    expect(render(locale, createElement(ListingWizard, { cities, initial: { id: null, status: 'draft', rejection_reason: null, values: emptyValues(), photos: [] } }))).toContain('aria-labelledby="purpose-label"');
     const out = render(locale, createElement(ListingWizard, {
-      subCities, initial: { id: 'L1', status: 'rejected', rejection_reason: 'poor_photos: too dark', values: filled, photos, startStep: 'details' },
+      cities, initial: { id: 'L1', status: 'rejected', rejection_reason: 'poor_photos: too dark', values: filled, photos, startStep: 'details' },
     }));
     expect(out).toContain('too dark');
   });
 
   it('renders the edit of a live listing with its explanation and a Save changes button', () => {
     const out = render(locale, createElement(ListingWizard, {
-      subCities, initial: { id: 'L1', status: 'active', rejection_reason: null, values: filled, photos, startStep: 'review' },
+      cities, initial: { id: 'L1', status: 'active', rejection_reason: null, values: filled, photos, startStep: 'review' },
     }));
     expect(out).toContain(locale === 'en' ? 'Save changes' : 'ለውጦችን አስቀምጥ');
     expect(out).not.toContain(locale === 'en' ? 'Submit for review' : 'ለግምገማ አስገባ');

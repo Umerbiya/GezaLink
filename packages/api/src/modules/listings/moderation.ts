@@ -22,6 +22,7 @@ import { removeListing } from './transitions';
 import { findListing, findPendingRevision } from './queries';
 import { mediaPlanOf } from './revisions';
 import { parseRejection } from './rules';
+import { loadListingReferences } from '../../listing-reference';
 import { toDetail, toMetadata, toRevision, type ListingDetail, type ListingMetadata, type PendingRevision } from './shape';
 
 export const MODERATION_TABS = ['pending', 'spot_check', 'rejected', 'removed'] as const;
@@ -39,6 +40,7 @@ export interface ModerationCounts {
 
 export interface ModerationQueueRow {
   listing_id: string;
+  reference_number: string;
   title: string;
   price: string;
   purpose: string;
@@ -121,10 +123,12 @@ export async function listModerationQueue(
   const page = Math.max(Math.trunc(input.page ?? 1), 1);
   const rows = await tx.$queryRaw<QueueSqlRow[]>`
     SELECT * FROM public.moderation_queue(${input.tab}::text, ${pageSize}::int, ${(page - 1) * pageSize}::int)`;
+  const refs = await loadListingReferences(tx, rows.map((r) => r.listing_id));
   return {
     tab: input.tab,
     rows: rows.map((r) => ({
       listing_id: r.listing_id,
+      reference_number: refs.get(r.listing_id) ?? '',
       title: r.title,
       price: r.price.toString(),
       purpose: r.purpose,

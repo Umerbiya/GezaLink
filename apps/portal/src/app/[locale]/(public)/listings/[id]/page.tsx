@@ -74,10 +74,10 @@ export async function generateMetadata({
   const closed = listing.closed !== null;
   return {
     title: closed ? `${t('closedTitle')} · ${listing.title} · Gezalink` : title,
-    description,
+    description: `${description} · ${listing.reference_number}`,
     alternates: localeAlternates(locale, `/listings/${id}`),
     ...(closed ? { robots: { index: false, follow: true } } : {}),
-    openGraph: { title, description, type: 'website', images: ogImage ? [{ url: ogImage }] : [] },
+    openGraph: { title, description: `${description} · ${listing.reference_number}`, type: 'website', images: ogImage ? [{ url: ogImage }] : [] },
   };
 }
 
@@ -127,7 +127,6 @@ export default async function ListingDetailPage({
 
   // Freshness is driven by the renewal clock, never activation/creation age (G7).
   const posted = postedLabel(listing.last_renewed_at, t);
-  const shortId = listing.id.slice(0, 8).toUpperCase();
   const areaNum = meta?.area_sqm ? Number(meta.area_sqm) : 0;
   const pricePerSqm = areaNum > 0 ? Number(listing.price) / areaNum : null;
 
@@ -290,7 +289,7 @@ export default async function ListingDetailPage({
               pricePerSqm={pricePerSqm}
               where={whereWithWoreda}
               posted={posted}
-              shortId={shortId}
+              reference={listing.reference_number}
               negotiable={listing.is_negotiable}
             />
             <ListingFacts
@@ -397,6 +396,7 @@ export default async function ListingDetailPage({
             <ListingContact
               listingId={listing.id}
               title={listing.title}
+              reference={listing.reference_number}
               price={listing.price}
               purpose={listing.purpose}
               channels={listing.contact_channels}

@@ -1,4 +1,5 @@
 {
+  "listingReference": {"label": "Property ref", "copy": "Copy property reference", "copied": "Reference copied"},
   "nav": {
     "buy": "Buy",
     "rent": "Rent",
@@ -36,7 +37,7 @@
     "heroTitle": "Find your way home.",
     "heroSubtitle": "Homes for rent and sale across Addis Ababa. Talk to the owner or agency yourself: no middleman, no commission.",
     "trustedBadge": "Direct from owners and agencies",
-    "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
+    "searchPlaceholder": "Search by sub-city, neighbourhood or property ref…",
     "searchHints": {
       "sale": [
         {
@@ -165,7 +166,7 @@
       "activeAria": "Active filters",
       "removeChip": "Remove “{label}”"
     },
-    "searchPlaceholder": "Search by sub-city, neighbourhood or listing ID…",
+    "searchPlaceholder": "Search by sub-city, neighbourhood or property ref…",
     "searchButton": "Search",
     "headingAll": "Properties for sale and rent",
     "headingSale": "Properties for sale",
@@ -209,7 +210,6 @@
     "rented": "Rented",
     "underOffer": "Under offer",
     "openToOffers": "Open to offers",
-    "listingId": "Listing ID",
     "woreda": "Woreda",
     "postedToday": "Posted today",
     "postedYesterday": "Posted yesterday",
@@ -664,9 +664,9 @@
       "conductTitle": "What is not allowed",
       "conductBody": "Fake, duplicate or misleading listings; asking for money before a viewing; putting phone numbers or links in a description to avoid the platform; harassment; copying listings or photos you do not own; collecting other people's data; and trying to avoid a limit or a fee. We may remove content and suspend accounts that do.",
       "feesTitle": "Fees and payments",
-      "feesBody": "Posting fees, boosts and plans are priced in Ethiopian birr, include VAT, and are shown before you pay. You pay by bank transfer to the company account on your order, with that order's reference, and upload the receipt. Nothing you pay for goes live until we have confirmed the payment, and we issue an invoice when we do. During the free launch period posting is free. Prices may change for later purchases, never for one already confirmed. Boosts and plans never buy a verified badge.",
+      "feesBody": "Posting is free at the moment and no paid service is on sale. The following applies when a paid service is offered. Posting fees, boosts and plans are priced in Ethiopian birr, include VAT, and are shown before you pay. You pay by bank transfer to the company account on your order, with that order's reference, and upload the receipt. Nothing you pay for goes live until we have confirmed the payment, and we issue an invoice when we do. Prices may change for later purchases, never for one already confirmed. Boosts and plans never buy a verified badge.",
       "refundsTitle": "Refunds and credits",
-      "refundsBody": "A listing rejected in review returns its place to you as a credit to post again, not as cash. A Premium or Featured boost you cancel, or one on a listing that closes, returns its whole unused days as a credit when three or more are left. A plan is not refunded pro rata: if you cancel it runs to the end of the period you paid for. Any other refund is decided case by case and recorded. Write to us with your payment reference.",
+      "refundsBody": "No paid service is on sale at the moment. A listing rejected in review returns its place to you as a credit to post again, not as cash. A Premium or Featured boost you cancel, or one on a listing that closes, returns its whole unused days as a credit when three or more are left. A plan is not refunded pro rata: if you cancel it runs to the end of the period you paid for. Any other refund is decided case by case and recorded. Write to us with your payment reference.",
       "suspensionTitle": "Suspension and removal",
       "suspensionBody": "We may suspend an account or remove content that breaks these terms or puts others at risk. A suspended account can still read but cannot post, message, pay or make offers. If you think we made a mistake, write to us and we will look again."
     },
@@ -692,6 +692,7 @@
     "contactFormIntro": "Write your question and we will open your email app (or WhatsApp) with it ready to send.",
     "contactFormName": "Name",
     "contactFormPhone": "Phone",
+    "contactFormReference": "Property reference (optional)",
     "contactFormMessage": "Message",
     "contactFormMessageRequired": "Write a message first.",
     "contactFormHandoff": "Nothing is stored on our side until you press send in your own app.",
@@ -706,7 +707,7 @@
     "faqGroupOwners": "For owners",
     "aboutVerifyTitle": "How a listing goes live",
     "aboutVerifySubmitTitle": "The lister submits it",
-    "aboutVerifySubmitBody": "An owner or an agency adds the property with photos, a description and a price, and pays the posting fee once the free launch period is over.",
+    "aboutVerifySubmitBody": "An owner or an agency adds the property with photos, a description and a price. Posting is free at the moment.",
     "aboutVerifyCheckTitle": "We check it",
     "aboutVerifyCheckBody": "Automatic checks look for duplicate photos, flagged words and an unusual price. A moderator reviews it, and spot-checks listings that go live automatically.",
     "aboutVerifyPublishTitle": "It goes live",
@@ -714,9 +715,9 @@
     "faq6q": "Does Gezalink check every listing?",
     "faq6a": "Every listing passes automatic checks (duplicate photos, flagged words, price) and a review or a spot-check by a moderator. We do not visit the property, and a badge is not a guarantee. See the safety tips before you pay anything.",
     "faq7q": "Do you take a commission?",
-    "faq7a": "No. Gezalink takes no commission and has no part in the deal between you and the lister. Listers pay for posting, boosts or a plan; seekers pay nothing.",
+    "faq7a": "No. Gezalink takes no commission and has no part in the deal between you and the lister. Listing and searching are free at the moment.",
     "faq8q": "What does it cost to list?",
-    "faq8a": "Posting is free during the launch period. After it, you pay a posting fee per listing, or use a plan. Prices are in birr, include VAT, and are shown before you pay. See the pricing page."
+    "faq8a": "Nothing at the moment: posting is free. Before you submit, you see how long your listing will stay live."
   },
   "offers": {
     "metaTitle": "My offers",
@@ -1321,6 +1322,7 @@
         "commercial": "Commercial",
         "land": "Land"
       },
+      "city": "City",
       "subCity": "Sub-city",
       "subCityPlaceholder": "Choose a sub-city",
       "neighborhood": "Neighbourhood or landmark",
@@ -2461,7 +2463,7 @@
           },
           {
             "title": "Fees",
-            "body": "While the free launch period lasts, posting costs nothing. After it, you pay once per listing for the number of days you choose, or you post from a plan. You always see the price, with VAT included, before you pay. Nothing paid goes live until we have confirmed the payment."
+            "body": "Posting is free at the moment. Before you submit, you see how long your listing will stay live. If we introduce paid services, you will see the price, with VAT included, before you pay."
           },
           {
             "title": "Checks and review",
@@ -2478,11 +2480,11 @@
         ]
       },
       "payments": {
-        "intro": "Prices are in Ethiopian birr and include VAT. Gezalink takes no commission on a rent or a sale: you only pay for posting, boosts and plans.",
+        "intro": "Posting is free at the moment, and Gezalink takes no commission on a rent or a sale. Nothing is on sale yet: this page describes how paying will work if we offer paid services, with every price in Ethiopian birr, VAT included, shown before you pay.",
         "sections": [
           {
             "title": "What you can buy",
-            "body": "A posting fee for one listing, a boost, or a plan.",
+            "body": "None of these is on sale at the moment. They are a posting fee for one listing, a boost, or a plan.",
             "items": [
               "Posting fee: the price depends on the kind of property and on how long it stays live (30, 60 or 90 days).",
               "Premium puts a listing in the labelled strip at the top of search. Featured shows it on the home page or for one city. Refresh moves it back to the top of the default order. None of them adds a verified badge.",

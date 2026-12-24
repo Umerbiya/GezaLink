@@ -1,0 +1,19 @@
+appId: com.Gezalink.app
+name: 01 Launch and Home feed
+tags: [smoke, home]
+---
+- runFlow: ../subflows/start-app.yaml
+- assertVisible: "DISCOVER"
+- assertVisible: "Explore Listings"
+- assertVisible: "Search listings"
+- assertVisible: "Switch to map view"
+- assertVisible: "House"
+- assertVisible: "Apartment"
+- assertVisible: "Condo"
+- assertVisible: ".*ETB.*"            # at least one priced listing card rendered
+- assertVisible: "Home"
+- assertVisible: "Favorite listings"
+- assertVisible: "Inbox: your conversations with listers and seekers"
+- assertVisible: "Account settings"
+- assertVisible: "Add Listing"
+- takeScreenshot: 01-home-loaded

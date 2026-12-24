@@ -17,7 +17,7 @@ import { SITE_URL } from '@/lib/seo';
 
 type ListingLdInput = Pick<
   PublicListingDetail,
-  | 'id' | 'title' | 'description' | 'price' | 'property_type' | 'purpose' | 'status' | 'sub_city' | 'city_name' | 'lat' | 'lng' | 'show_map'
+  | 'id' | 'reference_number' | 'title' | 'description' | 'price' | 'property_type' | 'purpose' | 'status' | 'sub_city' | 'city_name' | 'lat' | 'lng' | 'show_map'
   | 'property_metadata' | 'activated_at' | 'expires_at' | 'closed'
 >;
 
@@ -116,6 +116,7 @@ export function listingJsonLd(l: ListingLdInput, locale: string, images: string[
     '@id': `${url}#listing`,
     url,
     name: l.title,
+    identifier: l.reference_number,
     description: l.description ?? undefined,
     datePosted: l.activated_at ?? undefined,
     image: images.length ? images.map(abs) : undefined,

@@ -1,0 +1,17 @@
+flows:
+  - flows/*.yaml
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01-launch-and-home
+    - 02-tab-navigation
+    - 03-home-type-filters
+    - 04-list-map-toggle
+    - 05-listing-detail
+    - 06-image-gallery
+    - 07-favorites-readonly
+    - 08-account-readonly
+    - 09-search-screen
+    - 10-deeplink-signed-in-guard
+    - 12-property-card-carousel
+    - 13-search-tabs-still-work

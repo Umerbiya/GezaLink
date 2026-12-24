@@ -147,7 +147,7 @@ function Row({ c, active, locale }: { c: ConversationView; active: boolean; loca
           <span className={cn('truncate text-sm', badge ? 'font-bold' : 'font-semibold')}>{c.counterpart.name}</span>
           {last ? <time dateTime={last.at} className="shrink-0 text-xs text-muted-foreground">{listTime(last.at, locale)}</time> : null}
         </span>
-        <span className="block truncate text-xs text-muted-foreground">{c.listing.title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{c.listing.title} · {c.listing.reference_number}</span>
         <span className="mt-0.5 flex items-center gap-2">
           <span className={cn('block min-w-0 flex-1 truncate text-sm', badge ? 'font-medium text-foreground' : 'text-muted-foreground')}>
             {preview}

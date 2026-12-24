@@ -1,3 +1,4 @@
+import { ListingRefText } from '@/components/listing-ref-text';
 import Link from 'next/link';
 import { Building2, ChevronLeft, ChevronRight, ClipboardCheck, Flag, Layers } from 'lucide-react';
 import type { ModerationCounts, ModerationQueue } from '@Gezalink/api/modules/listings';
@@ -165,6 +166,7 @@ export function ModerationQueueView({
                         )}
                         <div className="min-w-0">
                           <p className="line-clamp-1 text-sm font-medium text-foreground group-hover:underline">{r.title}</p>
+                          <ListingRefText value={r.reference_number} className="block" />
                           <p className="mt-0.5 text-xs text-muted-foreground">
                             {formatETB(r.price)} · <span className="capitalize">{r.property_type}</span> · <span className="capitalize">{r.purpose}</span>
                           </p>

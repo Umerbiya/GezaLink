@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -108,6 +109,7 @@ function ConversationCard({ item }: { item: ReportedConversation }) {
             <Link href={`/admin/moderation/listings/${item.listing_id}`} className="text-sm font-medium text-foreground hover:text-indigo-500 hover:underline">
               {item.listing_title}
             </Link>
+            <ListingRefText value={item.listing_reference} className="block" />
           </div>
           <Badge variant="outline" className="whitespace-nowrap border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
             Open

@@ -1,0 +1,32 @@
+appId: com.Gezalink.app
+name: 06 Image gallery and full-screen viewer
+tags: [regression, gallery]
+---
+- runFlow: ../subflows/start-app.yaml
+- runFlow: ../subflows/open-first-listing.yaml
+- assertVisible: "Listing photo 1 of \\d+"
+- assertVisible: "1 / \\d+"
+- assertVisible: "View photo 1"
+- tapOn: "View photo 2"
+- assertVisible: "Listing photo 2 of \\d+"
+- assertVisible: "2 / \\d+"
+- takeScreenshot: 06-gallery-photo2
+- swipe:
+    start: 85%, 20%
+    end: 15%, 20%
+- waitForAnimationToEnd
+- assertVisible: "3 / \\d+"
+- tapOn: "View media full screen"
+- assertVisible: "Close"
+- assertVisible: "\\d+ / \\d+"
+- takeScreenshot: 06-gallery-fullscreen
+- tapOn: "Close"
+- assertVisible: "View media full screen"
+# Video: only when the first listing happens to carry one (the live feed decides)
+- runFlow:
+    when:
+      visible: "View video"
+    commands:
+      - tapOn: "View video"
+      - assertVisible: "Play video|Pause video|Video could not be played.*"
+      - takeScreenshot: 06-gallery-video

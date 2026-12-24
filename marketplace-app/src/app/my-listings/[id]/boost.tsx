@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import type { MessageKey } from '@/i18n/messages';
+import { boostOffered } from '@/lib/app-flags';
 import { birr, BOOST_KINDS, blockerKey, type BoostKind } from '@/lib/boost';
 import { formatAppointmentDate } from '@/lib/date';
 import { listingErrorMessage } from '@/lib/listing-errors';
 import { useTranslation } from '@/providers/locale-provider';
+import { useFlags } from '@/providers/remote-config-provider';
 import { applyBoost, buyBoost, cancelBoost, fetchBoostPlan, type BoostPlan } from '@/services/api/boost-repo';
 
 const when = (iso: string): string => formatAppointmentDate(new Date(iso).getTime());
@@ -25,6 +27,8 @@ export default function BoostListingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { t } = useTranslation();
+  // Reachable by a link whatever the flags say: nothing to spend or buy unless boosts are on sale. Cancelling stays.
+  const offered = boostOffered(useFlags());
   const [plan, setPlan] = useState<BoostPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
@@ -89,7 +93,7 @@ export default function BoostListingScreen() {
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
       <ScreenHeader title={t('boost.title')} onBack={() => router.back()} />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 32 }}>
-        {plan ? <Caption>{t('boost.intro')}</Caption> : null}
+        {plan && offered ? <Caption>{t('boost.intro')}</Caption> : null}
         {problem ? (
           <View className="rounded-field border border-danger bg-danger-bg px-4 py-3">
             <Caption className="text-danger">{problem}</Caption>
@@ -97,7 +101,9 @@ export default function BoostListingScreen() {
         ) : null}
         {!plan && !problem ? <ActivityIndicator accessibilityLabel={t('boost.loading')} /> : null}
 
-        {plan && !plan.boostable && running.length === 0 ? (
+        {plan && !offered ? <Caption>{t('boost.notOnSale')}</Caption> : null}
+
+        {plan && offered && !plan.boostable && running.length === 0 ? (
           <View className="rounded-field border border-card-border bg-card-bg px-4 py-3">
             <Caption>{t('boost.notLive')}</Caption>
           </View>
@@ -118,7 +124,7 @@ export default function BoostListingScreen() {
           </View>
         ) : null}
 
-        {plan && plan.boostable
+        {plan && offered && plan.boostable
           ? BOOST_KINDS.map((kind) => {
               const blocker = plan.blockers.find((b) => b.kind === kind && b.blocker);
               const stock = plan.stock.filter((s) => s.kind === kind && s.count > 0).sort((a, b) => (a.duration_days ?? 0) - (b.duration_days ?? 0));

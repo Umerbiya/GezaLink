@@ -1,5 +1,6 @@
 'use client';
 
+import { ListingRefText } from '@/components/listing-ref-text';
 import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -166,6 +167,7 @@ function ReportCard({ report }: { report: ListingReportRow }) {
             >
               {report.listingTitle}
             </Link>
+            <ListingRefText value={report.listingReference} className="block" />
             {report.subcityName ? <p className="text-xs text-muted-foreground">{report.subcityName}</p> : null}
           </div>
           <Badge variant="outline" className={cn('whitespace-nowrap capitalize', STATUS_STYLE[report.status] ?? STATUS_STYLE.dismissed)}>

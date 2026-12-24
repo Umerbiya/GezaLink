@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import { followMapTheme, mapStyleUrl } from '@Gezalink/ui-web/web/map-theme';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { DEFAULT_MAP_CENTER } from '@/lib/listing-wizard';
 
-const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
 /**
  * The wizard's location pin: click the map to place it, drag it to adjust. Default-exported for the ssr:false dynamic import
@@ -35,12 +35,13 @@ export default function PinPickerView({
     const start = lat !== null && lng !== null ? { lat, lng } : DEFAULT_MAP_CENTER;
     const m = new maplibregl.Map({
       container: container.current,
-      style: MAP_STYLE,
+      style: mapStyleUrl(),
       center: [start.lng, start.lat],
       zoom: lat !== null ? 15 : 11,
       attributionControl: { compact: true },
     });
     map.current = m;
+    const stopFollowingTheme = followMapTheme(m);
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
     const place = (la: number, ln: number) => {
@@ -62,6 +63,7 @@ export default function PinPickerView({
     const ro = new ResizeObserver(() => m.resize());
     ro.observe(container.current);
     return () => {
+      stopFollowingTheme();
       ro.disconnect();
       marker.current = null;
       m.remove();

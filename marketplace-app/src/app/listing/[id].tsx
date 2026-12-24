@@ -365,7 +365,7 @@ export default function ListingDetailScreen() {
   const shareListing = () => {
     void Share.share({
       message: t('listing.shareMessage', {
-        title: listing.title,
+        title: listing.referenceNumber ? `${listing.title} (${listing.referenceNumber})` : listing.title,
         price: formatPrice(listing.price, listing.priceUnit),
         subcity: listing.subcity,
         city: listing.city,
@@ -481,7 +481,7 @@ export default function ListingDetailScreen() {
         tone: colors.whatsapp,
         toneBg: `${colors.whatsapp}1A`,
         onPress: () => {
-          const wa = buildWhatsappUrl(phone, listing.title);
+          const wa = buildWhatsappUrl(phone, listing.title, undefined, listing.referenceNumber);
           if (!wa) return;
           logChannel('whatsapp');
           openUrl(wa, linkErrorTitle, t('contact.linkError', { phone: formatPhone(phone) }));
@@ -570,6 +570,12 @@ export default function ListingDetailScreen() {
               <Heading level="h2">{formatPriceCompact(listing.price, listing.priceUnit)}</Heading>
             )}
             <Body className="text-[16px] font-semibold">{listing.title}</Body>
+            {listing.referenceNumber ? (
+              // Selectable, so a long press offers the system's Copy.
+              <Caption selectable className="font-medium tracking-wide">
+                {t('listing.reference', { reference: listing.referenceNumber })}
+              </Caption>
+            ) : null}
             <View className="flex-row items-center gap-1.5">
               <MapPin size={14} color={colors.ink.muted} strokeWidth={2} />
               <Caption className="font-medium tracking-wide">

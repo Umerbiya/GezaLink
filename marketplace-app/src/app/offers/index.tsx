@@ -106,6 +106,7 @@ export default function OffersScreen() {
                   <Body className="flex-1 font-semibold" numberOfLines={1}>
                     {g.listing.title}
                   </Body>
+                  <Caption selectable className="text-ink-muted">{g.listing.reference_number}</Caption>
                   <Caption className="text-ink-muted">{t('offer.group.count', { count: g.offers.length })}</Caption>
                 </View>
                 {g.offers.map((o, i) => (
