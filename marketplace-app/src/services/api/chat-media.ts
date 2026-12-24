@@ -1,6 +1,9 @@
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
+import type { RecoveredAsset } from '@/lib/pending-capture';
+import { launchCameraFor } from '@/services/camera';
+
 /**
  * Photos for a chat message (S5.6): from the library (several at once) or the camera. Each is resized to at most 1600 px on its long
  * side and converted to WebP, so a phone photo is well under the 10 MB a message photo may be. Only the local file is kept (never base64):
@@ -43,9 +46,11 @@ export async function pickChatPhotos(remaining: number): Promise<ChatPhoto[] | n
 }
 
 /** One photo from the camera; `[]` when cancelled, and `null` when the permission was refused. */
-export async function takeChatPhoto(): Promise<ChatPhoto[] | null> {
+export async function takeChatPhoto(conversationId: string): Promise<ChatPhoto[] | null> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) return null;
-  const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
+  const result = await launchCameraFor({ kind: 'chat', id: conversationId }, { quality: 0.8 });
   return result.canceled ? [] : prepare(result.assets);
 }
+
+export const recoveredChatPhotos = (assets: RecoveredAsset[]): Promise<ChatPhoto[]> => prepare(assets as ImagePicker.ImagePickerAsset[]);

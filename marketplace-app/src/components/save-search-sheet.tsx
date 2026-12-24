@@ -29,7 +29,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
   const colors = useThemeColors();
   const { t } = useTranslation();
   const { addSearch } = useSavedSearches();
-  const [name, setName] = useState(() => suggestSearchName(filters));
+  const [name, setName] = useState(() => suggestSearchName(filters, t));
   const [frequency, setFrequency] = useState<AlertFrequency>(savedSearchAlerts.DEFAULT_ALERT_FREQUENCY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -38,7 +38,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      setError('Give your search a name.');
+      setError(t('saveSearch.nameRequired'));
       return;
     }
     setSaving(true);
@@ -49,7 +49,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
 
       onClose();
     } catch {
-      setError('Could not save your search. Please try again.');
+      setError(t('saveSearch.failed'));
       setSaving(false);
     }
   };
@@ -62,9 +62,9 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
             <View className="h-1 w-10 rounded-full bg-card-border" />
           </View>
           <View className="flex-row items-center justify-between px-5 pb-2 pt-3">
-            <Heading level="h3">Save search</Heading>
+            <Heading level="h3">{t('saveSearch.title')}</Heading>
             <IconButton
-              accessibilityLabel="Close"
+              accessibilityLabel={t('common.close')}
               onPress={onClose}
               icon={<X size={20} color={colors.ink.secondary} strokeWidth={2} />}
             />
@@ -72,14 +72,14 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
 
           <FormScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 16 }}>
             <View className="rounded-field bg-brand-tint p-3">
-              <Caption className="text-ink-secondary">Filters</Caption>
-              <Body className="mt-0.5 text-[14px] font-semibold">{describeFilters(filters)}</Body>
+              <Caption className="text-ink-secondary">{t('filters.title')}</Caption>
+              <Body className="mt-0.5 text-[14px] font-semibold">{describeFilters(filters, t)}</Body>
               <Caption className="mt-1 text-brand-dark">
-                {matchCount ?? '…'} {matchCount === '1' ? 'property matches' : 'properties match'} right now
+                {t(matchCount === '1' ? 'saveSearch.matchOne' : 'saveSearch.matchMany', { count: matchCount ?? '…' })}
               </Caption>
             </View>
 
-            <InputField label="Search name" value={name} onChangeText={setName} autoCapitalize="sentences" />
+            <InputField label={t('saveSearch.name')} value={name} onChangeText={setName} autoCapitalize="sentences" />
 
             <View className="gap-2 rounded-field border border-card-border bg-card-bg px-4 py-3">
               <View className="flex-row items-center gap-2">
@@ -110,7 +110,7 @@ export function SaveSearchSheet({ filters, onClose }: SaveSearchSheetProps) {
             {error ? <Caption className="text-danger">{error}</Caption> : null}
 
             <Button
-              label="Save search"
+              label={t('saveSearch.title')}
               size="lg"
               loading={saving}
               onPress={handleSave}

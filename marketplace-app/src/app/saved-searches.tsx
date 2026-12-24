@@ -48,7 +48,7 @@ function SavedSearchRow({
           <Body className="font-semibold" numberOfLines={1}>
             {search.name}
           </Body>
-          <Caption numberOfLines={1}>{describeFilters(search.filters)}</Caption>
+          <Caption numberOfLines={1}>{describeFilters(search.filters, t)}</Caption>
         </View>
         <View className="items-end">
           <Body className="text-[15px] font-bold text-brand-dark">{matchCount ?? '–'}</Body>

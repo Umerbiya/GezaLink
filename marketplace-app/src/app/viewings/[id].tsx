@@ -19,7 +19,7 @@ export default function ViewingScreen() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [viewing, setViewing] = useState<ViewingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,7 +79,7 @@ export default function ViewingScreen() {
                       <Caption className="text-ink-muted">{e.mine ? t('viewing.event.byYou') : e.actor_id ? viewing.counterpart.name : t('viewing.event.bySystem')}</Caption>
                       {e.note && !/^[a-z_]+$/.test(e.note) ? <Caption>{e.note}</Caption> : null}
                     </View>
-                    <Caption className="text-ink-muted">{formatRelativeTime(Date.parse(e.at))}</Caption>
+                    <Caption className="text-ink-muted">{formatRelativeTime(Date.parse(e.at), locale)}</Caption>
                   </View>
                 ))}
               </View>

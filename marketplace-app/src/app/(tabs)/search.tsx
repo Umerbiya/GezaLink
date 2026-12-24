@@ -41,13 +41,13 @@ import type { PropertyType } from '@/types/property';
 import { countActiveFilters, filtersAreEmpty, type SearchFilters } from '@/types/search';
 import { useTabBarHeight } from '@/components/navigation/use-tab-bar-height';
 
-const propertyTypes: ChipOption[] = [
-  { label: 'House', value: 'House', icon: House },
-  { label: 'Apartment', value: 'Apartment', icon: Building2 },
-  { label: 'Condo', value: 'Condo', icon: Building },
-  { label: 'Land', value: 'Land', icon: Trees },
-  { label: 'Commercial', value: 'Commercial', icon: Store },
-];
+const PROPERTY_TYPES = [
+  { value: 'House', name: 'wizard.type.house', icon: House },
+  { value: 'Apartment', name: 'wizard.type.apartment', icon: Building2 },
+  { value: 'Condo', name: 'wizard.type.condo', icon: Building },
+  { value: 'Land', name: 'wizard.type.land', icon: Trees },
+  { value: 'Commercial', name: 'wizard.type.commercial', icon: Store },
+] as const;
 
 type AdvancedFilters = Omit<SearchFilters, 'text' | 'types'>;
 
@@ -109,6 +109,7 @@ export default function SearchScreen() {
   const colors = useThemeColors();
   const { t } = useTranslation();
   const tabBarHeight = useTabBarHeight();
+  const propertyTypes = useMemo<ChipOption[]>(() => PROPERTY_TYPES.map((p) => ({ label: t(p.name), value: p.value, icon: p.icon })), [t]);
   const [refreshing, setRefreshing] = useState(false);
 
   const initial = parseFiltersParam(params.filters);

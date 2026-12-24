@@ -2,6 +2,7 @@ import { Search } from 'lucide-react-native';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { cn } from '@/lib/cn';
+import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 export interface SearchBarProps {
@@ -22,7 +23,7 @@ export interface SearchBarProps {
 export function SearchBar({
   value,
   onChangeText,
-  placeholder = 'Search Bole, Yeka, apartments…',
+  placeholder,
   onPress,
   autoFocus,
   className,
@@ -31,6 +32,8 @@ export function SearchBar({
   onSubmitEditing,
 }: SearchBarProps) {
   const colors = useThemeColors();
+  const { t } = useTranslation();
+  const hint = placeholder ?? t('search.placeholder');
   const inner = (
     <View
       className={cn(
@@ -44,7 +47,7 @@ export function SearchBar({
           <TextInput
             editable={false}
             pointerEvents="none"
-            placeholder={placeholder}
+            placeholder={hint}
             placeholderTextColor={colors.ink.muted}
             style={{ fontSize: 15, color: colors.ink.DEFAULT, padding: 0 }}
           />
@@ -53,7 +56,7 @@ export function SearchBar({
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder={placeholder}
+          placeholder={hint}
           placeholderTextColor={colors.ink.muted}
           autoFocus={autoFocus}
           onFocus={onFocus}

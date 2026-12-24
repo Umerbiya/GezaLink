@@ -10,14 +10,13 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatDateLong } from '@/lib/date';
-import { formatAmount } from '@/lib/format';
+import { birr } from '@/lib/posting-fee';
 import { orderSubject, sortOrders } from '@/lib/orders';
 import { planErrorMessage } from '@/lib/plan-errors';
 import { useTranslation } from '@/providers/locale-provider';
 import { fetchMyOrders, type OrderView } from '@/services/api/orders-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-const date = (iso: string) => formatDateLong(Date.parse(iso));
 
 /**
  * "Orders" (dec-23 5.2, the web's `/dashboard/orders`): every order the member has opened, unpaid first, so a purchase left half way can
@@ -27,7 +26,8 @@ export default function OrdersScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const date = (iso: string) => formatDateLong(Date.parse(iso), locale);
   const [orders, setOrders] = useState<OrderView[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | undefined>();
@@ -83,7 +83,7 @@ export default function OrdersScreen() {
                   <Body className="font-semibold">{t(`orderList.for.${orderSubject(o.items)}`)}</Body>
                   <Caption className={cn('font-semibold', unpaid ? 'text-gold' : 'text-ink-secondary')}>{t(`orderList.status.${o.status}`)}</Caption>
                 </View>
-                <Body>{t('orderList.total', { amount: formatAmount(o.total) })}</Body>
+                <Body>{t('orderList.total', { amount: birr(o.total) })}</Body>
                 <Caption>{t('orderList.reference', { reference: o.reference })}</Caption>
                 <Caption>{t('orderList.opened', { date: date(o.created_at) })}</Caption>
                 {o.status === 'awaiting_payment' ? <Caption>{t('orderList.payBefore', { date: date(o.expires_at) })}</Caption> : null}

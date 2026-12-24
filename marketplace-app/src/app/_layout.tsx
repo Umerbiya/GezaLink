@@ -1,6 +1,6 @@
 import '../global.css';
 
-import { Stack, useRouter } from 'expo-router';
+import { type Href, Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -26,6 +26,8 @@ import { OnboardingProvider, useOnboarding } from '@/providers/onboarding-provid
 import { RemoteConfigProvider } from '@/providers/remote-config-provider';
 import { SavedSearchesProvider } from '@/providers/saved-searches-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
+import { recoverCapture } from '@/services/camera';
+import { screenFor } from '@/lib/pending-capture';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 // App-wide error fallback (F1) — expo-router renders this when a route subtree throws.
@@ -97,6 +99,16 @@ function RootStack() {
       const target = firstScreenFor(intent);
       if (target === '/search') router.navigate(target);
       else router.push(target);
+    });
+  }, [showApp, recoveryPending, router]);
+
+  // Android killed the app while the camera was open: go back to the screen that asked, which takes the photo.
+  const captureHandled = useRef(false);
+  useEffect(() => {
+    if (!showApp || recoveryPending || captureHandled.current) return;
+    captureHandled.current = true;
+    void recoverCapture().then((target) => {
+      if (target) router.push(screenFor(target) as Href);
     });
   }, [showApp, recoveryPending, router]);
 

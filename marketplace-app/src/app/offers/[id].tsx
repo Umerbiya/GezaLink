@@ -20,7 +20,7 @@ export default function OfferScreen() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [offer, setOffer] = useState<OfferDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -83,7 +83,7 @@ export default function OfferScreen() {
                       <Caption className="text-ink-muted">{e.mine ? t('offer.event.byYou') : e.actor_id ? offer.counterpart.name : t('offer.event.bySystem')}</Caption>
                       {e.note && !/^[a-z_]+$/.test(e.note) ? <Caption>{e.note}</Caption> : null}
                     </View>
-                    <Caption className="text-ink-muted">{formatRelativeTime(Date.parse(e.at))}</Caption>
+                    <Caption className="text-ink-muted">{formatRelativeTime(Date.parse(e.at), locale)}</Caption>
                   </View>
                 ))}
               </View>

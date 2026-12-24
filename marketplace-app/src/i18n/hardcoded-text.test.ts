@@ -7,7 +7,17 @@ import { join } from 'path';
  * their source and fails on a literal where a person would see it; the words belong in `i18n/`, behind `t()`.
  */
 
-const SCREENS = ['app/(tabs)/account.tsx', 'app/(tabs)/index.tsx', 'app/about.tsx'];
+const SCREENS = [
+  'app/(tabs)/account.tsx',
+  'app/(tabs)/index.tsx',
+  'app/about.tsx',
+  // the Search tab and what it opens (found on a phone in 5.6)
+  'app/(tabs)/search.tsx',
+  'components/ui/search-bar.tsx',
+  'components/filters-sheet.tsx',
+  'components/save-search-sheet.tsx',
+  'components/property-card.tsx',
+];
 
 /** The brand and its initial are the same in both languages. */
 const ALLOWED = new Set(['Gezalink', 'G', 'Gezalink · v0.1.0']);
@@ -20,7 +30,7 @@ const PATTERNS = [
   /`\$\{[^}]+\}\s+([a-z]+)`/g, // `${n} saved`
 ];
 
-describe('no hard-coded text on the Account tab, Home and About', () => {
+describe('no hard-coded text on the Account tab, Home, About and Search', () => {
   it.each(SCREENS)('%s', (file) => {
     const source = readFileSync(join(__dirname, '..', file), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
     const found = PATTERNS.flatMap((p) => [...source.matchAll(p)].map((m) => m[1].trim())).filter((s) => !ALLOWED.has(s));

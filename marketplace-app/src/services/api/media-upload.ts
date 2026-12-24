@@ -7,6 +7,8 @@ import type { ContractOutputs } from '@Gezalink/api-client';
 import { apiClient } from '@/lib/api';
 import { LIMITS } from '@/lib/listing-wizard';
 import { resolveMediaUrl } from '@/lib/media-url';
+import type { RecoveredAsset } from '@/lib/pending-capture';
+import { launchCameraFor } from '@/services/camera';
 
 /**
  * Listing photos and avatars: pick from the library or camera, compress to WEBP,
@@ -97,14 +99,17 @@ export async function pickFromLibrary(remaining = MAX_PHOTOS): Promise<LocalPhot
 }
 
 /** Take a photo with the camera. Returns `null` if cancelled/denied. */
-export async function takePhoto(): Promise<LocalPhoto | null> {
+export async function takePhoto(listingId: string): Promise<LocalPhoto | null> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) return null;
-  const result = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: true });
+  const result = await launchCameraFor({ kind: 'listing', id: listingId }, { quality: 0.7, base64: true });
   if (result.canceled) return null;
   const photos = await toLocalPhotos(result.assets);
   return photos[0] ?? null;
 }
+
+/** Photos the camera returned to an app Android had killed (`lib/pending-capture.ts`), made ready like any other. */
+export const recoveredPhotos = (assets: RecoveredAsset[]): Promise<LocalPhoto[]> => toLocalPhotos(assets as ImagePicker.ImagePickerAsset[]);
 
 export type UploadedListingPhoto = ContractOutputs['listings.addMedia'];
 

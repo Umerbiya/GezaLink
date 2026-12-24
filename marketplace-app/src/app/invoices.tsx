@@ -11,7 +11,7 @@ import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
 import { formatDateLong } from '@/lib/date';
-import { formatAmount } from '@/lib/format';
+import { birr } from '@/lib/posting-fee';
 import { planErrorMessage } from '@/lib/plan-errors';
 import { useTranslation } from '@/providers/locale-provider';
 import { useFlag } from '@/providers/remote-config-provider';
@@ -26,7 +26,7 @@ export default function InvoicesScreen() {
   const router = useRouter();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const on = useFlag('v2_billing');
   const [items, setItems] = useState<InvoiceItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,11 +89,11 @@ export default function InvoicesScreen() {
               <View key={inv.id} className="gap-1 rounded-card border border-card-border bg-card-bg p-4">
                 <View className="flex-row items-center justify-between">
                   <Body className="font-semibold">{inv.number}</Body>
-                  <Caption>{formatDateLong(Date.parse(inv.issued_at))}</Caption>
+                  <Caption>{formatDateLong(Date.parse(inv.issued_at), locale)}</Caption>
                 </View>
                 <Caption>{t('invoices.billedTo', { name: inv.buyer_name })}</Caption>
-                <Caption>{t('invoices.total', { amount: formatAmount(inv.total), vat: formatAmount(inv.vat_amount) })}</Caption>
-                {inv.refunded_at ? <Caption className="text-danger">{t('invoices.refunded', { date: formatDateLong(Date.parse(inv.refunded_at)) })}</Caption> : null}
+                <Caption>{t('invoices.total', { amount: birr(inv.total), vat: birr(inv.vat_amount) })}</Caption>
+                {inv.refunded_at ? <Caption className="text-danger">{t('invoices.refunded', { date: formatDateLong(Date.parse(inv.refunded_at), locale) })}</Caption> : null}
                 <View className="flex-row gap-2 pt-2">
                   <View className="flex-1">
                     <Button label={t('invoices.pdfEn')} variant="secondary" disabled={busy !== null || !inv.has_pdf} loading={busy === `${inv.id}:en`} onPress={() => void open(inv.id, 'en')} />

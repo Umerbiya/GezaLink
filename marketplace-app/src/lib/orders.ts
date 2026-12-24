@@ -3,6 +3,8 @@
  * the order of the list. Pure.
  */
 
+import type { MessageKey } from '@/i18n/messages';
+
 export type OrderSubject = 'posting' | 'boost' | 'plan';
 
 /** What is being bought, read from the order's lines. Every order buys one kind of thing. */
@@ -19,4 +21,16 @@ const RANK: Record<string, number> = { awaiting_payment: 0, rejected: 0, payment
 export function sortOrders<T extends { status: string; created_at: string }>(orders: readonly T[]): T[] {
   const rank = (o: T) => RANK[o.status] ?? 2;
   return [...orders].sort((a, b) => rank(a) - rank(b) || b.created_at.localeCompare(a.created_at));
+}
+
+/** The payment screen's heading: a posting fee, or what else was bought. */
+export const orderTitleKey = (subject: OrderSubject): MessageKey =>
+  subject === 'plan' ? 'orders.titlePlan' : subject === 'boost' ? 'orders.titleBoost' : 'orders.title';
+
+/** The statuses whose words mention the listing, so a plan or boost order needs its own. */
+const OWN_WORDS = new Set(['confirmed', 'rejected', 'expired', 'cancelled']);
+
+export function orderBodyKey(subject: OrderSubject, status: string): MessageKey {
+  const suffix = subject === 'posting' || !OWN_WORDS.has(status) ? '' : subject === 'plan' ? 'Plan' : 'Boost';
+  return `orders.status.${status}.body${suffix}` as MessageKey;
 }

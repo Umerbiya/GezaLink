@@ -11,6 +11,7 @@ import { plansOpen } from '@/lib/app-flags';
 import { cn } from '@/lib/cn';
 import { formatDateLong } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
+import { birr } from '@/lib/posting-fee';
 import { buyablePlans, daysUntil, planActions, planState, upgradeTargets } from '@/lib/plan';
 import { planErrorMessage } from '@/lib/plan-errors';
 import { useTranslation } from '@/providers/locale-provider';
@@ -32,7 +33,6 @@ import {
 import { fetchMyAgency } from '@/services/api/agency-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-const date = (iso: string) => formatDateLong(Date.parse(iso));
 
 /**
  * Plan & billing (S6.4, spec `monetization.md` §5): the pricing sheet for someone with no plan, and for a member their plan, what they have
@@ -45,6 +45,7 @@ export default function PlanScreen() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { t, locale } = useTranslation();
+  const date = (iso: string) => formatDateLong(Date.parse(iso), locale);
   const on = plansOpen(useFlags());
   const [plan, setPlan] = useState<MyPlan | null>(null);
   const [pricing, setPricing] = useState<Pricing | null>(null);
@@ -284,7 +285,7 @@ export default function PlanScreen() {
                     {date(p.period_from)} - {date(p.period_to)}
                   </Caption>
                 </View>
-                <Body className="font-semibold">{formatAmount(p.total)} ETB</Body>
+                <Body className="font-semibold">{t('posting.price', { amount: birr(p.total) })}</Body>
               </View>
             ))}
             <Pressable accessibilityRole="link" onPress={() => router.push('/invoices')} className="flex-row items-center gap-2 pt-2">

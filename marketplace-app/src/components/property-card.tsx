@@ -26,6 +26,7 @@ import { formatPriceCompact } from '@/lib/format';
 import { discountPercent, isDiscountActive } from '@/services/listings';
 import { isFeatured, isPremium } from '@/lib/boost';
 import { IMPRESSION_DWELL_MS, trackImpression } from '@/lib/listing-events';
+import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
@@ -96,7 +97,7 @@ export function PropertyCard({
       <Pressable
         testID="listing-card"
         accessibilityRole="button"
-        accessibilityLabel={`${property.title} in ${property.subcity}, ${property.city}`}
+        accessibilityLabel={t('card.a11y', { title: property.title, subcity: property.subcity, city: property.city })}
         className={cn(
           'overflow-hidden rounded-card border border-card-border bg-card-bg',
           className,
@@ -113,14 +114,14 @@ export function PropertyCard({
           transition={150}
           cachePolicy="memory-disk"
           recyclingKey={property.coverImage}
-          alt={`Photo of ${property.title}`}
+          alt={t('card.photoOf', { title: property.title })}
         />
 
         {/* Badges (top-left) */}
         <View className="absolute left-3 top-3 flex-row flex-wrap gap-2">
           <Badge
             tone="glassDark"
-            label={property.type}
+            label={t(`wizard.type.${property.type.toLowerCase()}` as MessageKey)}
             icon={<TypeIcon size={13} color={colors.white} strokeWidth={2} />}
           />
           {discountActive && discountPct != null ? (
@@ -141,7 +142,7 @@ export function PropertyCard({
         {onToggleFavorite ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'}
+            accessibilityLabel={t(favorite ? 'listing.removeFavorite' : 'listing.addFavorite')}
             onPress={onToggleFavorite}
             hitSlop={10}
             className="absolute right-3 top-3 h-9 w-9 items-center justify-center rounded-full bg-black/45"

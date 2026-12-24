@@ -233,6 +233,7 @@ const NotificationRow = forwardRef<NotificationRowHandle, NotificationRowProps>(
   ref,
 ) {
   const { width: screenWidth } = useWindowDimensions();
+  const { locale } = useTranslation();
   const translateX = useSharedValue(0);
   const triggered = useSharedValue(false);
 
@@ -339,7 +340,7 @@ const NotificationRow = forwardRef<NotificationRowHandle, NotificationRowProps>(
               <Body className="flex-1 font-semibold" numberOfLines={1}>
                 {n.title}
               </Body>
-              <Caption>{formatRelativeTime(n.createdAt)}</Caption>
+              <Caption>{formatRelativeTime(n.createdAt, locale)}</Caption>
             </View>
             <Caption className="leading-[17px] text-ink-secondary">{n.body}</Caption>
           </Pressable>

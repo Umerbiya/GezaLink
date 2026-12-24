@@ -1,6 +1,9 @@
 import { File, UploadType } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+
+import type { RecoveredAsset } from '@/lib/pending-capture';
+import { launchCameraFor } from '@/services/camera';
 import type { ContractOutputs } from '@Gezalink/api-client';
 
 import { apiClient } from '@/lib/api';
@@ -48,14 +51,16 @@ async function toEvidence(asset: ImagePicker.ImagePickerAsset): Promise<Evidence
 export type CaptureResult = { photo: EvidencePhoto } | { cancelled: true } | { denied: 'camera' | 'library' };
 
 /** Open the camera for a document. The permission prompt is the system's; a refusal comes back as `denied`, not an error. */
-export async function captureEvidence(): Promise<CaptureResult> {
+export async function captureEvidence(kind: string): Promise<CaptureResult> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) return { denied: 'camera' };
-  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
+  const result = await launchCameraFor({ kind: 'evidence', id: kind }, { mediaTypes: ['images'], quality: 1 });
   if (result.canceled || !result.assets[0]) return { cancelled: true };
   const photo = await toEvidence(result.assets[0]);
   return photo ? { photo } : { cancelled: true };
 }
+
+export const recoveredEvidence = (assets: RecoveredAsset[]): Promise<EvidencePhoto | null> => toEvidence(assets[0] as ImagePicker.ImagePickerAsset);
 
 /** Choose a photo of a document that is already on the device. */
 export async function pickEvidence(): Promise<CaptureResult> {

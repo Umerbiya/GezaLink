@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Camera, ImagePlus, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,6 +13,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { StickyFormFooter } from '@/components/ui/sticky-form-footer';
 import { Body, Caption } from '@/components/ui/typography';
 import { errorCode, listingErrorMessage } from '@/lib/listing-errors';
+import { takeRecovered } from '@/lib/pending-capture';
 import {
   DOCUMENT_TYPES,
   EVIDENCE_LIMITS,
@@ -28,6 +29,7 @@ import { useFlag } from '@/providers/remote-config-provider';
 import {
   captureEvidence,
   pickEvidence,
+  recoveredEvidence,
   submitVerificationWithPhotos,
   type CaptureResult,
   type EvidencePhoto,
@@ -72,6 +74,11 @@ function SubmitForm({ kind }: { kind: 'identity' | 'business_license' }) {
   const [tin, setTin] = useState('');
   const [expires, setExpires] = useState('');
   const [photos, setPhotos] = useState<EvidencePhoto[]>([]);
+  // a shot taken while Android had killed the app (`lib/pending-capture.ts`)
+  useEffect(() => {
+    const assets = takeRecovered('evidence', kind);
+    if (assets) void recoveredEvidence(assets).then((p) => p && setPhotos((all) => [...all, p].slice(0, limits.max)));
+  }, [kind, limits.max]);
   const [errors, setErrors] = useState<Partial<Record<VerificationField, VerificationFieldError>>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
@@ -142,7 +149,7 @@ function SubmitForm({ kind }: { kind: 'identity' | 'business_license' }) {
               <Button
                 label={t('verify.photos.camera')}
                 leftIcon={<Camera size={18} color={colors.white} strokeWidth={2.2} />}
-                onPress={() => void add(captureEvidence)}
+                onPress={() => void add(() => captureEvidence(kind))}
                 disabled={busy}
               />
               <Button

@@ -1,15 +1,17 @@
 import { Image } from 'expo-image';
 import { Camera, ImagePlus, SendHorizontal, ShieldAlert, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ActionSheetIOS, Alert, Linking, Platform, Pressable, TextInput, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Caption } from '@/components/ui/typography';
 import { detectHint } from '@/lib/message-hint';
+import { takeRecovered } from '@/lib/pending-capture';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
-import { pickChatPhotos, takeChatPhoto, type ChatPhoto } from '@/services/api/chat-media';
+import { pickChatPhotos, recoveredChatPhotos, takeChatPhoto, type ChatPhoto } from '@/services/api/chat-media';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -37,6 +39,13 @@ export function Composer({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
+  const { id: conversationId } = useLocalSearchParams<{ id: string }>();
+  useEffect(() => {
+    const assets = takeRecovered('chat', conversationId);
+    if (assets) void recoveredChatPhotos(assets).then((got) => onPhotos([...photos, ...got].slice(0, MAX_PHOTOS)));
+    // once, when the thread opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const keyboardOpen = useKeyboardState((s) => s.isVisible);
@@ -48,7 +57,7 @@ export function Composer({
   const add = async (source: 'library' | 'camera') => {
     const room = MAX_PHOTOS - photos.length;
     if (room <= 0) return;
-    const picked = source === 'library' ? await pickChatPhotos(room) : await takeChatPhoto();
+    const picked = source === 'library' ? await pickChatPhotos(room) : await takeChatPhoto(conversationId);
     if (picked === null) {
       Alert.alert(t('inbox.composer.attach'), t(source === 'library' ? 'inbox.composer.noLibrary' : 'inbox.composer.noCamera'), [
         { text: t('inbox.cancel'), style: 'cancel' },

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { Camera, Sparkles, ChevronLeft, ChevronRight, ImagePlus, Star, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 
 import { Section } from '@/components/lister/form-bits';
@@ -8,6 +8,7 @@ import { VideoSlot } from '@/components/video-slot';
 import { Body, Caption } from '@/components/ui/typography';
 import { listingErrorMessage } from '@/lib/listing-errors';
 import { LIMITS, moveId, photoHint, type PhotoHintKind } from '@/lib/listing-wizard';
+import { takeRecovered } from '@/lib/pending-capture';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { useTranslation } from '@/providers/locale-provider';
 import {
@@ -17,7 +18,7 @@ import {
   setPrimaryListingMedia,
   type ListingMedia,
 } from '@/services/api/my-listings-repo';
-import { pickFromLibrary, takePhoto, uploadListingPhoto, type LocalPhoto } from '@/services/api/media-upload';
+import { pickFromLibrary, recoveredPhotos, takePhoto, uploadListingPhoto, type LocalPhoto } from '@/services/api/media-upload';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
 function AddTile({ icon, label, onPress, disabled }: { icon: React.ReactNode; label: string; onPress: () => void; disabled?: boolean }) {
@@ -108,6 +109,15 @@ export function PhotosStep({
       if (failure) throw failure;
     });
 
+  // a shot taken while Android had killed the app (`lib/pending-capture.ts`)
+  useEffect(() => {
+    if (!listingId) return;
+    const assets = takeRecovered('listing', listingId);
+    if (assets) void recoveredPhotos(assets).then(upload);
+    // once, when the step first has its listing
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listingId]);
+
   const fromLibrary = () => {
     if (remaining <= 0) return setMessage(t('wizard.photos.limit', { max: LIMITS.maxPhotos }));
     void (async () => {
@@ -119,7 +129,8 @@ export function PhotosStep({
   const fromCamera = () => {
     if (remaining <= 0) return setMessage(t('wizard.photos.limit', { max: LIMITS.maxPhotos }));
     void (async () => {
-      const photo = await takePhoto();
+      if (!listingId) return;
+      const photo = await takePhoto(listingId);
       if (photo) await upload([photo]);
     })();
   };

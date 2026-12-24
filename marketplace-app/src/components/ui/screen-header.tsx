@@ -61,7 +61,7 @@ export function ScreenHeader({
             {title}
           </Heading>
           {subtitle ? (
-            <Caption className="mt-0.5" numberOfLines={1}>
+            <Caption className="mt-0.5" numberOfLines={2}>
               {subtitle}
             </Caption>
           ) : null}

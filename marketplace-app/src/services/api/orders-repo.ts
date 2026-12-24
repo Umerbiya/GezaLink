@@ -1,6 +1,9 @@
 import { File, UploadType } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+
+import type { RecoveredAsset } from '@/lib/pending-capture';
+import { launchCameraFor } from '@/services/camera';
 import { sha256Hex, type ContractOutputs } from '@Gezalink/api-client';
 
 import { apiClient } from '@/lib/api';
@@ -62,14 +65,16 @@ export async function pickReceipt(): Promise<PickResult> {
 }
 
 /** Photograph a paper receipt. */
-export async function captureReceipt(): Promise<PickResult> {
+export async function captureReceipt(orderId: string): Promise<PickResult> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) return { denied: 'camera' };
-  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
+  const result = await launchCameraFor({ kind: 'receipt', id: orderId }, { mediaTypes: ['images'], quality: 1 });
   if (result.canceled || !result.assets[0]) return { cancelled: true };
   const photo = await toReceipt(result.assets[0]);
   return photo ? { photo } : { cancelled: true };
 }
+
+export const recoveredReceipt = (assets: RecoveredAsset[]): Promise<ReceiptPhoto | null> => toReceipt(assets[0] as ImagePicker.ImagePickerAsset);
 
 export interface ReceiptDetails {
   payerName: string;

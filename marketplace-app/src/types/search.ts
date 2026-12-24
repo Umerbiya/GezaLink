@@ -1,3 +1,4 @@
+import { messages, type MessageKey } from '@/i18n/messages';
 import type { PropertyType } from '@/types/property';
 
 /** The amenity switches the smart search filters on (`has_*` and `is_furnished`, the server's own column names). */
@@ -72,13 +73,20 @@ export function countActiveFilters(f: SearchFilters): number {
   return n;
 }
 
-/** Human summary of a filter set. */
-export function describeFilters(f: SearchFilters): string {
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+const english: Translate = (key, params = {}) =>
+  String(messages.en[key]).replace(/\{(\w+)\}/g, (match, name: string) => (name in params ? String(params[name]) : match));
+
+const typeName = (type: PropertyType, t: Translate) => t(`wizard.type.${type.toLowerCase()}` as MessageKey);
+
+/** Human summary of a filter set, in the reader's language when `t` is given. */
+export function describeFilters(f: SearchFilters, t: Translate = english): string {
   const parts: string[] = [];
-  if (f.purpose) parts.push(f.purpose === 'rent' ? 'For rent' : 'For sale');
-  if (f.types.length) parts.push(f.types.join(', '));
-  if (f.minBeds != null) parts.push(`${f.minBeds}+ bed`);
-  if (f.minBaths != null) parts.push(`${f.minBaths}+ bath`);
+  if (f.purpose) parts.push(t(f.purpose === 'rent' ? 'filters.forRent' : 'filters.forSale'));
+  if (f.types.length) parts.push(f.types.map((type) => typeName(type, t)).join(', '));
+  if (f.minBeds != null) parts.push(t('filters.bedCount', { count: f.minBeds }));
+  if (f.minBaths != null) parts.push(t('filters.bathCount', { count: f.minBaths }));
   if (f.priceMin != null || f.priceMax != null) {
     const lo = f.priceMin != null ? f.priceMin.toLocaleString() : '0';
     const hi = f.priceMax != null ? f.priceMax.toLocaleString() : '∞';
@@ -91,17 +99,17 @@ export function describeFilters(f: SearchFilters): string {
   }
   if (f.subcity) parts.push(f.subcity);
   if (f.neighborhood) parts.push(f.neighborhood);
-  if (f.verifiedOnly) parts.push('Verified listers');
+  if (f.verifiedOnly) parts.push(t('filters.verifiedListers'));
   if (f.text.trim()) parts.push(`“${f.text.trim()}”`);
-  return parts.length ? parts.join(' · ') : 'All listings';
+  return parts.length ? parts.join(' · ') : t('filters.allListings');
 }
 
 /** Suggested default name when saving a search. */
-export function suggestSearchName(f: SearchFilters): string {
-  if (f.types.length === 1 && f.subcity) return `${f.types[0]} in ${f.subcity}`;
-  if (f.types.length === 1 && f.text.trim()) return `${f.types[0]} in ${f.text.trim()}`;
-  if (f.types.length >= 1) return f.types.join(' & ');
-  if (f.subcity) return `Homes in ${f.subcity}`;
+export function suggestSearchName(f: SearchFilters, t: Translate = english): string {
+  const place = f.subcity || f.text.trim();
+  if (f.types.length === 1 && place) return t('saveSearch.typeIn', { type: typeName(f.types[0]!, t), place });
+  if (f.types.length >= 1) return f.types.map((type) => typeName(type, t)).join(' & ');
+  if (f.subcity) return t('saveSearch.homesIn', { place: f.subcity });
   if (f.text.trim()) return f.text.trim();
-  return 'All listings';
+  return t('filters.allListings');
 }

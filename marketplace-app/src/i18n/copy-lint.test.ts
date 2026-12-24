@@ -33,6 +33,7 @@ const VERIFIED_OK: Record<string, string> = {
   'lister.gate.verifyBodyAgency': 'a lister with an approved licence',
   'phone.body': 'a phone confirmed with a code',
   'phone.done': 'a phone confirmed with a code',
+  'filters.verifiedListers': 'names the Verified Owner and Verified Agency filter in a saved search',
   'verify.phoneVerified': 'a phone confirmed with a code',
   'verify.phoneNot': 'a phone not yet confirmed',
   'verify.badge.identity': 'names the Verified Owner badge',

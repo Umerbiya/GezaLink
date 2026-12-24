@@ -79,24 +79,30 @@ export function formatAppointmentTime(epochMs: number): string {
   return `${hours12}:${pad(d.getMinutes())} ${period}`;
 }
 
+type DateLocale = 'en' | 'am';
+
+const MONTHS_AM = ['ጃንዋሪ', 'ፌብሩዋሪ', 'ማርች', 'ኤፕሪል', 'ሜይ', 'ጁን', 'ጁላይ', 'ኦገስት', 'ሴፕቴምበር', 'ኦክቶበር', 'ኖቬምበር', 'ዲሴምበር'];
+const monthName = (month: number, locale: DateLocale) => (locale === 'am' ? MONTHS_AM : MONTHS_SHORT)[month];
+
 /** "just now" / "5m ago" / "3h ago" / "2d ago" / "Jul 5" */
-export function formatRelativeTime(epochMs: number): string {
+export function formatRelativeTime(epochMs: number, locale: DateLocale = 'en'): string {
+  const am = locale === 'am';
   const seconds = Math.floor((Date.now() - epochMs) / 1000);
-  if (seconds < 45) return 'just now';
+  if (seconds < 45) return am ? 'አሁን' : 'just now';
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return am ? `ከ${minutes} ደቂቃ በፊት` : `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return am ? `ከ${hours} ሰዓት በፊት` : `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return am ? `ከ${days} ቀን በፊት` : `${days}d ago`;
   const d = new Date(epochMs);
-  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+  return `${monthName(d.getMonth(), locale)} ${d.getDate()}`;
 }
 
 /** "Jul 5, 2026" — absolute date label, Hermes-safe (no Intl). */
-export function formatDateLong(epochMs: number): string {
+export function formatDateLong(epochMs: number, locale: DateLocale = 'en'): string {
   const d = new Date(epochMs);
-  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  return `${monthName(d.getMonth(), locale)} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
 // Africa/Addis_Ababa is a fixed UTC+3 offset (no DST), so "today"/"yesterday"

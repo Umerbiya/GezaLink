@@ -199,7 +199,7 @@ export function FiltersSheet({
       clearTimeout(timer);
     };
   }, [smart, draftKey]);
-  const applyLabel = smart && count?.key === draftKey ? t('filters.showCount', { count: count.n.toLocaleString() }) : 'Apply filters';
+  const applyLabel = smart && count?.key === draftKey ? t('filters.showCount', { count: count.n.toLocaleString() }) : t('filters.apply');
 
   const toggleAmenity = (a: AmenityFilter) =>
     setAmenities((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
@@ -214,18 +214,18 @@ export function FiltersSheet({
               <View className="h-1 w-10 rounded-full bg-card-border" />
             </View>
             <View className="flex-row items-center justify-between px-5 pb-1 pt-3">
-              <Heading level="h3">Filters</Heading>
+              <Heading level="h3">{t('filters.title')}</Heading>
               <View className="flex-row items-center gap-2">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Clear all filters"
+                  accessibilityLabel={t('filters.clearAllA11y')}
                   onPress={clearAll}
                   hitSlop={8}
                 >
-                  <Caption className="font-semibold text-brand-primary">Clear all</Caption>
+                  <Caption className="font-semibold text-brand-primary">{t('filters.clearAll')}</Caption>
                 </Pressable>
                 <IconButton
-                  accessibilityLabel="Close"
+                  accessibilityLabel={t('common.close')}
                   onPress={onClose}
                   icon={<X size={20} color={colors.ink.secondary} strokeWidth={2} />}
                 />
@@ -236,16 +236,16 @@ export function FiltersSheet({
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, gap: 20 }}
             >
-              <Section title="Purpose">
+              <Section title={t('filters.purpose')}>
                 <View className="flex-row gap-2">
-                  <Chip label="Any" active={!purpose} onPress={() => setPurpose(undefined)} />
-                  <Chip label="For rent" active={purpose === 'rent'} onPress={() => setPurpose('rent')} />
-                  <Chip label="For sale" active={purpose === 'sale'} onPress={() => setPurpose('sale')} />
+                  <Chip label={t('filters.any')} active={!purpose} onPress={() => setPurpose(undefined)} />
+                  <Chip label={t('filters.forRent')} active={purpose === 'rent'} onPress={() => setPurpose('rent')} />
+                  <Chip label={t('filters.forSale')} active={purpose === 'sale'} onPress={() => setPurpose('sale')} />
                 </View>
               </Section>
 
               {priceRange ? (
-                <Section title="Price (ETB)">
+                <Section title={t('filters.price')}>
                   <RangeSlider
                     key={`price-${resetKey}`}
                     min={priceBounds.min}
@@ -260,7 +260,7 @@ export function FiltersSheet({
               ) : null}
 
               {areaRange ? (
-                <Section title="Size (m²)">
+                <Section title={t('filters.size')}>
                   <RangeSlider
                     key={`area-${resetKey}`}
                     min={areaBounds.min}
@@ -274,18 +274,18 @@ export function FiltersSheet({
                 </Section>
               ) : null}
 
-              <Section title="Bedrooms">
+              <Section title={t('filters.bedrooms')}>
                 <View className="flex-row flex-wrap gap-2">
-                  <Chip label="Any" active={minBeds == null} onPress={() => setMinBeds(undefined)} />
+                  <Chip label={t('filters.any')} active={minBeds == null} onPress={() => setMinBeds(undefined)} />
                   {[1, 2, 3, 4].map((n) => (
                     <Chip key={n} label={`${n}+`} active={minBeds === n} onPress={() => setMinBeds(n)} />
                   ))}
                 </View>
               </Section>
 
-              <Section title="Bathrooms">
+              <Section title={t('filters.bathrooms')}>
                 <View className="flex-row flex-wrap gap-2">
-                  <Chip label="Any" active={minBaths == null} onPress={() => setMinBaths(undefined)} />
+                  <Chip label={t('filters.any')} active={minBaths == null} onPress={() => setMinBaths(undefined)} />
                   {[1, 2, 3].map((n) => (
                     <Chip key={n} label={`${n}+`} active={minBaths === n} onPress={() => setMinBaths(n)} />
                   ))}
@@ -294,11 +294,11 @@ export function FiltersSheet({
 
               {smart && smart.subCities.length > 0 ? (
                 cities.map((city) => (
-                  <Section key={city} title={cities.length > 1 ? `Sub-city · ${city}` : 'Sub-city'}>
+                  <Section key={city} title={cities.length > 1 ? t('filters.subCityIn', { city }) : t('filters.subCity')}>
                     <View className="flex-row flex-wrap gap-2">
                       {cities[0] === city ? (
                         <Chip
-                          label="Any"
+                          label={t('filters.any')}
                           active={!subCityId}
                           onPress={() => {
                             setSubCityId(undefined);
@@ -323,9 +323,9 @@ export function FiltersSheet({
                   </Section>
                 ))
               ) : subcities.length > 0 ? (
-                <Section title="Sub-city">
+                <Section title={t('filters.subCity')}>
                   <View className="flex-row flex-wrap gap-2">
-                    <Chip label="Any" active={!subcity} onPress={() => setSubcity(undefined)} />
+                    <Chip label={t('filters.any')} active={!subcity} onPress={() => setSubcity(undefined)} />
                     {subcities.map((sc) => (
                       <Chip key={sc} label={sc} active={subcity === sc} onPress={() => setSubcity(sc)} />
                     ))}

@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Camera, Check, Clock, Hourglass, ImagePlus, Landmark, Share2, TriangleAlert } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Share, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,6 +11,8 @@ import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
+import { orderBodyKey, orderSubject, orderTitleKey } from '@/lib/orders';
+import { takeRecovered } from '@/lib/pending-capture';
 import { errorCode, listingErrorMessage } from '@/lib/listing-errors';
 import { birr, PAYABLE_STATUSES, parsePaidAt, REJECTION_CODES, todayText } from '@/lib/posting-fee';
 import type { MessageKey } from '@/i18n/messages';
@@ -21,6 +23,7 @@ import {
   captureReceipt,
   fetchPaymentInstructions,
   pickReceipt,
+  recoveredReceipt,
   sendReceipt,
   type PaymentInstructions,
   type PickResult,
@@ -68,6 +71,11 @@ export default function OrderScreen() {
     }, [load]),
   );
 
+  useEffect(() => {
+    const assets = takeRecovered('receipt', id);
+    if (assets) void recoveredReceipt(assets).then((p) => p && setPhoto(p));
+  }, [id]);
+
   const share = (value: string) => void Share.share({ message: value }).catch(() => undefined);
 
   const choose = async (pick: () => Promise<PickResult>) => {
@@ -103,6 +111,7 @@ export default function OrderScreen() {
   const cancel = () => {
     if (!data) return;
     const { order, listing } = data;
+    const subject = orderSubject(order.items);
     Alert.alert(listing ? t('orders.cancelConfirmListing') : t('orders.cancelConfirm'), undefined, [
       { text: t('orders.cancelNo'), style: 'cancel' },
       {
@@ -115,7 +124,7 @@ export default function OrderScreen() {
               // a posting fee goes back to a draft with its listing; any other order is cancelled on its own
               if (listing?.status === 'pending_payment') await cancelSubmission(listing.id);
               else await cancelOrder(order.id);
-              router.replace('/my-listings');
+              router.replace(subject === 'plan' ? '/plan' : '/my-listings');
             } catch (err) {
               setProblem(listingErrorMessage(err, t));
             } finally {
@@ -142,24 +151,26 @@ export default function OrderScreen() {
   const payable = (PAYABLE_STATUSES as readonly string[]).includes(order.status);
   const StatusIcon = order.status === 'confirmed' ? Check : order.status === 'payment_submitted' ? Hourglass : order.status === 'rejected' ? TriangleAlert : Clock;
   const reason = order.rejection_reason && (REJECTION_CODES as readonly string[]).includes(order.rejection_reason) ? order.rejection_reason : 'other';
+  // a plan or a boost is not a posting: its heading and its words say so (the web's ACC-08)
+  const subject = orderSubject(order.items);
   const due = new Date(order.expires_at).toLocaleString(locale === 'am' ? 'am-ET' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-neutral-bg">
-      <ScreenHeader title={t('orders.title')} subtitle={listing ? t('orders.forListing', { title: listing.title }) : undefined} onBack={() => router.back()} />
+      <ScreenHeader title={t(orderTitleKey(subject))} subtitle={listing ? t('orders.forListing', { title: listing.title }) : undefined} onBack={() => router.back()} />
       <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 32 }}>
         <View className={cn('gap-1 rounded-card border p-4', order.status === 'rejected' ? 'border-danger bg-danger-bg' : 'border-card-border bg-card-bg')}>
           <View className="flex-row items-center gap-2">
             <StatusIcon size={18} color={order.status === 'rejected' ? colors.danger : colors.brand.primary} strokeWidth={2.2} />
             <Body className="font-semibold">{t(`orders.status.${order.status}.title` as MessageKey)}</Body>
           </View>
-          <Caption className="text-ink-secondary">{t(`orders.status.${order.status}.body` as MessageKey)}</Caption>
+          <Caption className="text-ink-secondary">{t(orderBodyKey(subject, order.status))}</Caption>
           {order.status === 'rejected' ? <Caption className="font-semibold text-danger">{t(`orders.rejectedReason.${reason}` as MessageKey)}</Caption> : null}
           {order.status === 'awaiting_payment' ? <Caption>{t('orders.payBefore', { date: due })}</Caption> : null}
         </View>
 
         <Section title={t('orders.reference.label')} hint={t('orders.reference.hint')}>
-          <View className="flex-row items-center justify-between gap-3">
+          <View className="flex-row flex-wrap items-center justify-between gap-3">
             <Text
               selectable
               accessibilityLabel={t('orders.reference.spoken', { reference: data.reference.split('').join(' ') })}
@@ -204,11 +215,11 @@ export default function OrderScreen() {
 
         {payable ? (
           <Section title={data.receipt_uploaded ? t('orders.receipt.replaceTitle') : t('orders.receipt.title')} hint={t('orders.receipt.hint')}>
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Button label={t('orders.receipt.take')} variant="secondary" leftIcon={<Camera size={16} color={colors.brand.dark} strokeWidth={2.2} />} onPress={() => void choose(captureReceipt)} disabled={busy} />
+            <View className="gap-3">
+              <View>
+                <Button label={t('orders.receipt.take')} variant="secondary" leftIcon={<Camera size={16} color={colors.brand.dark} strokeWidth={2.2} />} onPress={() => void choose(() => captureReceipt(id))} disabled={busy} />
               </View>
-              <View className="flex-1">
+              <View>
                 <Button label={t('orders.receipt.choose')} variant="secondary" leftIcon={<ImagePlus size={16} color={colors.brand.dark} strokeWidth={2.2} />} onPress={() => void choose(pickReceipt)} disabled={busy} />
               </View>
             </View>
@@ -228,7 +239,11 @@ export default function OrderScreen() {
 
         {order.status === 'awaiting_payment' ? <Button label={t('orders.cancel')} variant="ghost" onPress={cancel} disabled={busy} /> : null}
         {order.status === 'payment_submitted' ? <Caption className="text-center">{t('orders.cancelBlocked')}</Caption> : null}
-        <Button label={t('orders.toListings')} variant="secondary" onPress={() => router.replace('/my-listings')} />
+        {subject === 'plan' ? (
+          <Button label={t('orders.toPlan')} variant="secondary" onPress={() => router.replace('/plan')} />
+        ) : (
+          <Button label={t('orders.toListings')} variant="secondary" onPress={() => router.replace('/my-listings')} />
+        )}
       </FormScrollView>
     </SafeAreaView>
   );
