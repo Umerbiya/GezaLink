@@ -15,6 +15,7 @@ const KNOWN_STATIC_ROUTES = new Set([
   '/saved-searches',
   '/account',
   '/account/profile',
+  '/account/verification',
   '/viewings',
   '/viewings/received',
   '/offers',

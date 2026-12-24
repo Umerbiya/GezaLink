@@ -52,6 +52,7 @@ describe('resolveNotificationHref', () => {
   it('keeps the surfaces the marketplace still has', () => {
     expect(resolveNotificationHref('/listing/abc')).toBe('/listings/abc');
     expect(resolveNotificationHref('/account/profile')).toBe('/account/profile');
+    expect(resolveNotificationHref('/account/verification')).toBe('/account/verification');
   });
 
   it('sends the lister notices to the web dashboard (S3.5)', () => {

@@ -7,7 +7,6 @@ import { CheckCircle2, ImagePlus } from 'lucide-react';
 import { resolveMediaUrl } from '@Gezalink/api/media-url';
 import { becomeAgencyAction, isSlugAvailableAction, updateAgencyAction, uploadAgencyImageAction } from '@Gezalink/api/modules/identity/actions';
 import { Link } from '@/i18n/navigation';
-import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -132,7 +131,7 @@ export function AgencyForm({ mode, initial, subCities, showLicence = false }: {
         {showLicence && (
           <Alert>
             <AlertTitle>{t('licenceTitle')}</AlertTitle>
-            <AlertDescription><p>{t('licenceBody')}</p><div className="mt-2"><OwnerAppCta /></div></AlertDescription>
+            <AlertDescription><p>{t('licenceBody')}</p><div className="mt-2"><Link href="/account/verification" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('licenceLink')}</Link></div></AlertDescription>
           </Alert>
         )}
       </div>

@@ -1200,9 +1200,10 @@
       "phoneTitle": "Verify your phone or email to publish",
       "phoneBody": "You can write drafts now. A listing can be submitted once your phone number or email address is confirmed.",
       "verifyTitle": "Get verified",
-      "verifyBodyOwner": "Verified owners skip the manual review when every automatic check passes. Submit your ID in the Gezalink app.",
-      "verifyBodyAgency": "Verified agencies skip the manual review when every automatic check passes. Submit your business licence in the Gezalink app.",
-      "verified": "Your badges"
+      "verifyBodyOwner": "Verified owners skip the manual review when every automatic check passes. Submit your ID for review.",
+      "verifyBodyAgency": "Verified agencies skip the manual review when every automatic check passes. Submit your business licence for review.",
+      "verified": "Your badges",
+      "verifyLink": "Verify on the web"
     },
     "filters": {
       "all": "All",
@@ -1531,7 +1532,7 @@
     "saving": "Saving…",
     "saved": "Saved.",
     "licenceTitle": "Next: verify your business licence",
-    "licenceBody": "A moderator checks your trade licence and gives your agency the Verified Agency badge. Verified agencies go live without waiting for a review when every check passes. Submit the licence in the Gezalink app.",
+    "licenceBody": "A moderator checks your trade licence and gives your agency the Verified Agency badge. Verified agencies go live without waiting for a review when every check passes. Submit the licence for review.",
     "created": "Your agency page is ready.",
     "viewPage": "View your page",
     "toDashboard": "Go to my listings",
@@ -1552,7 +1553,8 @@
       "forbidden": "Your account cannot have an agency page.",
       "account_suspended": "Your account is suspended, so changes are paused.",
       "generic": "Something went wrong. Please try again."
-    }
+    },
+    "licenceLink": "Verify on the web"
   },
   "listerPage": {
     "agencyEyebrow": "Agency",

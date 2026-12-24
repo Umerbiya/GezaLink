@@ -10,7 +10,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { OwnerAppCta } from '@/components/marketplace/owner-app-cta';
 import { VerifyContactLink } from '@/components/marketplace/verify-contact-link';
 import { EmptyState, PageHeader } from '@/components/marketplace/page-shell';
 import { ListingsTable, type DashboardRow } from '@/components/dashboard/listings-table';
@@ -133,13 +132,15 @@ export default async function DashboardPage({
             </AlertDescription>
           </Alert>
         )}
-        {o.account.phone_verified && !hasDocBadge && o.total > 0 && (
+        {flags.v2_verification && o.account.phone_verified && !hasDocBadge && o.total > 0 && (
           <Alert>
             <ShieldCheck aria-hidden />
             <AlertTitle>{t('account.verifyTitle')}</AlertTitle>
             <AlertDescription>
               <p>{isAgency ? t('account.verifyBodyAgency') : t('account.verifyBodyOwner')}</p>
-              <div className="mt-2"><OwnerAppCta /></div>
+              <div className="mt-2">
+                <Link href="/account/verification" className={buttonVariants({ variant: 'outline', size: 'md' })}>{t('account.verifyLink')}</Link>
+              </div>
             </AlertDescription>
           </Alert>
         )}
