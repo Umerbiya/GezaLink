@@ -77,8 +77,11 @@ export default function InvoicesScreen() {
           contentContainerStyle={{ padding: 20, paddingBottom: Math.max(insets.bottom, 20) + 24, gap: 12, flexGrow: 1 }}
         >
           <View accessibilityLiveRegion="polite">{error ? <Caption className="text-danger">{error}</Caption> : null}</View>
-          {!on || items.length === 0 ? (
-            <EmptyState icon={FileText} title={t('invoices.empty')} description={t('invoices.emptyHint')} />
+          {/* With billing off "no invoices" would read as "you have paid nothing": say it is not open. Invoices already issued still show. */}
+          {items.length === 0 ? (
+            error ? null : (
+              <EmptyState icon={FileText} title={t(on ? 'invoices.empty' : 'invoices.unavailable')} description={on ? t('invoices.emptyHint') : undefined} />
+            )
           ) : (
             items.map((inv) => (
               <View key={inv.id} className="gap-1 rounded-card border border-card-border bg-card-bg p-4">

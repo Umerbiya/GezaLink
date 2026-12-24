@@ -103,3 +103,9 @@ export function useRemoteConfig(): RemoteConfigContextValue {
 export function useFlag(key: string): boolean {
   return isFlagOn(useRemoteConfig().config, key);
 }
+
+/** The flag test itself, for a rule that reads several flags (`lib/app-flags.ts`). */
+export function useFlags(): (key: string) => boolean {
+  const { config } = useRemoteConfig();
+  return (key) => isFlagOn(config, key);
+}

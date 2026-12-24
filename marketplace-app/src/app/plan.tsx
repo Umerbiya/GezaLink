@@ -7,13 +7,14 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button } from '@/components/ui/button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption, Heading } from '@/components/ui/typography';
+import { plansOpen } from '@/lib/app-flags';
 import { cn } from '@/lib/cn';
 import { formatDateLong } from '@/lib/date';
 import { formatAmount } from '@/lib/format';
 import { buyablePlans, daysUntil, planActions, planState, upgradeTargets } from '@/lib/plan';
 import { planErrorMessage } from '@/lib/plan-errors';
 import { useTranslation } from '@/providers/locale-provider';
-import { useFlag } from '@/providers/remote-config-provider';
+import { useFlags } from '@/providers/remote-config-provider';
 import {
   cancelPlan,
   downgradePlan,
@@ -44,7 +45,7 @@ export default function PlanScreen() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { t, locale } = useTranslation();
-  const on = useFlag('v2_subscriptions');
+  const on = plansOpen(useFlags());
   const [plan, setPlan] = useState<MyPlan | null>(null);
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [agency, setAgency] = useState(false);

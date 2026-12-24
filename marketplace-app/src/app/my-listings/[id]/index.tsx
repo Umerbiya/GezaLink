@@ -17,10 +17,12 @@ import { useListingActions } from '@/hooks/use-listing-actions';
 import { checkMessage, type CheckRow } from '@/lib/check-messages';
 import { formatAmount } from '@/lib/format';
 import { listingErrorMessage } from '@/lib/listing-errors';
+import { boostOffered } from '@/lib/app-flags';
 import { actionsFor, daysLeft, isPubliclyViewable } from '@/lib/listing-status';
 import { resolveMediaUrl } from '@/lib/media-url';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
+import { useFlags } from '@/providers/remote-config-provider';
 import {
   fetchMyListing,
   fetchRecordedChecks,
@@ -47,6 +49,7 @@ export default function MyListingScreen() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  const isOn = useFlags();
   const [listing, setListing] = useState<ListingDetail | null>(null);
   const [media, setMedia] = useState<ListingMedia[]>([]);
   const [checks, setChecks] = useState<CheckReport | null>(null);
@@ -95,7 +98,7 @@ export default function MyListingScreen() {
   const photoCount = media.filter((m) => m.media_type === 'image').length;
   const price = `${formatAmount(listing.price)} ETB`;
   const ref = { id: listing.id, title: listing.title, status: listing.status, purpose: listing.purpose };
-  const actions = actionsFor(listing.status, listing.purpose);
+  const actions = actionsFor(listing.status, listing.purpose, boostOffered(isOn));
   const left = daysLeft(listing.expires_at);
   const missingLabel = (field: string) => {
     const key = `wizard.review.missing.${field}` as MessageKey;

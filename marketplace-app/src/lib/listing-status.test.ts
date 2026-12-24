@@ -26,11 +26,16 @@ describe('actionsFor', () => {
     ['removed', 'rent', []],
     ['archived', 'rent', []],
   ])('%s (%s)', (status, purpose, expected) => {
-    expect(actionsFor(status, purpose)).toEqual(expected);
+    expect(actionsFor(status, purpose, true)).toEqual(expected);
   });
 
   it('offers nothing for a status it does not know', () => {
-    expect(actionsFor('mystery', 'rent')).toEqual([]);
+    expect(actionsFor('mystery', 'rent', true)).toEqual([]);
+  });
+
+  it('leaves Boost out while boosts are not on sale (ACC-06)', () => {
+    for (const status of LISTING_STATUSES) expect(actionsFor(status, 'rent', false)).not.toContain('boost');
+    expect(actionsFor('active', 'rent', false)).toEqual(['edit', 'pause', 'markRented', 'archive']);
   });
 
   it('knows every status', () => {

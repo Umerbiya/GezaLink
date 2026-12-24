@@ -21,14 +21,17 @@ const EDITABLE: readonly ListingStatus[] = ['draft', 'rejected', 'pending_review
 /** Statuses `archive` ("delete") accepts: any that is not already over. */
 const NON_TERMINAL: readonly ListingStatus[] = ['draft', 'pending_payment', 'pending_review', 'active', 'paused', 'under_offer', 'expired', 'rejected'];
 
-/** The actions offered on a listing, in the order they are shown. `markRented` / `markSold` depend on the purpose. */
-export function actionsFor(status: string, purpose: 'rent' | 'sale'): ListingAction[] {
+/**
+ * The actions offered on a listing, in the order they are shown. `markRented` / `markSold` depend on the purpose; `boost` is offered only
+ * while boosts are on sale (`boostOffered`, dec-23 ACC-06).
+ */
+export function actionsFor(status: string, purpose: 'rent' | 'sale', boost: boolean): ListingAction[] {
   if (!isListingStatus(status)) return [];
   const out: ListingAction[] = [];
   if (EDITABLE.includes(status)) out.push('edit');
   if (status === 'draft' || status === 'rejected') out.push('submit');
   if (status === 'pending_payment') out.push('pay', 'cancelSubmission');
-  if (status === 'active' || status === 'under_offer') out.push('boost');
+  if (boost && (status === 'active' || status === 'under_offer')) out.push('boost');
   if (status === 'active') out.push('pause');
   if (status === 'paused') out.push('resume');
   if (status === 'active' || status === 'under_offer') out.push(purpose === 'sale' ? 'markSold' : 'markRented');

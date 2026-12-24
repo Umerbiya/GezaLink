@@ -6,10 +6,12 @@ import { ListingStatusChip } from '@/components/lister/status-chip';
 import { Body, Caption } from '@/components/ui/typography';
 import { cn } from '@/lib/cn';
 import { formatAmount } from '@/lib/format';
+import { boostOffered } from '@/lib/app-flags';
 import { actionsFor, daysLeft, type ListingAction } from '@/lib/listing-status';
 import { resolveMediaUrl } from '@/lib/media-url';
 import type { MessageKey } from '@/i18n/messages';
 import { useTranslation } from '@/providers/locale-provider';
+import { useFlags } from '@/providers/remote-config-provider';
 import type { MyListingRow } from '@/services/api/my-listings-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 import type { IconComponent } from '@/types/icon';
@@ -79,7 +81,7 @@ export function ListingCard({ row, onOpen, onAction }: { row: MyListingRow; onOp
   const { t } = useTranslation();
   const cover = row.cover_url ? resolveMediaUrl(row.cover_url) : null;
   const price = `${formatAmount(row.price)} ETB`;
-  const actions = actionsFor(row.status, row.purpose);
+  const actions = actionsFor(row.status, row.purpose, boostOffered(useFlags()));
   const place = [row.subcity_name, row.city_name].filter(Boolean).join(', ');
 
   return (

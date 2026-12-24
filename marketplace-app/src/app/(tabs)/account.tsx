@@ -30,12 +30,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Body, Caption, Heading } from '@/components/ui/typography';
 import { appConfig } from '@/config/app-config';
+import { plansOpen } from '@/lib/app-flags';
 import { cn } from '@/lib/cn';
 import { getEmail, getFirstName, getFullName, getPhone } from '@/lib/user';
 import { useAuth } from '@/providers/auth-provider';
 import { useTranslation } from '@/providers/locale-provider';
 import { useNotifications } from '@/providers/notifications-provider';
-import { useFlag } from '@/providers/remote-config-provider';
+import { useFlag, useFlags } from '@/providers/remote-config-provider';
 import { useSavedSearches } from '@/providers/saved-searches-provider';
 import { useTheme } from '@/providers/theme-provider';
 import { getMyAvatarUrl, resolveAvatarUrl } from '@/services/api/media-upload';
@@ -104,7 +105,7 @@ export default function AccountScreen() {
   const verificationOn = useFlag('v2_verification');
   const offersOn = useFlag('v2_offers');
   const viewingsOn = useFlag('v2_viewings');
-  const plansOn = useFlag('v2_subscriptions');
+  const plansOn = plansOpen(useFlags());
   const billingOn = useFlag('v2_billing');
   const { preference, setPreference } = useTheme();
   const colors = useThemeColors();
