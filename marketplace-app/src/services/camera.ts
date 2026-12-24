@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
 
-import { holdRecovered, parseTarget, serializeTarget, type CaptureTarget } from '@/lib/pending-capture';
+import { holdRecovered, newestShot, parseTarget, serializeTarget, type CaptureTarget, type RecoveredAsset } from '@/lib/pending-capture';
 
 const KEY = 'gezalink.pending-capture';
 
@@ -27,15 +28,24 @@ export async function recoverCapture(): Promise<CaptureTarget | null> {
   await AsyncStorage.removeItem(KEY).catch(() => undefined);
   const target = parseTarget(raw, Date.now());
   if (!target) return null;
-  // the result can arrive a moment after the app is up
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const result = await ImagePicker.getPendingResultAsync().catch(() => null);
-    if (result && 'assets' in result) {
-      if (result.assets?.length) holdRecovered(target, result.assets);
-      break;
-    }
-    if (result) break;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
+  const result = await ImagePicker.getPendingResultAsync().catch(() => null);
+  const assets = result && 'assets' in result && result.assets?.length ? result.assets : await shotFromCache(target.at);
+  if (assets.length) holdRecovered(target, assets);
   return target;
+}
+
+/** The file `launchCameraAsync` had the camera write (`expo-image-picker` keeps them in `cache/ImagePicker`). */
+async function shotFromCache(since: number): Promise<RecoveredAsset[]> {
+  try {
+    const files = new Directory(Paths.cache, 'ImagePicker')
+      .list()
+      .filter((f): f is File => f instanceof File)
+      .map((f) => ({ uri: f.uri, size: f.size ?? 0, modifiedAt: f.info().modificationTime ?? 0 }));
+    const uri = newestShot(files, since);
+    if (!uri) return [];
+    const { width, height } = await Image.getSize(uri);
+    return [{ uri, width, height }];
+  } catch {
+    return [];
+  }
 }

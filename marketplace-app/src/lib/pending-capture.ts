@@ -1,7 +1,8 @@
 /**
- * Android may kill the app while the camera is open (a phone with little free memory does so every time). The photo survives in
- * `ImagePicker.getPendingResultAsync`, but the app restarts on Home and no longer knows who asked. So the screen is noted before the camera
- * opens, and on the next start the app goes back to it and hands it the photo. Pure: the storage and picker calls are in `services/camera.ts`.
+ * Android may kill the app while the camera is open (a phone with little free memory does so often). The app then restarts on Home and no
+ * longer knows who asked, and React Native drops the camera's result because it arrives before the app is ready. So the screen is noted
+ * before the camera opens, and on the next start the app goes back to it and hands it the file the camera wrote. Pure: the storage, file
+ * and picker calls are in `services/camera.ts`.
  */
 
 export type CaptureKind = 'listing' | 'receipt' | 'evidence' | 'chat';
@@ -26,15 +27,21 @@ export const screenFor = (target: CaptureTarget): string => PATHS[target.kind](t
 
 export const serializeTarget = (target: CaptureTarget, now: number): string => JSON.stringify({ ...target, at: now });
 
-export function parseTarget(raw: string | null, now: number): CaptureTarget | null {
+export function parseTarget(raw: string | null, now: number): (CaptureTarget & { at: number }) | null {
   if (!raw) return null;
   try {
     const { kind, id, at } = JSON.parse(raw) as { kind?: string; id?: unknown; at?: unknown };
     if (!kind || !(kind in PATHS) || typeof id !== 'string' || typeof at !== 'number') return null;
-    return now - at > MAX_AGE_MS ? null : { kind: kind as CaptureKind, id };
+    return now - at > MAX_AGE_MS ? null : { kind: kind as CaptureKind, id, at };
   } catch {
     return null;
   }
+}
+
+/** The photo the camera wrote since the note: the newest file with something in it. A closed camera leaves its file empty. */
+export function newestShot(files: { uri: string; size: number; modifiedAt: number }[], since: number): string | null {
+  const shots = files.filter((f) => f.size > 0 && f.modifiedAt >= since);
+  return shots.sort((a, b) => b.modifiedAt - a.modifiedAt)[0]?.uri ?? null;
 }
 
 export interface RecoveredAsset {
