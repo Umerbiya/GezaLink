@@ -40,6 +40,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_languages: 'Choose from the languages we list.',
   invalid_about: 'The description is too long.',
   invalid_media_key: 'The picture could not be used. Upload it again.',
+  unsupported_format: 'Use a JPEG, PNG or WebP picture.',
+  file_too_large: 'That picture is larger than 5 MB.',
   unauthenticated: 'Sign in to continue.',
 };
 

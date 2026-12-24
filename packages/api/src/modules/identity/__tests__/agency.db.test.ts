@@ -3,12 +3,24 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { becomeAgency, getMyAgency, isSlugAvailable, updateAgency } from '../agency';
+import { AGENCY_IMAGE_MAX_BYTES, becomeAgency, getMyAgency, isSlugAvailable, requestAgencyImageUpload, updateAgency, type AgencyImageDeps } from '../agency';
 import { slugify, isValidSlug } from '../rules';
 import { hasDatabase, inWorld, type World } from '../../../__tests__/module-harness';
 import { approvedRow } from './helpers';
 
 const d = describe.skipIf(!hasDatabase);
+
+/** A bucket holding `sizes` (key -> bytes); it records what the service removes. */
+function bucket(sizes: Record<string, number> = {}) {
+  const removed: string[] = [];
+  const deps: AgencyImageDeps = {
+    uuid: () => '11111111-1111-4111-8111-111111111111',
+    presignPut: async (key) => `https://r2.test/put/${key}`,
+    objectSize: async (key) => sizes[key] ?? null,
+    deleteObjects: async (keys) => void removed.push(...keys),
+  };
+  return { deps, removed };
+}
 
 const form = (over: Record<string, unknown> = {}) => ({ business_name: 'Habesha Homes', slug: `habesha-${crypto.randomUUID().slice(0, 8)}`, ...over });
 
@@ -111,12 +123,50 @@ d('updateAgency', () => {
       const actor = await w.asUser(me);
       const f = form();
       await becomeAgency(w.tx, actor, f);
-      const out = await updateAgency(w.tx, actor, { business_name: 'New Name', about_am: 'ስለ እኛ', languages: ['am'], logo_key: `agencies/${me}/logo-1.webp` });
+      const out = await updateAgency(w.tx, actor, { business_name: 'New Name', about_am: 'ስለ እኛ', languages: ['am'], logo_key: `agencies/${me}/logo-1.webp` }, bucket({ [`agencies/${me}/logo-1.webp`]: 2048 }).deps);
       expect(out).toMatchObject({ business_name: 'New Name', slug: f.slug, about_am: 'ስለ እኛ', logo_key: `agencies/${me}/logo-1.webp` });
       const stranger = await w.asUser(await (async () => { await w.asService(); return w.lister(); })());
       expect(await w.refusal(() => updateAgency(w.tx, stranger, { business_name: 'X Co' }))).toContain('not_agency');
       const again = await w.asUser(me);
       expect(await w.refusal(() => updateAgency(w.tx, again, { business_name: '' }))).toContain('invalid_business_name');
+    }));
+});
+
+d('agency images (dec-23 5.4)', () => {
+  it('mints a slot under the caller\'s own prefix, with the web upload\'s types and size cap', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const actor = await w.asUser(me);
+      const { deps } = bucket();
+      const slot = await requestAgencyImageUpload(w.tx, actor, { kind: 'cover', content_type: 'image/webp', size_bytes: 1000 }, deps);
+      expect(slot).toEqual({ key: `agencies/${me}/cover-11111111-1111-4111-8111-111111111111.webp`, upload_url: `https://r2.test/put/${slot.key}`, content_type: 'image/webp', expires_in: 300 });
+      const ask = (over: Record<string, unknown>) =>
+        w.refusal(() => requestAgencyImageUpload(w.tx, actor, { kind: 'logo', content_type: 'image/png', size_bytes: 1000, ...over }, deps));
+      expect(await ask({ content_type: 'image/svg+xml' })).toBe('unsupported_format');
+      expect(await ask({ size_bytes: AGENCY_IMAGE_MAX_BYTES + 1 })).toBe('file_too_large');
+      expect(await ask({ size_bytes: 0 })).toBe('file_too_large');
+      await w.asService();
+      const staff = await w.profile('moderator');
+      expect(await w.refusal(async () => requestAgencyImageUpload(w.tx, await w.asUser(staff), { kind: 'logo', content_type: 'image/png', size_bytes: 10 }, deps))).toBe('forbidden');
+    }));
+
+  it('checks a newly set picture against what was really uploaded, because a presigned PUT caps no size', () =>
+    inWorld(async (w) => {
+      const me = await w.lister();
+      const actor = await w.asUser(me);
+      const big = `agencies/${me}/logo-big.jpg`;
+      const theirs = 'agencies/someone-else/logo.jpg';
+      const { deps, removed } = bucket({ [big]: AGENCY_IMAGE_MAX_BYTES + 1, [theirs]: AGENCY_IMAGE_MAX_BYTES + 1, [`agencies/${me}/logo-ok.jpg`]: 100 });
+      expect(await w.refusal(() => becomeAgency(w.tx, actor, form({ logo_key: big }), deps))).toBe('file_too_large');
+      expect(removed).toEqual([big]);
+      expect(await w.refusal(() => becomeAgency(w.tx, actor, form({ cover_key: `agencies/${me}/never.jpg` }), deps))).toBe('invalid_media_key');
+      // somebody else's object is refused by the door, and never touched
+      expect(await w.refusal(() => becomeAgency(w.tx, actor, form({ logo_key: theirs }), deps))).toContain('invalid_media_key');
+      expect(removed).toEqual([big]);
+      await becomeAgency(w.tx, actor, form({ logo_key: `agencies/${me}/logo-ok.jpg` }), deps);
+      // an unchanged picture is not asked about again
+      const out = await updateAgency(w.tx, actor, { business_name: 'Still Here', logo_key: `agencies/${me}/logo-ok.jpg` }, bucket().deps);
+      expect(out.logo_key).toBe(`agencies/${me}/logo-ok.jpg`);
     }));
 });
 

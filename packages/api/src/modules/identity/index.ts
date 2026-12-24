@@ -60,8 +60,8 @@ export {
 export type { NameMatch, RejectionReason, RevocationReason, SubmittableKind, VerificationKind, VerificationStatus } from './rules';
 
 // S3.5: the agency account.
-export { becomeAgency, getMyAgency, isSlugAvailable, updateAgency } from './agency';
-export type { AgencyFields, MyAgency } from './agency';
+export { AGENCY_IMAGE_EXT, AGENCY_IMAGE_MAX_BYTES, becomeAgency, getMyAgency, isSlugAvailable, newAgencyImageKey, requestAgencyImageUpload, updateAgency } from './agency';
+export type { AgencyFields, AgencyImageDeps, AgencyImageKind, MyAgency } from './agency';
 
 // S6.4: the lister card of a listing, for the app.
 export { getListingLister } from './lister';

@@ -105,6 +105,7 @@ export const contracts = {
   'identity.requestEvidenceUpload': identity.requestEvidenceUpload,
   'identity.submitVerification': identity.submitVerification,
   'identity.updateAgency': identity.updateAgency,
+  'identity.requestAgencyImageUpload': identity.requestAgencyImageUpload,
   'listings.addMedia': listings.addMedia,
   'listings.archive': listings.archive,
   'listings.cancelSubmission': listings.cancelSubmission,

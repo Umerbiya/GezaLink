@@ -11,8 +11,74 @@
  * `invalid_media_key`.
  */
 
+import { randomUUID } from 'node:crypto';
+
+import { DomainError } from '../../core/errors';
 import { assertCan, type Actor } from '../../core/permissions';
 import type { Tx } from '../../core/tx';
+import { deleteStorageObjects, presignStoragePut, storageObjectSize } from '../../storage';
+import { checkUploadedObjects } from '../../storage/upload-size';
+
+/** The limits of a logo or cover, for the web's upload action and the app's upload slot alike. */
+export const AGENCY_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const AGENCY_IMAGE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const AGENCY_IMAGE_PRESIGN_TTL_SECONDS = 300;
+
+export type AgencyImageKind = 'logo' | 'cover';
+
+export interface AgencyImageDeps {
+  uuid(): string;
+  presignPut(key: string, contentType: string, ttlSeconds: number): Promise<string>;
+  objectSize(key: string): Promise<number | null>;
+  deleteObjects(keys: string[]): Promise<unknown>;
+}
+
+const defaultImageDeps: AgencyImageDeps = {
+  uuid: randomUUID,
+  presignPut: (key, type, ttl) => presignStoragePut(key, type, ttl),
+  objectSize: (key) => storageObjectSize(key),
+  deleteObjects: (keys) => deleteStorageObjects(keys),
+};
+
+/** A new object key under the profile's own prefix. Never taken from the client: a presigned PUT authorises exactly this key. */
+export const newAgencyImageKey = (profileId: string, kind: AgencyImageKind, ext: string, uuid: string): string =>
+  `agencies/${profileId}/${kind}-${uuid}.${ext}`;
+
+/**
+ * A presigned PUT for a logo or cover, for a client that uploads straight to the bucket (the app). The declared type and size are
+ * checked here; a presigned PUT cannot cap the size, so `becomeAgency` / `updateAgency` ask the object itself before keeping it.
+ */
+export async function requestAgencyImageUpload(
+  tx: Tx,
+  actor: Actor,
+  input: { kind: AgencyImageKind; content_type: string; size_bytes: number },
+  deps: AgencyImageDeps = defaultImageDeps,
+): Promise<{ key: string; upload_url: string; content_type: string; expires_in: number }> {
+  void tx;
+  assertCan(actor, 'agency.manage', { ownerId: actor.id });
+  const ext = AGENCY_IMAGE_EXT[input.content_type];
+  if (!ext) throw new DomainError('unsupported_format');
+  if (!(input.size_bytes > 0) || input.size_bytes > AGENCY_IMAGE_MAX_BYTES) throw new DomainError('file_too_large');
+  const key = newAgencyImageKey(actor.id, input.kind, ext, deps.uuid());
+  const upload_url = await deps.presignPut(key, input.content_type, AGENCY_IMAGE_PRESIGN_TTL_SECONDS);
+  return { key, upload_url, content_type: input.content_type, expires_in: AGENCY_IMAGE_PRESIGN_TTL_SECONDS };
+}
+
+/**
+ * A picture that is new on this save must be there and within the cap. Only the caller's own keys are looked at (and removed when too
+ * big): any other key is left to the door, which refuses it.
+ */
+async function assertImagesStored(actor: Actor, keys: (string | null | undefined)[], deps: AgencyImageDeps): Promise<void> {
+  const own = keys.filter((k): k is string => !!k && k.startsWith(`agencies/${actor.id}/`) && !k.includes('..'));
+  if (own.length === 0) return;
+  const verdict = await checkUploadedObjects(own, {
+    maxBytes: AGENCY_IMAGE_MAX_BYTES,
+    size: deps.objectSize,
+    remove: async (refused) => void (await deps.deleteObjects(refused)),
+  });
+  if (verdict === 'file_too_large') throw new DomainError('file_too_large');
+  if (verdict === 'missing') throw new DomainError('invalid_media_key');
+}
 
 export interface AgencyFields {
   business_name: string;
@@ -51,8 +117,14 @@ export async function isSlugAvailable(tx: Tx, actor: Actor, input: { slug: strin
   return rows[0]?.ok === true;
 }
 
-export async function becomeAgency(tx: Tx, actor: Actor, input: AgencyFields & { slug: string }): Promise<{ slug: string }> {
+export async function becomeAgency(
+  tx: Tx,
+  actor: Actor,
+  input: AgencyFields & { slug: string },
+  deps: AgencyImageDeps = defaultImageDeps,
+): Promise<{ slug: string }> {
   assertCan(actor, 'agency.manage', { ownerId: actor.id });
+  await assertImagesStored(actor, [input.logo_key, input.cover_key], deps);
   const slug = input.slug.trim().toLowerCase();
   await tx.$queryRaw`
     SELECT public.become_agency(${input.business_name}, ${slug}, ${input.about_en ?? null}, ${input.about_am ?? null},
@@ -61,8 +133,14 @@ export async function becomeAgency(tx: Tx, actor: Actor, input: AgencyFields & {
   return { slug };
 }
 
-export async function updateAgency(tx: Tx, actor: Actor, input: AgencyFields): Promise<MyAgency> {
+export async function updateAgency(tx: Tx, actor: Actor, input: AgencyFields, deps: AgencyImageDeps = defaultImageDeps): Promise<MyAgency> {
   assertCan(actor, 'agency.manage', { ownerId: actor.id });
+  const before = await getMyAgency(tx, actor);
+  await assertImagesStored(
+    actor,
+    [input.logo_key === before?.logo_key ? null : input.logo_key, input.cover_key === before?.cover_key ? null : input.cover_key],
+    deps,
+  );
   await tx.$queryRaw`
     SELECT public.update_agency_profile(${input.business_name}, ${input.about_en ?? null}, ${input.about_am ?? null},
       ${input.office_address ?? null}, ${input.sub_city_id ?? null}::uuid, ${input.office_phone ?? null}, ${input.website ?? null},

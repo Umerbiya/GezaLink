@@ -3,7 +3,7 @@
   "info": {
     "title": "Gezalink REST API",
     "version": "1.0.0",
-    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **105 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
+    "description": "The REST surface the two Expo apps use, replacing PostgREST.\n\n**50 RPC routes**, the five direct table/view reads, and **106 contract-first endpoints**\n(v2: schemas in `packages/core-sdk/src/contracts/`, fully typed request and response).\n\nGenerated from `apps/api/src/rpc/registry.ts`, which is itself assembled from the live\nPostgres catalog (`infra/postgres/extracted/`) and a hand-authored HTTP mapping. Do not\nedit this file — run `pnpm --filter @Gezalink/api-server generate:openapi`.\n\n### Envelope\n\n```\n200 → { \"data\": <T>,  \"error\": null }\n4xx → { \"data\": null, \"error\": \"<code>\", \"message\": \"<code>\" }\n```\n\n`error` carries the bare `RAISE EXCEPTION` code from the SQL function, verbatim. Both\nmobile apps use that string as a key into their own copy maps, so it is stable API.\n\n### Response payloads are not schematised\n\nEvery function builds its own JSON with `jsonb_build_object` in its body, and the API\npasses it through untouched so payloads stay byte-identical to what PostgREST returned.\nEach operation names its Postgres return type; the inner shape is not derivable from the\ncatalog and is deliberately not guessed at here."
   },
   "servers": [
     {
@@ -39152,7 +39152,7 @@
       "post": {
         "operationId": "identity.becomeAgency",
         "summary": "Turn the caller's account into an agency and create its public page, in one transaction. The licence check is the verification flow.",
-        "description": "Contract-first endpoint `identity.becomeAgency`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `invalid_business_name`, `invalid_slug`, `slug_taken`, `already_agency`, `not_agency`, `invalid_sub_city`, `invalid_phone`, `invalid_website`, `invalid_languages`, `invalid_about`, `invalid_media_key`.",
+        "description": "Contract-first endpoint `identity.becomeAgency`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `invalid_business_name`, `invalid_slug`, `slug_taken`, `already_agency`, `not_agency`, `invalid_sub_city`, `invalid_phone`, `invalid_website`, `invalid_languages`, `invalid_about`, `invalid_media_key`, `file_too_large`.",
         "tags": [
           "me"
         ],
@@ -39728,7 +39728,7 @@
       "put": {
         "operationId": "identity.updateAgency",
         "summary": "Replace the caller's agency page fields.",
-        "description": "Contract-first endpoint `identity.updateAgency`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `invalid_business_name`, `invalid_slug`, `slug_taken`, `already_agency`, `not_agency`, `invalid_sub_city`, `invalid_phone`, `invalid_website`, `invalid_languages`, `invalid_about`, `invalid_media_key`.",
+        "description": "Contract-first endpoint `identity.updateAgency`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `invalid_business_name`, `invalid_slug`, `slug_taken`, `already_agency`, `not_agency`, `invalid_sub_city`, `invalid_phone`, `invalid_website`, `invalid_languages`, `invalid_about`, `invalid_media_key`, `file_too_large`.",
         "tags": [
           "me"
         ],
@@ -41591,6 +41591,218 @@
                       "type": "string",
                       "maxLength": 300
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/agency/uploads": {
+      "post": {
+        "operationId": "identity.requestAgencyImageUpload",
+        "summary": "A presigned PUT for the agency logo or cover (JPEG, PNG or WebP, up to 5 MB). Send the key back as logo_key or cover_key.",
+        "description": "Contract-first endpoint `identity.requestAgencyImageUpload`, served by a TypeScript module service. Endpoint errors: `forbidden`, `account_suspended`, `unsupported_format`, `file_too_large`.",
+        "tags": [
+          "me"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`{ \"data\": …, \"error\": null }`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "upload_url": {
+                          "type": "string"
+                        },
+                        "content_type": {
+                          "type": "string"
+                        },
+                        "expires_in": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "upload_url",
+                        "content_type",
+                        "expires_in"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_input`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "null"
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "The bare RAISE code from the SQL function, e.g. \"slot_taken\". Passed through verbatim."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The same string as `error`. Both mobile apps index their copy map with this field, so it is carried twice deliberately."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "content_type",
+                  "size_bytes"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "logo",
+                      "cover"
+                    ]
+                  },
+                  "content_type": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "size_bytes": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   }
                 }
               }

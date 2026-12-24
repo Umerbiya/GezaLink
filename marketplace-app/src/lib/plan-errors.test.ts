@@ -20,6 +20,7 @@ const NAMES = [
   'identity.isAgencySlugAvailable',
   'identity.becomeAgency',
   'identity.updateAgency',
+  'identity.requestAgencyImageUpload',
 ] as const;
 const GENERIC = new Set(['invalid_input', 'internal_error']);
 

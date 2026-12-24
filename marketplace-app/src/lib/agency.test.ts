@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { AGENCY_LANGUAGES, isValidSlug, slugify, toAgencyForm, validateAgencyDraft, type AgencyDraft } from '@/lib/agency';
+import { AGENCY_LANGUAGES, draftOfAgency, isValidSlug, slugify, toAgencyForm, validateAgencyDraft, type AgencyDraft } from '@/lib/agency';
 
 const DRAFT: AgencyDraft = {
   businessName: 'Bole Homes',
@@ -11,6 +11,9 @@ const DRAFT: AgencyDraft = {
   phone: '',
   website: '',
   languages: ['en', 'am'],
+  subCityId: null,
+  logoKey: null,
+  coverKey: null,
 };
 
 describe('agency rules (the portal copy, apps/portal/lib/agency.ts)', () => {
@@ -58,6 +61,20 @@ describe('toAgencyForm', () => {
       office_phone: null,
       website: null,
       languages: ['en', 'am'],
+      sub_city_id: null,
+      logo_key: null,
+      cover_key: null,
     });
+  });
+});
+
+describe('editing an agency keeps what the form does not show as a field', () => {
+  // The server replaces every field, so a key the app left out was cleared: a logo, cover or sub-city set on the web was lost.
+  it('sends the saved sub-city, logo and cover back', () => {
+    const saved = {
+      slug: 'bole-homes', business_name: 'Bole Homes', about_en: null, about_am: null, office_address: null, office_phone: null, website: null,
+      languages: ['en'], license_number: null, sub_city_id: 'sub-1', logo_key: 'agencies/p/logo-1.jpg', cover_key: 'agencies/p/cover-1.jpg',
+    };
+    expect(toAgencyForm(draftOfAgency(saved))).toMatchObject({ sub_city_id: 'sub-1', logo_key: 'agencies/p/logo-1.jpg', cover_key: 'agencies/p/cover-1.jpg' });
   });
 });

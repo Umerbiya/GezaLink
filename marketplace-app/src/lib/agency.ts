@@ -45,6 +45,39 @@ export interface AgencyDraft {
   phone: string;
   website: string;
   languages: string[];
+  /** Not typed into: the saved sub-city (set on the web) and the object keys of the logo and cover. */
+  subCityId: string | null;
+  logoKey: string | null;
+  coverKey: string | null;
+}
+
+/** The saved page as the form's draft. */
+export function draftOfAgency(a: {
+  business_name: string;
+  slug: string;
+  about_en: string | null;
+  about_am: string | null;
+  office_address: string | null;
+  office_phone: string | null;
+  website: string | null;
+  languages: string[];
+  sub_city_id: string | null;
+  logo_key: string | null;
+  cover_key: string | null;
+}): AgencyDraft {
+  return {
+    businessName: a.business_name,
+    slug: a.slug,
+    aboutEn: a.about_en ?? '',
+    aboutAm: a.about_am ?? '',
+    address: a.office_address ?? '',
+    phone: a.office_phone ?? '',
+    website: a.website ?? '',
+    languages: a.languages,
+    subCityId: a.sub_city_id,
+    logoKey: a.logo_key,
+    coverKey: a.cover_key,
+  };
 }
 
 export type AgencyFieldError = 'businessName' | 'slug' | 'website' | 'languages';
@@ -70,5 +103,8 @@ export function toAgencyForm(draft: AgencyDraft) {
     office_phone: blankToNull(draft.phone),
     website: blankToNull(draft.website),
     languages: draft.languages,
+    sub_city_id: draft.subCityId,
+    logo_key: draft.logoKey,
+    cover_key: draft.coverKey,
   };
 }

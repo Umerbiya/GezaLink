@@ -4,29 +4,21 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormScrollView } from '@/components/ui/keyboard-aware-scroll-view';
+import { AgencyImageField } from '@/components/agency-image-field';
 import { Button } from '@/components/ui/button';
 import { InputField } from '@/components/ui/input-field';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Body, Caption } from '@/components/ui/typography';
-import { AGENCY_LANGUAGES, LANGUAGE_LABELS, isValidSlug, slugify, toAgencyForm, validateAgencyDraft, type AgencyDraft, type AgencyFieldError } from '@/lib/agency';
+import { AGENCY_LANGUAGES, LANGUAGE_LABELS, draftOfAgency, isValidSlug, slugify, toAgencyForm, validateAgencyDraft, type AgencyDraft, type AgencyFieldError } from '@/lib/agency';
 import { cn } from '@/lib/cn';
 import { planErrorMessage } from '@/lib/plan-errors';
 import { useTranslation } from '@/providers/locale-provider';
-import { checkAgencySlug, createAgency, fetchMyAgency, saveAgency, type MyAgency } from '@/services/api/agency-repo';
+import { checkAgencySlug, createAgency, fetchMyAgency, pickAgencyImage, saveAgency, uploadAgencyImage, type AgencyImageKind, type MyAgency } from '@/services/api/agency-repo';
 import { useThemeColors } from '@/theme/use-theme-colors';
 
-const EMPTY: AgencyDraft = { businessName: '', slug: '', aboutEn: '', aboutAm: '', address: '', phone: '', website: '', languages: ['en', 'am'] };
-
-const draftOf = (a: MyAgency): AgencyDraft => ({
-  businessName: a.business_name,
-  slug: a.slug,
-  aboutEn: a.about_en ?? '',
-  aboutAm: a.about_am ?? '',
-  address: a.office_address ?? '',
-  phone: a.office_phone ?? '',
-  website: a.website ?? '',
-  languages: a.languages,
-});
+const EMPTY: AgencyDraft = {
+  businessName: '', slug: '', aboutEn: '', aboutAm: '', address: '', phone: '', website: '', languages: ['en', 'am'], subCityId: null, logoKey: null, coverKey: null,
+};
 
 /**
  * Become an agency / the agency page (S6.4, S3.5): the account moves to `agency` and gets its public page in one server transaction
@@ -54,7 +46,7 @@ export default function BecomeAgencyScreen() {
         try {
           const mine = await fetchMyAgency();
           setExisting(mine);
-          if (mine) setDraft(draftOf(mine));
+          if (mine) setDraft(draftOfAgency(mine));
           setError(undefined);
         } catch (err) {
           setError(planErrorMessage(err, t));
@@ -78,6 +70,31 @@ export default function BecomeAgencyScreen() {
 
   const toggleLanguage = (code: string) =>
     set('languages', draft.languages.includes(code) ? draft.languages.filter((l) => l !== code) : [...draft.languages, code]);
+
+  const [uploading, setUploading] = useState<AgencyImageKind | null>(null);
+  /** What was picked in this session, shown before the CDN has it. */
+  const [picked, setPicked] = useState<Partial<Record<AgencyImageKind, string>>>({});
+
+  const changeImage = async (kind: AgencyImageKind) => {
+    setError(undefined);
+    try {
+      const image = await pickAgencyImage(kind);
+      if (!image) return;
+      setUploading(kind);
+      const key = await uploadAgencyImage(kind, image);
+      setPicked((p) => ({ ...p, [kind]: image.uri }));
+      set(kind === 'logo' ? 'logoKey' : 'coverKey', key);
+    } catch (err) {
+      setError(planErrorMessage(err, t));
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const removeImage = (kind: AgencyImageKind) => {
+    setPicked((p) => ({ ...p, [kind]: undefined }));
+    set(kind === 'logo' ? 'logoKey' : 'coverKey', null);
+  };
 
   const checkSlug = async () => {
     if (!isValidSlug(draft.slug)) return setFieldErrors(['slug']);
@@ -150,6 +167,19 @@ export default function BecomeAgencyScreen() {
             </View>
           ) : null}
 
+          {(['logo', 'cover'] as const).map((kind) => (
+            <AgencyImageField
+              key={kind}
+              kind={kind}
+              localUri={picked[kind]}
+              storageKey={kind === 'logo' ? draft.logoKey : draft.coverKey}
+              uploading={uploading === kind}
+              disabled={busy || uploading !== null}
+              onChoose={() => void changeImage(kind)}
+              onRemove={() => removeImage(kind)}
+            />
+          ))}
+
           <InputField label={t('agency.aboutEn')} value={draft.aboutEn} onChangeText={(v) => set('aboutEn', v)} multiline maxLength={2000} />
           <InputField label={t('agency.aboutAm')} value={draft.aboutAm} onChangeText={(v) => set('aboutAm', v)} multiline maxLength={2000} />
           <InputField label={t('agency.address')} value={draft.address} onChangeText={(v) => set('address', v)} maxLength={300} />
@@ -183,7 +213,7 @@ export default function BecomeAgencyScreen() {
             {done === 'created' ? <Caption>{t('agency.created')}</Caption> : null}
           </View>
 
-          <Button label={existing ? t('agency.save') : t('agency.create')} size="lg" fullWidth loading={busy} onPress={() => void submit()} />
+          <Button label={existing ? t('agency.save') : t('agency.create')} size="lg" fullWidth loading={busy} disabled={busy || uploading !== null} onPress={() => void submit()} />
           {existing ? <Button label={t('agency.verifyLink')} variant="ghost" onPress={() => router.push('/verification')} /> : null}
         </FormScrollView>
       )}

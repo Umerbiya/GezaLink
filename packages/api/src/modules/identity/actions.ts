@@ -30,7 +30,16 @@ import { assignStaffRole, checkStaffInvite, listStaff, type StaffInviteInput } f
 import { getUserDetail, searchUsers, setUserStatus, type UserSearchInput } from './users-admin';
 import { enforceRatelimit } from '../../ratelimit';
 import { deleteStorageObjects, putStorageObject } from '../../storage';
-import { becomeAgency, getMyAgency, isSlugAvailable, updateAgency, type AgencyFields } from './agency';
+import {
+  AGENCY_IMAGE_EXT,
+  AGENCY_IMAGE_MAX_BYTES,
+  becomeAgency,
+  getMyAgency,
+  isSlugAvailable,
+  newAgencyImageKey,
+  updateAgency,
+  type AgencyFields,
+} from './agency';
 import { approveVerification, rejectVerification, revokeVerification } from './transitions';
 import {
   getVerificationCounts,
@@ -159,9 +168,6 @@ export async function updateAgencyAction(input: AgencyFields) {
   return result;
 }
 
-const AGENCY_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-const AGENCY_IMAGE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-
 /**
  * Uploads the agency's logo or cover (`FormData`: `file`, `kind` = `logo` | `cover`) and returns the object key to put in the
  * form. The key is minted here under `agencies/<profile>/`, so the SQL door's prefix check is the second wall. The bytes go
@@ -179,7 +185,7 @@ export async function uploadAgencyImageAction(formData: FormData): Promise<Serve
   if (file.size > AGENCY_IMAGE_MAX_BYTES) return { data: null, error: appError('VALIDATION_ERROR', 'file_too_large') };
   const ext = AGENCY_IMAGE_EXT[file.type];
   if (!ext) return { data: null, error: appError('VALIDATION_ERROR', 'unsupported_format') };
-  const key = `agencies/${allowed.data}/${kind}-${crypto.randomUUID()}.${ext}`;
+  const key = newAgencyImageKey(allowed.data, kind, ext, crypto.randomUUID());
   try {
     await putStorageObject(key, Buffer.from(await file.arrayBuffer()), file.type);
   } catch {

@@ -213,6 +213,7 @@ export const HANDLERS: { [N in ContractName]: ContractHandler<N> } = {
   'identity.getMyAgency': async ({ tx, actor }) => ({ agency: await identity.getMyAgency(tx, need(actor)) }),
   'identity.isAgencySlugAvailable': async ({ tx, actor, input }) => ({ available: await identity.isSlugAvailable(tx, need(actor), input) }),
   'identity.updateAgency': ({ tx, actor, input }) => identity.updateAgency(tx, need(actor), input),
+  'identity.requestAgencyImageUpload': ({ tx, actor, input }) => identity.requestAgencyImageUpload(tx, need(actor), input),
   'identity.getProfileBadges': ({ tx, input }) => identity.getProfileBadges(tx, input.id),
   'identity.listMyVerifications': ({ tx, actor }) => identity.listMyVerifications(tx, need(actor)),
   'identity.requestEvidenceUpload': ({ tx, actor, input }) => identity.requestEvidenceUpload(tx, need(actor), input),

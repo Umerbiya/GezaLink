@@ -5,7 +5,7 @@
 //
 //   pnpm generate:api
 //
-// 105 contract endpoints. Unlike ./generated.ts, output types are generated too:
+// 106 contract endpoints. Unlike ./generated.ts, output types are generated too:
 // the server validates every response against the contract's zod schema.
 //
 // No imports, by design: this file has to type-check under React Native's TS
@@ -93,16 +93,17 @@ export const CONTRACTS = {
   'engagement.submitOffer': { method: 'POST', path: '/listings/:id/offers', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'listing_not_found', 'listing_unavailable', 'listing_under_offer', 'cannot_offer_own_listing', 'phone_not_verified', 'conversation_blocked', 'conversation_limit_reached', 'offer_amount_out_of_range', 'offer_already_open', 'invalid_offer'] },
   'engagement.unblockUser': { method: 'DELETE', path: '/users/:id/block', auth: 'required', source: 'query', pathParams: ['id'], errors: ['forbidden', 'account_suspended'] },
   'engagement.withdrawOffer': { method: 'POST', path: '/offers/:id/retract', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'offer_not_found', 'offer_not_open', 'offer_not_your_turn', 'conversation_blocked', 'phone_not_verified', 'invalid_offer'] },
-  'identity.becomeAgency': { method: 'POST', path: '/me/agency', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'invalid_business_name', 'invalid_slug', 'slug_taken', 'already_agency', 'not_agency', 'invalid_sub_city', 'invalid_phone', 'invalid_website', 'invalid_languages', 'invalid_about', 'invalid_media_key'] },
+  'identity.becomeAgency': { method: 'POST', path: '/me/agency', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'invalid_business_name', 'invalid_slug', 'slug_taken', 'already_agency', 'not_agency', 'invalid_sub_city', 'invalid_phone', 'invalid_website', 'invalid_languages', 'invalid_about', 'invalid_media_key', 'file_too_large'] },
   'identity.deleteMyAccount': { method: 'DELETE', path: '/me', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden', 'account_deleted', 'reauth_required'] },
   'identity.getListingLister': { method: 'GET', path: '/listings/:id/lister', auth: 'required', source: 'query', pathParams: ['id'], errors: [] },
   'identity.getMyAgency': { method: 'GET', path: '/me/agency', auth: 'required', source: 'query', pathParams: [], errors: [] },
   'identity.getProfileBadges': { method: 'GET', path: '/profiles/:id/badges', auth: 'public', source: 'query', pathParams: ['id'], errors: [] },
   'identity.isAgencySlugAvailable': { method: 'GET', path: '/agency-slugs/:slug', auth: 'required', source: 'query', pathParams: ['slug'], errors: [] },
   'identity.listMyVerifications': { method: 'GET', path: '/me/verifications', auth: 'required', source: 'query', pathParams: [], errors: ['forbidden'] },
+  'identity.requestAgencyImageUpload': { method: 'POST', path: '/me/agency/uploads', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'unsupported_format', 'file_too_large'] },
   'identity.requestEvidenceUpload': { method: 'POST', path: '/me/verifications/uploads', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'unsupported_format', 'file_too_large'] },
   'identity.submitVerification': { method: 'POST', path: '/me/verifications', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'phone_not_verified', 'wrong_account_type', 'invalid_document_type', 'invalid_document_no', 'invalid_name', 'invalid_tin', 'invalid_expiry', 'expiry_required', 'invalid_evidence_count', 'invalid_evidence_key', 'evidence_not_uploaded', 'verification_pending', 'already_verified'] },
-  'identity.updateAgency': { method: 'PUT', path: '/me/agency', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'invalid_business_name', 'invalid_slug', 'slug_taken', 'already_agency', 'not_agency', 'invalid_sub_city', 'invalid_phone', 'invalid_website', 'invalid_languages', 'invalid_about', 'invalid_media_key'] },
+  'identity.updateAgency': { method: 'PUT', path: '/me/agency', auth: 'required', source: 'body', pathParams: [], errors: ['forbidden', 'account_suspended', 'invalid_business_name', 'invalid_slug', 'slug_taken', 'already_agency', 'not_agency', 'invalid_sub_city', 'invalid_phone', 'invalid_website', 'invalid_languages', 'invalid_about', 'invalid_media_key', 'file_too_large'] },
   'listings.addMedia': { method: 'POST', path: '/listings/:id/media', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'media_not_found', 'invalid_media_key', 'too_many_photos'] },
   'listings.archive': { method: 'POST', path: '/listings/:id/archive', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status'] },
   'listings.cancelSubmission': { method: 'POST', path: '/listings/:id/cancel-submission', auth: 'required', source: 'body', pathParams: ['id'], errors: ['forbidden', 'account_suspended', 'not_found', 'invalid_status', 'payment_under_review'] },
@@ -211,6 +212,7 @@ export type ContractInputs = {
   'identity.getProfileBadges': { id: string };
   'identity.isAgencySlugAvailable': { slug: string };
   'identity.listMyVerifications': Record<string, never>;
+  'identity.requestAgencyImageUpload': { kind: "logo" | "cover"; content_type: string; size_bytes: number };
   'identity.requestEvidenceUpload': { content_type: string; size_bytes: number };
   'identity.submitVerification': { kind: "identity" | "business_license"; document_type: string; document_no: string; name_on_document: string; tin?: string | null; expires_on?: string | null; evidence_keys: Array<string> };
   'identity.updateAgency': { business_name: string; about_en?: string | null; about_am?: string | null; office_address?: string | null; sub_city_id?: string | null; office_phone?: string | null; website?: string | null; languages?: Array<string>; logo_key?: string | null; cover_key?: string | null };
@@ -320,6 +322,7 @@ export type ContractOutputs = {
   'identity.getProfileBadges': { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null };
   'identity.isAgencySlugAvailable': { available: boolean };
   'identity.listMyVerifications': { account_type: string | null; phone_verified: boolean; items: Array<{ id: string; kind: "phone" | "identity" | "business_license"; status: "submitted" | "approved" | "rejected" | "revoked"; document_type: string | null; document_no: string | null; name_on_document: string | null; expires_on: string | null; evidence_count: number; submitted_at: string; decided_at: string | null; reason_code: string | null; note: string | null }>; badges: { trust: Array<"phone_verified" | "verified_owner" | "verified_agency">; status: Array<"pro_member" | "agency_member" | "responds_quickly" | "member_since">; memberSince: number | null } };
+  'identity.requestAgencyImageUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
   'identity.requestEvidenceUpload': { key: string; upload_url: string; content_type: string; expires_in: number };
   'identity.submitVerification': { id: string; kind: "phone" | "identity" | "business_license"; status: "submitted" | "approved" | "rejected" | "revoked"; document_type: string | null; document_no: string | null; name_on_document: string | null; expires_on: string | null; evidence_count: number; submitted_at: string; decided_at: string | null; reason_code: string | null; note: string | null };
   'identity.updateAgency': { slug: string; business_name: string; about_en: string | null; about_am: string | null; office_address: string | null; sub_city_id: string | null; office_phone: string | null; website: string | null; languages: Array<string>; logo_key: string | null; cover_key: string | null; license_number: string | null };
@@ -422,16 +425,17 @@ export type ContractErrors = {
   'engagement.submitOffer': 'forbidden' | 'account_suspended' | 'listing_not_found' | 'listing_unavailable' | 'listing_under_offer' | 'cannot_offer_own_listing' | 'phone_not_verified' | 'conversation_blocked' | 'conversation_limit_reached' | 'offer_amount_out_of_range' | 'offer_already_open' | 'invalid_offer';
   'engagement.unblockUser': 'forbidden' | 'account_suspended';
   'engagement.withdrawOffer': 'forbidden' | 'account_suspended' | 'offer_not_found' | 'offer_not_open' | 'offer_not_your_turn' | 'conversation_blocked' | 'phone_not_verified' | 'invalid_offer';
-  'identity.becomeAgency': 'forbidden' | 'account_suspended' | 'invalid_business_name' | 'invalid_slug' | 'slug_taken' | 'already_agency' | 'not_agency' | 'invalid_sub_city' | 'invalid_phone' | 'invalid_website' | 'invalid_languages' | 'invalid_about' | 'invalid_media_key';
+  'identity.becomeAgency': 'forbidden' | 'account_suspended' | 'invalid_business_name' | 'invalid_slug' | 'slug_taken' | 'already_agency' | 'not_agency' | 'invalid_sub_city' | 'invalid_phone' | 'invalid_website' | 'invalid_languages' | 'invalid_about' | 'invalid_media_key' | 'file_too_large';
   'identity.deleteMyAccount': 'forbidden' | 'account_deleted' | 'reauth_required';
   'identity.getListingLister': never;
   'identity.getMyAgency': never;
   'identity.getProfileBadges': never;
   'identity.isAgencySlugAvailable': never;
   'identity.listMyVerifications': 'forbidden';
+  'identity.requestAgencyImageUpload': 'forbidden' | 'account_suspended' | 'unsupported_format' | 'file_too_large';
   'identity.requestEvidenceUpload': 'forbidden' | 'account_suspended' | 'unsupported_format' | 'file_too_large';
   'identity.submitVerification': 'forbidden' | 'account_suspended' | 'phone_not_verified' | 'wrong_account_type' | 'invalid_document_type' | 'invalid_document_no' | 'invalid_name' | 'invalid_tin' | 'invalid_expiry' | 'expiry_required' | 'invalid_evidence_count' | 'invalid_evidence_key' | 'evidence_not_uploaded' | 'verification_pending' | 'already_verified';
-  'identity.updateAgency': 'forbidden' | 'account_suspended' | 'invalid_business_name' | 'invalid_slug' | 'slug_taken' | 'already_agency' | 'not_agency' | 'invalid_sub_city' | 'invalid_phone' | 'invalid_website' | 'invalid_languages' | 'invalid_about' | 'invalid_media_key';
+  'identity.updateAgency': 'forbidden' | 'account_suspended' | 'invalid_business_name' | 'invalid_slug' | 'slug_taken' | 'already_agency' | 'not_agency' | 'invalid_sub_city' | 'invalid_phone' | 'invalid_website' | 'invalid_languages' | 'invalid_about' | 'invalid_media_key' | 'file_too_large';
   'listings.addMedia': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status' | 'media_not_found' | 'invalid_media_key' | 'too_many_photos';
   'listings.archive': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status';
   'listings.cancelSubmission': 'forbidden' | 'account_suspended' | 'not_found' | 'invalid_status' | 'payment_under_review';

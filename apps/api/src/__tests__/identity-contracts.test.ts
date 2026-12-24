@@ -67,7 +67,7 @@ const call = async (as: string | null, method: 'GET' | 'POST' | 'DELETE', url: s
 };
 
 describe('identity contracts (no database)', () => {
-  it('declares the four endpoints of S3.4, the five of S6.4 (agency and lister card) and the account deletion of R3.1', () => {
+  it('declares the four endpoints of S3.4, the five of S6.4 (agency and lister card), the picture upload of dec-23 and the account deletion of R3.1', () => {
     expect(IDENTITY.map((n) => `${contracts[n].method} ${contracts[n].path}`).sort()).toEqual([
       'DELETE /me',
       'GET /agency-slugs/:slug',
@@ -76,6 +76,7 @@ describe('identity contracts (no database)', () => {
       'GET /me/verifications',
       'GET /profiles/:id/badges',
       'POST /me/agency',
+      'POST /me/agency/uploads',
       'POST /me/verifications',
       'POST /me/verifications/uploads',
       'PUT /me/agency',

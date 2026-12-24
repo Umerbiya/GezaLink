@@ -136,6 +136,7 @@ const AGENCY_ERRORS = [
   'invalid_languages',
   'invalid_about',
   'invalid_media_key',
+  'file_too_large',
 ] as const;
 
 const agencyFields = {
@@ -204,6 +205,16 @@ export const updateAgency = defineEndpoint({
   output: myAgency,
   errors: [...AGENCY_ERRORS],
   summary: "Replace the caller's agency page fields.",
+});
+
+export const requestAgencyImageUpload = defineEndpoint({
+  method: 'POST',
+  path: '/me/agency/uploads',
+  auth: 'required',
+  input: z.object({ kind: z.enum(['logo', 'cover']), content_type: z.string().max(60), size_bytes: z.number().int() }),
+  output: z.object({ key: z.string(), upload_url: z.string(), content_type: z.string(), expires_in: z.number().int() }),
+  errors: ['forbidden', 'account_suspended', 'unsupported_format', 'file_too_large'],
+  summary: 'A presigned PUT for the agency logo or cover (JPEG, PNG or WebP, up to 5 MB). Send the key back as logo_key or cover_key.',
 });
 
 export const getListingLister = defineEndpoint({
