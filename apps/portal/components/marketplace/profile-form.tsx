@@ -6,6 +6,7 @@ import { Check } from 'lucide-react';
 import { authClient } from '@Gezalink/auth/client';
 import { updateMemberProfile } from '@Gezalink/api/public/member-account';
 import { deleteMyAccountAction } from '@Gezalink/api/modules/identity/actions';
+import { PhoneVerification } from '@/components/account/phone-verification';
 import { PasswordReentryDialog } from '@/components/security/PasswordReentryDialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
@@ -34,11 +35,13 @@ export function ProfileForm({
   id,
   fullName,
   phone,
+  phoneVerified = false,
   email: initialEmail = '',
 }: {
   id: string;
   fullName: string;
   phone: string;
+  phoneVerified?: boolean;
   email?: string;
 }) {
   const t = useTranslations('profileForm');
@@ -141,11 +144,7 @@ export function ProfileForm({
           <label className="mb-1 block text-sm font-medium">{t('fullName')}</label>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium">{t('phone')}</label>
-          <Input value={phone} disabled />
-          <p className="mt-1 text-xs text-muted-foreground">{t('phoneHint')}</p>
-        </div>
+        <PhoneVerification phone={phone} verified={phoneVerified} />
         <div>
           <label className="mb-1 block text-sm font-medium">{t('email')}</label>
           <Input type="email" value={initialEmail} placeholder={t('emailNone')} disabled readOnly />
@@ -168,7 +167,7 @@ export function ProfileForm({
         )}
       </div>
 
-      <div className="space-y-3 border-t border-border pt-6">
+      <div id="email" className="scroll-mt-24 space-y-3 border-t border-border pt-6">
         <label className="block text-sm font-medium" htmlFor="new-email">{t('newEmail')}</label>
         <div className="flex items-center gap-3">
           <Input

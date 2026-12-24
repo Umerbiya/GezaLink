@@ -30,6 +30,7 @@ export default async function AccountProfilePage({ params }: { params: Promise<{
           id={profile.id}
           fullName={profile.full_name ?? ''}
           phone={profile.phone_number ?? ''}
+          phoneVerified={contact?.phone_verified ?? false}
           email={profile.email ?? ''}
         />
         {contact ? (
